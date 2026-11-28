@@ -205,6 +205,10 @@ The main NRG test runners use the following lifecycle:
 Tool tests usually invoke `compare.pl` without `--strict`. Initializer-only
 tests use `compare-ignoresigns.pl` where basis-vector gauge choices can change
 signs. Some specialized tests use direct `mycomp.pl`, `cmp`, or `diff` calls.
+The QSTZ and QSZTZ `A_d` initializer fixtures compare seed energies, chain
+coefficients, and the Frobenius norm of each operator submatrix between
+degenerate eigenspaces. The norm is invariant under a change of basis within
+either eigenspace. The tests use the standard numeric comparison tolerances.
 
 ## Text comparison
 

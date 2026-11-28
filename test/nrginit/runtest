@@ -3,6 +3,7 @@ set -euo pipefail
 # $1 = PROJECT_SOURCE_DIR
 # $2 = CMAKE_CURRENT_SOURCE_DIR/${test}
 # $3 = Mathematica kernel executable
+# $4 = optional --degenerate-data for the real QSTZ and QSZTZ A_d fixtures
 nrginit="$1/nrginit/nrginit"
 if [[ -e "${nrginit}.local" ]]; then
   nrginit="${nrginit}.local"
@@ -22,4 +23,8 @@ for primary in data data.in; do
     exit 1
   fi
 done
-"$1/test/compare-ignoresigns.pl" "$2/ref"
+if [[ "${4:-}" == --degenerate-data ]]; then
+  perl "$1/test/nrginit/compare-degenerate-data.pl" "$2/ref/data" data
+else
+  "$1/test/compare-ignoresigns.pl" "$2/ref"
+fi

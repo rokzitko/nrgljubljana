@@ -18,6 +18,7 @@ my $mycomp_signs = File::Spec->catfile($test_dir, 'mycomp-ignoresigns.pl');
 my $compare = File::Spec->catfile($test_dir, 'compare.pl');
 my $compare_signs = File::Spec->catfile($test_dir, 'compare-ignoresigns.pl');
 my $clean = File::Spec->catfile($test_dir, 'clean-physical-output.pl');
+my $compare_degenerate = File::Spec->catfile($test_dir, 'nrginit', 'compare-degenerate-data.pl');
 
 sub write_file {
     my ($path, $content) = @_;
@@ -562,6 +563,56 @@ STATES
     ($status) = run_command($strict_actual, $^X, $clean);
     isnt($status, 0, 'cleanup refuses an output-like directory');
     rmdir("$strict_actual/td") or die $!;
+};
+
+subtest 'initializer weights across degenerate eigenspaces' => sub {
+    my $dir = tempdir(CLEANUP => 1);
+    my $expected = <<'DATA';
+3 1 2
+0 1 0
+2
+0 0
+1 0 1
+2
+1 2
+f 0 0
+1
+0 1 0 1 0 1
+3 5
+4 12
+e
+-1
+dA_d
+1
+0 1 0 1 0 1
+3 5
+4 12
+z
+0
+0.5
+DATA
+    my $rotated = $expected =~ s/3 5\n4 12\n/4 12\n-3 -5\n/gr;
+    write_file("$dir/expected", $expected);
+    write_file("$dir/actual", $rotated);
+    my @command = ($^X, $compare_degenerate, 'expected', 'actual');
+    my ($status) = run_command($dir, @command);
+    is($status, 0, 'a degenerate basis rotation preserves Wilson and A_d weights');
+
+    write_file("$dir/actual", $rotated =~ s/4 12\n-3 -5\nz/12 4\n-5 -3\nz/r);
+    ($status) = run_command($dir, @command);
+    is($status, 1, 'the A_d weight assigned to each distinct energy must match');
+
+    write_file("$dir/actual", $rotated =~ s/\n1 2\n/\n1 2.1\n/r);
+    ($status) = run_command($dir, @command);
+    is($status, 1, 'seed energy changes fail');
+
+    write_file("$dir/actual", $rotated =~ s/0\.5\n\z/0.6\n/r);
+    ($status) = run_command($dir, @command);
+    is($status, 1, 'chain coefficient changes fail');
+
+    write_file("$dir/actual", $rotated =~ s/4 12\n-3 -5\nz/4 12\n-3 1e-9999\nz/r);
+    ($status) = run_command($dir, @command);
+    isnt($status, 0, 'unrepresentable entries fail before the projection');
 };
 
 done_testing();

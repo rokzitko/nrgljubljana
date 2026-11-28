@@ -13,10 +13,15 @@ foreach(test ${simple_tests})
              WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/${test})
     set_tests_properties(${test} PROPERTIES ENVIRONMENT "${TEST_BUILD_ENV}")
   else()
+    set(compare_args)
+    if(test MATCHES "^nrginit(107_QSZTZ|108_QSTZ)_A_d$")
+      set(compare_args --degenerate-data)
+    endif()
     foreach(backend IN LISTS CHAIN_TEST_BACKENDS)
       add_chain_test(${test} ${backend} MODE initializer SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/${test}
                      INPUTS param ${inputs}
-                     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/runtest ${PROJECT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/${test} ${Mathematica_KERNEL_EXECUTABLE})
+                     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/runtest ${PROJECT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/${test}
+                             ${Mathematica_KERNEL_EXECUTABLE} ${compare_args})
     endforeach()
   endif()
 endforeach()
