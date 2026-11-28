@@ -18,8 +18,8 @@ TEST(Clean, H) { // NOLINT
   P.logall = true;
 
   auto SymSP = setup_Sym<double>(P); // get the shared pointer
-  auto Sym = SymSP.get(); // get the raw pointer
-  Stats<double> stats(P, Sym->get_td_fields(), 0.0);
+  auto &Sym = *SymSP;
+  Stats<double> stats(P, Sym.get_td_fields(), 0.0);
   Step step{P, RUNTYPE::NRG};
   EXPECT_EQ(step.ndx(), 0);
   ThermoStore<double> store(P.Ninit, P.Nlen);
@@ -45,7 +45,7 @@ TEST(Clean, H) { // NOLINT
   diag.set_shift_Egs(stats.Egs);
   stats.update(step);
   Clusters<double> clusters(diag, P.fixeps, P);
-  truncate_prepare(step, diag, Sym->multfnc(), P);
+  truncate_prepare(step, diag, Sym.multfnc(), P);
   for (auto &eig : diag.eigs()) {
     eig.values.set_scale(step.scale());
     eig.values.set_T_shift(stats.total_energy);
@@ -74,7 +74,7 @@ TEST(Clean, H) { // NOLINT
 
   calc_ZnD(store, stats, Sym, P);
   fdm_thermodynamics(store, stats, Sym, P.T, P.fdm_cutoff);
-  auto rhoFDM = init_rho_FDM(step.lastndx(), store, stats, Sym->multfnc(), P.T, P.checkrho);
+  auto rhoFDM = init_rho_FDM(step.lastndx(), store, stats, Sym.multfnc(), P.T, P.checkrho);
   rhoFDM.save(step.lastndx(), P, fn_rhoFDM);
   calc_fulldensitymatrix(step, rhoFDM, store, store_all, stats, Sym, mt, P);
 

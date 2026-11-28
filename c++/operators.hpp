@@ -2,6 +2,7 @@
 #define _operators_hpp_
 
 #include <algorithm>
+#include <ranges>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -21,7 +22,6 @@
 
 #include <boost/archive/binary_iarchive.hpp>
 #include <boost/archive/binary_oarchive.hpp>
-#include <boost/range/adaptor/map.hpp>
 #include <range/v3/all.hpp>
 
 #include "invar.hpp"
@@ -215,7 +215,7 @@ class DensMatElements : public std::map<Invar, Matrix> {
 template <scalar S>
 struct CustomOp : public std::map<std::string, MatrixElements<S>> {
   void trim(const DiagInfo<S> &diag) {
-    for (auto &op : *this | boost::adaptors::map_values) op.trim(diag);
+    for (auto &op : *this | std::views::values) op.trim(diag);
   }
   void h5save(H5Easy::File &fd, const std::string &name) const {
     for (const auto &[n, op] : *this) op.h5save(fd, name + "/" + n);

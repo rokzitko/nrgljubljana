@@ -2,6 +2,10 @@
 #define _basicio_hpp_
 
 #include <algorithm> // copy
+#include <charconv>
+#include <cerrno>
+#include <cstdlib>
+#include <type_traits>
 #include <cmath>
 #include <cstddef>
 #include <string>
@@ -21,8 +25,6 @@
 #include <utility>
 #include <vector>
 #include <fmt/format.h>
-
-#include <boost/lexical_cast.hpp>
 
 #include "portabil.hpp"
 #include "parse_bool.hpp"
@@ -51,13 +53,31 @@ inline std::string strip_whitespace(const std::string &in) {
   return strip_trailing_whitespace(strip_leading_whitespace(in));
 }
 
+// Parse the whole string as a value of type T. Integers may have a leading '+'; a negative value of an unsigned type is
+// an error. Floating-point values are parsed with strtod, which also accepts inf and nan; leading whitespace,
+// trailing characters, and values out of range are errors.
 template <class T>
 inline T from_string(const std::string &str) {
-  T result;
-  try {
-    result = boost::lexical_cast<T>(str);
-  } catch (boost::bad_lexical_cast &) { throw std::runtime_error(fmt::format("Lexical cast [{}] failed.", str)); }
-  return result;
+  const auto fail = [&str]() { return std::runtime_error(fmt::format("Lexical cast [{}] failed.", str)); };
+  if constexpr (std::is_same_v<T, std::string>) {
+    return str;
+  } else if constexpr (std::is_integral_v<T>) {
+    T result{};
+    const char *first = str.data();
+    const char *last  = str.data() + str.size();
+    if (first != last && *first == '+') ++first;
+    const auto [ptr, ec] = std::from_chars(first, last, result);
+    if (first == last || ec != std::errc() || ptr != last) throw fail();
+    return result;
+  } else {
+    static_assert(std::is_floating_point_v<T>, "from_string: unsupported type");
+    if (str.empty() || std::isspace(static_cast<unsigned char>(str.front()))) throw fail();
+    char *end = nullptr;
+    errno = 0;
+    const auto result = static_cast<T>(std::strtod(str.c_str(), &end));
+    if (end != str.c_str() + str.size() || errno == ERANGE) throw fail();
+    return result;
+  }
 }
 
 template <>
@@ -65,9 +85,16 @@ inline bool from_string(const std::string &str) {
   return parse_bool(str);
 }
 
-// for T=int, std::to_string is used
+// Floating-point values are written with max_digits10 significant digits, so that they are read back exactly.
 template <class T>
-inline std::string to_string(const T &val) { return boost::lexical_cast<std::string>(val); }
+inline std::string to_string(const T &val) {
+  if constexpr (std::is_floating_point_v<T>)
+    if (std::isnan(val)) return std::signbit(val) ? "-nan" : "nan";
+  std::ostringstream s;
+  if constexpr (std::is_floating_point_v<T>) s << std::setprecision(std::numeric_limits<T>::max_digits10);
+  s << val;
+  return s.str();
+}
 
 inline std::string to_string(const std::complex<double> &z) {
   std::ostringstream s;

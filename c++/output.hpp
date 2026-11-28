@@ -2,6 +2,7 @@
 #define _output_hpp_
 
 #include <algorithm>
+#include <ranges>
 #include <cstddef>
 #include <fstream>
 #include <ios>
@@ -16,7 +17,6 @@
 #include <vector>
 
 #include <range/v3/all.hpp>
-#include <boost/range/adaptor/map.hpp>
 
 #include "traits.hpp"
 #include "params.hpp"
@@ -155,8 +155,8 @@ struct Output {
         if (P.reportdiagonal) Freport = safe_open(filename_report);
       }
       std::list<std::string> ops;
-      for (const auto &name : operators.ops  | boost::adaptors::map_keys) ops.push_back(name);
-      for (const auto &name : operators.opsg | boost::adaptors::map_keys) ops.push_back(name);
+      for (const auto &name : operators.ops  | std::views::keys) ops.push_back(name);
+      for (const auto &name : operators.opsg | std::views::keys) ops.push_back(name);
       if (runtype == RUNTYPE::NRG)
         custom = std::make_unique<ExpvOutput<S>>(filename_custom, stats.expv, ops, P);
       else if (runtype == RUNTYPE::DMNRG && P.fdmexpv)

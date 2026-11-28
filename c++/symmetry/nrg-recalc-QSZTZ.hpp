@@ -21,7 +21,7 @@ MatrixElements<SC> SymmetryQSZTZ<SC>::recalc_doublet_masked(const DiagInfo<SC> &
   MatrixElements<SC> cnew;
   if (mask == qsztz_transfer::none) return cnew;
   for(const auto &[I1, eig]: diag) {
-    const auto q1 = I1.get("Q"), ssz1 = I1.get("SZ"), tz1 = I1.get("TZ");
+    const auto q1 = I1.get("Q"), ssz1 = I1.get("SSZ"), tz1 = I1.get("TZ");
     if (mask & qsztz_transfer::bit(-1, +1)) {
       const Invar Ip(q1 - 1, ssz1 - (-1), tz1 - (+1));
       this->recalc_table(diag, substruct, cold, I1, Ip, Invar(1, -1, +1), cnew, [&] { return RecalcTable<SC>{
@@ -71,7 +71,7 @@ Opch<SC> SymmetryQSZTZ<SC>::recalc_irreduc(const Step &step, const DiagInfo<SC> 
   Opch<SC> opch(P);
   for(const auto &[Ip, eig]: diag) {
     int qp   = Ip.get("Q");
-    int sszp  = Ip.get("SZ");
+    int sszp  = Ip.get("SSZ");
     int tzp = Ip.get("TZ");
     Invar I1;
 
@@ -113,7 +113,7 @@ MatrixElements<SC> SymmetryQSZTZ<SC>::recalc_triplet(const DiagInfo<SC> &diag, c
   MatrixElements<SC> cnew;
   for(const auto &[I1, eig]: diag) {
     int q1   = I1.get("Q");
-    int ssz1  = I1.get("SZ");
+    int ssz1  = I1.get("SSZ");
     int tz1 = I1.get("TZ");
     Invar Ip;
 

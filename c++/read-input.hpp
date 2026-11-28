@@ -180,22 +180,22 @@ private:
       case 'o': operators.opot[opname] = MatrixElements<S>(fdata, diag); break;
       case 'q': operators.opq[opname]  = MatrixElements<S>(fdata, diag); break;
       case 'z':
-        coef.xi.read(fdata, P.coefchannels);
-        coef.zeta.read(fdata, P.coefchannels);
+        coef.xi.read(fdata, P.channels, P.coeffactor);
+        coef.zeta.read(fdata, P.channels, P.coeffactor);
         break;
       case 'Z':
-        coef.delta.read(fdata, P.coefchannels);
-        coef.kappa.read(fdata, P.coefchannels);
+        coef.delta.read(fdata, P.channels, P.coeffactor);
+        coef.kappa.read(fdata, P.channels, P.coeffactor);
         break;
       case 'X':
-        coef.xiR.read(fdata, P.coefchannels);
-        coef.zetaR.read(fdata, P.coefchannels);
+        coef.xiR.read(fdata, P.channels, P.coeffactor);
+        coef.zetaR.read(fdata, P.channels, P.coeffactor);
         break;
       case 'T':
-        coef.ep.read(fdata, P.coefchannels);
-        coef.em.read(fdata, P.coefchannels);
-        coef.u0p.read(fdata, P.coefchannels);
-        coef.u0m.read(fdata, P.coefchannels);
+        coef.ep.read(fdata, P.channels, P.coeffactor);
+        coef.em.read(fdata, P.channels, P.coeffactor);
+        coef.u0p.read(fdata, P.channels, P.coeffactor);
+        coef.u0m.read(fdata, P.channels, P.coeffactor);
         break;
       default: throw std::invalid_argument(fmt::format("Unknown block {} in data file.", ch));
       }

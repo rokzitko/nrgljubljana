@@ -75,7 +75,7 @@ class ShellTerms {
    void offdiag_spin(const std::size_t fnr, const bool up, const std::size_t i, const std::size_t j, const std::size_t ch,
                      const t_coef factor) const {
      const auto c = chan(ch);
-     const t_coef xi = !polarized ? coef.xi(N, c) : (up ? coef.xiUP(N, c) : coef.xiDOWN(N, c));
+     const t_coef xi = !polarized ? coef.xi(N, c) : coef.xi(N, c, up ? SpinBlock::up : SpinBlock::down);
      hop(i, j, c, fnr, factor * xi);
    }
    // OFFDIAG_MIX, RUNGHOP: channel-mixing terms (QS with rungs)
@@ -98,7 +98,7 @@ class ShellTerms {
    // DIAG_UP, DIAG_DOWN: spin-resolved on-site energy in polarized chains (PP); j is not used
    void diag_spin(const bool up, const std::size_t i, [[maybe_unused]] const std::size_t j, const std::size_t ch, const double number) const {
      const auto c = chan(ch);
-     sym.diag_function_half(step, i, number, up ? coef.zetaUP(N + 1, c) : coef.zetaDOWN(N + 1, c), h, qq);
+     sym.diag_function_half(step, i, number, coef.zeta(N + 1, c, up ? SpinBlock::up : SpinBlock::down), h, qq);
    }
    // ISOSPINX: on-site pairing delta; the factor 2 is due to the definition of the isospin as 1/2 of the pairing operator
    void isospinx(const std::size_t i, const std::size_t j, const std::size_t ch, const t_coef factor) const {

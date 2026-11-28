@@ -54,7 +54,7 @@ class BaseSpectrum {
    // Calculate (finite temperature) spectral function 1/Pi Im << op1^\dag(t) op2(0) >>. Required spin direction is
    // determined by 'SPIN'. For SPIN=0 both spin direction are equivalent. For QSZ, we need to differentiate the two.
     void calc(const Step &step, const DiagInfo<S> &diag,
-              const DensMatElements<S> &rho, const DensMatElements<S> &rhoFDM, const Stats<S> &stats, const Symmetry<S> *Sym, const Params &P) {
+              const DensMatElements<S> &rho, const DensMatElements<S> &rhoFDM, const Stats<S> &stats, const Symmetry<S> &Sym, const Params &P) {
       algo->begin(step);
       const auto & rho_here = algo->rho_type() == "rhoFDM" ? rhoFDM : rho;
       for (const auto &[II, op1_mat] : op1) {
@@ -62,7 +62,7 @@ class BaseSpectrum {
         const auto op2_it = op2.find(II);
         if (op2_it == op2.end()) continue;
         if (!cf(Ij, Ii, spin)) continue;
-        if (!Sym->project_subspace(Ii, P.project) || !Sym->project_subspace(Ij, P.project)) continue;
+        if (!Sym.project_subspace(Ii, P.project) || !Sym.project_subspace(Ij, P.project)) continue;
         const auto diagi = diag.find(Ii);
         const auto diagj = diag.find(Ij);
         if (diagi == diag.end() || diagj == diag.end()) continue;

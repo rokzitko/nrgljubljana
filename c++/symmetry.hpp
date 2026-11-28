@@ -341,7 +341,7 @@ class Symmetry {
      } else {
        const auto [N, M] = step.NM();
        for (auto i = 0; i < P.coeffactor; i++) {
-         const auto index = M + P.channels * i;
+         const auto index = coef.xi.index(M, static_cast<SpinBlock>(i)); // spin block i of the active channel
          std::cout << "[" << index << "]"
            << " xi(" << N << ")=" << coef.xi(N, index) << " zeta(" << N+1 << ")=" << coef.zeta(N+1, index) << std::endl;
        }

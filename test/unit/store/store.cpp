@@ -46,7 +46,7 @@ TEST(Store, ThermoAndBackiterBuildersKeepExpectedMetadata) { // NOLINT
   Params P;
   setup_P_clean(P);
   auto SymSP = setup_Sym<double>(P);
-  auto *Sym = SymSP.get();
+  auto &Sym = *SymSP;
   auto diag = setup_diag_clean(P, Sym);
   SubspaceStructure substruct{diag, Sym};
 

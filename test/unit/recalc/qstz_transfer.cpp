@@ -94,7 +94,7 @@ TEST(QstzTransfer, NamedRecalcBothSpinSigns) {
   for (const auto &I : targets) previous[sym->ancestor(I, 0)] = NRG::Eigen<double>(std::vector<double>{0.0}, 1.0);
   for (const auto &I : {accidental_zero.first, accidental_zero.second}) previous[I] = NRG::Eigen<double>(std::vector<double>{0.0}, 1.0);
   for (const auto &I : targets) {
-    sub[I] = SubspaceDimensions(I, sym->ancestors(I), previous, sym.get());
+    sub[I] = SubspaceDimensions(I, sym->ancestors(I), previous, *sym);
     ASSERT_EQ(sub.at(I).rmax(0), 1u);
     diag[I] = NRG::Eigen<double>(std::vector<double>(sub.at(I).total(), 0.0), 1.0);
     split_in_blocks_Eigen(diag.at(I), sub.at(I)); // identity eigenvectors
@@ -168,7 +168,7 @@ TEST(QstzTransfer, NamedRecalcBothSpinSigns) {
     }
     if (effective == 0) {
       // The same iteration must still generate Wilson matrices for every transfer and spin branch.
-      recalc_irreducible(step, diag, sub, ops.opch, sym.get(), mt, P);
+      recalc_irreducible(step, diag, sub, ops.opch, *sym, mt, P);
       const auto &wilson = ops.opch.at(0).at(0);
       ASSERT_EQ(wilson.size(), 6u);
       for (const auto &[key, block] : dense) EXPECT_TRUE((wilson.at(key).array() != 0.0).any()) << key.second;

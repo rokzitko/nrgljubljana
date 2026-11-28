@@ -17,7 +17,7 @@ using namespace NRG;
 TEST(Coef, parse) { // NOLINT
   Params P;
   auto SymSP = setup_Sym<double>(P);
-  auto Sym = SymSP.get();
+  auto &Sym = *SymSP;
   auto diag = setup_diag_clean<double>(P, Sym);
   Coef<double> coef(P);
   std::string str = 
@@ -29,8 +29,8 @@ TEST(Coef, parse) { // NOLINT
     "0.e-998\n";
   std::istringstream ss(str);
   EXPECT_EQ(P.coefchannels, 1);
-  coef.xi.read(ss, P.coefchannels);
-  coef.zeta.read(ss, P.coefchannels);
+  coef.xi.read(ss, P.channels, P.coeffactor);
+  coef.zeta.read(ss, P.channels, P.coeffactor);
 
   EXPECT_EQ(coef.xi.nr_tabs(), 1);
   EXPECT_EQ(coef.zeta.nr_tabs(), 1);

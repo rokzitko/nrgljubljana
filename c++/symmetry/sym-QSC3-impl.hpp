@@ -21,7 +21,7 @@ class SymmetryQSC3 : public SymC3<SC> {
      initInvar({
         {"Q", additive},  // charge
         {"SS", additive}, // spin
-        {"P", mod3}       // C_3 rep
+        {"C3", mod3}       // C_3 rep
      });
    }
 
@@ -34,7 +34,7 @@ class SymmetryQSC3 : public SymC3<SC> {
 
   bool triangle_inequality(const Invar &I1, const Invar &I2, const Invar &I3) const override {
     return u1_equality(I1.get("Q"), I2.get("Q"), I3.get("Q")) && su2_triangle_inequality(I1.get("SS"), I2.get("SS"), I3.get("SS"))
-       && c3_equality(I1.get("P"), I2.get("P"), I3.get("P"));
+       && c3_equality(I1.get("C3"), I2.get("C3"), I3.get("C3"));
   }
 
   void load() override {
@@ -45,13 +45,13 @@ class SymmetryQSC3 : public SymC3<SC> {
 
   double dynamicsusceptibility_factor(const Invar &Ip, const Invar &I1) const override {
     check_diff(Ip, I1, "Q", 0);
-    check_diff(Ip, I1, "P", 0);
+    check_diff(Ip, I1, "C3", 0);
     return su2_triplet_factor(Ip.get("SS"), I1.get("SS"));
   }
 
   double specdens_factor(const Invar &Ip, const Invar &I1) const override {
     check_diff(Ip, I1, "Q", 1);
-    check_diff(Ip, I1, "P", 0); // only P=0 implemented
+    check_diff(Ip, I1, "C3", 0); // only P=0 implemented
     return su2_doublet_factor(Ip.get("SS"), I1.get("SS"));
   }
 

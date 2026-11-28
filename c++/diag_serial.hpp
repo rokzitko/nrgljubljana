@@ -22,7 +22,7 @@ template<scalar S>
 class DiagSerial : public DiagEngine<S> {
 public:
    DiagInfo<S> diagonalisations(const Step &step, const Opch<S> &opch, const Coef<S> &coef, const DiagInfo<S> &diagprev, const Output<S> &output,
-                                const std::vector<Invar> &tasks, const DiagParams &DP, const Symmetry<S> *Sym, const Params &P) {
+                                const std::vector<Invar> &tasks, const DiagParams &DP, const Symmetry<S> &Sym, const Params &P) {
      DiagInfo<S> diagnew;
      const auto tasks_by_size = tasks_descending_by_subspace_dimension(tasks, diagprev, Sym);
      for (const auto &[dim, I]: tasks_by_size) {

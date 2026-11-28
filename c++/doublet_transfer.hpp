@@ -56,7 +56,7 @@ Mask infer(const std::string &name, const MatrixElements<S> &seed) {
   for (const auto &[key, mat] : seed) {
     if (!(mat.array() != S{}).any()) continue; // exact, including subnormal real or imaginary components
     const auto delta = [&bra = key.first, &ket = key.second](const char *qn) { return std::int64_t(bra.get(qn)) - ket.get(qn); };
-    const auto dq = delta("Q"), dsz = delta("SZ"), dtz = delta("TZ");
+    const auto dq = delta("Q"), dsz = delta("SSZ"), dtz = delta("TZ");
     const auto pair = bit(dsz, dtz);
     if (dq != 1 || pair == none)
       throw std::invalid_argument(fmt::format("QSZTZ doublet {}: unexpected nonzero transfer (dQ={}, dSZ={}, dTZ={}) (bra - ket)", name, dq, dsz, dtz));

@@ -20,7 +20,7 @@ class SymmetrySPSU2C3 : public SymC3<SC> {
    SymmetrySPSU2C3(const Params &P) : SymC3<SC>(P, {td::su2_z_square("<Sz^2>", "SS")}, Invar(1,0)) {
      initInvar({
         {"SS", additive}, // spin
-        {"P", mod3}       // C_3 rep
+        {"C3", mod3}       // C_3 rep
      });
    }
 
@@ -29,7 +29,7 @@ class SymmetrySPSU2C3 : public SymC3<SC> {
   bool Invar_allowed(const Invar &I) const override { return I.get("SS") > 0; }
 
   bool triangle_inequality(const Invar &I1, const Invar &I2, const Invar &I3) const override {
-    return su2_triangle_inequality(I1.get("SS"), I2.get("SS"), I3.get("SS")) && c3_equality(I1.get("P"), I2.get("P"), I3.get("P"));
+    return su2_triangle_inequality(I1.get("SS"), I2.get("SS"), I3.get("SS")) && c3_equality(I1.get("C3"), I2.get("C3"), I3.get("C3"));
   }
 
   void load() override {

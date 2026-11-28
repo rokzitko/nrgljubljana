@@ -57,9 +57,6 @@
 #include <cstring>
 #include <unistd.h>
 
-#include <boost/range/irange.hpp>
-#include <boost/range/adaptor/map.hpp>
-#include <boost/optional.hpp>
 
 // Serialization support (used for storing to files and for MPI)
 #include <boost/archive/binary_iarchive.hpp>
@@ -138,21 +135,21 @@ private:
   void prepare_rho(const DiagInfo<S> &diag) {
     Step step{P, RUNTYPE::NRG};
     step.set_last();
-    auto rho = init_rho(step, diag, Sym.get(), P);
+    auto rho = init_rho(step, diag, *Sym, P);
     rho.save(step.lastndx(), P, fn_rho);
-    calc_densitymatrix(rho, store_all, Sym.get(), mt, P);
+    calc_densitymatrix(rho, store_all, *Sym, mt, P);
   }
 
   void prepare_rhoFDM() {
     Step step{P, RUNTYPE::NRG};
     step.set_last();
-    calc_ZnD(store, stats, Sym.get(), P);
+    calc_ZnD(store, stats, *Sym, P);
     if (P.logletter('w'))
       report_ZnD(stats, P);
-    fdm_thermodynamics(store, stats, Sym.get(), P.T, P.fdm_cutoff);
+    fdm_thermodynamics(store, stats, *Sym, P.T, P.fdm_cutoff);
     auto rhoFDM = init_rho_FDM(step.lastndx(), store, stats, Sym->multfnc(), P.T, P.checkrho);
     rhoFDM.save(step.lastndx(), P, fn_rhoFDM);
-    calc_fulldensitymatrix(step, rhoFDM, store, store_all, stats, Sym.get(), mt, P);
+    calc_fulldensitymatrix(step, rhoFDM, store, store_all, stats, *Sym, mt, P);
   }
 
   void run_dm_phase(const Operators<S> &operators_seed, const Coef<S> &coef_seed, const DiagInfo<S> &diag_seed) {
@@ -174,10 +171,10 @@ private:
     // Pre-iteration TD calculation.
     Step step{P, runtype};
     if (step.nrg() && P.calc0)
-      docalc0(step, operators, diag, stats, output, oprecalc, Sym.get(), mt, P);
+      docalc0(step, operators, diag, stats, output, oprecalc, *Sym, mt, P);
 
     // Main iteration loop.
-    diag = nrg_loop(step, operators, coef, stats, std::move(diag), output, store, store_all, oprecalc, Sym.get(), eng.get(), mt, P);
+    diag = nrg_loop(step, operators, coef, stats, std::move(diag), output, store, store_all, oprecalc, *Sym, eng.get(), mt, P);
 
     // Per-phase finalization.
     color_print(P.pretty_out, fmt::emphasis::bold | fg(fmt::color::red), FMT_STRING("\nTotal energy: {:.18}\n"), stats.total_energy);

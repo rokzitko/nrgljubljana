@@ -101,10 +101,10 @@ class SymmetryQSZ : public SymField<SC> {
          add_hopping<SC>(*this, step, offdiag[sch], ch, 0, coef.xi(N, ch), h, qq, In_, opch);
          add_number<SC>(*this, step, *shell, sch, std::nullopt, coef.zeta(N + 1, ch), h, qq);
        } else {
-         add_hopping<SC>(*this, step, offdiag_spin[sch][0], ch, 0, coef.xiUP(N, ch), h, qq, In_, opch);
-         add_hopping<SC>(*this, step, offdiag_spin[sch][1], ch, 0, coef.xiDOWN(N, ch), h, qq, In_, opch);
-         add_number<SC>(*this, step, *shell, sch, Spin::up, coef.zetaUP(N + 1, ch), h, qq);
-         add_number<SC>(*this, step, *shell, sch, Spin::down, coef.zetaDOWN(N + 1, ch), h, qq);
+         add_hopping<SC>(*this, step, offdiag_spin[sch][0], ch, 0, coef.xi(N, ch, SpinBlock::up), h, qq, In_, opch);
+         add_hopping<SC>(*this, step, offdiag_spin[sch][1], ch, 0, coef.xi(N, ch, SpinBlock::down), h, qq, In_, opch);
+         add_number<SC>(*this, step, *shell, sch, Spin::up, coef.zeta(N + 1, ch, SpinBlock::up), h, qq);
+         add_number<SC>(*this, step, *shell, sch, Spin::down, coef.zeta(N + 1, ch, SpinBlock::down), h, qq);
        }
      }
      if (P.rungs) {

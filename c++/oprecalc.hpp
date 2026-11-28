@@ -56,7 +56,7 @@ class Oprecalc {
    // Spectral densities
     struct SL : public speclist<S> {
       void calc(const Step &step, const DiagInfo<S> &diag, DensMatElements<S> &rho, DensMatElements<S> &rhoFDM,
-                const Stats<S> &stats, MemTime &mt_, const Symmetry<S> *Sym_, const Params &P_) {
+                const Stats<S> &stats, MemTime &mt_, const Symmetry<S> &Sym_, const Params &P_) {
         const auto section_timing = mt_.time_it("spec");
         for (auto &i : *this) i.calc(step, diag, rho, rhoFDM, stats, Sym_, P_);
       }
@@ -253,7 +253,7 @@ void recalc_irreducible(const Step &step,
                         const DiagInfo<S> &diag,
                         const SubspaceStructure &substruct,
                         Opch<S> &opch,
-                        const Symmetry<S> *Sym,
+                        const Symmetry<S> &Sym,
                         MemTime &mt,
                         const Params &P) {
   const auto section_timing = mt.time_it("recalc f");
@@ -273,7 +273,7 @@ void recalc_irreducible(const Step &step,
               for (const auto block : range0(eig.U.size())) remaining -= scope.register_matrix(eig.U.get(block), remaining);
             }
           }
-          opch = Sym->recalc_irreduc(step, diag);
+          opch = Sym.recalc_irreduc(step, diag);
           return;
         } catch (const CudaMultOutOfMemory &e) {
           // The scope and unpublished result have unwound. Don't mask an unrelated CUDA error.
@@ -284,15 +284,15 @@ void recalc_irreducible(const Step &step,
       }
     }
 #endif
-    opch = Sym->recalc_irreduc(step, diag);
+    opch = Sym.recalc_irreduc(step, diag);
   } else {
     const auto [N, M] = step.NM();
     for (const auto i: range0(size_t(P.channels)))
       if (i == M) {
-        opch[i] = Sym->recalc_irreduc_substeps(step, diag, i);
+        opch[i] = Sym.recalc_irreduc_substeps(step, diag, i);
       } else {
         for (const auto j: range0(size_t(P.perchannel)))
-          opch[i][j] = Sym->recalc_doublet(diag, substruct, opch[i][j]);
+          opch[i][j] = Sym.recalc_doublet(diag, substruct, opch[i][j]);
       }
   }
 }

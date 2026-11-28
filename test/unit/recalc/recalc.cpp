@@ -25,11 +25,11 @@ DiagInfo<double> one_state_diag(const std::initializer_list<Invar> sectors) {
   return diag;
 }
 
-SubspaceStructure empty_ancestor_subspaces(const DiagInfo<double> &diag, const Symmetry<double> *Sym) {
+SubspaceStructure empty_ancestor_subspaces(const DiagInfo<double> &diag, const Symmetry<double> &Sym) {
   const DiagInfo<double> empty_previous_shell;
   SubspaceStructure substruct;
   for (const auto &I : diag.subspaces())
-    substruct[I] = SubspaceDimensions{I, Sym->ancestors(I), empty_previous_shell, Sym};
+    substruct[I] = SubspaceDimensions{I, Sym.ancestors(I), empty_previous_shell, Sym};
   return substruct;
 }
 
@@ -133,7 +133,7 @@ void check_triplet_recalc(const TripletEndpoint &e, const Scalar amplitude) {
   for (const auto &I : {IN1, INp}) previous[I] = NRG::Eigen<Scalar>(std::vector<double>{0.0}, 1.0);
   SubspaceStructure substruct;
   for (const auto &I : {I1, Ip}) {
-    auto &sub = substruct[I] = SubspaceDimensions{I, Sym->ancestors(I), previous, Sym.get()};
+    auto &sub = substruct[I] = SubspaceDimensions{I, Sym->ancestors(I), previous, *Sym};
     ASSERT_GT(sub.total(), 0);
     diag[I] = NRG::Eigen<Scalar>(std::vector<double>(sub.total(), 0.0), 1.0); // Identity eigenvectors.
     split_in_blocks_Eigen(diag.at(I), sub);
@@ -177,7 +177,7 @@ INSTANTIATE_TEST_SUITE_P(recalc, TripletEndpoints, ::testing::Values(
 TEST(recalc, split_in_blocks_Eigen) { // NOLINT
   Params P;
   auto SymSP = setup_Sym<double>(P);
-  auto Sym = SymSP.get();
+  auto &Sym = *SymSP;
   auto diag = setup_diag(P, Sym);
 #ifdef DISABLED_DUE_TO_ISSUES
   SubspaceStructure substruct{diag, Sym};
@@ -188,7 +188,7 @@ TEST(recalc, split_in_blocks_Eigen) { // NOLINT
 TEST(recalc, h5save_blocks_skips_zero_width_ancestors) { // NOLINT
   Params P;
   const auto SymSP = setup_Sym<double>(P);
-  auto *Sym = SymSP.get();
+  auto &Sym = *SymSP;
   const auto previous = setup_diag<double>(P, Sym);
   const SubspaceStructure substruct(previous, Sym);
   DiagInfo<double> diag;
@@ -224,7 +224,7 @@ TEST(recalc, SPSU2LR_operator_ranks) { // NOLINT
   const auto Sym = set_symmetry<double>(P, "SPSU2LR", 2);
   const Invar center(5, 1);
   const auto diag = one_state_diag({center, Invar(4, 1), Invar(6, 1), Invar(3, 1), Invar(7, 1)});
-  const auto substruct = empty_ancestor_subspaces(diag, Sym.get());
+  const auto substruct = empty_ancestor_subspaces(diag, *Sym);
   const MatrixElements<double> old;
 
   const auto singlet = Sym->recalc_singlet(diag, substruct, old, 1);
@@ -245,7 +245,7 @@ TEST(recalc, SPU1LR_doublet_preserves_parity) { // NOLINT
   const auto Sym = set_symmetry<double>(P, "SPU1LR", 2);
   const Invar center(5, 1);
   const auto diag = one_state_diag({center, Invar(4, 1), Invar(6, 1)});
-  const auto substruct = empty_ancestor_subspaces(diag, Sym.get());
+  const auto substruct = empty_ancestor_subspaces(diag, *Sym);
 
   const auto doublet = Sym->recalc_doublet(diag, substruct, {});
   expect_block(doublet, center, Invar(4, 1));
@@ -257,7 +257,7 @@ TEST(recalc, SPSU2T_doublet_rank) { // NOLINT
   const auto Sym = set_symmetry<double>(P, "SPSU2T", 3);
   const Invar center(5, 3);
   const auto diag = one_state_diag({center, Invar(4, 2), Invar(6, 2), Invar(4, 3), Invar(6, 3), Invar(4, 4), Invar(6, 4)});
-  const auto substruct = empty_ancestor_subspaces(diag, Sym.get());
+  const auto substruct = empty_ancestor_subspaces(diag, *Sym);
 
   const auto doublet = Sym->recalc_doublet(diag, substruct, {});
   for (const int ss : {4, 6})
@@ -270,7 +270,7 @@ TEST(recalc, DBLSU2_doublet_ranks) { // NOLINT
   const auto Sym = set_symmetry<double>(P, "DBLSU2", 2);
   const Invar center(5, 5);
   const auto diag = one_state_diag({center, Invar(4, 5), Invar(6, 5), Invar(5, 4), Invar(5, 6)});
-  const auto substruct = empty_ancestor_subspaces(diag, Sym.get());
+  const auto substruct = empty_ancestor_subspaces(diag, *Sym);
 
   const auto doublet = Sym->recalc_doublet(diag, substruct, {});
   expect_block(doublet, center, Invar(4, 5));
@@ -284,7 +284,7 @@ TEST(recalc, QSZTZ_triplet_components) { // NOLINT
   const auto Sym = set_symmetry<double>(P, "QSZTZ", 3);
   const Invar center(0, 5, 0);
   const auto diag = one_state_diag({center, Invar(0, 3, 0), Invar(0, 7, 0)});
-  const auto substruct = empty_ancestor_subspaces(diag, Sym.get());
+  const auto substruct = empty_ancestor_subspaces(diag, *Sym);
 
   const auto triplet = Sym->recalc_triplet(diag, substruct, {});
   expect_block(triplet, center, center);

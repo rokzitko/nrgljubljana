@@ -65,7 +65,7 @@ auto grand_canonical_Z(const double factor, const DiagInfo<S> &diag, MF mult) {
 // Calculate partial statistical sums, ZnD*, and the grand canonical Z (stats.ZZG), computed with respect to absolute
 // energies. calc_ZnD() must be called before the second NRG run.
 template<scalar S>
-void calc_ZnD(const ThermoStore<S> &store, Stats<S> &stats, const Symmetry<S> *Sym, const Params &P) {
+void calc_ZnD(const ThermoStore<S> &store, Stats<S> &stats, const Symmetry<S> &Sym, const Params &P) {
   const auto T = P.T;
   mpf_set_default_prec(FDM_MPF_PRECISION);
   for (const auto N : store.Nall()) {
@@ -75,8 +75,8 @@ void calc_ZnD(const ThermoStore<S> &store, Stats<S> &stats, const Symmetry<S> *S
     for (const auto &[I, ds] : store[N])
       for (const auto i : ds.all()) {
         my_mpf g, n;
-        mpf_set_d(g, Sym->mult(I) * std::exp(-ds.eig.values.abs_G(i)/T));     // abs_G >= 0.0
-        mpf_set_d(n, Sym->mult(I) * std::exp(-ds.eig.values.abs_zero(i)/T)); // abs_zero >= 0.0
+        mpf_set_d(g, Sym.mult(I) * std::exp(-ds.eig.values.abs_G(i)/T));     // abs_G >= 0.0
+        mpf_set_d(n, Sym.mult(I) * std::exp(-ds.eig.values.abs_zero(i)/T)); // abs_zero >= 0.0
         mpf_add(ZnDG, ZnDG, g);
         mpf_add(ZnDN, ZnDN, n);
       }
@@ -90,7 +90,7 @@ void calc_ZnD(const ThermoStore<S> &store, Stats<S> &stats, const Symmetry<S> *S
     my_mpf a;
     mpf_set(a, stats.ZnDG[N]);
     my_mpf b;
-    mpf_set_d(b, Sym->nr_combs());
+    mpf_set_d(b, Sym.nr_combs());
     mpf_pow_ui(b, b, store.Nend - N - 1);
     my_mpf c;
     mpf_mul(c, a, b);
@@ -99,7 +99,7 @@ void calc_ZnD(const ThermoStore<S> &store, Stats<S> &stats, const Symmetry<S> *S
   stats.ZZG = mpf_get_d(ZZG);
   nrglog('Z', "ZZG=" << HIGHPREC(stats.ZZG));
   for (const auto N : store.Nall()) {
-    const double w  = std::pow(Sym->nr_combs(), store.Nend - N - 1) / stats.ZZG; // ZZZ
+    const double w  = std::pow(Sym.nr_combs(), store.Nend - N - 1) / stats.ZZG; // ZZZ
     stats.wnfactor[N] = w; // These ratios enter the terms for the spectral function.
     stats.wn[N] = w * mpf_get_d(stats.ZnDG[N]); // This is w_n defined after Eq. (8) in the WvD paper.
   }
@@ -123,7 +123,7 @@ void report_ZnD(Stats<S> &stats, const Params &P) {
 // TO DO: use Boost.Multiprecision instead of low-level GMP calls
 // https://www.boost.org/doc/libs/1_72_0/libs/multiprecision/doc/html/index.html
 template<scalar S>
-void fdm_thermodynamics(const ThermoStore<S> &store, Stats<S> &stats, const Symmetry<S> *Sym, const double T,
+void fdm_thermodynamics(const ThermoStore<S> &store, Stats<S> &stats, const Symmetry<S> &Sym, const double T,
                         const double fdm_cutoff)
 {
   stats.Z_fdm = stats.ZZG*std::exp(-stats.GS_energy/T); // this is the true partition function
@@ -138,7 +138,7 @@ void fdm_thermodynamics(const ThermoStore<S> &store, Stats<S> &stats, const Symm
       for (const auto &[I, ds] : store[N])
         for (const auto i : ds.all()) {
           my_mpf weight;
-          mpf_set_d(weight, stats.wn[N] * Sym->mult(I) * std::exp(-ds.eig.values.abs_zero(i)/T));
+          mpf_set_d(weight, stats.wn[N] * Sym.mult(I) * std::exp(-ds.eig.values.abs_zero(i)/T));
           mpf_div(weight, weight, stats.ZnDN[N]);
           my_mpf e;
           mpf_set_d(e, ds.eig.values.abs_T(i));
@@ -176,13 +176,13 @@ void fdm_thermodynamics(const ThermoStore<S> &store, Stats<S> &stats, const Symm
 // member functions defined in symmetry.h
 template<scalar S>
 void calculate_TD(const Step &step, const DiagInfo<S> &diag, Stats<S> &stats,
-                  const Symmetry<S> *Sym, const Params &P, const double additional_factor = 1.0) {
+                  const Symmetry<S> &Sym, const Params &P, const double additional_factor = 1.0) {
   // Rescale factor for energies. The energies are expressed in units of omega_N, thus we need to appropriately
   // rescale them to calculate the Boltzmann weights at the temperature scale Teff (Teff=scale/betabar).
   const auto rescale_factor = step.TD_factor() * additional_factor;
-  const auto Z  = diag.trace([]([[maybe_unused]] double x) { return 1; }, rescale_factor, Sym->multfnc()); // partition function
-  const auto E  = diag.trace([](double x) { return x; },                  rescale_factor, Sym->multfnc()); // Tr[beta H]
-  const auto E2 = diag.trace([](double x) { return std::pow(x,2); },      rescale_factor, Sym->multfnc()); // Tr[(beta H)^2]
+  const auto Z  = diag.trace([]([[maybe_unused]] double x) { return 1; }, rescale_factor, Sym.multfnc()); // partition function
+  const auto E  = diag.trace([](double x) { return x; },                  rescale_factor, Sym.multfnc()); // Tr[beta H]
+  const auto E2 = diag.trace([](double x) { return std::pow(x,2); },      rescale_factor, Sym.multfnc()); // Tr[(beta H)^2]
   stats.Z = Z;
   nrglog('Z', "Z_td=" << stats.Z);
   stats.td.set("T",     step.Teff());
@@ -191,7 +191,7 @@ void calculate_TD(const Step &step, const DiagInfo<S> &diag, Stats<S> &stats,
   stats.td.set("C",     E2/Z - std::pow(E/Z,2)); // C/k_B=beta^2(<H^2>-<H>^2)
   stats.td.set("F",     -std::log(Z));           // F/(k_B T)=-ln(Z)
   stats.td.set("S",     E/Z+std::log(Z));        // S/k_B=beta<H>+ln(Z)
-  Sym->calculate_TD(step, diag, stats, rescale_factor);  // symmetry-specific calculation routine
+  Sym.calculate_TD(step, diag, stats, rescale_factor);  // symmetry-specific calculation routine
   stats.td.save_values();
 }
 
@@ -213,24 +213,24 @@ void calculate_spectral_and_expv_impl(const Step &step,
                                       const DiagInfo<S> &diag, // projected!
                                       const Operators<S> &operators,
                                       const BackiterStore &store_all, MemTime &mt,
-                                      const Symmetry<S> *Sym, const Params &P) {
+                                      const Symmetry<S> &Sym, const Params &P) {
   // Load the density matrices
   DensMatElements<S> rho, rhoFDM;
   if (step.dmnrg()) {
     if (P.need_rho()) {
       rho.load(step.ndx(), P, fn_rho, P.remove_consumed_files());
-      if (P.checkrho) check_trace_rho(rho, Sym->multfnc()); // Check if Tr[rho]=1, i.e. the normalization
+      if (P.checkrho) check_trace_rho(rho, Sym.multfnc()); // Check if Tr[rho]=1, i.e. the normalization
     }
     if (P.need_rhoFDM())
       rhoFDM.load(step.ndx(), P, fn_rhoFDM, P.remove_consumed_files());
   }
   // Calculate all spectral functions
-  calc_Z(step, stats, diag, Sym->multfnc(), P); // required for FT and CFS approaches
+  calc_Z(step, stats, diag, Sym.multfnc(), P); // required for FT and CFS approaches
   oprecalc.sl.calc(step, diag, rho, rhoFDM, stats, mt, Sym, P);
   // Calculate all expectation values
   if (step.nrg()) {
     const auto section_timing = mt.time_it("singlet");
-    measure_singlet(step.TD_factor(), stats, operators, Sym->multfnc(), diag, P);
+    measure_singlet(step.TD_factor(), stats, operators, Sym.multfnc(), diag, P);
     output.custom->field_values(step.Teff(), !P.silent); // cout_dump = !P.silent
     operators.dump_diagonal(P.dumpdiagonal);
     if (P.reportdiagonal)
@@ -238,7 +238,7 @@ void calculate_spectral_and_expv_impl(const Step &step,
   }
   if (step.dmnrg() && P.fdmexpv && step.N() == P.fdmexpvn) {
     const auto section_timing = mt.time_it("singlet fdm");
-    measure_singlet_fdm(step.N(), stats, operators, Sym->multfnc(), rhoFDM, store_all); // store_all required here!
+    measure_singlet_fdm(step.N(), stats, operators, Sym.multfnc(), rhoFDM, store_all); // store_all required here!
     output.customfdm->field_values(P.T);
   }
 }
@@ -247,11 +247,11 @@ template<scalar S>
 void calculate_spectral_and_expv(const Step &step, Stats<S> &stats, Output<S> &output, Oprecalc<S> &oprecalc,
                                  const DiagInfo<S> &diag_in, const Operators<S> &operators,
                                  const BackiterStore &store_all,
-                                 MemTime &mt, const Symmetry<S> *Sym, const Params &P) {
+                                 MemTime &mt, const Symmetry<S> &Sym, const Params &P) {
   if (P.project == ""s) {
      calculate_spectral_and_expv_impl(step, stats, output, oprecalc, diag_in, operators, store_all, mt, Sym, P);
    } else {
-     auto diag = Sym->project(diag_in, P.project);
+     auto diag = Sym.project(diag_in, P.project);
      calculate_spectral_and_expv_impl(step, stats, output, oprecalc, diag, operators, store_all, mt, Sym, P);
    }
 }
@@ -261,19 +261,19 @@ void calculate_spectral_and_expv(const Step &step, Stats<S> &stats, Output<S> &o
 template<scalar S>
 void perform_basic_measurements_impl(const Step &step,
                                      const DiagInfo<S> &diag, // projected!
-                                     const Symmetry<S> *Sym,
+                                     const Symmetry<S> &Sym,
                                      Stats<S> &stats,
                                      Output<S> &output,
                                      const Params &P) {
   const double rescaled_by = P.dumpenergiesunscaled ? step.scale() : 1.0;
   output.dump_energies(step.ndx(), diag, rescaled_by);      // "energies.nrg"
   output.dump_states(step.ndx(), diag, rescaled_by);        // "states.nrg"
-  output.annotated.dump(step, diag, stats, Sym->multfnc()); // "annotated.dat"
+  output.annotated.dump(step, diag, stats, Sym.multfnc()); // "annotated.dat"
   calculate_TD(step, diag, stats, Sym, P);                  // "td"
 }
 
 template<scalar S>
-void perform_basic_measurements(const Step &step, const DiagInfo<S> &diag_in, const Symmetry<S> *Sym,
+void perform_basic_measurements(const Step &step, const DiagInfo<S> &diag_in, const Symmetry<S> &Sym,
                                 Stats<S> &stats, Output<S> &output, const Params &P) {
   if (P.project == ""s) {
     perform_basic_measurements_impl(step, diag_in, Sym, stats, output, P);
@@ -281,7 +281,7 @@ void perform_basic_measurements(const Step &step, const DiagInfo<S> &diag_in, co
     // In this mode, basic measurements are performed after filtering! Thus all subspaces are retained for
     // building the new set of Hamiltonians for the NRG iterations, but only a subset is used for evaluating
     // physical properties.
-    auto diag = Sym->project(diag_in, P.project);
+    auto diag = Sym.project(diag_in, P.project);
     perform_basic_measurements_impl(step, diag, Sym, stats, output, P);
   }
 }

@@ -65,22 +65,22 @@ class SymmetryU1 : public Symmetry<SC> {
     const auto [N, M] = P.substeps ? step.NM() : std::pair{step.N(), std::size_t{0}};
     for (std::size_t sch = 0; sch < shell->channels(); ++sch) {
       const auto ch = P.substeps ? M : sch; // channel of the coefficients and of <||f||>
-      const t_coef xi_up = spin_dependent ? coef.xiUP(N, ch) : coef.xi(N, ch);
-      const t_coef xi_down = spin_dependent ? coef.xiDOWN(N, ch) : coef.xi(N, ch);
+      const t_coef xi_up = spin_dependent ? coef.xi(N, ch, SpinBlock::up) : coef.xi(N, ch);
+      const t_coef xi_down = spin_dependent ? coef.xi(N, ch, SpinBlock::down) : coef.xi(N, ch);
       add_hopping<SC>(*this, step, offdiag[sch][0], ch, fnr_up, xi_up, h, qq, In_, opch);     // f^dag_up a_up
       add_hopping<SC>(*this, step, offdiag[sch][1], ch, fnr_down, xi_down, h, qq, In_, opch); // f^dag_down a_down
       if (P.pol2x2) {
-        add_hopping<SC>(*this, step, offdiag[sch][1], ch, fnr_up, coef.xiUPDO(N, ch), h, qq, In_, opch);   // f^dag_up a_down
-        add_hopping<SC>(*this, step, offdiag[sch][0], ch, fnr_down, coef.xiDOUP(N, ch), h, qq, In_, opch); // f^dag_down a_up
+        add_hopping<SC>(*this, step, offdiag[sch][1], ch, fnr_up, coef.xi(N, ch, SpinBlock::updown), h, qq, In_, opch);   // f^dag_up a_down
+        add_hopping<SC>(*this, step, offdiag[sch][0], ch, fnr_down, coef.xi(N, ch, SpinBlock::downup), h, qq, In_, opch); // f^dag_down a_up
       }
       if (!spin_dependent) {
         add_number<SC>(*this, step, *shell, sch, std::nullopt, coef.zeta(N + 1, ch), h, qq);
       } else {
-        add_number<SC>(*this, step, *shell, sch, Spin::up, coef.zetaUP(N + 1, ch), h, qq);
-        add_number<SC>(*this, step, *shell, sch, Spin::down, coef.zetaDOWN(N + 1, ch), h, qq);
+        add_number<SC>(*this, step, *shell, sch, Spin::up, coef.zeta(N + 1, ch, SpinBlock::up), h, qq);
+        add_number<SC>(*this, step, *shell, sch, Spin::down, coef.zeta(N + 1, ch, SpinBlock::down), h, qq);
       }
       // a^dag_down a_up on the added site; the Hermitian conjugate is implied (upper triangle)
-      if (P.pol2x2) add_onsite<SC>(*this, step, spinflip[sch], coef.zetaDOUP(N + 1, ch), h, qq);
+      if (P.pol2x2) add_onsite<SC>(*this, step, spinflip[sch], coef.zeta(N + 1, ch, SpinBlock::downup), h, qq);
     }
   }
 

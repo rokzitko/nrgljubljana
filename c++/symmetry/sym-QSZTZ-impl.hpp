@@ -21,19 +21,19 @@ class SymmetryQSZTZ : public SymField<SC> {
  public:
    using Matrix = typename traits<SC>::Matrix;
    using t_matel = typename traits<SC>::t_matel;
-   SymmetryQSZTZ(const Params &P) : SymField<SC>(P, {td::sz("<Sz>", "SZ"), td::sz_square("<Sz^2>", "SZ"), td::mean("<Tz>", "TZ"), td::square("<Tz^2>", "TZ"), td::mean("<Q>", "Q"), td::square("<Q^2>", "Q")}, Invar(0,0,0), Invar(1,2,1)) {
+   SymmetryQSZTZ(const Params &P) : SymField<SC>(P, {td::sz("<Sz>", "SSZ"), td::sz_square("<Sz^2>", "SSZ"), td::mean("<Tz>", "TZ"), td::square("<Tz^2>", "TZ"), td::mean("<Q>", "Q"), td::square("<Q^2>", "Q")}, Invar(0,0,0), Invar(1,2,1)) {
      initInvar({
-        {"Q", additive},  // charge
-        {"SZ", additive}, // spin
-        {"TZ", additive}  // angular momentum
+        {"Q", additive},   // charge
+        {"SSZ", additive}, // 2S_z+1
+        {"TZ", additive}   // orbital T_z
      });
    }
 
    // Spin-resolved doublet spectra: the spin projection of the operator is the difference of the labels SZ (2S_z+1).
-   bool check_SPIN(const Invar &I1, const Invar &Ip, const int &SPIN) const override { return I1.get("SZ") - Ip.get("SZ") == SPIN; }
+   bool check_SPIN(const Invar &I1, const Invar &Ip, const int &SPIN) const override { return I1.get("SSZ") - Ip.get("SSZ") == SPIN; }
   size_t mult(const Invar &I) const override { return 1; }
   bool triangle_inequality(const Invar &I1, const Invar &I2, const Invar &I3) const override {
-    return u1_equality(I1.get("Q"), I2.get("Q"), I3.get("Q")) && u1_equality(I1.get("SZ"), I2.get("SZ"), I3.get("SZ"))
+    return u1_equality(I1.get("Q"), I2.get("Q"), I3.get("Q")) && u1_equality(I1.get("SSZ"), I2.get("SSZ"), I3.get("SSZ"))
        && u1_equality(I1.get("TZ"), I2.get("TZ"), I3.get("TZ"));
   }
   bool Invar_allowed(const Invar &I) const override { return true; }

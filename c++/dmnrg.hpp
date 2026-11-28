@@ -145,8 +145,8 @@ class DmnrgProfile {
 // F. B. Anders, A. Schiller, Phys. Rev. B 74, 245113 (2006).
 // R. Peters, Th. Pruschke, F. B. Anders, Phys. Rev. B 74, 245114 (2006).
 template<scalar S>
-auto init_rho(const Step &step, const DiagInfo<S> &diag_in, const Symmetry<S> *Sym, const Params &P) {
-  const auto mult = Sym->multfnc();
+auto init_rho(const Step &step, const DiagInfo<S> &diag_in, const Symmetry<S> &Sym, const Params &P) {
+  const auto mult = Sym.multfnc();
   if (P.project == ""s) {
     DensMatElements<S> rho;
     const auto Z = grand_canonical_Z(step.scT(), diag_in, mult);
@@ -155,7 +155,7 @@ auto init_rho(const Step &step, const DiagInfo<S> &diag_in, const Symmetry<S> *S
     if (P.checkrho) check_trace_rho(rho, mult);
     return rho;
   }
-  const auto diag = Sym->project(diag_in, P.project);
+  const auto diag = Sym.project(diag_in, P.project);
   DensMatElements<S> rho;
   const auto Z = grand_canonical_Z(step.scT(), diag, mult);
   for (const auto &[I, eig] : diag)
@@ -209,7 +209,7 @@ void cdmI(const size_t i,        // Subspace index
 // at the current iteration (N, rho)
 template<scalar S>
 auto calc_densitymatrix_iterN(const DiagInfo<S> &diag, const DensMatElements<S> &rho,
-                              const size_t N, const BackiterStore &store_all, const Symmetry<S> *Sym, const Params &P,
+                              const size_t N, const BackiterStore &store_all, const Symmetry<S> &Sym, const Params &P,
                               DmnrgProfile *profile = nullptr) {
   nrglog('D', "calc_densitymatrix_iterN N=" << N);
   DensMatElements<S> rhoPrev;
@@ -217,13 +217,13 @@ auto calc_densitymatrix_iterN(const DiagInfo<S> &diag, const DensMatElements<S> 
     const auto dim  = dimsub.kept();
     rhoPrev[I]      = zero_matrix<S>(dim);
     if (dim == 0) { if (profile != nullptr) profile->add_zero_dim(); continue; }
-    const auto ns = Sym->new_subspaces(I);
+    const auto ns = Sym.new_subspaces(I);
     for (const auto &[i, sub] : ns | ranges::views::enumerate) {
       const auto x = rho.find(sub);
       const auto y = diag.find(sub);
       if (x == rho.end()) { if (profile != nullptr) profile->add_missing_rho(); continue; }
       if (y == diag.end()) { if (profile != nullptr) profile->add_missing_diag(); continue; }
-      cdmI(i, sub, x->second, y->second, rhoPrev[I], N, double(Sym->mult(sub)) / double(Sym->mult(I)), store_all, P, profile);
+      cdmI(i, sub, x->second, y->second, rhoPrev[I], N, double(Sym.mult(sub)) / double(Sym.mult(I)), store_all, P, profile);
     }
   }
   return rhoPrev;
@@ -249,10 +249,10 @@ bool already_computed(const std::string &prefix, const Params &P) {
 // calc_densitymatrix() is called prior to starting the NRG procedure for the second time. Here we calculate the
 // shell-N density matrices for all iteration steps.
 template<scalar S>
-void calc_densitymatrix(DensMatElements<S> &rho, const BackiterStore &store_all, const Symmetry<S> *Sym,
+void calc_densitymatrix(DensMatElements<S> &rho, const BackiterStore &store_all, const Symmetry<S> &Sym,
                         MemTime &mt, const Params &P, const std::string filename = fn_rho) {
   if (P.resume && already_computed<S>(filename, P)) return;
-  if (P.checkrho) check_trace_rho(rho, Sym->multfnc()); // Must be 1.
+  if (P.checkrho) check_trace_rho(rho, Sym.multfnc()); // Must be 1.
   const auto section_timing = mt.time_it("DM");
   for (size_t N = P.Nmax - 1; N > P.Ninit; N--) {
     std::cout << "[DM] " << N << std::endl;
@@ -263,7 +263,7 @@ void calc_densitymatrix(DensMatElements<S> &rho, const BackiterStore &store_all,
     auto rhoPrev = calc_densitymatrix_iterN(diag_loaded, rho, N, store_all, Sym, P, &profile); // need store_all for backiteration!
     if (P.checkrho) {
       timer = DmnrgProfile::now();
-      check_trace_rho(rhoPrev, Sym->multfnc()); // Make sure rho is normalized to 1.
+      check_trace_rho(rhoPrev, Sym.multfnc()); // Make sure rho is normalized to 1.
       profile.add_trace(DmnrgProfile::elapsed(timer));
     }
     timer = DmnrgProfile::now();
@@ -308,25 +308,25 @@ auto calc_fulldensitymatrix_iterN(const Step &step, // only required for step::l
                                   const DiagInfo<S> &diag,
                                   const DensMatElements<S> &rhoFDM, // input
                                   const size_t N, const ThermoStore<S> &store, const BackiterStore &store_all, const Stats<S> &stats,
-                                  const Symmetry<S> *Sym, const Params &P,
+                                  const Symmetry<S> &Sym, const Params &P,
                                   DmnrgProfile *profile = nullptr) {
   nrglog('D', "calc_fulldensitymatrix_iterN N=" << N);
   DensMatElements<S> rhoDD;
   DensMatElements<S> rhoFDMPrev;
   if (!step.last(N)) {
     const auto timer = profile != nullptr && profile->enabled() ? DmnrgProfile::now() : DmnrgProfile::time_point{};
-    rhoDD = init_rho_FDM(N, store, stats, Sym->multfnc(), P.T, P.checkrho); // store here!
+    rhoDD = init_rho_FDM(N, store, stats, Sym.multfnc(), P.T, P.checkrho); // store here!
     if (profile != nullptr && profile->enabled()) profile->add_init(DmnrgProfile::elapsed(timer));
   }
   for (const auto &[I, ds] : store_all[N - 1]) { // loop over all subspaces at *previous* iteration, hence store_all here
-    const auto subs = Sym->new_subspaces(I);
+    const auto subs = Sym.new_subspaces(I);
     const auto dim  = ds.kept();
     rhoFDMPrev[I]   = zero_matrix<S>(dim);
     if (!dim) { if (profile != nullptr) profile->add_zero_dim(); continue; }
-    for (const auto i : Sym->combs()) {
+    for (const auto i : Sym.combs()) {
       const auto sub = subs[i];
       // DM construction for non-Abelian symmetries: must include the ratio of multiplicities as a coefficient.
-      const auto coef = double(Sym->mult(sub)) / double(Sym->mult(I));
+      const auto coef = double(Sym.mult(sub)) / double(Sym.mult(I));
       // Contribution from the KK sector.
       const auto x1 = rhoFDM.find(sub);
       const auto y = diag.find(sub);
@@ -355,7 +355,7 @@ auto calc_fulldensitymatrix_iterN(const Step &step, // only required for step::l
 
 template<scalar S>
 void calc_fulldensitymatrix(const Step &step, DensMatElements<S> &rhoFDM, const ThermoStore<S> &store, const BackiterStore &store_all, const Stats<S> &stats,
-                            const Symmetry<S> *Sym, MemTime &mt, const Params &P, const std::string &filename = fn_rhoFDM) {
+                            const Symmetry<S> &Sym, MemTime &mt, const Params &P, const std::string &filename = fn_rhoFDM) {
   if (P.resume && already_computed<S>(filename, P)) return;
   const auto section_timing = mt.time_it("FDM");
   for (size_t N = P.Nmax - 1; N > P.Ninit; N--) {
@@ -367,7 +367,7 @@ void calc_fulldensitymatrix(const Step &step, DensMatElements<S> &rhoFDM, const 
     auto rhoFDMPrev        = calc_fulldensitymatrix_iterN(step, diag_loaded, rhoFDM, N, store, store_all, stats, Sym, P, &profile);
     if (P.checkrho) {
       timer = DmnrgProfile::now();
-      const auto tr          = rhoFDMPrev.trace(Sym->multfnc());
+      const auto tr          = rhoFDMPrev.trace(Sym.multfnc());
       const auto expected    = std::accumulate(stats.wn.begin() + N, stats.wn.begin() + P.Nmax, 0.0);
       const auto diff        = (tr - expected) / expected;
       nrglog('w', "tr[rhoFDM(" << N << ")]=" << tr << " sum(wn)=" << expected << " diff=" << diff);

@@ -19,14 +19,14 @@ using namespace NRG;
 // Transfers are bra minus ket; do not derive them from the recalc table filenames.
 struct Transfer {
   int dsz, dtz;
-  Invar ket(const Invar &bra) const { return Invar(bra.get("Q") - 1, bra.get("SZ") - dsz, bra.get("TZ") - dtz); }
+  Invar ket(const Invar &bra) const { return Invar(bra.get("Q") - 1, bra.get("SSZ") - dsz, bra.get("TZ") - dtz); }
   unsigned bit() const { return qsztz_transfer::bit(dsz, dtz); }
 };
 constexpr std::array<Transfer, 6> branches{{{-1, -1}, {-1, 0}, {-1, 1}, {1, -1}, {1, 0}, {1, 1}}};
 constexpr unsigned all = 63;
 
 TEST(QsztzTransfer, ExactJointSupport) {
-  initInvar({{"Q", additive}, {"SZ", additive}, {"TZ", additive}});
+  initInvar({{"Q", additive}, {"SSZ", additive}, {"TZ", additive}});
   using S = std::complex<double>;
   const S tiny(0.0, std::numeric_limits<double>::denorm_min());
   const Invar bra(1, 3, -2);
@@ -57,7 +57,7 @@ TEST(QsztzTransfer, ExactJointSupport) {
 }
 
 TEST(QsztzTransfer, SparseInputAndDenseFallbacks) {
-  initInvar({{"Q", additive}, {"SZ", additive}, {"TZ", additive}});
+  initInvar({{"Q", additive}, {"SSZ", additive}, {"TZ", additive}});
   Params P;
   const Invar bra(1, 3, -2), active(0, 2, -1), zero(0, 4, -3), absent(0, 2, -2);
   DiagInfo<double> diag;
@@ -121,7 +121,7 @@ TEST(QsztzTransfer, NamedDispatchAllJointMasks) {
   for (const auto &I : targets) previous[sym->ancestor(I, 0)] = NRG::Eigen<double>(std::vector<double>{0.0}, 1.0);
   for (const auto &I : {accidental_zero.first, accidental_zero.second}) previous[I] = NRG::Eigen<double>(std::vector<double>{0.0}, 1.0);
   for (const auto &I : targets) {
-    sub[I] = SubspaceDimensions(I, sym->ancestors(I), previous, sym.get());
+    sub[I] = SubspaceDimensions(I, sym->ancestors(I), previous, *sym);
     ASSERT_EQ(sub.at(I).rmax(0), 1u);
     diag[I] = NRG::Eigen<double>(std::vector<double>(sub.at(I).total()), 1.0);
     split_in_blocks_Eigen(diag.at(I), sub.at(I)); // identity eigenvectors
@@ -177,7 +177,7 @@ TEST(QsztzTransfer, NamedDispatchAllJointMasks) {
       EXPECT_EQ(op.at(accidental_zero)(0, 0), branches.front().bit());
     }
     if (effective == 0u) {
-      recalc_irreducible(step, diag, sub, ops.opch, sym.get(), mt, P);
+      recalc_irreducible(step, diag, sub, ops.opch, *sym, mt, P);
       const auto &wilson = ops.opch.at(0).at(0);
       ASSERT_EQ(wilson.size(), branches.size());
       for (const auto &b : branches) EXPECT_TRUE((wilson.at({bra, b.ket(bra)}).array() != 0.0).any());

@@ -20,7 +20,7 @@ using namespace NRG;
 TEST(Operators, MatrixElements) { // NOLINT
   Params P;
   auto SymSP = setup_Sym<double>(P);
-  auto Sym = SymSP.get();
+  auto &Sym = *SymSP;
   auto diag = setup_diag<double>(P, Sym);
   {
     std::string str =
@@ -64,7 +64,7 @@ TEST(Operators, MatrixElements) { // NOLINT
 TEST(Operators, MatrixElementsRejectsDuplicateBlocks) { // NOLINT
   Params P;
   auto SymSP = setup_Sym<double>(P);
-  auto diag = setup_diag<double>(P, SymSP.get());
+  auto diag = setup_diag<double>(P, *SymSP);
   std::istringstream input(
     "2\n"
     "0 1 0 1\n"
@@ -91,7 +91,7 @@ Operators<S> valid_floquet_operators(const DiagInfo<S> &diag) {
 TEST(Operators, ValidatesFloquetModeOperator) { // NOLINT
   Params P;
   auto SymSP = setup_Sym<double>(P);
-  const auto diag = setup_diag<double>(P, SymSP.get());
+  const auto diag = setup_diag<double>(P, *SymSP);
   const auto operators = valid_floquet_operators(diag);
 
   const auto bounds = validate_floquet_mode_operator(diag, operators);
@@ -102,7 +102,7 @@ TEST(Operators, ValidatesFloquetModeOperator) { // NOLINT
 TEST(Operators, AcceptsZeroFloquetModeOperator) { // NOLINT
   Params P;
   auto SymSP = setup_Sym<double>(P);
-  const auto diag = setup_diag<double>(P, SymSP.get());
+  const auto diag = setup_diag<double>(P, *SymSP);
   auto operators = valid_floquet_operators(diag);
   for (auto &[sectors, matrix] : operators.ops.at("m")) matrix.setZero();
 
@@ -114,7 +114,7 @@ TEST(Operators, AcceptsZeroFloquetModeOperator) { // NOLINT
 TEST(Operators, RejectsInvalidFloquetModeContainers) { // NOLINT
   Params P;
   auto SymSP = setup_Sym<double>(P);
-  const auto diag = setup_diag<double>(P, SymSP.get());
+  const auto diag = setup_diag<double>(P, *SymSP);
   Operators<double> missing;
   EXPECT_THROW(validate_floquet_mode_operator(diag, missing), std::invalid_argument);
 
@@ -131,7 +131,7 @@ TEST(Operators, RejectsInvalidFloquetModeContainers) { // NOLINT
 TEST(Operators, RejectsInvalidFloquetModeBlocks) { // NOLINT
   Params P;
   auto SymSP = setup_Sym<double>(P);
-  const auto diag = setup_diag<double>(P, SymSP.get());
+  const auto diag = setup_diag<double>(P, *SymSP);
   auto missing = valid_floquet_operators(diag);
   missing.ops.at("m").erase(missing.ops.at("m").begin());
   EXPECT_THROW(validate_floquet_mode_operator(diag, missing), std::invalid_argument);
@@ -155,7 +155,7 @@ TEST(Operators, RejectsInvalidFloquetModeBlocks) { // NOLINT
 TEST(Operators, ValidatesComplexHermitianFloquetModeOperator) { // NOLINT
   Params P;
   auto SymSP = setup_Sym<std::complex<double>>(P);
-  const auto diag = setup_diag<std::complex<double>>(P, SymSP.get());
+  const auto diag = setup_diag<std::complex<double>>(P, *SymSP);
   auto operators = valid_floquet_operators(diag);
   const auto first = diag.begin()->first;
   auto &matrix = operators.ops.at("m").at(Twoinvar(first, first));
@@ -172,7 +172,7 @@ TEST(Operators, ValidatesComplexHermitianFloquetModeOperator) { // NOLINT
 TEST(Operators, Opch_empty) { // NOLINT
   Params P;
   auto SymSP = setup_Sym<double>(P);
-  auto Sym = SymSP.get();
+  auto &Sym = *SymSP;
   auto diag = setup_diag<double>(P, Sym);
   {
     auto o = Opch<double>(P);
@@ -186,9 +186,9 @@ TEST(Operators, Opch_empty) { // NOLINT
 TEST(Operators, Opch_clean) { // NOLINT
   Params P;
   auto SymSP = setup_Sym<double>(P);
-  auto Sym = SymSP.get();
+  auto &Sym = *SymSP;
   auto diag = setup_diag_clean<double>(P, Sym);
-  diag.states_report(Sym->multfnc());
+  diag.states_report(Sym.multfnc());
   std::string str =
     "f 0 0\n"
     "2\n"

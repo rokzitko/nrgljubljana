@@ -15,7 +15,7 @@ using namespace NRG;
 TEST(Subspaces, SubspaceStructure) { // NOLINT
   Params P;
   auto SymSP = setup_Sym<double>(P);
-  auto Sym = SymSP.get();
+  auto &Sym = *SymSP;
   auto diag = setup_diag(P, Sym);
   SubspaceStructure substruct{diag, Sym};
   TaskList tasklist{substruct, false};
@@ -29,7 +29,7 @@ TEST(Subspaces, SubspaceStructure) { // NOLINT
 TEST(Subspaces, SubspaceDimensions) { // NOLINT
   Params P;
   auto SymSP = setup_Sym<double>(P);
-  auto Sym = SymSP.get();
+  auto &Sym = *SymSP;
   auto diag = setup_diag3(P, Sym);
   Invar I(2,1);
   InvarVec ancestors = { Invar(0,1), Invar(1,2), Invar(2,1) }; // dims 2,3,4

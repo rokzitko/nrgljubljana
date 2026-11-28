@@ -2,6 +2,7 @@
 #define _store_hpp_
 
 #include <cstddef>
+#include <ranges>
 #include <vector>
 #include <map>
 #include <iostream>
@@ -9,8 +10,6 @@
 #include <fstream>
 #include <string>
 
-#include <boost/range/irange.hpp>
-#include <boost/range/adaptor/map.hpp>
 
 #include "invar.hpp"
 #include "eigen.hpp"
@@ -47,7 +46,7 @@ class ThermoSubs : public std::map<Invar, ThermoSub<S>> {
     }
     void h5save(H5Easy::File &fd, const std::string &name) const {
       const std::vector<int> dummy = {1};
-      for (const auto &I : *this | boost::adaptors::map_keys)
+      for (const auto &I : *this | std::views::keys)
         H5Easy::dump(fd, name+"/list/" + I.name(), dummy);
      for (const auto &[I, sub]: *this)
        sub.h5save(fd, name + "/data/" + I.name());
@@ -59,7 +58,7 @@ class ThermoStore : public std::vector<ThermoSubs<S>> {
  public:
     const size_t Nbegin, Nend; // range of valid indexes
     ThermoStore(const size_t Nbegin_, const size_t Nend_) : Nbegin(Nbegin_), Nend(Nend_) { this->resize(Nend); }
-    auto Nall() const { return boost::irange(Nbegin, Nend); }
+    auto Nall() const { return std::views::iota(Nbegin, Nend); }
     void dump_abs_G(std::ostream &F) const {
       for (const auto N : Nall()) {
         F << std::endl << "===== Iteration number: " << N+1 << std::endl; // mind the shift by 1
@@ -84,7 +83,7 @@ class ThermoStore : public std::vector<ThermoSubs<S>> {
     }
     void shift_abs_energies(const double GS_energy) {
       for (const auto N : Nall())
-        for (auto &ds : this->at(N) | boost::adaptors::map_values)
+        for (auto &ds : this->at(N) | std::views::values)
           ds.eig.subtract_GS_energy(GS_energy);
    }
    void h5save(H5Easy::File &fd, const std::string &name) const {
@@ -117,7 +116,7 @@ class BackiterStore : public std::vector<BackiterSubs> {
  public:
    const size_t Nbegin, Nend;
    BackiterStore(const size_t Nbegin_, const size_t Nend_) : Nbegin(Nbegin_), Nend(Nend_) { this->resize(Nend); }
-   auto Nall() const { return boost::irange(Nbegin, Nend); }
+   auto Nall() const { return std::views::iota(Nbegin, Nend); }
 };
 
 } // namespace

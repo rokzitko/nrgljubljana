@@ -58,9 +58,9 @@ using std::string_literals::operator""s;
 // Determine the ranges of index r
 template<scalar S>
 SubspaceDimensions::SubspaceDimensions(const Invar &I, const InvarVec &ancestors_, const DiagInfo<S> &diagprev,
-                                       const Symmetry<S> *Sym, const bool ignore_inequality) : ancestors(ancestors_) {
+                                       const Symmetry<S> &Sym, const bool ignore_inequality) : ancestors(ancestors_) {
   for (const auto &[i, anc] : ancestors_ | ranges::views::enumerate) {
-    const bool coupled = Sym->triangle_inequality(I, anc, Sym->QN_subspace(i));
+    const bool coupled = Sym.triangle_inequality(I, anc, Sym.QN_subspace(i));
     dims.push_back(coupled || ignore_inequality? diagprev.size_subspace(anc) : 0);
   }
   // The triangle inequality test here is *required*. There are cases where a candidate subspace exists (as generated
@@ -70,18 +70,18 @@ SubspaceDimensions::SubspaceDimensions(const Invar &I, const InvarVec &ancestors
 
 // Determine the structure of matrices in the new NRG shell
 template<scalar S>
-SubspaceStructure::SubspaceStructure(const DiagInfo<S> &diagprev, const Symmetry<S> *Sym) {
+SubspaceStructure::SubspaceStructure(const DiagInfo<S> &diagprev, const Symmetry<S> &Sym) {
   for (const auto &I : new_subspaces(diagprev, Sym))
-    (*this)[I] = SubspaceDimensions{I, Sym->ancestors(I), diagprev, Sym};
+    (*this)[I] = SubspaceDimensions{I, Sym.ancestors(I), diagprev, Sym};
 }
 
 // Subspaces for the new iteration
 template<scalar S>
-auto new_subspaces(const DiagInfo<S> &diagprev, const Symmetry<S> *Sym) {
+auto new_subspaces(const DiagInfo<S> &diagprev, const Symmetry<S> &Sym) {
   std::set<Invar> subspaces;
   for (const auto &I : diagprev.subspaces()) {
-    const auto all = Sym->new_subspaces(I);
-    const auto non_empty = all | ranges::views::filter([Sym](const auto &In) { return Sym->Invar_allowed(In); }) | ranges::to<std::vector>();
+    const auto all = Sym.new_subspaces(I);
+    const auto non_empty = all | ranges::views::filter([&Sym](const auto &In) { return Sym.Invar_allowed(In); }) | ranges::to<std::vector>();
     std::copy(non_empty.begin(), non_empty.end(), std::inserter(subspaces, subspaces.end()));
   }
   return subspaces;
@@ -89,8 +89,8 @@ auto new_subspaces(const DiagInfo<S> &diagprev, const Symmetry<S> *Sym) {
 
 template<scalar S>
 auto hamiltonian(const Step &step, const Invar &I, const Opch<S> &opch, const Coef<S> &coef,
-                 const DiagInfo<S> &diagprev, const Output<S> &output, const Symmetry<S> *Sym, const Params &P) {
-  const auto anc = Sym->ancestors(I);
+                 const DiagInfo<S> &diagprev, const Output<S> &output, const Symmetry<S> &Sym, const Params &P) {
+  const auto anc = Sym.ancestors(I);
   const SubspaceDimensions rm{I, anc, diagprev, Sym};
   const auto dim = rm.total();
   nrglog('i', std::endl << "Subspace (" << I << ") dim=" << dim); // skip a line
@@ -99,12 +99,12 @@ auto hamiltonian(const Step &step, const Invar &I, const Opch<S> &opch, const Co
     rm.info();
   }
   auto h = zero_matrix<S>(dim);
-  for (const auto i : Sym->combs()) {
+  for (const auto i : Sym.combs()) {
     const auto range = rm.view(i);
     for (const auto & [n, r] : range | ranges::views::enumerate)
       h(r,r) = P.nrg_step_scale_factor() * diagprev.at(anc[i]).values.corr(n); // H_{N+1}=\lambda^{1/2} H_N+\xi_N (hopping terms)
   }
-  Sym->make_matrix(h, step, rm, I, anc, opch, coef);  // Symmetry-type-specific matrix initialization steps
+  Sym.make_matrix(h, step, rm, I, anc, opch, coef);  // Symmetry-type-specific matrix initialization steps
   if (P.logletter('m')) dump_matrix(h);
   if (P.h5raw && (P.h5all || (P.h5last && step.last())) && P.h5ham) {
 #if NRG_ENABLE_APP_OPENMP
@@ -117,7 +117,7 @@ auto hamiltonian(const Step &step, const Invar &I, const Opch<S> &opch, const Co
 
 template<scalar S>
 auto load_or_compute_diag(const Step &step, const Operators<S> &operators, const Coef<S> &coef, Stats<S> &stats, const DiagInfo<S> &diagprev,
-                          Output<S> &output, const TaskList &tasklist, const Symmetry<S> *Sym, DiagEngine<S> *eng, MemTime &mt,
+                          Output<S> &output, const TaskList &tasklist, const Symmetry<S> &Sym, DiagEngine<S> *eng, MemTime &mt,
                           const Params &P, const double diagratio) {
   if (step.nrg()) {
     if (!P.resume_iteration(step.ndx())) {
@@ -195,9 +195,9 @@ inline double initial_diagratio_for_step(const Step &step, const Params &P) {
 template<scalar S>
 auto do_diag(const Step &step, Operators<S> &operators, const Coef<S> &coef, Stats<S> &stats, const DiagInfo<S> &diagprev,
              Output<S> &output, const TaskList &tasklist, const SubspaceStructure &substruct, Oprecalc<S> &oprecalc,
-             const Symmetry<S> *Sym, DiagEngine<S> *eng, MemTime &mt, const Params &P) {
+             const Symmetry<S> &Sym, DiagEngine<S> *eng, MemTime &mt, const Params &P) {
   step.infostring();
-  Sym->show_coefficients(step, coef);
+  Sym.show_coefficients(step, coef);
   double diagratio = initial_diagratio_for_step(step, P); // non-const
   DiagInfo<S> diag;
   while (true) {
@@ -211,7 +211,7 @@ auto do_diag(const Step &step, Operators<S> &operators, const Coef<S> &coef, Sta
       fix_diag_splittings(diag, P);
       if (P.floquet)
         prepare_floquet_for_truncation(step, operators, stats, diag, substruct, oprecalc, P);
-      truncate_prepare(step, diag, Sym->multfnc(), P);
+      truncate_prepare(step, diag, Sym.multfnc(), P);
       break;
     }
     catch (NotEnough &e) {
@@ -229,28 +229,28 @@ auto do_diag(const Step &step, Operators<S> &operators, const Coef<S> &coef, Sta
 
 // Operator sumrules
 template<scalar S, typename F> 
-auto norm(const MatrixElements<S> &m, const Symmetry<S> *Sym, F factor_fnc, const int SPIN) {
+auto norm(const MatrixElements<S> &m, const Symmetry<S> &Sym, F factor_fnc, const int SPIN) {
   weight_traits<S> sum{};
   for (const auto &[II, mat] : m) {
     const auto & [I1, Ip] = II;
-    if (!Sym->check_SPIN(I1, Ip, SPIN)) continue;
+    if (!Sym.check_SPIN(I1, Ip, SPIN)) continue;
     sum += factor_fnc(Ip, I1) * frobenius_norm(mat);
   }
   return 2.0 * sum.real(); // Factor 2: Tr[d d^\dag + d^\dag d] = 2 \sum_{i,j} A_{i,j}^2 !!
 }
 
 template<scalar S>
-void operator_sumrules(const Operators<S> &a, const Symmetry<S> *Sym) {
+void operator_sumrules(const Operators<S> &a, const Symmetry<S> &Sym) {
   // We check sum rules wrt some given spin (+1/2, by convention). For non-spin-polarized calculations, this is
   // irrelevant (0).
-  const int SPIN = Sym->isfield() ? 1 : 0;
+  const int SPIN = Sym.isfield() ? 1 : 0;
   for (const auto &[name, m] : a.opd)
-    std::cout << "norm[" << name << "]=" << norm(m, Sym, Sym->SpecdensFactorFnc(), SPIN) << std::endl;
+    std::cout << "norm[" << name << "]=" << norm(m, Sym, Sym.SpecdensFactorFnc(), SPIN) << std::endl;
   for (const auto &[name, m] : a.opq)
-    std::cout << "norm[" << name << "]=" << norm(m, Sym, Sym->SpecdensquadFactorFnc(), 0) << std::endl;
+    std::cout << "norm[" << name << "]=" << norm(m, Sym, Sym.SpecdensquadFactorFnc(), 0) << std::endl;
   for (const auto && [i, ch] : a.opch | ranges::views::enumerate)
     for (const auto && [j, m] : ch | ranges::views::enumerate)
-      std::cout << "norm[f," << i << "," << j << "]=" << norm(m, Sym, Sym->SpecdensFactorFnc(), SPIN) << std::endl;
+      std::cout << "norm[f," << i << "," << j << "]=" << norm(m, Sym, Sym.SpecdensFactorFnc(), SPIN) << std::endl;
 }
 
 template<scalar S>
@@ -264,7 +264,7 @@ void finalize_nrg_iteration_metadata(const Step &step, Stats<S> &stats, DiagInfo
 
 template<scalar S>
 void persist_nrg_iteration_outputs(const Step &step, Stats<S> &stats, DiagInfo<S> &diag, Output<S> &output,
-                                   const SubspaceStructure &substruct, const Symmetry<S> *Sym, Params &P) {
+                                   const SubspaceStructure &substruct, const Symmetry<S> &Sym, Params &P) {
   if ((P.dm || P.resume) && !diag.loaded_from_checkpoint())
     diag.save(step.ndx(), P, stats.Egs);
   perform_basic_measurements(step, diag, Sym, stats, output, P);
@@ -277,12 +277,12 @@ void persist_nrg_iteration_outputs(const Step &step, Stats<S> &stats, DiagInfo<S
 
 template<scalar S>
 void archive_iteration_state(const Step &step, const DiagInfo<S> &diag, const SubspaceStructure &substruct,
-                             ThermoStore<S> &store, BackiterStore &store_all, const Symmetry<S> *Sym, const Params &P) {
+                             ThermoStore<S> &store, BackiterStore &store_all, const Symmetry<S> &Sym, const Params &P) {
   store_all[step.ndx()] = BackiterSubs(diag, substruct);
   if (P.project == ""s) {
     store[step.ndx()] = ThermoSubs<S>(diag, step.last());
   } else {
-    const auto projected = Sym->project(diag, P.project);
+    const auto projected = Sym.project(diag, P.project);
     store[step.ndx()] = ThermoSubs<S>(projected, step.last());
   }
 }
@@ -290,7 +290,7 @@ void archive_iteration_state(const Step &step, const DiagInfo<S> &diag, const Su
 template<scalar S>
 void recalculate_and_measure(const Step &step, Operators<S> &operators, Stats<S> &stats, DiagInfo<S> &diag,
                              Oprecalc<S> &oprecalc, Output<S> &output, const SubspaceStructure &substruct,
-                             const BackiterStore &store_all, const Symmetry<S> *Sym, MemTime &mt, const Params &P) {
+                             const BackiterStore &store_all, const Symmetry<S> &Sym, MemTime &mt, const Params &P) {
   oprecalc.recalculate_operators(operators, step, diag, substruct, P);
   calculate_spectral_and_expv(step, stats, output, oprecalc, diag, operators, store_all, mt, Sym, P);
 }
@@ -302,7 +302,7 @@ void recalculate_and_measure(const Step &step, Operators<S> &operators, Stats<S>
 
 template<scalar S>
 void after_diag(const Step &step, Operators<S> &operators, Stats<S> &stats, DiagInfo<S> &diag, Output<S> &output,
-                const SubspaceStructure &substruct, ThermoStore<S> &store, BackiterStore &store_all, Oprecalc<S> &oprecalc, const Symmetry<S> *Sym,
+                const SubspaceStructure &substruct, ThermoStore<S> &store, BackiterStore &store_all, Oprecalc<S> &oprecalc, const Symmetry<S> &Sym,
                 MemTime &mt, Params &P) {
   nrglog('@', "after_diag()");
   if (step.nrg()) {
@@ -333,7 +333,7 @@ void after_diag(const Step &step, Operators<S> &operators, Stats<S> &stats, Diag
 // Perform one iteration step
 template<scalar S>
 auto iterate(const Step &step, Operators<S> &operators, const Coef<S> &coef, Stats<S> &stats, const DiagInfo<S> &diagprev,
-             Output<S> &output, ThermoStore<S> &store, BackiterStore &store_all, Oprecalc<S> &oprecalc, const Symmetry<S> *Sym, DiagEngine<S> *eng, MemTime &mt, Params &P) {
+             Output<S> &output, ThermoStore<S> &store, BackiterStore &store_all, Oprecalc<S> &oprecalc, const Symmetry<S> &Sym, DiagEngine<S> *eng, MemTime &mt, Params &P) {
   SubspaceStructure substruct{diagprev, Sym};
   TaskList tasklist{substruct, !P.silent}; // verbose = !P.silent
   if (P.h5raw && (P.h5all || (P.h5last && step.last())) && P.h5struct)
@@ -349,7 +349,7 @@ auto iterate(const Step &step, Operators<S> &operators, const Coef<S> &coef, Sta
 // Perform calculations with quantities from 'data' file
 template<scalar S>
 void docalc0(Step &step, const Operators<S> &operators, const DiagInfo<S> &diag0, Stats<S> &stats, Output<S> &output,
-             Oprecalc<S> &oprecalc, const Symmetry<S> *Sym, MemTime &mt, const Params &P) {
+             Oprecalc<S> &oprecalc, const Symmetry<S> &Sym, MemTime &mt, const Params &P) {
   step.set(P.Ninit - 1); // in the usual case with Ninit=0, this will result in N=-1
   std::cout << std::endl << "Before NRG iteration";
   std::cout << " (N=" << step.N() << ")" << std::endl;
@@ -361,7 +361,7 @@ void docalc0(Step &step, const Operators<S> &operators, const DiagInfo<S> &diag0
 
 template<scalar S>
 auto nrg_loop(Step &step, Operators<S> &operators, const Coef<S> &coef, Stats<S> &stats, DiagInfo<S> diag,
-              Output<S> &output, ThermoStore<S> &store, BackiterStore &store_all, Oprecalc<S> &oprecalc, const Symmetry<S> *Sym, DiagEngine<S> *eng, MemTime &mt, Params &P) {
+              Output<S> &output, ThermoStore<S> &store, BackiterStore &store_all, Oprecalc<S> &oprecalc, const Symmetry<S> &Sym, DiagEngine<S> *eng, MemTime &mt, Params &P) {
   for (step.init(); !step.end(); step.next())
     diag = iterate(step, operators, coef, stats, diag, output, store, store_all, oprecalc, Sym, eng, mt, P);
   step.set(step.lastndx());

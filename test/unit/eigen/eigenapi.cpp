@@ -1,4 +1,6 @@
 #include <string>
+#include <algorithm>
+#include <ranges>
 #include <sstream>
 #include <cmath>
 #include <cstddef>
@@ -40,11 +42,11 @@ TEST(Eigen, get) { // NOLINT
   EXPECT_EQ(e.getnrall(), 5);
   EXPECT_EQ(e.getnrkept(), 2);
   EXPECT_EQ(e.getnrdiscarded(), 3);
-  EXPECT_EQ(e.all(), range0(5));
-  EXPECT_EQ(e.kept(), range0(2));
-  EXPECT_EQ(e.discarded(), boost::irange(2,5) );
+  EXPECT_TRUE(std::ranges::equal(e.all(), range0(5)));
+  EXPECT_TRUE(std::ranges::equal(e.kept(), range0(2)));
+  EXPECT_TRUE(std::ranges::equal(e.discarded(), std::views::iota(2, 5)));
   EXPECT_EQ(e.getnrstored(), 5);
-  EXPECT_EQ(e.stored(), range0(5));
+  EXPECT_TRUE(std::ranges::equal(e.stored(), range0(5)));
 }
 
 using EVEC = evec_traits<double>;

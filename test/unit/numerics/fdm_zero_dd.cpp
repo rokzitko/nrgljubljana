@@ -1,7 +1,7 @@
 #include <complex>
+#include <ranges>
 #include <limits>
 #include <vector>
-#include <boost/range/irange.hpp>
 #include <gtest/gtest.h>
 #include "traits.hpp"
 #include "fdm_zero_dd.hpp"
@@ -9,7 +9,7 @@
 using namespace NRG;
 
 TEST(FdmZeroDD, RequiresExactZerosInBothDiscardedRanges) {
-  const auto d = boost::irange(1, 3), all = boost::irange(0, 3), empty = boost::irange(3, 3);
+  const auto d = std::views::iota(1, 3), all = std::views::iota(0, 3), empty = std::views::iota(3, 3);
   const std::vector<double> boltz{1, 0, -0.0}, energy{0, 1, 2};
   const EigenMatrix<double> op = EigenMatrix<double>::Ones(3, 3);
   const auto skip = [&](auto di, auto dj, const auto &bi, const auto &bj) {
@@ -28,7 +28,7 @@ TEST(FdmZeroDD, RequiresExactZerosInBothDiscardedRanges) {
 
 TEST(FdmZeroDD, UnsafePreproductsRetainOriginalLoop) {
   using Z = std::complex<double>;
-  const auto di = boost::irange(1, 3), dj = boost::irange(2, 4);
+  const auto di = std::views::iota(1, 3), dj = std::views::iota(2, 4);
   const std::vector<double> bi{1, 0, 0}, bj{1, 1, 0, 0}, ej{0, 0, 1, 2};
   std::vector<double> ei{0, 1, 2};
   const auto inf = std::numeric_limits<double>::infinity();

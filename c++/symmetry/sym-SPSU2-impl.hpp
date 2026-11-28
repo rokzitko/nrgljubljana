@@ -95,7 +95,7 @@ class SymmetrySPSU2 : public Symmetry<SC> {
     } else {
       const auto [N, M] = step.NM();
       for (auto i = 0; i < P.coeffactor; i++) {
-        const auto index = M + P.channels * i;
+        const auto index = coef.delta.index(M, static_cast<SpinBlock>(i));
         std::cout << "[" << index << "]"
           << " Delta(" << N+1 << ")=" << coef.delta(N+1, index) << " kappa(" << N << ")=" << coef.kappa(N, index) << std::endl;
       }

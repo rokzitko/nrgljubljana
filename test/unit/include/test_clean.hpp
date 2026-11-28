@@ -27,7 +27,7 @@ auto setup_P_clean(Params &P) {
 }
 
 template<typename S>
-auto setup_diag_clean(Params &P, [[maybe_unused]] Symmetry<S> *Sym)
+auto setup_diag_clean(Params &P, [[maybe_unused]] const Symmetry<S> &Sym)
 {
   std::string data =
       "-1 1\n"
@@ -46,7 +46,7 @@ auto setup_diag_clean(Params &P, [[maybe_unused]] Symmetry<S> *Sym)
 }
 
 template<typename S>
-auto setup_opch_clean(const Params &P, [[maybe_unused]] Symmetry<S> *Sym, const DiagInfo<S> &diag) {
+auto setup_opch_clean(const Params &P, [[maybe_unused]] const Symmetry<S> &Sym, const DiagInfo<S> &diag) {
   std::string str =
     "f 0 0\n"
     "2\n"
@@ -98,7 +98,7 @@ auto setup_coef_clean(const Params &P) {
     "0.e-999\n"
     "0.e-998\n";
   std::istringstream ss(str);
-  coef.xi.read(ss, P.coefchannels);
-  coef.zeta.read(ss, P.coefchannels);
+  coef.xi.read(ss, P.channels, P.coeffactor);
+  coef.zeta.read(ss, P.channels, P.coeffactor);
   return coef;
 }

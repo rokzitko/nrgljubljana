@@ -2,6 +2,7 @@
 #define _subspaces_hpp_
 
 #include <cstddef>
+#include <ranges>
 #include <iostream>
 #include <iterator>
 #include <map>
@@ -32,7 +33,7 @@ class SubspaceDimensions {
    SubspaceDimensions() = default;
    template<scalar S>
      SubspaceDimensions(const Invar &I, const InvarVec &ancestors, const DiagInfo<S> &diagprev,
-                        const Symmetry<S> *Sym, const bool ignore_inequality = false);
+                        const Symmetry<S> &Sym, const bool ignore_inequality = false);
    [[nodiscard]] auto combs() const { return dims.size(); } // number of subspaces
    [[nodiscard]] auto rmax(const size_t i) const { // subspace dimension
      my_assert(i < combs());
@@ -51,7 +52,7 @@ class SubspaceDimensions {
      return std::make_pair(offset(i1-1), rmax(i1-1));
    }
    [[nodiscard]] auto view(const size_t i) const { // index range in the Hamiltonian matrix // XXX: rename to range
-     return boost::irange(offset(i), offset(i)+rmax(i));
+     return std::views::iota(offset(i), offset(i)+rmax(i));
    }
    [[nodiscard]] auto view_mma(const size_t i) const {
      return view(i-1); // Mathematica uses 1-based indexing
@@ -99,7 +100,7 @@ class SubspaceDimensions {
 class SubspaceStructure : public std::map<Invar, SubspaceDimensions> {
  public:
    SubspaceStructure() = default;
-   template<scalar S> SubspaceStructure(const DiagInfo<S> &, const Symmetry<S> *);
+   template<scalar S> SubspaceStructure(const DiagInfo<S> &, const Symmetry<S> &);
    void dump(std::ostream &F = std::cout) const {
      for(const auto &[I, rm]: *this)
        F << "rmaxvals(" << I << ")=" << rm << " total=" << rm.total() << std::endl;
@@ -143,11 +144,11 @@ class TaskList {
 };
 
 template<scalar S>
-[[nodiscard]] auto tasks_descending_by_subspace_dimension(const std::vector<Invar> &tasks, const DiagInfo<S> &diagprev, const Symmetry<S> *Sym) {
+[[nodiscard]] auto tasks_descending_by_subspace_dimension(const std::vector<Invar> &tasks, const DiagInfo<S> &diagprev, const Symmetry<S> &Sym) {
   std::vector<std::pair<size_t, Invar>> tasks_by_size;
   tasks_by_size.reserve(tasks.size());
   for (const auto &I : tasks)
-    tasks_by_size.emplace_back(SubspaceDimensions{I, Sym->ancestors(I), diagprev, Sym}.total(), I);
+    tasks_by_size.emplace_back(SubspaceDimensions{I, Sym.ancestors(I), diagprev, Sym}.total(), I);
   std::sort(tasks_by_size.begin(), tasks_by_size.end(), std::greater<>());
   return tasks_by_size;
 }

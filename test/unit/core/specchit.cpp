@@ -104,7 +104,7 @@ TYPED_TEST(SpecChit, DispatchAndCurieNormalization) { // NOLINT
         P.chitp = temperature;
         calc_Z(step, stats, diag, Sym->multfnc(), P);
         EXPECT_DOUBLE_EQ(stats.Zchit, degeneracy);
-        spectra.sl.calc(step, diag, rho, rho, stats, mt, Sym.get(), P);
+        spectra.sl.calc(step, diag, rho, rho, stats, mt, *Sym, P);
       }
       spectra.sl.save();
       const double curie = ss == 2 ? 0.25 : 2.0 / 3.0;
@@ -166,7 +166,7 @@ TYPED_TEST(SpecChit, NonconservedLocalSpinLehmann) { // NOLINT
       const auto value = (q / 2.0 + temperature * (1.0 - q) / (2.0 * J)) / (1.0 + 3.0 * q);
       EXPECT_GT(std::abs(value - 0.25), 1e-3);
       expected.emplace_back(temperature, value);
-      spectra.sl.calc(step, diag, rho, rho, stats, mt, Sym.get(), P);
+      spectra.sl.calc(step, diag, rho, rho, stats, mt, *Sym, P);
     }
     spectra.sl.save();
     check_chit_output("spin-spin", expected);

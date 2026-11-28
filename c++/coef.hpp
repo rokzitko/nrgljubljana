@@ -41,24 +41,41 @@ public:
   }
 };
 
-// One table of discretization coefficients for each channel
+// Spin blocks of the coefficient tables. Without spin polarization there is one table per channel. For spin-polarized
+// conduction bands (P.polarized) the data file holds the tables of all channels for spin up, followed by those for
+// spin down; for the full 2x2 spin structure (P.pol2x2) these are followed by the spin-mixing tables up-down and
+// down-up. The number of blocks is P.coeffactor.
+enum class SpinBlock : size_t { up = 0, down = 1, updown = 2, downup = 3 };
+
+// One table of discretization coefficients for each channel (and spin block)
 template <scalar S, typename t_coef = coef_traits<S>>
 class set_of_coef_tables {
 private:
   using t_coef_vv = std::vector<coef_table<S>>;
   t_coef_vv tabs;
+  size_t nr_channels = 0;
 public:
   using t_ndx = typename coef_table<S>::t_ndx;
   using t_ch = typename t_coef_vv::size_type;
   [[nodiscard]] auto nr_tabs() const { return tabs.size(); }
-  void read(std::istream &fdata, const t_ch coefchannels) {
-    tabs.resize(coefchannels);
+  // Read the tables of 'channels' channels for each of 'blocks' spin blocks
+  void read(std::istream &fdata, const t_ch channels, const t_ch blocks = 1) {
+    nr_channels = channels;
+    tabs.resize(channels * blocks);
     for (auto &i : tabs) i.read_values(fdata);
   }
+  // Table number of channel ch in spin block b
+  [[nodiscard]] t_ch index(const t_ch ch, const SpinBlock b) const {
+    const auto alpha = ch + static_cast<t_ch>(b) * nr_channels;
+    my_assert(ch < nr_channels && alpha < tabs.size());
+    return alpha;
+  }
+  // Coefficient of table number alpha (the channel, if there is a single spin block)
   [[nodiscard]] auto operator()(const t_ndx N, const t_ch alpha) const {
     my_assert(alpha < tabs.size());
     return tabs[alpha].coef(N);
   }
+  [[nodiscard]] auto operator()(const t_ndx N, const t_ch ch, const SpinBlock b) const { return tabs[index(ch, b)].coef(N); }
   [[nodiscard]] auto max(const t_ch alpha) const {
     my_assert(alpha < tabs.size());
     return tabs[alpha].max();
@@ -95,21 +112,7 @@ public:
   set_of_coef_tables<S> ep, em;   // e_n coefficients
   set_of_coef_tables<S> u0p, u0m; // u_{0,m} coefficients
 
-  // Support for spin-polarized conduction bands. See also P.polarized. Hack: the total number of channels is
-  // doubled, the index runs from 0...2*P.channels-1. Numbers 0...P.channels-1 correspond to spin up, while
-  // P.channels...2*P.channels-1 correspond to spin down. Compare P.channels and P.coefchannels (which reflects the
-  // same convention in initial.m, i.e. CHANNELS vs. COEFCHANNELS).
-  [[nodiscard]] auto xiUP    (const t_ndx N, const t_ch ch) const { return xi  (N, ch); }
-  [[nodiscard]] auto xiDOWN  (const t_ndx N, const t_ch ch) const { return xi  (N, ch + P.channels); }
-  [[nodiscard]] auto zetaUP  (const t_ndx N, const t_ch ch) const { return zeta(N, ch); }
-  [[nodiscard]] auto zetaDOWN(const t_ndx N, const t_ch ch) const { return zeta(N, ch + P.channels); }
-
-  // Support for conduction bands with full 2x2 matrix structure, a generalization of P.polarized. The total number
-  // of "channels" is here multiplied by 4, i.e., the index runs from 0 to 4*P.channels-1. Numbers
-  // 2*P.channels...3*P.channels-1 correspond to UP/DO, 3*P.channels...4*P.channels-1 correspond to DO/UP.
-  [[nodiscard]] auto xiUPDO  (const t_ndx N, const t_ch ch) const { return xi  (N, ch + 2 * P.channels); }
-  [[nodiscard]] auto xiDOUP  (const t_ndx N, const t_ch ch) const { return xi  (N, ch + 3 * P.channels); }
-  [[nodiscard]] auto zetaDOUP(const t_ndx N, const t_ch ch) const { return zeta(N, ch + 3 * P.channels); }
+  // Spin-resolved coefficients (P.polarized, P.pol2x2) are accessed as xi(N, ch, SpinBlock::down), etc.
 };
 
 } // namespace

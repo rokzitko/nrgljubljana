@@ -44,6 +44,28 @@ The symmetry backend is consulted throughout the iteration:
 4. Operator recalculation uses it to map old irreducible matrix elements to the new basis.
 5. Thermodynamic and spectral prefactors depend on symmetry-specific multiplicity rules.
 
+## Quantum-Number Labels
+
+Each symmetry type labels its invariant subspaces with the quantum numbers declared in `initInvar()`
+(`c++/symmetry/sym-<name>-impl.hpp`). The same name has the same meaning and encoding in every type:
+
+| Label | Quantity | Encoding | Types |
+| --- | --- | --- | --- |
+| `Q` | charge | $N - N_{\text{half filling}}$ | QS, QSLR, QSZ, QSZLR, QSZ4, QST, QSTZ, QSZTZ, QJ, QSC3, U1, SL |
+| `Q1`, `Q2`, `Q3` | charge of one channel | as `Q` | DBLQSZ, SL3 |
+| `SS` | total spin $S$ | multiplicity $2S+1$ | QS, QSLR, QST, QSTZ, QSC3, SPSU2, SPSU2LR, SPSU2T, SPSU2C3, ISO, ISO2, ISOLR, ISO2LR |
+| `SSZ` | spin projection $S_z$ | $2S_z+1$; for QSZ4 and SPZ4 $(2S_z+1) \bmod 4$ | QSZ, QSZLR, QSZTZ, QSZ4, SPU1, SPU1LR, SPZ4, ISOSZ, ISOSZLR, DBLQSZ, DBLISOSZ |
+| `II`, `II1`, `II2` | isospin $I$ (`II1`, `II2`: of one channel) | multiplicity $2I+1$ | ISO, ISO2, ISOLR, ISO2LR, ISOSZ, ISOSZLR, SU2; DBLSU2, DBLISOSZ |
+| `JJ` | total angular momentum $J$ | multiplicity $2J+1$ | QJ |
+| `T` | orbital isospin $T$ | $T$ (not $2T+1$) | QST, SPSU2T |
+| `TZ` | orbital projection $T_z$ | $T_z$ | QSTZ, QSZTZ |
+| `P` | parity (Z<sub>2</sub>): fermion parity (P), left-right mirror parity (LR types) | $\pm 1$ | P, ISOLR, ISO2LR, ISOSZLR, QSLR, QSZLR, SPSU2LR, SPU1LR |
+| `Pa`, `Pb` | fermion parity of channel a, b | $\pm 1$ | PP |
+| `C3` | C<sub>3</sub> representation | $0, 1, 2$ (Z<sub>3</sub>) | QSC3, SPSU2C3 |
+| `x` | none (single subspace) | 0 | NONE |
+
+`S()`, `ISO()`, and `SZ()` in `c++/invar.hpp` convert the multiplicity labels to the quantum numbers.
+
 ## Coefficient Tables
 
 Each NRG step combines the states of the added Wilson-chain sites (one per channel)

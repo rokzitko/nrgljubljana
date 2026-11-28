@@ -5,6 +5,7 @@
 #define _param_hpp_
 
 #include <cstddef>
+#include <ranges>
 #include <cstdint>
 #include <array>
 #include <fstream>
@@ -889,7 +890,7 @@ class Params {
   double getEx()   const noexcept { return getE0() * getEfactor(); }   // The "peak" energy of the "window function" in the patching procedure.
   double getEmax() const noexcept { return getE0() * std::pow(getEfactor(),2); }
 
-  auto Nall() const noexcept { return boost::irange(size_t(Ninit), size_t(Nlen)); }
+  auto Nall() const noexcept { return std::views::iota(size_t(Ninit), size_t(Nlen)); }
 };
 
 class DiagParams {

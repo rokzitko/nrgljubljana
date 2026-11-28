@@ -73,15 +73,15 @@ class SymmetryCRAN : public Symmetry<SC> {
        const auto ch = P.substeps ? M : sch; // channel of the coefficients and of <||f||>
        for (const auto s : both_spins) {
          const auto sp = static_cast<std::size_t>(s);
-         const t_coef xi = !P.polarized ? coef.xi(N, ch) : (s == Spin::up ? coef.xiUP(N, ch) : coef.xiDOWN(N, ch));
+         const t_coef xi = !P.polarized ? coef.xi(N, ch) : coef.xi(N, ch, s == Spin::up ? SpinBlock::up : SpinBlock::down);
          add_hopping<SC>(*this, step, cr[sch][sp], ch, fnr(true, s), xi, h, qq, In_, opch);   // f^dag_N a_{N+1}
          add_hopping<SC>(*this, step, an[sch][sp], ch, fnr(false, s), xi, h, qq, In_, opch);  // a^dag_{N+1} f_N
        }
        if (!P.polarized) {
          add_number<SC>(*this, step, *shell, sch, std::nullopt, coef.zeta(N + 1, ch), h, qq);
        } else {
-         add_number<SC>(*this, step, *shell, sch, Spin::up, coef.zetaUP(N + 1, ch), h, qq);
-         add_number<SC>(*this, step, *shell, sch, Spin::down, coef.zetaDOWN(N + 1, ch), h, qq);
+         add_number<SC>(*this, step, *shell, sch, Spin::up, coef.zeta(N + 1, ch, SpinBlock::up), h, qq);
+         add_number<SC>(*this, step, *shell, sch, Spin::down, coef.zeta(N + 1, ch, SpinBlock::down), h, qq);
        }
        // Pairing Delta f^dag_up f^dag_down + h.c. = 2 Re(Delta) I_x - 2 Im(Delta) I_y; conj(Delta), see Symmetry::uses_pairing().
        add_onsite<SC>(*this, step, isospinx[sch], t_coef(2.0) * conj_me(coef.delta(N + 1, ch)), h, qq);

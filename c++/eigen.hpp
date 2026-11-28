@@ -2,6 +2,7 @@
 #define _eigen_hpp_
 
 #include <algorithm>
+#include <ranges>
 #include <array>
 #include <cassert>
 #include <cmath>
@@ -26,8 +27,6 @@
 #include <system_error>
 #include <utility>
 
-#include <boost/range/adaptor/map.hpp>
-#include <boost/range/irange.hpp>
 #include <boost/uuid/random_generator.hpp>
 
 #include <range/v3/all.hpp>
@@ -400,11 +399,11 @@ public:
   [[nodiscard]] auto getnrstored() const noexcept { return nrstored == -1 ? values.size() : nrstored; }  // number of stored states
   [[nodiscard]] auto all() const noexcept { return range0(getnrcomputed()); }                           // iterator over all states
   [[nodiscard]] auto kept() const noexcept { return range0(getnrpost()); }                              // iterator over kept states
-  [[nodiscard]] auto discarded() const noexcept { return boost::irange(getnrpost(), getnrcomputed()); } // iterator over discarded states
+  [[nodiscard]] auto discarded() const noexcept { return std::views::iota(getnrpost(), getnrcomputed()); } // iterator over discarded states
   [[nodiscard]] auto stored() const noexcept { return range0(getnrstored()); }                          // iterator over all stored states
   // Ranges for FDM algorithm with different semantics of D/K states for the last step
-  [[nodiscard]] auto Drange() const noexcept { return boost::irange(boundary(), getnrall()); }
-  [[nodiscard]] auto Krange() const noexcept { return boost::irange(0ul, boundary()); }
+  [[nodiscard]] auto Drange() const noexcept { return std::views::iota(boundary(), getnrall()); }
+  [[nodiscard]] auto Krange() const noexcept { return std::views::iota(0ul, boundary()); }
   [[nodiscard]] auto value_corr_kept() const noexcept { return ranges::subrange(values.all_corr().begin(), values.all_corr().begin() + getnrkept()); }
   [[nodiscard]] auto value_corr_msr() const noexcept { return ranges::subrange(values.all_corr().begin(), values.all_corr().begin() + getnrstored()); } // range used in measurements (all or kept, depending on the moment of call)
   // Reordering
@@ -502,7 +501,7 @@ class StoredEigen {
   [[nodiscard]] auto total() const noexcept { return dim_; }
   [[nodiscard]] auto min() const noexcept { return last_ ? 0UL : kept(); }
   [[nodiscard]] auto max() const noexcept { return total(); }
-  [[nodiscard]] auto all() const noexcept { return boost::irange(min(), max()); }
+  [[nodiscard]] auto all() const noexcept { return std::views::iota(min(), max()); }
   void subtract_GS_energy(const t_eigen GS_energy) { values.set_abs_GS_energy(GS_energy); }
 };
 
@@ -533,9 +532,9 @@ class DiagInfo : public std::map<Invar, Eigen<S>> {
      if (!loaded_checkpoint_Egs) throw std::logic_error("DiagInfo was not loaded from a checkpoint");
      return loaded_checkpoint_Egs.value();
    }
-    [[nodiscard]] auto subspaces() const noexcept { return *this | boost::adaptors::map_keys; }
-    [[nodiscard]] auto eigs() const noexcept { return *this | boost::adaptors::map_values; }
-    [[nodiscard]] auto eigs() noexcept { return *this | boost::adaptors::map_values; }
+    [[nodiscard]] auto subspaces() const noexcept { return *this | std::views::keys; }
+    [[nodiscard]] auto eigs() const noexcept { return *this | std::views::values; }
+    [[nodiscard]] auto eigs() noexcept { return *this | std::views::values; }
     [[nodiscard]] auto find_Egs() const {
       const auto ground = ranges::min_element(*this, {}, [](const auto &a) { return a.second.values.lowest_rel(); });
       return ground->second.values.lowest_rel();

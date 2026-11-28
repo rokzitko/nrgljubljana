@@ -20,7 +20,7 @@ Opch<SC> SymmetryQSC3<SC>::recalc_irreduc(const Step &step, const DiagInfo<SC> &
   for(const auto &[Ip, eig]: diag) {
     int qp = Ip.get("Q");
     int ssp = Ip.get("SS");
-    int p     = Ip.get("P");
+    int p     = Ip.get("C3");
 
     Invar I1;
 

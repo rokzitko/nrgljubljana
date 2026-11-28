@@ -5,6 +5,7 @@
 #define _misc_hpp_
 
 #include <cassert>
+#include <ranges>
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
@@ -29,8 +30,6 @@
 #include <utility>
 #include <unistd.h> // isatyy
 
-#include <boost/range/irange.hpp>
-#include <boost/range/adaptor/map.hpp>
 
 #include <fmt/format.h>
 
@@ -173,8 +172,8 @@ struct sortfirst {
   template <typename T1, typename T2> constexpr bool operator()(const std::pair<T1, T2> &xy1, const std::pair<T1, T2> &xy2) { return xy1.first < xy2.first; }
 };
 
-template<typename T> auto range0(const T b) { return boost::irange(T{0}, b); }
-template<typename T> auto range1(const T b) { return boost::irange(T{1}, b+1); }
+template<typename T> auto range0(const T b) { return std::views::iota(T{0}, b); }
+template<typename T> auto range1(const T b) { return std::views::iota(T{1}, b+1); }
 
 // Returns true if the data file contains complex values
 inline bool complex_data(const std::string &filename = "data") {
@@ -196,7 +195,7 @@ template<typename K, typename V>
 auto vector_of_keys(const std::map<K,V> &container)
 {
   std::vector<K> keys;
-  for (const auto &k: container | boost::adaptors::map_keys)
+  for (const auto &k: container | std::views::keys)
     keys.push_back(k);
   return keys;
 }

@@ -74,7 +74,7 @@ Concrete symmetry implementations are listed in `symmetries.def` and selected th
 Typical ownership:
 
 - constructed once during input loading
-- shared across the runtime through `std::shared_ptr<Symmetry<S>>`
+- owned through `std::shared_ptr<Symmetry<S>>`; functions that only use it take `const Symmetry<S> &`
 - consulted in nearly every iteration step
 
 ## `DiagInfo<S>` And `Eigen<S>`
@@ -141,6 +141,11 @@ In practice these types form the handoff boundary between:
 Defined in `c++/coef.hpp`.
 
 `Coef<S>` contains the Wilson-chain and related discretization coefficients loaded from the `data` file. It is the numerical bridge between the initialization stage and the iterative Hamiltonian construction.
+
+Each kind of coefficient (`xi`, `zeta`, `delta`, `kappa`, ...) is a `set_of_coef_tables<S>` with one table per channel.
+For spin-polarized bands (`polarized=true`) there is one block of tables per spin, and for the full 2x2 spin
+structure (`pol2x2=true`) further blocks for the spin-mixing terms; `coef.xi(N, ch)` is then the spin-up value, and
+`coef.xi(N, ch, SpinBlock::down)` (or `updown`, `downup`) selects another block.
 
 ## `Stats<S>`
 
