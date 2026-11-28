@@ -65,6 +65,7 @@ def check_field(case, field, components):
 
 def run_case(case, symmetry, package, kernel, nrg, field=0):
     case.mkdir(parents=True)
+    a0_correlator = "A0-A0-u"  # A0 contains only the spin-up annihilation operator.
     if symmetry == "QSTZ":
         operators = "ops=sigma_f\nspect=sigma_f-sigma_f\nspecchit=sigma_f-sigma_f\n"
     else:
@@ -73,7 +74,7 @@ def run_case(case, symmetry, package, kernel, nrg, field=0):
         pairs = " ".join(f"{op}-{op}" for op in components)
         operators = f"spect={pairs}\nops=SZf0 {' '.join(components)}"
         if field == 0:
-            operators += f" A0\nspecs=SZf0-SZf0\nspecchit=SZf0-SZf0 {pairs}\nspecgt=A0-A0\ngtp=1\n"
+            operators += f" A0\nspecs=SZf0-SZf0\nspecchit=SZf0-SZf0 {pairs}\nspecgt={a0_correlator}\ngtp=1\n"
         else:
             operators += "\nfdmexpv=true\nprec_custom=16\n"
         (case / "modeloperators.m").write_text('''Join[
@@ -165,8 +166,7 @@ Get["initial.m", Path -> PACKAGEPATH];
         # in the dimer. GT is -f'(E) for one spin; T*chi_z also has interlevel
         # matrix elements of the local Sz. Output order is increasing T (step, seed).
         for op in (("sigma_f",) if symmetry == "QSTZ" else ("SZf0", *components, "A0")):
-            prefix = "gt_GT" if op == "A0" else "chit_CHIT"
-            filename = f"{prefix}_dens_{op}-{op}.dat"
+            filename = f"gt_GT_dens_{a0_correlator}.dat" if op == "A0" else f"chit_CHIT_dens_{op}-{op}.dat"
             curve = (case / filename).read_text().splitlines()
             require(len(curve) == 2, f"{filename}: expected seed and one extension")
             for line, td, energy in zip(curve, reversed(rows), (XI0, 0)):
