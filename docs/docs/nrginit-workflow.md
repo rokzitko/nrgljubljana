@@ -114,6 +114,8 @@ creation callback for charge +1 is `If[#2 == 1, d[#1,#3], 0]&`. The built-in
 of `d[]` in `qstzImpurityCharges` (QSTZ) or `qsztzImpurityCharges` (QSZTZ).
 The charge must be -1, 0, or 1, since a doublet operator changes `Tz` by at
 most 1; requesting `A_d` without a charge for `d[]` is an initializer error.
+`mtTzDoubletOp[name, orbital]` defines the same operator for any impurity
+orbital, e.g. `mtTzDoubletOp["A_d1", d[1]]`.
 
 The initializer is tested on the 64-state pure-bath seed and the 4096-state
 three-impurity/three-bath seed, including quantum numbers, orthonormality,
@@ -155,12 +157,17 @@ extend the runtime's boundary-operator selection rules.
 
 As for QSTZ, doublet callbacks have the signature `(creation, deltaTz, spin)`.
 The built-in `A_d` selects the charge of `d[]` in `qsztzImpurityCharges` (see
-the [QSTZ basis](#qstz-basis)). For other impurity orbitals, define the
-operator in `modeloperators.m`, for example for `a[]` with charge 0:
+the [QSTZ basis](#qstz-basis)). For other impurity orbitals, including orbitals
+with indices, use `mtTzDoubletOp` in `modeloperators.m`, which looks up the
+charge of the orbital in the same way:
 
 ```mathematica
-mtDoubletOp["A_a", If[#2 == 0, a[#1, #3], 0]&]
+Join[mtTzDoubletOp["A_a", a[]],
+     mtTzDoubletOp["A_d1", d[1]]]
 ```
+
+`test/nrginit/nrginit109_QSZTZ_indexed_orbital` uses an impurity orbital `d[1]`
+(`impuritybasis = {d[1]}`) with charge `-1`.
 
 QSZTZ conserves $S_z$, so doublet spectra are spin-resolved, as for `QSZ`:
 

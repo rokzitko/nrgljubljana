@@ -1,0 +1,95 @@
+# Superconducting Baths
+
+A superconducting (BCS) bath adds on-site pairing to every site of the Wilson chain,
+
+$$
+H_{\text{pair}} = \sum_{n,\alpha} \left( \Delta_{n\alpha} f^\dagger_{n\alpha\uparrow} f^\dagger_{n\alpha\downarrow}
++ \Delta^*_{n\alpha} f_{n\alpha\downarrow} f_{n\alpha\uparrow} \right),
+$$
+
+where $n$ is the site and $\alpha$ the channel. Charge is no longer conserved, so the calculation needs one of the
+superconducting symmetry types; see [Conventions shared by all symmetry types](symmetry-framework.md#conventions-shared-by-all-symmetry-types)
+for the phase convention.
+
+## Symmetry Type
+
+| Additional terms | Symmetry type |
+| --- | --- |
+| none (spin-rotation invariant) | `SPSU2` |
+| magnetic field along $z$, spin-polarized bath, axial anisotropy | `SPU1` |
+| rhombic anisotropy $E(S_x^2-S_y^2)$ | `SPZ4` |
+| arbitrary spin terms | `P`, or `NONE` |
+| two channels with mirror symmetry | `SPSU2LR`, `SPU1LR` |
+| two channels, fermion parity of each conserved | `PP` |
+| three channels with orbital SU(2) | `SPSU2T` (real $\Delta$ only) |
+
+## Constant Gap
+
+For a flat band, `bcsgap` sets a constant pairing amplitude $\Delta$ on all sites, in units of the half-bandwidth.
+Different channels can have different gaps through a complete set `bcsgap1`, ..., `bcsgapK`, one for each
+coefficient channel (with `polarized=true` there are twice as many coefficient channels). Example: Anderson impurity
+in a superconductor with a field on the impurity, as in `test/c++sym_conventions/conv_spinresolved_sc_1ch_SPU1`:
+
+```ini
+[extra]
+B=0.03
+
+[param]
+symtype=SPU1
+model=SIAM
+variant=MAGFIELD
+U=0.5
+delta=0.1
+Gamma=0.1
+bcsgap=0.1
+Lambda=3.0
+T=0.05
+ops=A_d n_d SZd
+specd=A_d-A_d-u A_d-A_d-d
+fdm=true
+fdmexpv=true
+```
+
+The spectral function shows the Yu-Shiba-Rusinov subgap states as $\delta$ peaks inside the gap $|\omega|<\Delta$,
+resolved by spin.
+
+## Complex Gap And Phase Differences
+
+A complex gap is given as a Mathematica expression after `!`, with complex data (`options=COMPLEX`):
+
+```ini
+options=COMPLEX
+bcsgap1=!0.05
+bcsgap2=!0.05*Exp[I*Pi/2]
+```
+
+A uniform phase of all gaps is a gauge choice and does not change any observable. The phase difference between
+channels is physical: two channels with $\Delta_2 = \Delta_1 e^{i\varphi}$ describe a quantum dot in a Josephson
+junction with phase difference $\varphi$. A minimal model for this setup (`model=model.m`):
+
+```mathematica
+def2ch[1];
+snegrealconstants[eps, U, V];
+Himp = H1 = eps number[d[]] + U hubbard[d[]];
+Hhyb = Hc = V (hop[f[0], d[]] + hop[f[1], d[]]);
+H = Expand[H0 + Himp + Hc];
+```
+
+with `symtype=SPSU2` (or `SPU1`, `P` with a field). `test/c++sym_conventions/conv_pairing_2ch_*` checks complex,
+channel-dependent gaps for `SPSU2`, `SPU1`, `SPZ4`, `P`, `NONE`, and `PP` against each other.
+
+## Energy-Dependent Pairing
+
+For pairing amplitudes that vary along the chain, provide the coefficient tables yourself with `tri=manual_nambu`
+or `tri=manual_nambu_new` (see the [`tri` parameter](parameter-reference.md)). The anomalous hopping $\kappa$
+(pairing between neighbouring sites) is supported by `SPSU2`, `SPU1`, `SPU1LR`, `SPZ4`, `SPSU2LR`, and `SPSU2T`;
+the other types reject nonzero $\kappa$.
+
+## Operators
+
+`operators.m` provides, among others:
+
+- `pair_d`, `Ix_d`, `Iy_d` (and their squares): pairing $d^\dagger_\uparrow d^\dagger_\downarrow$ and isospin of
+  the impurity, i.e. the induced pairing on the dot;
+- `pair_f`, `Ix_f`, `Iy_f`, `Iz_f`: the same for the first site of the chain;
+- `A_d`: the impurity spectral function; spin-resolved (`-u`, `-d`) for `SPU1`, `SPZ4`, and `SPU1LR`.

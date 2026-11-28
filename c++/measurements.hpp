@@ -261,6 +261,7 @@ void calculate_spectral_and_expv(const Step &step, Stats<S> &stats, Output<S> &o
 template<scalar S>
 void perform_basic_measurements_impl(const Step &step,
                                      const DiagInfo<S> &diag, // projected!
+                                     const DiagInfo<S> &td_diag, // eigenvalues for td (projected)
                                      const Symmetry<S> &Sym,
                                      Stats<S> &stats,
                                      Output<S> &output,
@@ -269,20 +270,24 @@ void perform_basic_measurements_impl(const Step &step,
   output.dump_energies(step.ndx(), diag, rescaled_by);      // "energies.nrg"
   output.dump_states(step.ndx(), diag, rescaled_by);        // "states.nrg"
   output.annotated.dump(step, diag, stats, Sym.multfnc()); // "annotated.dat"
-  calculate_TD(step, diag, stats, Sym, P);                  // "td"
+  calculate_TD(step, td_diag, stats, Sym, P);               // "td"
 }
 
+// The thermodynamics (td) are computed from all_values if given (all eigenvalues of the step, with partial
+// diagonalisation), otherwise from the computed eigenpairs in diag_in.
 template<scalar S>
 void perform_basic_measurements(const Step &step, const DiagInfo<S> &diag_in, const Symmetry<S> &Sym,
-                                Stats<S> &stats, Output<S> &output, const Params &P) {
+                                Stats<S> &stats, Output<S> &output, const Params &P, const DiagInfo<S> *all_values = nullptr) {
+  const auto &td_in = all_values != nullptr ? *all_values : diag_in;
   if (P.project == ""s) {
-    perform_basic_measurements_impl(step, diag_in, Sym, stats, output, P);
+    perform_basic_measurements_impl(step, diag_in, td_in, Sym, stats, output, P);
   } else {
     // In this mode, basic measurements are performed after filtering! Thus all subspaces are retained for
     // building the new set of Hamiltonians for the NRG iterations, but only a subset is used for evaluating
     // physical properties.
-    auto diag = Sym.project(diag_in, P.project);
-    perform_basic_measurements_impl(step, diag, Sym, stats, output, P);
+    const auto diag = Sym.project(diag_in, P.project);
+    const auto td_diag = Sym.project(td_in, P.project);
+    perform_basic_measurements_impl(step, diag, td_diag, Sym, stats, output, P);
   }
 }
 

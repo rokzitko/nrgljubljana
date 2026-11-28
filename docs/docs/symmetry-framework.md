@@ -32,7 +32,8 @@ from `c++/sym-instance.cc.in`. `set_symmetry()` rejects a number of channels or 
 the type does not support before its tables are loaded. `test/unit/mk_sym` checks the registry against the classes.
 
 To add a symmetry type, write its class in `c++/symmetry/sym-<name>-impl.hpp`, add a line to `symmetries.def`, and
-reconfigure.
+reconfigure. [Choosing a symmetry type](choosing-symmetry.md) lists the types by physical problem with their
+capabilities.
 
 ## Interaction With The Main Flow
 
@@ -201,11 +202,55 @@ Many algorithmic changes are symmetry-agnostic, but any work touching:
 
 will eventually cross this layer.
 
-## Documentation Gap To Fill Later
+## Worked Example: `QSZ`
 
-This page is currently a framework overview. A good future expansion would document one concrete symmetry family end to end, for example `QS`, as a worked example of:
+This section follows one NRG step of `QSZ` (charge and $S_z$ conserved) for one channel, from the quantum numbers to
+the recalculation of operators. The code is in `c++/symmetry/sym-QSZ-impl.hpp`, with the shell tables from
+`c++/abelian_shell.hpp`.
 
-- quantum number encoding
-- ancestor generation
-- Hamiltonian construction
-- operator recalculation
+**Quantum numbers.** A subspace is labelled $I = (Q, \mathrm{SSZ})$ with $Q = N - N_{\text{half filling}}$ and
+$\mathrm{SSZ} = 2S_z + 1$ (see [Quantum-number labels](#quantum-number-labels)).
+
+**The added site.** Site $N+1$ has four states. Each changes the quantum numbers by $(\Delta Q, \Delta(2S_z))$:
+
+| State of site $N+1$ | $\Delta Q$ | $\Delta(2S_z)$ |
+| --- | --- | --- |
+| empty | $-1$ | $0$ |
+| $\uparrow$ | $0$ | $+1$ |
+| $\downarrow$ | $0$ | $-1$ |
+| $\uparrow\downarrow$ | $+1$ | $0$ |
+
+`AbelianShell::Shell` enumerates these Fock states (for $K$ channels, $4^K$ states) and stores the changes as `qn`
+and their negatives as `in`, which become `Symmetry::QN` and `Symmetry::In`.
+
+**New subspaces and ancestors.** A subspace $I'$ of the previous step and a site state with changes $\Delta$ give the
+subspace $I = I' + \Delta$ (`new_subspaces()`). Conversely, the ancestors of $I$ are $I - \Delta$ for the four site
+states (`ancestors()`), for example $(Q, \mathrm{SSZ}) \leftarrow (Q+1, \mathrm{SSZ}),\ (Q, \mathrm{SSZ}-1),\
+(Q, \mathrm{SSZ}+1),\ (Q-1, \mathrm{SSZ})$. The basis of $I$ is the product of the kept states of each ancestor
+with the corresponding site state; `SubspaceDimensions` records the block sizes.
+
+**Hamiltonian.** `hamiltonian()` in `core.hpp` places the (rescaled) eigenvalues of the ancestors on the diagonal
+blocks. `make_matrix()` adds the terms of the new site:
+
+- the hopping $\xi_N \sum_\sigma (f^\dagger_{N\sigma} f_{N+1,\sigma} + \mathrm{h.c.})$ couples the blocks of two
+  ancestors that differ by one electron. The matrix element is the reduced matrix element $\langle\|f^\dagger\|\rangle$
+  between the ancestors (`opch`), times the matrix element of $f_{N+1,\sigma}$ between the two site states with its
+  fermionic sign (`Shell::hop_cr`, applied by `add_hopping`);
+- the on-site energy $\zeta_{N+1}(n_{N+1}-1)$ is diagonal (`add_number`).
+
+Each block is diagonalized; the eigenvectors are stored as blocks $U$, one per ancestor.
+
+**Operator recalculation.** For the next step, $\langle\|f^\dagger_{N+1,\sigma}\|\rangle$ between the new subspaces
+is computed from the site matrix elements of $f^\dagger_\sigma$ (`Shell::f_table`) and the eigenvector blocks
+(`recalc_f_channel`). An impurity operator, for example the creation operator $d^\dagger_\sigma$ in `A_d`, acts only
+on the previous sites: its matrix elements between new subspaces $(Q+1, \mathrm{SSZ} \pm 1)$ and $(Q, \mathrm{SSZ})$
+are obtained from the old ones by the products $U^\dagger\, O\, U$ over pairs of ancestors with the same site state,
+with the sign $(-1)^{n}$ of the site occupation for a fermionic operator (`recalc_doublet`).
+
+**Spectral functions.** The doublet spectrum of spin up uses the pairs of subspaces whose $2S_z$ differ by $+1$, that
+of spin down those differing by $-1$ (`check_SPIN`); they are written as `-u` and `-d` spectra.
+
+The other abelian types (`NONE`, `P`, `U1`, `SPU1`, `QSZ4`, `SPZ4`) differ only in the quantum numbers of the shell
+states. The non-abelian types (`QS`, `SPSU2`, ...) label multiplets instead of states; their coefficient tables
+(`c++/symmetry/coefnew`) contain the Clebsch-Gordan factors of the coupling of the site states to the multiplets of
+the previous step.

@@ -26,6 +26,9 @@ columns and has a per-case reference. The groups fix the conventions described i
 | `conv_spinresolved_1ch_*` | QSZ, QSZ4 | As `conv_spinresolved_sc_1ch_*`, normal bath | QSZ |
 | `conv_spinresolved_3ch_*` | QSZ, QSZTZ (impurity charge $T_z=0$), QSZTZ1 ($T_z=+1$) | Three-channel SIAM in a field, impurity coupled to one channel; spin-resolved `A_d` spectral functions | QSZ |
 | `conv_doublet_3ch_*` | QS, QSTZ1 ($T_z=+1$) | As `conv_spinresolved_3ch_*` without the field; `A_d` spectral function | QS |
+| `conv_rungs_2ch_*` | QS, QSZ, QSZpol (`polarized=true`, equal tables for both spins) | Two-channel SIAM with channel-mixing (`rungs=true`) terms, impurity coupled to channel 0, `B=0`; chain from files (`tri=manual`), truncation by `keepenergy` | QSZ |
+| `conv_rungs_spinflip_2ch_*` | QSZ, `polarized=true` | As `conv_rungs_2ch_*` with a field `B` and spin-dependent rung coefficients; `Bflip` has `-B` and the rung tables of the two spins exchanged, so its spin-up and spin-down spectra are those of `B` exchanged | `B` |
+| `conv_rungs_u0_2ch_*` | QSZ (`aa`, `bb`), QSZ `polarized=true` (`ab`) | `U=0`, no truncation: the two spins decouple, so the spin-up spectrum of `ab` (rung coefficients `a` for spin up, `b` for spin down) equals that of `aa`, and its spin-down spectrum that of `bb` | `aa`, `bb` |
 
 What the groups check:
 
@@ -73,7 +76,8 @@ ctest --test-dir build -L '^conventions$' --output-on-failure --no-tests=error
 
 The `data` files were generated with `nrginit` from each case's `param` and Mathematica files (`customoperators.m` for
 the two-channel pairing cases, which defines the isospin operators `Ix_f1`, `Iy_f1` of the second channel; the model
-`siamB.m` and `modeloperators.m` for the global-operator cases; `model.m` for the
+`siamB.m` and `modeloperators.m` for the global-operator cases; `model.m` and the chain tables `xi*.dat`, `zeta*.dat`,
+`xiR*.dat`, `zetaR*.dat` (`tri=manual`) for `conv_rungs_*`; `model.m` for the
 three-channel doublet cases, with `modeloperators.m` (impurity spin `SZdz`) for `conv_spinresolved_3ch_*`). For the
 `conv_pairing_kappa_*` cases, the Wilson-chain blocks are then replaced by `coefficients`. To regenerate (requires
 Mathematica):

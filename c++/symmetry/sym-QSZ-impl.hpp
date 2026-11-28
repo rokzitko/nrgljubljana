@@ -36,9 +36,12 @@ class SymmetryQSZ : public SymField<SC> {
    std::vector<std::vector<AbelianShell::Entry<double>>> offdiag;
    std::vector<std::array<std::vector<AbelianShell::Entry<double>>, 2>> offdiag_spin;
    std::vector<std::array<std::vector<Recalc_f<SC>>, 2>> ftables; // [ch][spin]: f^dag_sigma
-   // Channel mixing for P.rungs (two channels): f^dag_{N,ch} a_{N+1,1-ch}, and on-site hopping between the channels
+   // Channel mixing for P.rungs (two channels): f^dag_{N,ch} a_{N+1,1-ch}, and on-site hopping between the channels;
+   // for both spins and for each spin separately (polarized chains: coefficients xiR, zetaR of each spin)
    std::vector<std::vector<AbelianShell::Entry<double>>> offdiag_mix;
    std::vector<AbelianShell::Entry<AbelianShell::cmpl>> runghop;
+   std::vector<std::array<std::vector<AbelianShell::Entry<double>>, 2>> offdiag_mix_spin;
+   std::array<std::vector<AbelianShell::Entry<AbelianShell::cmpl>>, 2> runghop_spin;
 
  public:
    using Matrix = typename traits<SC>::Matrix;
@@ -82,9 +85,15 @@ class SymmetryQSZ : public SymField<SC> {
      }
      offdiag_mix.clear();
      runghop.clear();
+     offdiag_mix_spin.clear();
+     runghop_spin = {};
      if (K == 2) {
-       for (std::size_t ch = 0; ch < 2; ++ch) offdiag_mix.push_back(shell->hop_cr(c(1 - ch, Spin::up) + c(1 - ch, Spin::down)));
+       for (std::size_t ch = 0; ch < 2; ++ch) {
+         offdiag_mix.push_back(shell->hop_cr(c(1 - ch, Spin::up) + c(1 - ch, Spin::down)));
+         offdiag_mix_spin.push_back({shell->hop_cr(c(1 - ch, Spin::up)), shell->hop_cr(c(1 - ch, Spin::down))});
+       }
        runghop = shell->entries(hop(0, 1));
+       for (const auto s : both_spins) runghop_spin[static_cast<std::size_t>(s)] = shell->entries(hop(0, 1, s));
      }
    }
 
@@ -93,7 +102,7 @@ class SymmetryQSZ : public SymField<SC> {
    void make_matrix(Matrix &h, const Step &step, const SubspaceDimensions &qq, const Invar &, const InvarVec &In_,
                     const Opch<SC> &opch, const Coef<SC> &coef) const override {
      using namespace AbelianShell;
-     if (P.substeps || P.polarized) my_assert(!P.rungs); // not implemented
+     if (P.substeps) my_assert(!P.rungs); // not implemented
      const auto [N, M] = P.substeps ? step.NM() : std::pair{step.N(), std::size_t{0}};
      for (std::size_t sch = 0; sch < shell->channels(); ++sch) {
        const auto ch = P.substeps ? M : sch; // channel of the coefficients and of <||f||>
@@ -109,8 +118,18 @@ class SymmetryQSZ : public SymField<SC> {
      }
      if (P.rungs) {
        my_assert(shell->channels() == 2);
-       for (std::size_t ch = 0; ch < 2; ++ch) add_hopping<SC>(*this, step, offdiag_mix[ch], ch, 0, coef.xiR(N, ch), h, qq, In_, opch);
-       add_onsite<SC>(*this, step, runghop, coef.zetaR(N + 1, 0), h, qq);
+       if (!P.polarized) {
+         for (std::size_t ch = 0; ch < 2; ++ch) add_hopping<SC>(*this, step, offdiag_mix[ch], ch, 0, coef.xiR(N, ch), h, qq, In_, opch);
+         add_onsite<SC>(*this, step, runghop, coef.zetaR(N + 1, 0), h, qq);
+       } else {
+         for (const auto s : both_spins) {
+           const auto ss = static_cast<std::size_t>(s);
+           const auto block = s == Spin::up ? SpinBlock::up : SpinBlock::down;
+           for (std::size_t ch = 0; ch < 2; ++ch)
+             add_hopping<SC>(*this, step, offdiag_mix_spin[ch][ss], ch, 0, coef.xiR(N, ch, block), h, qq, In_, opch);
+           add_onsite<SC>(*this, step, runghop_spin[ss], coef.zetaR(N + 1, 0, block), h, qq);
+         }
+       }
      }
    }
 
@@ -180,7 +199,7 @@ class SymmetryQSZ : public SymField<SC> {
      Symmetry<SC>::show_coefficients(step, coef);
      if (P.silent) return;
      if (P.rungs)
-       for (unsigned int i = 0; i < P.channels; i++) {
+       for (unsigned int i = 0; i < coef.xiR.nr_tabs(); i++) { // with polarized=true: spin up, then spin down
          std::cout << "[" << i + 1 << "]"
            << " xi_rung(" << step.N() << ")=" << coef.xiR(step.N(), i) << " zeta_rung(" << step.N() + 1 << ")=" << coef.zetaR(step.N() + 1, i) << std::endl;
        }

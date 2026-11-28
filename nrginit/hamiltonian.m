@@ -112,8 +112,13 @@ HBAND[] := Module[{H0onsite, H0hop, H0bcs},
     H0 = H0 /. { coefdelta[___] -> 0, coefkappa[___] -> 0};
   ];
 
+  (* On-site hopping between the two channels (zetaR of channel 1); with POLARIZED, the coefficients of spin down are
+     those of coefficient set CHANNELS+1. *)
   If[RUNGS && CHANNELS == 2,
-    H0r = Sum[coefrung[1,i] hop[fop[0, i], fop[1, i]], {i, 0, Ninit}];
+    H0r = If[POLARIZED,
+      Sum[coefrung[1,i] hop[fop[0, i], fop[1, i], UP] + coefrung[1+CHANNELS,i] hop[fop[0, i], fop[1, i], DO], {i, 0, Ninit}],
+      Sum[coefrung[1,i] hop[fop[0, i], fop[1, i]], {i, 0, Ninit}]
+    ];
     MyPrint["H0r=", H0r];
     H0 = H0 + H0r;
   ];

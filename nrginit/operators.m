@@ -201,7 +201,7 @@ Module[{t = {}},
      charge of d[] (tzDoubletCallback); the pure function defers the lookup of the charge until A_d is generated, so
      models without d[] are unaffected. *)
   If[SYMTYPE === "QSTZ" || SYMTYPE === "QSZTZ",
-    t = Join[t, mtDoubletOp["A_d", tzDoubletCallback[d[]][##]& ]],
+    t = Join[t, mtTzDoubletOp["A_d", d[]]],
     t = Join[t, mtDoubletOp["A_d", d ]]
   ];
 

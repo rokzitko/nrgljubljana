@@ -130,7 +130,7 @@ class DiagMPI : public DiagEngine<S>{
      mpiw.send(master, TAG_INVAR, I);
    }
    DiagInfo<S> diagonalisations(const Step &step, const Opch<S> &opch, const Coef<S> &coef, const DiagInfo<S> &diagprev, const Output<S> &output,
-                                const std::vector<Invar> &tasks, const DiagParams &DP, const Symmetry<S> &Sym, const Params &P) {
+                                const std::vector<Invar> &tasks, const DiagParams &DP, const Symmetry<S> &Sym, const Params &P) override {
        DiagInfo<S> diagnew;
        send_params(DP);                                         // Synchronise parameters
        const auto tasks_by_size = tasks_descending_by_subspace_dimension(tasks, diagprev, Sym);

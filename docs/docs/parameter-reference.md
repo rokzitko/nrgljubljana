@@ -179,7 +179,7 @@ shapes or alter any coefficients.
 | `discretization` | string | `Z` | `Y`, `C`, or `Z`; only the first uppercase character is used. |
 | `polarized` | boolean | `false` | Generate spin-dependent coefficients; supported by `QSZ`, `U1`, `SPU1`, `QSZ4`, `SPZ4`, `P`, `PP`, and `NONE`. |
 | `pol2x2` | boolean | `false` | Generate a full spin-space `2x2` Wilson chain; supported with `U1`. |
-| `rungs` | boolean | `false` | Include channel-mixing terms for supported two-channel `QS` and `QSZ` calculations. |
+| `rungs` | boolean | `false` | Include channel-mixing terms for supported two-channel `QS` and `QSZ` calculations. With `polarized=true` (`QSZ`), the rung coefficients `xiR`, `zetaR` are spin-resolved like `xi`, `zeta`: coefficient sets 1 and 2 for spin up, 3 and 4 for spin down. |
 | `Ninit` | non-negative integer | `0` | Highest Wilson orbital included in the initial Hamiltonian. |
 | `Nmax` | positive integer | required unless derived | Requested chain length. It is mutually exclusive with an explicit `Tmin`. |
 | `Tmin` | number | unset | Derive `Nmax` from the lowest retained energy scale; must be finite and positive. |
@@ -785,7 +785,8 @@ Complex-data choices are `zheev`, `zheevd`, `zheevr`, `cuda`, and
 `diagratio<1`, each step first computes all eigenvalues (without eigenvectors)
 to determine the truncation, then computes in each subspace the fraction
 `diagratio` of the eigenpairs, or all states that the truncation retains if
-there are more. The thermodynamics in `td` use the computed eigenpairs. CFS, FDM, and
+there are more. The thermodynamics in `td` use all eigenvalues from the first
+pass, so they are the same as with full diagonalization. CFS, FDM, and
 Floquet calculations require `diagratio=1`; the Floquet runtime sequence is
 described in [Floquet truncation](floquet-truncation.md).
 

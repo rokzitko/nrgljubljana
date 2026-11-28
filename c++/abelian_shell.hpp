@@ -131,9 +131,12 @@ using Operator = std::vector<Term>;
 [[nodiscard]] inline Operator isospinz(const std::size_t ch) { return 0.5 * (number(ch) + (-1.0) * unity()); }
 [[nodiscard]] inline Operator charge(const std::size_t ch) { return number(ch) + (-1.0) * unity(); } // average occupancy subtracted
 // Hopping between channels a and b on the added site, sum_sigma (a^dag_sigma b_sigma + h.c.)
+[[nodiscard]] inline Operator hop(const std::size_t a, const std::size_t b, const Spin s) {
+  return product(cdag(a, s), c(b, s)) + product(cdag(b, s), c(a, s));
+}
 [[nodiscard]] inline Operator hop(const std::size_t a, const std::size_t b) {
   Operator r;
-  for (const auto s : both_spins) r = r + product(cdag(a, s), c(b, s)) + product(cdag(b, s), c(a, s));
+  for (const auto s : both_spins) r = r + hop(a, b, s);
   return r;
 }
 

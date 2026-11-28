@@ -11,7 +11,7 @@ Dates use `YYYY-MM-DD` and identify when the feature was removed.
 ## 2026-11-28: Partial-Diagonalization Restarts
 
 - Removed the parameters `restart` and `restartfactor`. A step with partial diagonalization (`dsyevr` or `zheevr` with `diagratio<1`) no longer restarts with a larger `diagratio` when too few states were computed. It first computes all eigenvalues, determines the truncation, and then computes in each subspace the fraction `diagratio` of the eigenpairs or the number of states the truncation retains, whichever is larger.
-- Remove `restart` and `restartfactor` from parameter files; they are now reported as unused settings. Results from the retained states are unchanged. `td` and `annotated.dat`, which use all computed states, can differ from runs that restarted, since a restart used the larger `diagratio` in every subspace.
+- Remove `restart` and `restartfactor` from parameter files; they are now reported as unused settings. Results from the retained states are unchanged. `td` is now computed from all eigenvalues of each step and equals the result of a full diagonalization. `annotated.dat`, which lists the computed states, can differ from runs that restarted, since a restart used the larger `diagratio` in every subspace.
 
 ## 2026-11-28: Spin-Summed QSZTZ Doublet Spectra
 

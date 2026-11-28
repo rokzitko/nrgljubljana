@@ -1746,20 +1746,24 @@ mtQSZTZLadderOps[plus_String, minus_String, raising_] := Module[{},
 ];
 mtOrbTripletOp[opname_String, opinput_] :=    mtOp[opname, opinput, "ot", ireducorbsigmaTable];
 
-(* QSTZ/QSZTZ doublet callback (creation, deltaTz, spin) for an impurity orbital without indices, e.g. d[]. The callback
+(* QSTZ/QSZTZ doublet callback (creation, deltaTz, spin) for an impurity orbital, e.g. d[] or a[1]. The callback
    selects the orbital transfer equal to the orbital charge Tz of the orbital, which is taken from qstzImpurityCharges
-   or qsztzImpurityCharges. Doublet operators change Tz by at most 1. *)
+   or qsztzImpurityCharges. Doublet operators change Tz by at most 1. The operator of orbital h[i...] with creation
+   flag c and spin s is h[c, i..., s]. *)
 tzDoubletCallback[op_] := Module[{charges, tz},
   charges = Switch[SYMTYPE,
     "QSTZ", qstzImpurityCharges,
     "QSZTZ", qsztzImpurityCharges,
     _, MyError["tzDoubletCallback requires QSTZ or QSZTZ symmetry."]; Return[$Failed]];
-  If[Length[op] =!= 0, MyError["tzDoubletCallback: ", op, " is not an orbital without indices."]; Return[$Failed]];
   tz = op /. charges;
   If[!IntegerQ[tz], MyError["tzDoubletCallback: no orbital charge of ", op, " in the impurity charges ", charges, "."]; Return[$Failed]];
   If[Abs[tz] > 1, MyError["tzDoubletCallback: the orbital charge ", tz, " of ", op, " is not -1, 0, or 1."]; Return[$Failed]];
-  With[{tz0 = tz, h = Head[op]}, If[#2 == tz0, h[#1, #3], 0]&]
+  With[{tz0 = tz, h = Head[op], idx = List @@ op}, If[#2 == tz0, h @@ Join[{#1}, idx, {#3}], 0]&]
 ];
+
+(* Doublet operator 'opname' (creation operator) of the impurity orbital 'orbital' for QSTZ and QSZTZ, e.g.
+   mtTzDoubletOp["A_a", a[1]] in modeloperators.m. The orbital charge is looked up when the operator is generated. *)
+mtTzDoubletOp[opname_String, orbital_] := mtDoubletOp[opname, tzDoubletCallback[orbital][##]&];
 
 (************* DIAGONALIZATION *************)
 

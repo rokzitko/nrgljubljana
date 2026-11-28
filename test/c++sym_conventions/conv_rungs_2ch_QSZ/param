@@ -1,0 +1,24 @@
+[extra]
+eps=-0.2
+U=0.5
+V=0.3
+B=0
+
+[param]
+symtype=QSZ
+model=model.m
+tri=manual
+rungs=true
+polarized=false
+discretization=Z
+Lambda=3.0
+Nmax=4
+keep=100000
+keepenergy=5.0
+keepmin=0
+T=0.05
+
+ops=A_d n_d
+specd=A_d-A_d-u A_d-A_d-d
+fdm=true
+fdmexpv=true

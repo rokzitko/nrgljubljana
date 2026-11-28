@@ -8,8 +8,13 @@ nav:
     - Getting started: getting-started.md
     - Input and configuration: input-and-configuration.md
     - nrginit workflow: nrginit-workflow.md
+    - Choosing a symmetry type: choosing-symmetry.md
     - Native solver workflow: solver-workflow.md
     - Parallelism: parallelism.md
+  - How-To:
+    - Superconducting baths: howto-superconducting.md
+    - Magnetic anisotropy: howto-anisotropy.md
+    - Multi-channel problems: howto-multichannel.md
   - Floquet NRG:
     - Formalism and conventions: floquet-formalism.md
     - Model construction with nrginit: floquet-nrginit.md

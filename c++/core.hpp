@@ -13,6 +13,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <optional>
 
 #include <range/v3/all.hpp>
 
@@ -195,11 +196,12 @@ inline DiagParams diag_params_for_step(const Step &step, const Params &P) {
 
 // First pass of a partial diagonalisation: compute all eigenvalues and determine the truncation, which gives the
 // number of states required in each subspace. The second pass computes at least this many eigenpairs, so the
-// truncation never needs states that were not computed.
+// truncation never needs states that were not computed. Returns the eigenvalues (without eigenvectors), which are
+// also used for the thermodynamics (td) of the step.
 template<scalar S>
-void required_states_for_truncation(const Step &step, const Operators<S> &operators, const Coef<S> &coef, const DiagInfo<S> &diagprev,
-                                    Output<S> &output, const TaskList &tasklist, const Symmetry<S> &Sym, DiagEngine<S> *eng,
-                                    MemTime &mt, const Params &P, DiagParams &DP) {
+DiagInfo<S> required_states_for_truncation(const Step &step, const Operators<S> &operators, const Coef<S> &coef, const DiagInfo<S> &diagprev,
+                                           Output<S> &output, const TaskList &tasklist, const Symmetry<S> &Sym, DiagEngine<S> *eng,
+                                           MemTime &mt, const Params &P, DiagParams &DP) {
   auto values_DP = DP;
   values_DP.values_only = true;
   auto values = [&] {
@@ -211,17 +213,22 @@ void required_states_for_truncation(const Step &step, const Operators<S> &operat
   const auto Cmax = highest_retained(step, values, P);
   for (const auto &[I, eig] : values)
     DP.min_states[I] = ranges::count_if(eig.values.all_crit(), [Cmax](const double c) { return c <= Cmax; });
+  return values;
 }
 
+// With partial diagonalisation, 'all_values' receives all eigenvalues of the step (see
+// required_states_for_truncation()); the eigenvalue pass is also done for a step loaded from a checkpoint, so that td
+// is the same as in the original run.
 template<scalar S>
 auto do_diag(const Step &step, Operators<S> &operators, const Coef<S> &coef, Stats<S> &stats, const DiagInfo<S> &diagprev,
              Output<S> &output, const TaskList &tasklist, const SubspaceStructure &substruct, Oprecalc<S> &oprecalc,
-             const Symmetry<S> &Sym, DiagEngine<S> *eng, MemTime &mt, const Params &P) {
+             const Symmetry<S> &Sym, DiagEngine<S> *eng, MemTime &mt, const Params &P, std::optional<DiagInfo<S>> &all_values) {
   step.infostring();
   Sym.show_coefficients(step, coef);
   auto DP = diag_params_for_step(step, P);
-  if (step.nrg() && DP.partial() && !P.resume_iteration(step.ndx()))
-    required_states_for_truncation(step, operators, coef, diagprev, output, tasklist, Sym, eng, mt, P, DP);
+  all_values.reset();
+  if (step.nrg() && DP.partial())
+    all_values = required_states_for_truncation(step, operators, coef, diagprev, output, tasklist, Sym, eng, mt, P, DP);
   auto diag = load_or_compute_diag(step, operators, coef, stats, diagprev, output, tasklist, Sym, eng, mt, P, DP);
   if (diag.loaded_from_checkpoint()) {
     if (step.nrg()) stats.Egs = diag.checkpoint_Egs();
@@ -272,10 +279,11 @@ void finalize_nrg_iteration_metadata(const Step &step, Stats<S> &stats, DiagInfo
 
 template<scalar S>
 void persist_nrg_iteration_outputs(const Step &step, Stats<S> &stats, DiagInfo<S> &diag, Output<S> &output,
-                                   const SubspaceStructure &substruct, const Symmetry<S> &Sym, Params &P) {
+                                   const SubspaceStructure &substruct, const Symmetry<S> &Sym, Params &P,
+                                   const DiagInfo<S> *all_values = nullptr) {
   if ((P.dm || P.resume) && !diag.loaded_from_checkpoint())
     diag.save(step.ndx(), P, stats.Egs);
-  perform_basic_measurements(step, diag, Sym, stats, output, P);
+  perform_basic_measurements(step, diag, Sym, stats, output, P, all_values);
   if (P.h5raw && (P.h5all || (P.h5last && step.last()))) {
     diag.h5save(*output.h5raw, std::to_string(step.ndx()+1) + "/eigen/", P.h5vectors);
     if (P.h5U)
@@ -311,13 +319,13 @@ void recalculate_and_measure(const Step &step, Operators<S> &operators, Stats<S>
 template<scalar S>
 void after_diag(const Step &step, Operators<S> &operators, Stats<S> &stats, DiagInfo<S> &diag, Output<S> &output,
                 const SubspaceStructure &substruct, ThermoStore<S> &store, BackiterStore &store_all, Oprecalc<S> &oprecalc, const Symmetry<S> &Sym,
-                MemTime &mt, Params &P) {
+                MemTime &mt, Params &P, const DiagInfo<S> *all_values = nullptr) {
   nrglog('@', "after_diag()");
   if (step.nrg()) {
     if (!diag.loaded_from_checkpoint())
       split_in_blocks(diag, substruct, true); // true = discard
     finalize_nrg_iteration_metadata(step, stats, diag, P);
-    persist_nrg_iteration_outputs(step, stats, diag, output, substruct, Sym, P);
+    persist_nrg_iteration_outputs(step, stats, diag, output, substruct, Sym, P, all_values);
   }
   if (P.do_recalc_all(step.get_runtype())) { // Either ...
     recalculate_and_measure(step, operators, stats, diag, oprecalc, output, substruct, store_all, Sym, mt, P);
@@ -346,8 +354,9 @@ auto iterate(const Step &step, Operators<S> &operators, const Coef<S> &coef, Sta
   TaskList tasklist{substruct, !P.silent}; // verbose = !P.silent
   if (P.h5raw && (P.h5all || (P.h5last && step.last())) && P.h5struct)
     substruct.h5save(*output.h5raw, std::to_string(step.ndx()+1) + "/structure");
-  auto diag = do_diag(step, operators, coef, stats, diagprev, output, tasklist, substruct, oprecalc, Sym, eng, mt, P);
-  after_diag(step, operators, stats, diag, output, substruct, store, store_all, oprecalc, Sym, mt, P);
+  std::optional<DiagInfo<S>> all_values; // all eigenvalues, with partial diagonalisation
+  auto diag = do_diag(step, operators, coef, stats, diagprev, output, tasklist, substruct, oprecalc, Sym, eng, mt, P, all_values);
+  after_diag(step, operators, stats, diag, output, substruct, store, store_all, oprecalc, Sym, mt, P, all_values ? &*all_values : nullptr);
   operators.trim_matrices(diag);
   diag.clear_eigenvectors();
   mt.brief_report();

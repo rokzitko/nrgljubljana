@@ -26,7 +26,7 @@ for c in "${cases[@]}"; do
   [ -f "$src/param" ] || { echo "$c: no param file" >&2; exit 1; }
   tmp="$(mktemp -d)"
   cp "$src/param" "$tmp/"
-  for m in "$src"/*.m; do [ -f "$m" ] && cp "$m" "$tmp/"; done # model and operator definitions
+  for m in "$src"/*.m "$src"/*.dat; do [ -f "$m" ] && cp "$m" "$tmp/"; done # model and operator definitions, chain tables (tri=manual)
   if ! (cd "$tmp" && "$nrginit" > log 2>&1) || [ ! -s "$tmp/data" ]; then
     echo "$c: nrginit failed, see $tmp/log" >&2
     exit 1
