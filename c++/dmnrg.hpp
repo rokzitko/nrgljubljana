@@ -18,6 +18,9 @@
 #include <numeric>
 #include <ostream>
 #include <utility>
+#include <map>
+#include <type_traits>
+#include <vector>
 
 #include "operators.hpp"
 #include "symmetry.hpp"
@@ -166,10 +169,12 @@ auto init_rho(const Step &step, const DiagInfo<S> &diag_in, const Symmetry<S> &S
 
 // Calculation of the contribution from subspace I1 of rhoN (density matrix at iteration N) to rhoNEW (density matrix
 // at iteration N-1)
-template<scalar S, typename Matrix = Matrix_traits<S>, typename t_coef = coef_traits<S>>
+// The density matrix rhoN of subspace I1 is a matrix, or its diagonal (std::vector<double>) for the DD sector of the
+// full density matrix.
+template<scalar S, typename Rho, typename Matrix = Matrix_traits<S>, typename t_coef = coef_traits<S>>
 void cdmI(const size_t i,        // Subspace index
           const Invar &I1,       // Quantum numbers corresponding to subspace i
-          const Matrix &rhoN,    // rho^N
+          const Rho &rhoN,       // rho^N
           const Eigen<S> &diagI1,   // contains U_{I1}
           Matrix &rhoNEW,        // rho^{N-1}
           const size_t N,
@@ -177,15 +182,15 @@ void cdmI(const size_t i,        // Subspace index
           const BackiterStore &store_all,
           const Params &P,
           DmnrgProfile *profile = nullptr,
-          const DmnrgProfile::Contribution contribution = DmnrgProfile::Contribution::generic,
-          const bool diagonal_rho = false)
+          const DmnrgProfile::Contribution contribution = DmnrgProfile::Contribution::generic)
 {
+  constexpr bool diagonal_rho = std::is_same_v<Rho, std::vector<double>>;
   my_assert(i < P.combs);
   nrglog('D', "cdmI i=" << i << " I1=" << I1 << " factor=" << factor);
   // Range of indexes r and r' in matrix C^{QS,N}_{r,r'}, cf. Eq. (3.55) in my dissertation.
   const auto dim = size2(rhoNEW);
   // number of states taken into account in the density-matrix at *current* (Nth) stage (in subspace I1)
-  const auto nromega = size2(rhoN);
+  const auto nromega = [&rhoN] { if constexpr (diagonal_rho) return rhoN.size(); else return size2(rhoN); }();
   if (nromega == 0) { if (profile != nullptr) profile->add_zero_omega(); return; }
   if (dim == 0) { if (profile != nullptr) profile->add_zero_dim(); return; } // continue only if connection exists
   // rmax (info[I1].rmax[i]) is the range of r in U^N_I1(omega|ri), only those states that we actually kept..
@@ -197,7 +202,7 @@ void cdmI(const size_t i,        // Subspace index
   const auto &U0 = diagI1.U.get(i);
   const auto U = NRG::submatrix_const(U0, {0, nromega}, {0, size2(U0)});
   const auto rotate_start = profile != nullptr && profile->enabled() ? DmnrgProfile::now() : DmnrgProfile::time_point{};
-  if (diagonal_rho)
+  if constexpr (diagonal_rho)
     rotate_diagonal<S>(rhoNEW, factor, U, rhoN);
   else
     rotate<S>(rhoNEW, factor, U, rhoN);
@@ -284,21 +289,35 @@ void calc_densitymatrix(DensMatElements<S> &rho, const BackiterStore &store_all,
 // A. Weichselbaum, J. von Delft, Phys. Rev. Lett. 99, 076402 (2007)
 // T. A. Costi, V. Zlatic, Phys. Rev. B 81, 235127 (2010)
 // H. Zhang, X. C. Xie, Q. Sun, Phys. Rev. B 82, 075111 (2010)
+// Diagonal of rho(N) (the weights of the discarded states), for each subspace.
+using DensMatDiagonal = std::map<Invar, std::vector<double>>;
+
+template<scalar S, typename MF>
+DensMatDiagonal init_rho_FDM_diagonal(const size_t N, const ThermoStore<S> &store, const Stats<S> &stats,
+                                      MF mult, const double T, const bool checkrho) {
+  DensMatDiagonal rhoFDM;
+  for (const auto &[I, ds] : store[N]) {
+    auto &w = rhoFDM[I] = std::vector<double>(ds.max(), 0.0);
+    if (stats.ZnDNd[N] != 0.0)
+      for (const auto i: ds.all())
+        w[i] = std::exp(-ds.eig.values.abs_zero(i) / T) * stats.wn[N] / stats.ZnDNd[N];
+  }
+  if (checkrho && stats.wn[N] != 0.0) { // note: wn \propto ZnDNd, so this is the same condition as above
+    // Trace should be equal to the total weight of the shell-N contribution to the FDM.
+    const auto tr = ranges::accumulate(rhoFDM, 0.0, {}, [mult](const auto &z) { const auto &[I, w] = z; return mult(I) * ranges::accumulate(w, 0.0); });
+    const auto diff = (tr - stats.wn[N]) / stats.wn[N]; // relative error
+    if (!num_equal(diff, 0.0, 1e-8)) my_assert(stats.wn[N] < 1e-12); // OK if small enough overall
+  }
+  return rhoFDM;
+}
+
 template<scalar S, typename MF>
 DensMatElements<S> init_rho_FDM(const size_t N, const ThermoStore<S> &store, const Stats<S> &stats,
                                 MF mult, const double T, const bool checkrho) {
   DensMatElements<S> rhoFDM;
-  for (const auto &[I, ds] : store[N]) {
-    rhoFDM[I] = zero_matrix<S>(ds.max());
-    if (stats.ZnDNd[N] != 0.0)
-      for (const auto i: ds.all())
-        rhoFDM[I](i, i) = std::exp(-ds.eig.values.abs_zero(i) / T) * stats.wn[N] / stats.ZnDNd[N];
-  }
-  if (checkrho && stats.wn[N] != 0.0) { // note: wn \propto ZnDNd, so this is the same condition as above
-    // Trace should be equal to the total weight of the shell-N contribution to the FDM.
-    const auto tr = rhoFDM.trace(mult);
-    const auto diff = (tr - stats.wn[N]) / stats.wn[N]; // relative error
-    if (!num_equal(diff, 0.0, 1e-8)) my_assert(stats.wn[N] < 1e-12); // OK if small enough overall
+  for (const auto &[I, w] : init_rho_FDM_diagonal(N, store, stats, mult, T, checkrho)) {
+    auto &m = rhoFDM[I] = zero_matrix<S>(w.size());
+    for (const auto i : range0(w.size())) m(i, i) = w[i];
   }
   return rhoFDM;
 }
@@ -311,11 +330,11 @@ auto calc_fulldensitymatrix_iterN(const Step &step, // only required for step::l
                                   const Symmetry<S> &Sym, const Params &P,
                                   DmnrgProfile *profile = nullptr) {
   nrglog('D', "calc_fulldensitymatrix_iterN N=" << N);
-  DensMatElements<S> rhoDD;
+  DensMatDiagonal rhoDD;
   DensMatElements<S> rhoFDMPrev;
   if (!step.last(N)) {
     const auto timer = profile != nullptr && profile->enabled() ? DmnrgProfile::now() : DmnrgProfile::time_point{};
-    rhoDD = init_rho_FDM(N, store, stats, Sym.multfnc(), P.T, P.checkrho); // store here!
+    rhoDD = init_rho_FDM_diagonal(N, store, stats, Sym.multfnc(), P.T, P.checkrho); // store here!
     if (profile != nullptr && profile->enabled()) profile->add_init(DmnrgProfile::elapsed(timer));
   }
   for (const auto &[I, ds] : store_all[N - 1]) { // loop over all subspaces at *previous* iteration, hence store_all here
@@ -344,7 +363,7 @@ auto calc_fulldensitymatrix_iterN(const Step &step, // only required for step::l
         } else if (y == diag.end()) {
           if (profile != nullptr) profile->add_missing_diag();
         } else {
-          cdmI(i, sub, x2->second, y->second, rhoFDMPrev[I], N, coef, store_all, P, profile, DmnrgProfile::Contribution::dd, true);
+          cdmI<S>(i, sub, x2->second, y->second, rhoFDMPrev[I], N, coef, store_all, P, profile, DmnrgProfile::Contribution::dd);
         }
       }
       // (Exception: for the N-1 iteration, the rhoPrev is already initialized with the DD sector of the last iteration.) }

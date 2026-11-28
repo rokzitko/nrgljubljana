@@ -38,6 +38,10 @@
 #include "workdir.hpp"
 #include "h5.hpp"
 #include "symmetry_traits.hpp"
+#include "invar.hpp"
+
+#include <boost/serialization/map.hpp>
+#include <boost/serialization/string.hpp>
 
 namespace NRG {
 
@@ -201,16 +205,9 @@ class Params {
   param<bool> saveram{"saveram", "Use minimal documented LAPACK workspace sizes", "false", all}; // N
   param<std::string> mult{"mult", "Matrix multiply backend (blas|cuda)", "blas", all}; // N
 
-  // For partial diagonalisation routines (dsyevr, zheevr), diagratio controls the fraction
-  // of eigenspectrum that we compute.
+  // For partial diagonalisation routines (dsyevr, zheevr), diagratio controls the fraction of the eigenspectrum that
+  // we compute (at least; more if the truncation requires them, see DiagParams).
   param<double> diagratio{"diagratio", "Ratio of eigenstates computed in partial diagonalisation", "1.0", all}; // N
-
-  // If an insufficient number of states is computed during an
-  // iteration with partial diagonalisations, diagratio can be
-  // increased by a factor of restartfactor and calculation restarted
-  // if restart=true.
-  param<bool> restart{"restart", "Restart calculation to achieve truncation goal?", "true", all}; // N
-  param<double> restartfactor{"restartfactor", "Rescale factor for restart=true", "2.0", all};    // N
 
   // Truncation parameters. If keepenergy>0.0, then the cut-off
   // energy truncation scheme will be used. Parameter 'keep' is then
@@ -749,8 +746,6 @@ class Params {
     if (diag == "dsyevr"s || diag == "zheevr"s) {
       if (!std::isfinite(diagratio.value()) || diagratio <= 0.0 || diagratio > 1.0)
         throw std::invalid_argument("diagratio must be finite and in (0, 1] for partial diagonalisation.");
-      if (restart && diagratio < 1.0 && (!std::isfinite(restartfactor.value()) || restartfactor <= 1.0))
-        throw std::invalid_argument("restartfactor must be finite and greater than 1 for partial diagonalisation retries.");
       if (cfs_or_fdm_flags() && diagratio != 1.0) throw std::invalid_argument("CFS/FDM is not compatible with partial diagonalisation.");
       if (floquet && diagratio != 1.0) throw std::invalid_argument("Floquet is not compatible with partial diagonalisation.");
     }
@@ -893,6 +888,10 @@ class Params {
   auto Nall() const noexcept { return std::views::iota(size_t(Ninit), size_t(Nlen)); }
 };
 
+// Parameters of the diagonalisation of one NRG step. A partial diagonalisation (dsyevr, zheevr with diagratio < 1) is
+// done in two passes. The first computes the eigenvalues only (values_only), from which the truncation determines
+// the number of states it requires in each subspace (min_states). The second computes, in each subspace, the
+// fraction diagratio of the eigenpairs, or the number required by the truncation if that is larger.
 class DiagParams {
  public:
    std::string diag{};
@@ -900,12 +899,19 @@ class DiagParams {
    bool saveram{};
    bool logall{};
    std::string logstr{};
+   bool values_only{};
+   std::map<Invar, size_t> min_states{};
 
    DiagParams() {}
    explicit DiagParams(const Params &P, const double diagratio_ = -1) :
      diag(P.diag), diagratio(diagratio_ > 0 ? diagratio_ : P.diagratio),
      saveram(P.saveram), logall(P.logall), logstr(P.logstr) {}
    bool logletter(char c) const { return logall ? true : logstr.find(c) != std::string::npos; }
+   [[nodiscard]] bool partial() const { return (diag == "dsyevr" || diag == "zheevr") && diagratio < 1.0; }
+   [[nodiscard]] size_t minimum(const Invar &I) const {
+     const auto it = min_states.find(I);
+     return it == min_states.end() ? 0 : it->second;
+   }
 
  private:
    friend class boost::serialization::access;
@@ -915,6 +921,8 @@ class DiagParams {
       ar &saveram;
       ar &logall;
       ar &logstr;
+      ar &values_only;
+      ar &min_states;
    }
 };
 

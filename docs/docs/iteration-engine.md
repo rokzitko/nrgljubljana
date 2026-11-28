@@ -31,23 +31,25 @@ Its structure is:
 
 ## Diagonalization: `do_diag(...)`
 
-`do_diag(...)` is responsible for the part of the loop that may restart if too few states were computed.
+`do_diag(...)` diagonalizes the Hamiltonians of the step and prepares the truncation.
 
 The flow is:
 
 1. print iteration information through `step.infostring()`
 2. report Wilson-chain coefficients via `Sym->show_coefficients(...)`
-3. attempt to obtain the eigenspectra with `load_or_compute_diag(...)`
-4. initialize the energy reference with `initialize_diag_energy_reference(...)`
-5. resolve small eigenvalue splittings with `fix_diag_splittings(...)`
-6. optionally prepare the [Floquet criterion](floquet-truncation.md) with
+3. for partial diagonalization (`dsyevr` or `zheevr` with `diagratio<1`), compute all eigenvalues without
+   eigenvectors and determine the truncation from them (`required_states_for_truncation(...)`)
+4. obtain the eigenspectra with `load_or_compute_diag(...)`
+5. initialize the energy reference with `initialize_diag_energy_reference(...)`
+6. resolve small eigenvalue splittings with `fix_diag_splittings(...)`
+7. optionally prepare the [Floquet criterion](floquet-truncation.md) with
    `prepare_floquet_for_truncation(...)`
-7. prepare retained-state counts with `truncate_prepare(...)`
-8. catch `NotEnough` and optionally retry with a larger `diagratio`
+8. prepare retained-state counts with `truncate_prepare(...)`
 
-Retries apply to NRG partial diagonalization when `restart=true`. Each retry
-multiplies `diagratio` by `restartfactor`, caps it at `1`, and requires the new
-floating-point value to be strictly larger than the previous request.
+With partial diagonalization, step 3 gives the number of states that the truncation retains in each subspace. Step 4
+computes in each subspace the fraction `diagratio` of the eigenpairs, or that number if it is larger, so every state
+below the truncation cutoff has been computed. The eigenvalue pass costs one more reduction of each Hamiltonian to
+tridiagonal form.
 
 ## Hamiltonian Construction
 

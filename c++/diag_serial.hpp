@@ -28,7 +28,7 @@ public:
      for (const auto &[dim, I]: tasks_by_size) {
        auto h = hamiltonian(step, I, opch, coef, diagprev, output, Sym, P);
        nrglog('(', "[serial] Diagonalizing " << I << " dim=" << dim);
-       auto e = diagonalise(h, DP, -1); // -1 = not using MPI
+       auto e = diagonalise(h, DP, -1, DP.minimum(I)); // -1 = not using MPI
        diagnew[I] = Eigen(std::move(e), step);
      }
      return diagnew;

@@ -780,7 +780,7 @@ TEST(numerics, rotate_diagonal) {
   o(0,0) = 2; o(1,1) = 3; o(2,2) = 4;
   auto diagonal = NRG::zero_matrix<double>(2,2);
   auto dense = NRG::zero_matrix<double>(2,2);
-  rotate_diagonal<double>(diagonal, 1.0, u, o);
+  rotate_diagonal<double>(diagonal, 1.0, u, std::vector<double>{2, 3, 4});
   rotate<double>(dense, 1.0, u, o);
   EXPECT_TRUE(diagonal.isApprox(dense));
 }

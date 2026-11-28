@@ -115,7 +115,7 @@ class DiagMPI : public DiagEngine<S>{
      mpilog("Received I=" << I);
      auto m = receive_matrix(master);
      // 2. preform the diagonalisation
-     const auto eig = diagonalise(m, DP, myrank());
+     const auto eig = diagonalise(m, DP, myrank(), DP.minimum(I));
      // 3. send back the results
      send_raweigen(master, eig);
      mpiw.send(master, TAG_INVAR, I);
@@ -141,7 +141,7 @@ class DiagMPI : public DiagEngine<S>{
          nrglog('M', "Scheduler: job " << I << " (dim=" << dim << ")" << " on node " << i);
          if (i == 0) {
            // On master, diagonalize immediately.
-           auto e = diagonalise(h, DP, myrank());
+           auto e = diagonalise(h, DP, myrank(), DP.minimum(I));
            diagnew[I] = Eigen<S>(std::move(e), step);
            tasks_done.push_back(I);
            nodes_available.push_back(0);

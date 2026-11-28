@@ -101,6 +101,39 @@ void gemm_hn(const T alpha, const AType &A, const BType &B, const T beta, CType 
   gemm_rowmajor(alpha, A, GemmTranspose::conjugate_transpose, B, GemmTranspose::none, beta, C);
 }
 
+// C += alpha A^H A for real alpha (Hermitian rank-k update, BLAS dsyrk or zherk), with A of size k x n and C of size
+// n x n. BLAS computes one triangle of A^H A, which is then added to both triangles of C. For row-major storage, A is
+// the Fortran matrix A^T (n x k), and A^T conj(A) = (A^H A)^T computed by ?syrk/?herk with trans='N' is A^H A in
+// row-major order; the Fortran upper triangle is the row-major lower triangle.
+template<scalar T, Eigen_matrix AType, Eigen_matrix CType>
+void herk_hn(const double alpha, const AType &A, CType &C) {
+  const size_t k = size1(A);
+  const size_t n = size2(A);
+  assert(size1(C) == n && size2(C) == n);
+  if (n == 0 || k == 0) return;
+  const lapack_int nn = checked_blas_int(n, "HERK N");
+  const lapack_int kk = checked_blas_int(k, "HERK K");
+  const lapack_int lda = blas_outer_stride(A, "HERK A leading dimension");
+  EigenMatrix<T> AhA(n, n);
+  const lapack_int ldc = blas_outer_stride(AhA, "HERK C leading dimension");
+  const char uplo = 'U';
+  const char trans = 'N';
+  const double beta = 0.0;
+  if constexpr (std::is_same_v<T, double>) {
+    LAPACK_dsyrk(&uplo, &trans, &nn, &kk, &alpha, A.data(), &lda, &beta, AhA.data(), &ldc);
+  } else {
+    LAPACK_zherk(&uplo, &trans, &nn, &kk, &alpha, A.data(), &lda, &beta, AhA.data(), &ldc);
+  }
+  for (size_t r = 0; r < n; r++) {
+    C(r, r) += AhA(r, r);
+    for (size_t c = 0; c < r; c++) {
+      C(r, c) += AhA(r, c);
+      if constexpr (std::is_same_v<T, double>) C(c, r) += AhA(r, c);
+      else C(c, r) += std::conj(AhA(r, c));
+    }
+  }
+}
+
 } // namespace NRG
 
 #endif

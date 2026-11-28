@@ -429,9 +429,7 @@ An empty string default means that the feature or list is disabled.
 | `diag` | string | `default` | Eigensolver. See [Eigensolvers and backends](#eigensolvers-and-backends). |
 | `saveram` | boolean | `false` | Request minimal documented LAPACK workspace sizes. |
 | `mult` | string | `blas` | Matrix multiplication backend, `blas` or `cuda`; case-insensitive. |
-| `diagratio` | number | `1.0` | Fraction of eigenpairs requested from `dsyevr` and `zheevr`; must be finite and in `(0,1]`. |
-| `restart` | boolean | `true` | Retry partial diagonalization when too few states were found. |
-| `restartfactor` | number | `2.0` | Multiplier applied to `diagratio` on retry; must be finite and greater than `1` when partial retries are active. |
+| `diagratio` | number | `1.0` | Fraction of eigenpairs computed by `dsyevr` and `zheevr` in each subspace, or more if the truncation needs them; must be finite and in `(0,1]`. |
 | `keep` | non-negative integer | `100` | Maximum retained states; must be greater than `1`. |
 | `keepenergy` | number | `-1.0` | Positive values enable a shell-rescaled energy cutoff; retention extends through the first state above the cutoff, subject to `keep`. |
 | `keepmin` | non-negative integer | `0` | Minimum retained states with energy-cutoff truncation; cannot exceed `keep`. |
@@ -781,7 +779,11 @@ Real-data choices are `dsyev`, `dsyevd`, `dsyevr`, `cuda`, and `cuda_dsyevd`.
 Complex-data choices are `zheev`, `zheevd`, `zheevr`, `cuda`, and
 `cuda_zheevd`. CUDA choices require a CUDA-enabled build and a usable device.
 
-`diagratio` applies to the partial `dsyevr` and `zheevr` solvers. CFS, FDM, and
+`diagratio` applies to the partial `dsyevr` and `zheevr` solvers. With
+`diagratio<1`, each step first computes all eigenvalues (without eigenvectors)
+to determine the truncation, then computes in each subspace the fraction
+`diagratio` of the eigenpairs, or all states that the truncation retains if
+there are more. The thermodynamics in `td` use the computed eigenpairs. CFS, FDM, and
 Floquet calculations require `diagratio=1`; the Floquet runtime sequence is
 described in [Floquet truncation](floquet-truncation.md).
 

@@ -31,6 +31,8 @@ using lapack_complex_double = std::complex<double>;
 #if defined(__APPLE__)
 #define LAPACK_dgemm NRG_BLAS_SYMBOL(dgemm)
 #define LAPACK_zgemm NRG_BLAS_SYMBOL(zgemm)
+#define LAPACK_dsyrk NRG_BLAS_SYMBOL(dsyrk)
+#define LAPACK_zherk NRG_BLAS_SYMBOL(zherk)
 #define LAPACK_dsyev NRG_LAPACK_SYMBOL(dsyev)
 #define LAPACK_dsyevd NRG_LAPACK_SYMBOL(dsyevd)
 #define LAPACK_dsyevr NRG_LAPACK_SYMBOL(dsyevr)
@@ -44,6 +46,8 @@ using lapack_complex_double = std::complex<double>;
 #define NRG_LAPACK_ASM_SYMBOL(name) NRG_LINALG_STRINGIFY(NRG_LAPACK_SYMBOL(name))
 #define LAPACK_dgemm NRG_LAPACK_dgemm
 #define LAPACK_zgemm NRG_LAPACK_zgemm
+#define LAPACK_dsyrk NRG_LAPACK_dsyrk
+#define LAPACK_zherk NRG_LAPACK_zherk
 #define LAPACK_dsyev NRG_LAPACK_dsyev
 #define LAPACK_dsyevd NRG_LAPACK_dsyevd
 #define LAPACK_dsyevr NRG_LAPACK_dsyevr
@@ -67,6 +71,21 @@ void LAPACK_zgemm(const char *transa, const char *transb, const lapack_int *m, c
                   const double *beta, double *c, const lapack_int *ldc)
 #if !defined(__APPLE__)
   __asm__(NRG_BLAS_ASM_SYMBOL(zgemm))
+#endif
+  ;
+
+void LAPACK_dsyrk(const char *uplo, const char *trans, const lapack_int *n, const lapack_int *k, const double *alpha,
+                  const double *a, const lapack_int *lda, const double *beta, double *c, const lapack_int *ldc)
+#if !defined(__APPLE__)
+  __asm__(NRG_BLAS_ASM_SYMBOL(dsyrk))
+#endif
+  ;
+
+void LAPACK_zherk(const char *uplo, const char *trans, const lapack_int *n, const lapack_int *k, const double *alpha,
+                  const lapack_complex_double *a, const lapack_int *lda, const double *beta, lapack_complex_double *c,
+                  const lapack_int *ldc)
+#if !defined(__APPLE__)
+  __asm__(NRG_BLAS_ASM_SYMBOL(zherk))
 #endif
   ;
 

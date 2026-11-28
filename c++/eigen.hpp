@@ -308,7 +308,8 @@ public:
     val.resize(M);
     vec.resize(M, dim); // non-conserving matrix resize
   }
-  [[nodiscard]] auto getnrcomputed() const noexcept { assert(val.size() == nrvec(vec)); return val.size(); } // nr eigenvalue/eigenvector pairs
+  // number of eigenvalue/eigenvector pairs (the eigenvector matrix is empty if only the eigenvalues were computed)
+  [[nodiscard]] auto getnrcomputed() const noexcept { assert(vec.size() == 0 || val.size() == nrvec(vec)); return val.size(); }
   [[nodiscard]] auto getdim() const noexcept { return dim(vec); } // matrix dimension (length of eigenvectors)
   void dump_eigenvalues(const size_t max_nr = std::numeric_limits<size_t>::max(), std::ostream &F = std::cout) const {
     F << "eig= " << std::setprecision(std::numeric_limits<double>::max_digits10);

@@ -118,11 +118,11 @@ auto hamiltonian(const Step &step, const Invar &I, const Opch<S> &opch, const Co
 template<scalar S>
 auto load_or_compute_diag(const Step &step, const Operators<S> &operators, const Coef<S> &coef, Stats<S> &stats, const DiagInfo<S> &diagprev,
                           Output<S> &output, const TaskList &tasklist, const Symmetry<S> &Sym, DiagEngine<S> *eng, MemTime &mt,
-                          const Params &P, const double diagratio) {
+                          const Params &P, const DiagParams &DP) {
   if (step.nrg()) {
     if (!P.resume_iteration(step.ndx())) {
       const auto section_timing = mt.time_it("diag");
-      return eng->diagonalisations(step, operators.opch, coef, diagprev, output, tasklist.get(), DiagParams(P, diagratio), Sym, P);
+      return eng->diagonalisations(step, operators.opch, coef, diagprev, output, tasklist.get(), DP, Sym, P);
     }
     std::cout << "Loading checkpoint for iteration " << step.ndx() << '.' << std::endl;
     if (P.h5raw && P.h5ham && (P.h5all || (P.h5last && step.last())))
@@ -188,8 +188,29 @@ void prepare_floquet_for_truncation(const Step &step, Operators<S> &operators, S
     diag.report(true);
 }
 
-inline double initial_diagratio_for_step(const Step &step, const Params &P) {
-  return step.last() && P.keep_all_states_in_last_step() ? 1.0 : double(P.diagratio);
+// Parameters of the diagonalisation of this step. In the last step, all states are computed if they are all kept.
+inline DiagParams diag_params_for_step(const Step &step, const Params &P) {
+  return DiagParams(P, step.last() && P.keep_all_states_in_last_step() ? 1.0 : double(P.diagratio));
+}
+
+// First pass of a partial diagonalisation: compute all eigenvalues and determine the truncation, which gives the
+// number of states required in each subspace. The second pass computes at least this many eigenpairs, so the
+// truncation never needs states that were not computed.
+template<scalar S>
+void required_states_for_truncation(const Step &step, const Operators<S> &operators, const Coef<S> &coef, const DiagInfo<S> &diagprev,
+                                    Output<S> &output, const TaskList &tasklist, const Symmetry<S> &Sym, DiagEngine<S> *eng,
+                                    MemTime &mt, const Params &P, DiagParams &DP) {
+  auto values_DP = DP;
+  values_DP.values_only = true;
+  auto values = [&] {
+    const auto section_timing = mt.time_it("diag values");
+    return eng->diagonalisations(step, operators.opch, coef, diagprev, output, tasklist.get(), values_DP, Sym, P);
+  }();
+  values.set_shift_Egs(values.find_Egs());
+  fix_diag_splittings(values, P);
+  const auto Cmax = highest_retained(step, values, P);
+  for (const auto &[I, eig] : values)
+    DP.min_states[I] = ranges::count_if(eig.values.all_crit(), [Cmax](const double c) { return c <= Cmax; });
 }
 
 template<scalar S>
@@ -198,32 +219,19 @@ auto do_diag(const Step &step, Operators<S> &operators, const Coef<S> &coef, Sta
              const Symmetry<S> &Sym, DiagEngine<S> *eng, MemTime &mt, const Params &P) {
   step.infostring();
   Sym.show_coefficients(step, coef);
-  double diagratio = initial_diagratio_for_step(step, P); // non-const
-  DiagInfo<S> diag;
-  while (true) {
-    try {
-      diag = load_or_compute_diag(step, operators, coef, stats, diagprev, output, tasklist, Sym, eng, mt, P, diagratio);
-      if (diag.loaded_from_checkpoint()) {
-        if (step.nrg()) stats.Egs = diag.checkpoint_Egs();
-        break;
-      }
-      initialize_diag_energy_reference(P, stats, diag);
-      fix_diag_splittings(diag, P);
-      if (P.floquet)
-        prepare_floquet_for_truncation(step, operators, stats, diag, substruct, oprecalc, P);
-      truncate_prepare(step, diag, Sym.multfnc(), P);
-      break;
-    }
-    catch (NotEnough &e) {
-      color_print(P.pretty_out, fmt::emphasis::bold | fg(fmt::color::yellow), "Insufficient number of states computed.\n");
-      if (!(step.nrg() && P.restart)) break;
-      const double next_diagratio = std::min(diagratio * P.restartfactor, 1.0);
-      if (!std::isfinite(next_diagratio) || next_diagratio <= diagratio)
-        throw std::runtime_error("Partial diagonalisation retry cannot increase diagratio.");
-      diagratio = next_diagratio;
-      color_print(P.pretty_out, fmt::emphasis::bold | fg(fmt::color::yellow), "\nRestarting this iteration step. diagratio={}\n\n", diagratio);
-    }
+  auto DP = diag_params_for_step(step, P);
+  if (step.nrg() && DP.partial() && !P.resume_iteration(step.ndx()))
+    required_states_for_truncation(step, operators, coef, diagprev, output, tasklist, Sym, eng, mt, P, DP);
+  auto diag = load_or_compute_diag(step, operators, coef, stats, diagprev, output, tasklist, Sym, eng, mt, P, DP);
+  if (diag.loaded_from_checkpoint()) {
+    if (step.nrg()) stats.Egs = diag.checkpoint_Egs();
+    return diag;
   }
+  initialize_diag_energy_reference(P, stats, diag);
+  fix_diag_splittings(diag, P);
+  if (P.floquet)
+    prepare_floquet_for_truncation(step, operators, stats, diag, substruct, oprecalc, P);
+  truncate_prepare(step, diag, Sym.multfnc(), P);
   return diag;
 }
 

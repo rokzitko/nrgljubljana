@@ -30,4 +30,3 @@ dumpprecision=18
 
 diag=dsyevr
 diagratio=0.2
-restart=true

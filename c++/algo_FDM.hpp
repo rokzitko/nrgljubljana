@@ -183,18 +183,15 @@ class Algo_FDM : public Algo_FDMls<S>, public Algo_FDMgt<S> {
       const auto boltzGi = absGi | ranges::views::transform([T](const auto E) { return std::exp(-E / T); }) | ranges::to_vector;
       const auto boltzGj = absGj | ranges::views::transform([T](const auto E) { return std::exp(-E / T); }) | ranges::to_vector;
 
+      // Each transition contributes to the greater and to the lesser function at the same energy: the bins are
+      // located once for both (the two ChainBinning objects have the same grid).
+      using t_weight = weight_traits<S>;
       const auto add_exp_weight = [&gt_cb, &ls_cb, &absGi, &absGj, &boltzGi, &boltzGj, &op1, &op2, factor, wnf, sign_ = sign](const auto i, const auto j) {
-        const auto energy = absGj[j] - absGi[i];
+        const auto slot = gt_cb.locate(absGj[j] - absGi[i]);
         const auto op1ji = conj_me(op1(j, i));
         const auto op2ji = op2(j, i);
-        gt_cb.add(std::make_pair(energy, op1ji * op2ji * wnf * boltzGi[i]), factor);
-        ls_cb.add(std::make_pair(energy, op1ji * op2ji * (-sign_) * wnf * boltzGj[j]), factor);
-      };
-      const auto add_ls_rho_weight = [&ls_cb, &absGi, &absGj, &op1, &rho_op2, factor, ki, sign_ = sign](const auto i, const auto j) {
-        ls_cb.add(std::make_pair(absGj[j] - absGi[i], conj_me(op1(j, i)) * rho_op2(j, i - ki) * (-sign_)), factor);
-      };
-      const auto add_gt_rho_weight = [&gt_cb, &absGi, &absGj, &op1, &op2_rho, factor, kj](const auto i, const auto j) {
-        gt_cb.add(std::make_pair(absGj[j] - absGi[i], conj_me(op1(j, i)) * op2_rho(j - kj, i)), factor);
+        gt_cb.add(slot, t_weight(op1ji * op2ji * wnf * boltzGi[i]), factor);
+        ls_cb.add(slot, t_weight(op1ji * op2ji * (-sign_) * wnf * boltzGj[j]), factor);
       };
 
       const auto di = diagIp.Drange(), dj = diagI1.Drange();
@@ -205,19 +202,19 @@ class Algo_FDM : public Algo_FDMls<S>, public Algo_FDMgt<S> {
       }
       for (const auto j : diagI1.Krange())
         for (const auto i : diagIp.Drange()) {
-          const auto energy = absGj[j] - absGi[i];
+          const auto slot = gt_cb.locate(absGj[j] - absGi[i]);
           const auto op1ji = conj_me(op1(j, i));
           const auto op2ji = op2(j, i);
-          gt_cb.add(std::make_pair(energy, op1ji * op2ji * wnf * boltzGi[i]), factor);
-          add_ls_rho_weight(i, j);
+          gt_cb.add(slot, t_weight(op1ji * op2ji * wnf * boltzGi[i]), factor);
+          ls_cb.add(slot, t_weight(op1ji * rho_op2(j, i - ki) * (-sign)), factor);
         }
       for (const auto j : diagI1.Drange())
         for (const auto i : diagIp.Krange()) {
-          add_gt_rho_weight(i, j);
-          const auto energy = absGj[j] - absGi[i];
+          const auto slot = gt_cb.locate(absGj[j] - absGi[i]);
           const auto op1ji = conj_me(op1(j, i));
           const auto op2ji = op2(j, i);
-          ls_cb.add(std::make_pair(energy, op1ji * op2ji * (-sign) * wnf * boltzGj[j]), factor);
+          gt_cb.add(slot, t_weight(op1ji * op2_rho(j - kj, i)), factor);
+          ls_cb.add(slot, t_weight(op1ji * op2ji * (-sign) * wnf * boltzGj[j]), factor);
         }
     }
     void end([[maybe_unused]] const Step &step) override {

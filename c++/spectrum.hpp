@@ -40,6 +40,17 @@ class ChainBinning {
       const auto & [energy, weight] = p;
       this->add(energy, factor * weight);
    }
+   // Several weights at the same energy: locate the bins once (valid for all ChainBinning objects with the same Params)
+   struct Slot {
+     bool positive;
+     typename Bins<S>::Slot bin;
+   };
+   [[nodiscard]] Slot locate(const double energy) const {
+     return energy >= 0.0 ? Slot{true, spos.locate(energy)} : Slot{false, sneg.locate(-energy)};
+   }
+   void add(const Slot &slot, const t_weight weight, const t_weight factor) {
+     (slot.positive ? spos : sneg).add(slot.bin, factor * weight);
+   }
    auto total_weight() const { return spos.total_weight() + sneg.total_weight(); }
    template<scalar U> friend class SpectrumRealFreq;
 };

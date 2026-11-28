@@ -82,10 +82,8 @@ struct truncate_stats {
   void report() { std::cout << nrgdump4(nrkept, nrkeptmult, nrall, nrallmult) << std::endl; }
 };
 
-struct NotEnough : public std::exception {};
-
-// Compute the number of states to keep in each subspace. Returns true if an insufficient number of states has been
-// obtained in the diagonalization and we need to compute more states.
+// Compute the number of states to keep in each subspace. With partial diagonalisation, the eigenpairs required by the
+// truncation have been computed (see required_states_for_truncation() in core.hpp).
 template <scalar S, typename MF>
 void truncate_prepare(const Step &step, DiagInfo<S> &diag, MF mult, const Params &P) {
   const auto Cmax = highest_retained(step, diag, P);
@@ -96,11 +94,6 @@ void truncate_prepare(const Step &step, DiagInfo<S> &diag, MF mult, const Params
   std::cout << "Cmax=" << Cmax / step.unscale() << " ";
   truncate_stats ts(diag, mult);
   ts.report();
-  if (ranges::any_of(diag, [Cmax](const auto &d) {
-        const auto &[I, eig] = d;
-        return eig.getnrkept() == eig.getnrcomputed() && eig.values.highest_crit() != Cmax && eig.getnrcomputed() < eig.getdim();
-      }))
-    throw NotEnough();
   const double ratio = double(ts.nrkept) / ts.nrall;
   fmt::print(FMT_STRING("Kept: {} out of {}, ratio={:.3}\n"), ts.nrkept, ts.nrall, ratio);
 }

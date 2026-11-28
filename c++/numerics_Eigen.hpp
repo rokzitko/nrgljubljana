@@ -137,16 +137,24 @@ void rotate(EM &M, const t_coef factor, const U_type &U, const EM &O) {
   }
 }
 
-template<scalar S, typename U_type, Eigen_matrix EM, typename t_coef = coef_traits<S>> // XXX: U_type
-void rotate_diagonal(EM &M, const t_coef factor, const U_type &U, const EM &O) {
+// M += factor U^H diag(w) U. For real non-negative factor and weights w (the Boltzmann weights of the discarded states
+// in the FDM density matrix) this is the Hermitian rank-k update with A = diag(sqrt(w)) U, which takes half the
+// operations of the general product.
+template<scalar S, typename U_type, Eigen_matrix EM, typename t_coef = coef_traits<S>>
+void rotate_diagonal(EM &M, const t_coef factor, const U_type &U, const std::vector<double> &w) {
   if (finite_size(U)) {
-    assert(size1(M) == size2(U) && size1(U) == size1(O) && size2(O) == size1(U) && size2(U) == size2(M));
+    assert(size1(M) == size2(U) && size1(U) == w.size() && size2(U) == size2(M));
     assert(my_isfinite(factor));
-    EM temp(size1(U), size2(U));
-    for (const auto i : range0(size1(U)))
-      for (const auto j : range0(size2(U)))
-        temp(i, j) = O(i, i) * U(i, j);
-    gemm_hn<S>(factor, U, temp, S(1), M);
+    const bool rank_k = std::imag(factor) == 0.0 && std::real(factor) >= 0.0 && std::ranges::all_of(w, [](const double x) { return x >= 0.0; });
+    EigenMatrix<S> temp(size1(U), size2(U));
+    for (const auto i : range0(size1(U))) {
+      const auto wi = rank_k ? std::sqrt(w[i]) : w[i];
+      for (const auto j : range0(size2(U))) temp(i, j) = wi * U(i, j);
+    }
+    if (rank_k)
+      herk_hn<S>(std::real(factor), temp, M);
+    else
+      gemm_hn<S>(factor, U, temp, S(1), M);
   }
 }
 

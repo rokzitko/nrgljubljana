@@ -4,6 +4,7 @@
 #ifndef _bins_hpp_
 #define _bins_hpp_
 
+#include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include <complex>
@@ -38,8 +39,6 @@ class Bins {
    double emin{}, emax{};
    double log10emin{}, log10emax{}; // base-10 log of the limits
    void setlimits();
-   inline void add_std(const double energy, const t_weight weight);
-   inline void add_acc(const double energy, const t_weight weight);
    void loggrid_std(); // standard NRG logarithmic mesh for spec. funcions
    void loggrid_acc(); // log grid with shifted accumulation point
    void loggrid();
@@ -58,7 +57,19 @@ class Bins {
    operator Spikes<S> &() { return bins; }
    // auto & get() { return bins; }
    explicit Bins(const Params &P_) : P(P_) { loggrid(); } // default: logarithmic grid
-   inline void add(const double energy, const t_weight weight);
+   // Position of an energy on the grid: the weight goes to bins[index] (kind single), or is divided between
+   // bins[index] and bins[index+1] in proportions 1-rem and rem (kind split), or is discarded. The grid depends only
+   // on Params, so a slot located by one Bins object is valid for all others constructed with the same Params.
+   struct Slot {
+     enum class Kind { discard, single, split };
+     double energy = 0.0;
+     size_t index  = 0;
+     double rem    = 0.0;
+     Kind kind     = Kind::discard;
+   };
+   [[nodiscard]] Slot locate(const double energy) const;
+   inline void add(const Slot &slot, const t_weight weight);
+   inline void add(const double energy, const t_weight weight) { add(locate(energy), weight); }
    void merge(const Bins<S> &b);
    void trim();
    auto total_weight() const { return bins.sum_weights(); }
@@ -107,58 +118,44 @@ void Bins<S>::loggrid_std() {
   for (const auto i : range0(nrbins)) bins[i] = { std::pow(base, log10emin + (double)i / P.bins), 0 };
 }
 
-// Unbiased assignment of the spectral weight to bins.
+// Unbiased assignment of the spectral weight to bins: locate() finds the bin(s), add() adds the weight.
 template<scalar S>
-inline void Bins<S>::add(const double energy, const t_weight weight) {
-  if (std::abs(weight) < P.discard_immediately * energy) return;
-  if (P.accumulation > 0.0)
-    add_acc(energy, weight);
-  else
-    add_std(energy, weight);
-}
-
-template<scalar S>
-inline void Bins<S>::add_std(const double energy, const t_weight weight) {
+typename Bins<S>::Slot Bins<S>::locate(const double energy) const {
+  using Kind = typename Slot::Kind;
+  if (P.accumulation > 0.0) {
+    // First interval [e_i, e_{i+1}] that contains the energy (binary search; the grid is sorted). If there is none,
+    // the weight is discarded.
+    const auto it = std::lower_bound(bins.begin() + 1, bins.end(), energy, [](const auto &b, const double e) { return b.first < e; });
+    if (it == bins.end()) return {energy, 0, 0.0, Kind::discard};
+    const auto i = static_cast<size_t>(it - bins.begin()) - 1;
+    const auto e1 = bins[i].first, e2 = bins[i + 1].first;
+    if (!(e1 <= energy)) return {energy, 0, 0.0, Kind::discard};
+    const auto dx = e2 - e1;
+    return {energy, i, dx != 0.0 ? (energy - e1) / dx : 0.5, Kind::split}; // dx=0: divide equally
+  }
   // Important: if 'energy' is lower than the lower limit of the first interval, the weight is assigned to the first
   // bin. This is especially relevant for collecting the omega=0 data in bosonic correlators. (rz, 25 Oct 2012)
-  if (energy < emin) { // handle this special case separately (for reasons of efficiency)
-    bins[0].second += weight;
-    return;
-  }
-  const double log10e  = std::log10(energy);
-  const double x = (log10e - log10emin) * P.bins;
+  if (energy < emin) return {energy, 0, 0.0, Kind::single};
+  const double log10e   = std::log10(energy);
+  const double x        = (log10e - log10emin) * P.bins;
   const double int_part = std::floor(x);
-  if (int_part < 0) {
-    bins.front().second += weight;
-  } else if (const auto index = size_t(int_part) ; index >= bins.size() - 1) {
-    bins.back().second += weight;
-  } else {
-    const double rem = x - int_part;
-    bins[index].second += (1.0 - rem) * weight;
-    bins[index + 1].second += rem * weight;
-  }
+  if (int_part < 0) return {energy, 0, 0.0, Kind::single};
+  if (const auto index = size_t(int_part); index >= bins.size() - 1) return {energy, bins.size() - 1, 0.0, Kind::single};
+  return {energy, size_t(int_part), x - int_part, Kind::split};
 }
 
 template<scalar S>
-inline void Bins<S>::add_acc(const double energy, const t_weight weight) {
-  for (const auto i: range0(bins.size()-1)) {
-    auto &[e1, w1] = bins[i]; // non-const
-    auto &[e2, w2] = bins[i+1]; // non-const
-    my_assert(e1 <= e2);
-    if (e1 <= energy && energy <= e2) {
-      const auto dx = e2 - e1;
-      if (dx != 0.0) {
-        const auto reldist = (energy - e1) / dx;
-        w1 += (1.0 - reldist) * weight;
-        w2 += reldist * weight;
-      } else { // handle this possible corner case...
-        w1 += 0.5 * weight;
-        w2 += 0.5 * weight;
-      }
-      return;
-    }
+inline void Bins<S>::add(const Slot &slot, const t_weight weight) {
+  using Kind = typename Slot::Kind;
+  if (std::abs(weight) < P.discard_immediately * slot.energy) return;
+  switch (slot.kind) {
+  case Kind::discard: return;
+  case Kind::single: bins[slot.index].second += weight; return;
+  case Kind::split:
+    bins[slot.index].second += (1.0 - slot.rem) * weight;
+    bins[slot.index + 1].second += slot.rem * weight;
+    return;
   }
-  // Note: if no suitable interval is found, the weight is discarded!
 }
 
 // Merge two bins. They need to agree in the representative energies

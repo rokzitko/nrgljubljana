@@ -51,7 +51,7 @@ public:
 #else
         nrglog('(', "[serial scheduler] Diagonalizing " << I << " dim=" << dim << " (task " << itask + 1 << "/" << nr << ")");
 #endif
-        auto e = diagonalise(h, DP, -1); // -1 = not using MPI
+        auto e = diagonalise(h, DP, -1, DP.minimum(I)); // -1 = not using MPI
 #if NRG_ENABLE_APP_OPENMP
 #pragma omp critical
 #endif

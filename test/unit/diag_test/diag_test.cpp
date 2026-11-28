@@ -114,6 +114,47 @@ TEST(Diag, dsyev) {
   }
 }
 
+// Partial diagonalisation: at least the fraction diagratio and at least 'minimum' eigenpairs; the eigenvalue pass
+// returns all eigenvalues and no eigenvector matrix (see DiagParams).
+TEST(Diag, partial_minimum_and_values_only) {
+  const auto make = [] {
+    Matrix_traits<double> m = Matrix_traits<double>::Zero(10, 10);
+    for (size_t i = 0; i < 10; i++) {
+      m(i, i) = double(i) * 0.37 - 1.0;
+      if (i + 1 < 10) m(i, i + 1) = 0.1 * double(i + 1); // upper triangle
+    }
+    return m;
+  };
+  Params P;
+  P.diag = "dsyevr";
+  auto DP = DiagParams(P, 0.2);
+  EXPECT_TRUE(DP.partial());
+  {
+    auto m = make();
+    EXPECT_EQ(diagonalise(m, DP, -1).getnrcomputed(), 2u); // ceil(0.2*10)
+  }
+  {
+    auto m = make();
+    EXPECT_EQ(diagonalise(m, DP, -1, 1).getnrcomputed(), 2u); // minimum below the fraction
+  }
+  {
+    auto m = make();
+    const auto res = diagonalise(m, DP, -1, 7);
+    EXPECT_EQ(res.getnrcomputed(), 7u);
+    EXPECT_EQ(res.getdim(), 10u);
+  }
+  auto all = make();
+  const auto full = diagonalise_dsyevd(all);
+  auto values_DP = DP;
+  values_DP.values_only = true;
+  auto m = make();
+  const auto values = diagonalise(m, values_DP, -1);
+  ASSERT_EQ(values.val.size(), 10u);
+  EXPECT_EQ(values.vec.size(), 0);
+  for (size_t i = 0; i < 10; i++) EXPECT_NEAR(values.val[i], full.val[i], 1e-12);
+  EXPECT_FALSE(DiagParams(P, 1.0).partial());
+}
+
 TEST(Diag, dsyevr) {
   {
     Matrix_traits<double> m(2,2); // Sigma_Z

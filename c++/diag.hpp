@@ -259,9 +259,14 @@ void sort_eigenpairs_by_value(V &eigenvalues, U *eigenvectors, const char jobz, 
 template<scalar S, vector V, typename U>
 auto copy_results(const V &eigenvalues, U* eigenvectors, const char jobz, const size_t dim, const size_t M)
 {
+  if (jobz != 'V') { // eigenvalues only: no eigenvector matrix
+    RawEigen<S> d;
+    copy_val(eigenvalues, d.val, M);
+    return d;
+  }
   RawEigen<S> d(M, dim);
   copy_val(eigenvalues, d.val, M);
-  if (jobz == 'V') copy_vec(eigenvectors, d.vec, dim, M);
+  copy_vec(eigenvectors, d.vec, dim, M);
   my_assert(d.val.size() == nrvec(d.vec));
   return d;
 }
@@ -347,7 +352,8 @@ auto diagonalise_dsyevd(RM &m, const char jobz = 'V', const bool saveram = false
 }
 
 template<real_matrix RM>
-auto diagonalise_dsyevr(RM &m, const double ratio = 1.0, const char jobz = 'V', const bool saveram = false, const bool log_workspace = false) {
+auto diagonalise_dsyevr(RM &m, const double ratio = 1.0, const char jobz = 'V', const bool saveram = false, const bool log_workspace = false,
+                        const size_t minimum = 0) {
   if (!is_row_ordered(m)) m = NRG::trans(m);
   const auto dim = checked_lapack_int(size1(m), "matrix dimension");
   // M is the number of the eigenvalues that we will attempt to
@@ -356,6 +362,7 @@ auto diagonalise_dsyevr(RM &m, const double ratio = 1.0, const char jobz = 'V', 
   char RANGE = 'A'; // 'A'=all, 'V'=interval, 'I'=part
   if (ratio != 1.0) {
     M     = std::ceil(ratio * M); // round up
+    M     = std::max<lapack_int>(M, checked_lapack_int(minimum, "number of eigenpairs")); // at least 'minimum'
     M     = std::clamp<lapack_int>(M, 1, dim);        // at least 1, at most dim
     RANGE = 'I';
   }
@@ -475,7 +482,8 @@ auto diagonalise_zheevd(CM &m, const char jobz = 'V', const bool saveram = false
 }
 
 template<complex_matrix CM>
-auto diagonalise_zheevr(CM &m, const double ratio = 1.0, const char jobz = 'V', const bool saveram = false, const bool log_workspace = false) {
+auto diagonalise_zheevr(CM &m, const double ratio = 1.0, const char jobz = 'V', const bool saveram = false, const bool log_workspace = false,
+                        const size_t minimum = 0) {
   if (!is_row_ordered(m)) m = NRG::trans(m);
   const auto dim = checked_lapack_int(size1(m), "matrix dimension");
   // M is the number of the eigenvalues that we will attempt to
@@ -484,6 +492,7 @@ auto diagonalise_zheevr(CM &m, const double ratio = 1.0, const char jobz = 'V', 
   char RANGE = 'A'; // 'A'=all, 'V'=interval, 'I'=part
   if (ratio != 1.0) {
     M     = std::ceil(ratio * M); // round up
+    M     = std::max<lapack_int>(M, checked_lapack_int(minimum, "number of eigenpairs")); // at least 'minimum'
     M     = std::clamp<lapack_int>(M, 1, dim);        // at least 1, at most dim
     RANGE = 'I';
   }
@@ -625,10 +634,27 @@ auto diagonalise_cuda_zheevd(CM &m, const char jobz = 'V', const bool log_worksp
 }
 #endif
 
+// All eigenvalues, without eigenvectors (first pass of a partial diagonalisation, see DiagParams). The result has no
+// eigenvector matrix; it is only used to determine the truncation.
+template<matrix M> auto diagonalise_values_only(M &m, const DiagParams &DP) {
+  using S = typename M::value_type;
+  const auto log_workspace = DP.logletter('#');
+  RawEigen<S> d;
+  if constexpr (std::is_same_v<S, double>) {
+    auto r = diagonalise_dsyevd(m, 'N', DP.saveram, log_workspace);
+    d.val = std::move(r.val);
+  } else {
+    auto r = diagonalise_zheevd(m, 'N', DP.saveram, log_workspace);
+    d.val = std::move(r.val);
+  }
+  return d;
+}
+
 // Wrapper for the diagonalization of the Hamiltonian matrix. The number of eigenpairs returned does NOT need to be
-// equal to the dimension of the matrix h. Matrix m is consumed in the process (overwritten or moved into the
-// result), thus no const attribute!
-template<matrix M> auto diagonalise(M &m, const DiagParams &DP, const int myrank) {
+// equal to the dimension of the matrix h: partial diagonalisations compute at least the fraction DP.diagratio and at
+// least 'minimum' eigenpairs. Matrix m is consumed in the process (overwritten or moved into the result), thus no
+// const attribute!
+template<matrix M> auto diagonalise(M &m, const DiagParams &DP, const int myrank, const size_t minimum = 0) {
   using S = typename M::value_type;
   const std::string rank_string = myrank >= 0 ? " [rank=" + std::to_string(myrank) + "]" : "";
   mpilog("diagonalise " << size1(m) << "x" << size2(m) << " " << DP.diag << " " << DP.diagratio);
@@ -636,6 +662,7 @@ template<matrix M> auto diagonalise(M &m, const DiagParams &DP, const int myrank
   const auto log_workspace = DP.logletter('#');
   Timing timer;
   my_assert(is_matrix_upper(m));
+  if (DP.values_only) return diagonalise_values_only(m, DP);
   const auto mdim = size1(m);
   RawEigen<S> d;
   if constexpr (std::is_same_v<S, double>) {
@@ -643,7 +670,7 @@ template<matrix M> auto diagonalise(M &m, const DiagParams &DP, const int myrank
     if (DP.diag == "dsyevd"s  || DP.diag == "default"s) {
       d = diagonalise_dsyevd(m, 'V', DP.saveram, log_workspace);
     }
-    if (DP.diag == "dsyevr"s) d = diagonalise_dsyevr(m, DP.diagratio, 'V', DP.saveram, log_workspace);
+    if (DP.diag == "dsyevr"s) d = diagonalise_dsyevr(m, DP.diagratio, 'V', DP.saveram, log_workspace, minimum);
     if (DP.diag == "cuda"s || DP.diag == "cuda_dsyevd"s) {
 #if NRG_ENABLE_CUDA
       validate_cuda_diagonalisation_request(DP.diag);
@@ -662,7 +689,7 @@ template<matrix M> auto diagonalise(M &m, const DiagParams &DP, const int myrank
     if (DP.diag == "zheevd"s || DP.diag == "default"s) {
       d = diagonalise_zheevd(m, 'V', DP.saveram, log_workspace);
     }
-    if (DP.diag == "zheevr"s) d = diagonalise_zheevr(m, DP.diagratio, 'V', DP.saveram, log_workspace);
+    if (DP.diag == "zheevr"s) d = diagonalise_zheevr(m, DP.diagratio, 'V', DP.saveram, log_workspace, minimum);
     if (DP.diag == "cuda"s || DP.diag == "cuda_zheevd"s) {
 #if NRG_ENABLE_CUDA
       validate_cuda_diagonalisation_request(DP.diag);

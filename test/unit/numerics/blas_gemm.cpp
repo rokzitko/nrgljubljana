@@ -176,18 +176,32 @@ TEST(blas_gemm, product_transform_rotate_abstractions) {
   expect_matrix_near(R, reference_nn(1.25, UO, U, 1.0, R0));
 }
 
+// M += factor U^H diag(w) U: rank-k update (real non-negative factor and weights) and general product (otherwise),
+// both compared with the reference product. M is not Hermitian initially, so both triangles must be updated.
 TEST(blas_gemm, rotate_diagonal_abstraction) {
-  const auto U = make_matrix<std::complex<double>>(3, 2);
-  EigenMatrix<std::complex<double>> O = EigenMatrix<std::complex<double>>::Zero(3, 3);
-  O(0, 0) = 2.0 + 1.0i;
-  O(1, 1) = -0.5 + 0.25i;
-  O(2, 2) = 1.5 - 0.75i;
-  auto M = make_matrix<std::complex<double>>(2, 2);
-  const auto M0 = M;
-  EigenMatrix<std::complex<double>> scaled(3, 2);
-  for (const auto i : range0(size1(U)))
-    for (const auto j : range0(size2(U)))
-      scaled(i, j) = O(i, i) * U(i, j);
-  rotate_diagonal<std::complex<double>>(M, 0.5 - 0.25i, U, O);
-  expect_matrix_near(M, reference_hn(0.5 - 0.25i, U, scaled, 1.0 + 0.0i, M0));
+  using C = std::complex<double>;
+  const auto U = make_matrix<C>(4, 3);
+  const auto check = [&U](const C factor, const std::vector<double> &w) {
+    auto M = make_matrix<C>(3, 3);
+    const auto M0 = M;
+    EigenMatrix<C> scaled(4, 3);
+    for (const auto i : range0(size1(U)))
+      for (const auto j : range0(size2(U)))
+        scaled(i, j) = w[i] * U(i, j);
+    rotate_diagonal<C>(M, factor, U, w);
+    expect_matrix_near(M, reference_hn(factor, U, scaled, 1.0 + 0.0i, M0));
+  };
+  check(0.75 + 0.0i, {2.0, 0.5, 0.0, 1.5});  // rank-k update
+  check(0.75 + 0.0i, {2.0, -0.5, 0.0, 1.5}); // negative weight: general product
+  check(0.5 - 0.25i, {2.0, 0.5, 0.0, 1.5});  // complex factor: general product
+  const auto Ur = make_matrix<double>(4, 3);
+  auto Mr = make_matrix<double>(3, 3);
+  const auto Mr0 = Mr;
+  const std::vector<double> w{1.0, 3.0, 0.25, 2.0};
+  EigenMatrix<double> scaled(4, 3);
+  for (const auto i : range0(size1(Ur)))
+    for (const auto j : range0(size2(Ur)))
+      scaled(i, j) = w[i] * Ur(i, j);
+  rotate_diagonal<double>(Mr, 1.25, Ur, w);
+  expect_matrix_near(Mr, reference_hn(1.25, Ur, scaled, 1.0, Mr0));
 }

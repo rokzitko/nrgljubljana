@@ -29,4 +29,3 @@ dumpannotated=100
 diag=dsyevr
 diagratio=0.05
 dsyevrlimit=20
-restart=true
