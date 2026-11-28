@@ -11,6 +11,8 @@ conv_aniso_sc_1ch_P
 conv_aniso_sc_1ch_SPZ4
 conv_doublet_1ch_NONE
 conv_doublet_1ch_P
+conv_doublet_3ch_QS
+conv_doublet_3ch_QSTZ1
 conv_globalop_1ch_QSZ
 conv_globalop_1ch_QSZ4
 conv_globalop_1ch_U1
@@ -59,6 +61,9 @@ conv_polarized_symmetric_1ch_P
 conv_polarized_symmetric_1ch_QSZ
 conv_spinresolved_1ch_QSZ
 conv_spinresolved_1ch_QSZ4
+conv_spinresolved_3ch_QSZ
+conv_spinresolved_3ch_QSZTZ
+conv_spinresolved_3ch_QSZTZ1
 conv_spinresolved_sc_1ch_SPU1
 conv_spinresolved_sc_1ch_SPZ4
 conv_substeps_2ch_NONE

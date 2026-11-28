@@ -24,6 +24,8 @@ columns and has a per-case reference. The groups fix the conventions described i
 | `conv_aniso_1ch_*` | U1, QSZ4 | As `conv_aniso_sc_1ch_*`, normal bath | U1 |
 | `conv_spinresolved_sc_1ch_*` | SPU1, SPZ4 | SIAM in a SC bath with an impurity field (`variant=MAGFIELD`); spin-resolved `A_d` spectral functions | SPU1 |
 | `conv_spinresolved_1ch_*` | QSZ, QSZ4 | As `conv_spinresolved_sc_1ch_*`, normal bath | QSZ |
+| `conv_spinresolved_3ch_*` | QSZ, QSZTZ (impurity charge $T_z=0$), QSZTZ1 ($T_z=+1$) | Three-channel SIAM in a field, impurity coupled to one channel; spin-resolved `A_d` spectral functions | QSZ |
+| `conv_doublet_3ch_*` | QS, QSTZ1 ($T_z=+1$) | As `conv_spinresolved_3ch_*` without the field; `A_d` spectral function | QS |
 
 What the groups check:
 
@@ -71,7 +73,8 @@ ctest --test-dir build -L '^conventions$' --output-on-failure --no-tests=error
 
 The `data` files were generated with `nrginit` from each case's `param` and Mathematica files (`customoperators.m` for
 the two-channel pairing cases, which defines the isospin operators `Ix_f1`, `Iy_f1` of the second channel; the model
-`siamB.m` and `modeloperators.m` for the global-operator cases). For the
+`siamB.m` and `modeloperators.m` for the global-operator cases; `model.m` for the
+three-channel doublet cases, with `modeloperators.m` (impurity spin `SZdz`) for `conv_spinresolved_3ch_*`). For the
 `conv_pairing_kappa_*` cases, the Wilson-chain blocks are then replaced by `coefficients`. To regenerate (requires
 Mathematica):
 

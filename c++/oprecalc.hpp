@@ -8,6 +8,8 @@
 #include <memory>
 #include <ostream>
 #include <utility>
+#include <ranges>
+#include <stdexcept>
 #include "spectrum_names.hpp"
 #include "time_mem.hpp"
 #include "operators.hpp"
@@ -98,8 +100,8 @@ class Oprecalc {
        for (auto &[name, m] : a.opsg)
          m = recalc_or_clear(ops.do_g(name, P_, step), name, m, [this](const auto &... pr) { return Sym->recalc_singlet(pr...,  1); }, "g", step, diag, substruct);
        for (auto &[name, m] : a.opd) {
-         m = recalc_or_clear(ops.count({"d", name}), name, m, [this, &a, &name = name](const auto &... pr) {
-           if (const auto it = a.doublet_masks.find(name); it != a.doublet_masks.end()) return Sym->recalc_doublet_masked(pr..., it->second);
+         m = recalc_or_clear(ops.count({"d", name}), name, m, [this, &a, &op_name = name](const auto &... pr) {
+           if (const auto it = a.doublet_masks.find(op_name); it != a.doublet_masks.end()) return Sym->recalc_doublet_masked(pr..., it->second);
            return Sym->recalc_doublet(pr...);
          }, "d", step, diag, substruct);
        }
@@ -211,6 +213,20 @@ class Oprecalc {
     loopover(a.opot, a.opot, stot, Sym->OrbSuscFactorFnc(), Sym->TrivialCheckSpinFnc(), "orbspin", "ot", "ot", gf_type::bosonic, 0);
     const auto varmin = Sym->isfield() ? -1 : 0;
     const auto varmax = Sym->isfield() ? +1 : 0;
+    // Symmetry types that conserve S_z but not S compute the doublet spectra per spin only: reject unsuffixed names.
+    const auto require_spin_suffix = [&](const char *param, const std::string &list) {
+      if (!Sym->isfield()) return;
+      const string_token tokens(list);
+      for (const auto &name1 : a.opd | std::views::keys)
+        for (const auto &name2 : a.opd | std::views::keys)
+          if (const auto name = spectrum_correlator(name1, name2); tokens.find(name))
+            throw std::invalid_argument(fmt::format("{}: symmetry type {} computes the doublet spectra per spin; request {}-u and/or {}-d instead of {}.",
+                                                    param, std::string(P.symtype), name, name, name));
+    };
+    require_spin_suffix("specd", P.specd);
+    require_spin_suffix("specgt", P.specgt);
+    require_spin_suffix("speci1t", P.speci1t);
+    require_spin_suffix("speci2t", P.speci2t);
     // Spectral functions (doublet operators)
     string_token std(P.specd);
     for (int SPIN = varmin; SPIN <= varmax; SPIN += 2)

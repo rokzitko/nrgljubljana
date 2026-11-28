@@ -17,7 +17,6 @@ keep=300
 
 ops=n_d n_d^2 A_d
 
-specd=A_d-A_d
 specs=n_d-n_d
 
 strategy=kept

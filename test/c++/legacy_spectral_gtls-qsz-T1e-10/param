@@ -19,7 +19,6 @@ discretization=Z
 z=1
 
 ops=A_d I n_d n_d^2 SZd
-specd=A_d-A_d
 specs=SZd-SZd
 
 cfs=true

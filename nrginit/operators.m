@@ -197,8 +197,13 @@ Module[{t = {}},
     t = Join[t, mtDoubletOp["A_f2", f[2] ]];
   ];
 
-  (* Impurity spectral density *)
-  t = Join[t, mtDoubletOp["A_d", d ]];
+  (* Impurity spectral density. The QSTZ and QSZTZ callbacks take (creation, deltaTz, spin) and select the orbital
+     charge of d[] (tzDoubletCallback); the pure function defers the lookup of the charge until A_d is generated, so
+     models without d[] are unaffected. *)
+  If[SYMTYPE === "QSTZ" || SYMTYPE === "QSZTZ",
+    t = Join[t, mtDoubletOp["A_d", tzDoubletCallback[d[]][##]& ]],
+    t = Join[t, mtDoubletOp["A_d", d ]]
+  ];
 
   (* A_d_u, A_d_d are to be used with U1 symmetry type. There are also U_d, D_d etc. operators
      which correspont to spin-projected operators. *)

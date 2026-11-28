@@ -50,6 +50,8 @@ nrginit103_ZERO_COUPLED
 nrginit104_bcsgap
 nrginit105_bcsgap12
 nrginit106_flat_with_bulk_field
+nrginit107_QSZTZ_A_d
+nrginit108_QSTZ_A_d
 legacy_model_kondo_qs
 legacy_model_kondo_qsz
 legacy_model_kondo_spsu2

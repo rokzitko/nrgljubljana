@@ -129,7 +129,7 @@ TEST(QsztzTransfer, NamedDispatchAllJointMasks) {
 
   P.finite = true;
   P.Nmax = 1;
-  P.specd = "A-Probe";
+  P.specd = "A-Probe-u"; // QSZTZ doublet spectra are spin-resolved
   const Step step(P);
   MemTime mt;
   const auto check = [&](unsigned support, const char *flag, bool sparse) {

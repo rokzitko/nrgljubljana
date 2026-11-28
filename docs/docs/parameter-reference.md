@@ -509,7 +509,11 @@ why this project defaults to the more conservative `betabar=1.0`.
 
 Spectrum lists contain whitespace-separated operator pairs. The usual token is
 `operator1-operator2`; polarized variants can add `-u` or `-d`. Every named
-operator must have been included in the generated `data` file.
+operator must have been included in the generated `data` file. For symmetry
+types that conserve $S_z$ but not total spin (for example `QSZ`, `SPU1`, and
+`QSZTZ`), doublet spectra exist only per spin: request
+`specd=A_d-A_d-u A_d-A_d-d`; `nrg` stops with an error for a name without
+the suffix. This applies to `specd`, `specgt`, `speci1t`, and `speci2t`.
 
 **Optional QSTZ doublet optimization.** With `doublet_transfer_mask=true`,
 `QSTZ` skips the orbital transfers absent from a named doublet. The default

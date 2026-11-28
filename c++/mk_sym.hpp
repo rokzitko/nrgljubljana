@@ -69,6 +69,7 @@ std::shared_ptr<Symmetry<S>> set_symmetry(Params &P, const std::string &sym_stri
   std::cout << "\nSYMMETRY TYPE: " << sym_string << std::endl;
   auto Sym = get<S>(sym_string, P);
   check_symmetry_support(P, sym_string, channels);
+  Sym->check_operator_invars();
   Sym->load();
   Sym->erase_first();
   return Sym;

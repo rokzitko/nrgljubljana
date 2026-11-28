@@ -138,6 +138,13 @@ class Symmetry {
    const Invar Invar_f;      // QNs for f operator
  public:
    virtual void load() = 0; // load In, QN
+   // InvarSinglet and Invar_f are constructed before initInvar() (in the constructor of the derived class), so their
+   // number of quantum numbers is checked afterwards. Invar_f may be left empty if it is not used.
+   void check_operator_invars() const {
+     if (InvarSinglet.size() != Invar::invdim || (Invar_f.size() != 0 && Invar_f.size() != Invar::invdim))
+       throw std::logic_error(fmt::format("Symmetry type {}: InvarSinglet ({}) or Invar_f ({}) does not have {} quantum numbers.",
+                                          std::string(P.symtype), InvarSinglet.name(), Invar_f.name(), Invar::invdim));
+   }
    void erase_first() { // drop the first element in In, QN to convert to 0-based vectors; call after load()
      In.erase(In.begin());
      QN.erase(QN.begin());

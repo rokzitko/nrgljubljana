@@ -3,6 +3,11 @@
 This document records removals of deprecated or obsolete features, newest first.
 Dates use `YYYY-MM-DD` and identify when the feature was removed.
 
+## 2026-11-28: Spin-Summed QSZTZ Doublet Spectra
+
+- `QSZTZ` doublet spectra (`specd`, `specgt`, `speci1t`, `speci2t`) are computed per spin, as for `QSZ`. A spectrum name without the `-u` or `-d` suffix, such as `specd=A-A`, is rejected with an error for `QSZTZ` and for all other symmetry types with spin-resolved spectra (previously such a name produced no output for these types).
+- Request `specd=A-A-u A-A-d` instead; the output files are `spec_<algorithm>_dens_A-A-u.*` and `spec_<algorithm>_dens_A-A-d.*`. Their sum is the spin-summed spectral function.
+
 ## 2026-11-28: Doublet Transfer-Mask Environment Variables
 
 - Removed the solver environment variables `NRG_QSTZ_TRANSFER_MASK` and `NRG_QSZTZ_TRANSFER_MASK`. The solver no longer reads them.

@@ -1,0 +1,19 @@
+[extra]
+eps=-0.2
+U=0.5
+V=0.3
+B=0.05
+
+[param]
+symtype=QSZTZ
+model=model.m
+discretization=Z
+Lambda=3.0
+Nmax=2
+keep=300
+T=0.1
+
+ops=A_d n_d SZdz
+specd=A_d-A_d-u A_d-A_d-d
+fdm=true
+fdmexpv=true

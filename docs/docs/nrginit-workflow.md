@@ -109,7 +109,11 @@ loaded outside `SYMTYPE="QSTZ"`. The constructor accepts arbitrary integer
 charges; this does not extend runtime operator-recalculation selection rules.
 QSTZ doublet callbacks have the signature `(creation, deltaTz, spin)` rather
 than the ordinary two-argument QS signature. For example, an orbital-resolved
-creation callback for charge +1 is `If[#2 == 1, d[#1,#3], 0]&`.
+creation callback for charge +1 is `If[#2 == 1, d[#1,#3], 0]&`. The built-in
+`A_d` uses `tzDoubletCallback[d[]]`, which builds this callback from the charge
+of `d[]` in `qstzImpurityCharges` (QSTZ) or `qsztzImpurityCharges` (QSZTZ).
+The charge must be -1, 0, or 1, since a doublet operator changes `Tz` by at
+most 1; requesting `A_d` without a charge for `d[]` is an initializer error.
 
 The initializer is tested on the 64-state pure-bath seed and the 4096-state
 three-impurity/three-bath seed, including quantum numbers, orthonormality,
@@ -146,6 +150,28 @@ module defines only `qsztzbasisvc[orbitals, chargeRules]`. This constructor
 accepts any number of orbitals with integer charges; `qsztzbasisvc[{}, {}]`
 returns the vacuum sector `{0, 1, 0}`. Arbitrary constructor charges do not
 extend the runtime's boundary-operator selection rules.
+
+### Doublet operators and spin-resolved spectra
+
+As for QSTZ, doublet callbacks have the signature `(creation, deltaTz, spin)`.
+The built-in `A_d` selects the charge of `d[]` in `qsztzImpurityCharges` (see
+the [QSTZ basis](#qstz-basis)). For other impurity orbitals, define the
+operator in `modeloperators.m`, for example for `a[]` with charge 0:
+
+```mathematica
+mtDoubletOp["A_a", If[#2 == 0, a[#1, #3], 0]&]
+```
+
+QSZTZ conserves $S_z$, so doublet spectra are spin-resolved, as for `QSZ`:
+
+```ini
+ops=A_d
+specd=A_d-A_d-u A_d-A_d-d
+```
+
+The outputs are `spec_FDM_dens_A_d-A_d-u.*` and `spec_FDM_dens_A_d-A_d-d.*`;
+`specd=A_d-A_d` is rejected. `test/c++sym_conventions/conv_spinresolved_3ch_*`
+checks them against `QSZ`.
 
 ### Transverse spin operators
 

@@ -1,0 +1,13 @@
+[extra]
+eps=-0.2
+U=0.5
+V=0.3
+B=0
+
+[param]
+symtype=QSTZ
+model=model.m
+discretization=Z
+Lambda=3.0
+Nmax=1
+ops=A_d

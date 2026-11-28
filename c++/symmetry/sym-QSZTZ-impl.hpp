@@ -13,7 +13,7 @@ using std::pow;
 using std::sqrt;
 
 template<typename SC>
-class SymmetryQSZTZ : public Symmetry<SC> {
+class SymmetryQSZTZ : public SymField<SC> {
  private:
    using Symmetry<SC>::P;
    using Symmetry<SC>::In;
@@ -21,13 +21,16 @@ class SymmetryQSZTZ : public Symmetry<SC> {
  public:
    using Matrix = typename traits<SC>::Matrix;
    using t_matel = typename traits<SC>::t_matel;
-   SymmetryQSZTZ(const Params &P) : Symmetry<SC>(P, {td::sz("<Sz>", "SZ"), td::sz_square("<Sz^2>", "SZ"), td::mean("<Tz>", "TZ"), td::square("<Tz^2>", "TZ"), td::mean("<Q>", "Q"), td::square("<Q^2>", "Q")}, Invar(0,0,0), Invar(1,2,1)) {
+   SymmetryQSZTZ(const Params &P) : SymField<SC>(P, {td::sz("<Sz>", "SZ"), td::sz_square("<Sz^2>", "SZ"), td::mean("<Tz>", "TZ"), td::square("<Tz^2>", "TZ"), td::mean("<Q>", "Q"), td::square("<Q^2>", "Q")}, Invar(0,0,0), Invar(1,2,1)) {
      initInvar({
         {"Q", additive},  // charge
         {"SZ", additive}, // spin
         {"TZ", additive}  // angular momentum
      });
    }
+
+   // Spin-resolved doublet spectra: the spin projection of the operator is the difference of the labels SZ (2S_z+1).
+   bool check_SPIN(const Invar &I1, const Invar &Ip, const int &SPIN) const override { return I1.get("SZ") - Ip.get("SZ") == SPIN; }
   size_t mult(const Invar &I) const override { return 1; }
   bool triangle_inequality(const Invar &I1, const Invar &I2, const Invar &I3) const override {
     return u1_equality(I1.get("Q"), I2.get("Q"), I3.get("Q")) && u1_equality(I1.get("SZ"), I2.get("SZ"), I3.get("SZ"))

@@ -97,6 +97,7 @@ class Invar {
    explicit Invar(const int i0) : data{i0}, len(1) {} // (int) constructor
    explicit Invar(const int i0, const int i1) : data{i0, i1}, len(2) {} // (int,int) constructor
    explicit Invar(const int i0, const int i1, const int i2) : data{i0, i1, i2}, len(3) {} // (int,int,int) constructor
+   [[nodiscard]] auto size() const { return len; } // number of quantum numbers
    std::ostream &insertor(std::ostream &os, const std::string &delim = " "s) const {
      for (size_t i = 0; i < len; i++) os << data[i] << (i != len - 1 ? delim : "");
      return os;

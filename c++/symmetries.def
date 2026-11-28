@@ -40,7 +40,7 @@ NRG_SYMMETRY(SU2,      SU2,      ALL,   false, 2, 2, 1, 2, false, false, false, 
 NRG_SYMMETRY(QSLR,     QSLR,     ALL,   false, 1, 2, 2, 2, false, false, false, false)
 NRG_SYMMETRY(QST,      QST,      ALL,   false, 1, 2, 3, 3, false, false, false, false)
 NRG_SYMMETRY(QSTZ,     QSTZ,     ALL,   false, 1, 2, 3, 3, false, false, false, false)
-NRG_SYMMETRY(QSZTZ,    QSZTZ,    ALL,   false, 1, 2, 3, 3, false, false, false, false)
+NRG_SYMMETRY(QSZTZ,    QSZTZ,    ALL,   true,  1, 2, 3, 3, false, false, false, false)
 NRG_SYMMETRY(QSZLR,    QSZLR,    ALL,   true,  1, 2, 2, 2, false, false, false, false)
 NRG_SYMMETRY(QJ,       QJ,       ALL,   false, 1, 2, 3, 3, false, false, false, false)
 NRG_SYMMETRY(U1,       U1,       ALL,   false, 2, 2, 1, 0, false, true,  true,  false)

@@ -220,7 +220,11 @@ The current basename grammar is:
 <prefix>_<algorithm>_dens_<operator1>-<operator2>[-u|-d].<suffix>
 ```
 
-The optional `-u` and `-d` select polarized components. Operator names are
+The optional `-u` and `-d` select polarized components. Symmetry types that
+conserve $S_z$ but not total spin (`QSZ`, `QSZLR`, `QSZTZ`, `QSZ4`, `SPU1`,
+`SPU1LR`, `SPZ4`, `ISOSZ`, `ISOSZLR`, `DBLQSZ`, `DBLISOSZ`) compute doublet
+spectra (`spec`, `gt`, `i1t`, `i2t`) only per spin; an unsuffixed name of a
+pair of doublet operators is rejected there. Operator names are
 inserted without filename escaping, so use filesystem-safe operator names in
 automation.
 
