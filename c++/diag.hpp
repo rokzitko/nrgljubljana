@@ -76,29 +76,26 @@ inline void validate_cuda_diagonalisation_request(const std::string &diag) {
   if (count == 0) throw std::runtime_error(fmt::format("{} requested, but no CUDA accelerator was detected", diag));
 }
 
-class CudaSolverHandle {
- public:
-  CudaSolverHandle() { cusolver_check(cusolverDnCreate(&handle_), "cusolverDnCreate"); }
-  ~CudaSolverHandle() { if (handle_ != nullptr) cusolverDnDestroy(handle_); }
-  CudaSolverHandle(const CudaSolverHandle &) = delete;
-  CudaSolverHandle &operator=(const CudaSolverHandle &) = delete;
-  operator cusolverDnHandle_t() const { return handle_; }
+// cuSOLVER handle and parameter object of the calling thread, created on first use and reused by all subsequent
+// diagonalisations of that thread. They are intentionally not destroyed: destruction at thread or program exit could
+// run after the CUDA runtime has been unloaded.
+inline cusolverDnHandle_t cuda_solver_handle() {
+  thread_local const cusolverDnHandle_t handle = [] {
+    cusolverDnHandle_t h{};
+    cusolver_check(cusolverDnCreate(&h), "cusolverDnCreate");
+    return h;
+  }();
+  return handle;
+}
 
- private:
-  cusolverDnHandle_t handle_{};
-};
-
-class CudaSolverParams {
- public:
-  CudaSolverParams() { cusolver_check(cusolverDnCreateParams(&params_), "cusolverDnCreateParams"); }
-  ~CudaSolverParams() { if (params_ != nullptr) cusolverDnDestroyParams(params_); }
-  CudaSolverParams(const CudaSolverParams &) = delete;
-  CudaSolverParams &operator=(const CudaSolverParams &) = delete;
-  operator cusolverDnParams_t() const { return params_; }
-
- private:
-  cusolverDnParams_t params_{};
-};
+inline cusolverDnParams_t cuda_solver_params() {
+  thread_local const cusolverDnParams_t params = [] {
+    cusolverDnParams_t p{};
+    cusolver_check(cusolverDnCreateParams(&p), "cusolverDnCreateParams");
+    return p;
+  }();
+  return params;
+}
 
 template<typename T> class CudaDeviceBuffer {
  public:
@@ -559,8 +556,8 @@ auto diagonalise_cuda_dsyevd(RM &m, const char jobz = 'V', const bool log_worksp
   const auto elements = static_cast<size_t>(dim) * static_cast<size_t>(dim);
   auto ham = data(m);
   std::vector<double> eigenvalues(dim);
-  CudaSolverHandle solver;
-  CudaSolverParams params;
+  const auto solver = cuda_solver_handle();
+  const auto params = cuda_solver_params();
   CudaDeviceBuffer<double> d_ham(elements);
   CudaDeviceBuffer<double> d_eigenvalues(dim);
   CudaDeviceBuffer<int> d_info(1);
@@ -597,14 +594,15 @@ auto diagonalise_cuda_zheevd(CM &m, const char jobz = 'V', const bool log_worksp
   const auto elements = static_cast<size_t>(dim) * static_cast<size_t>(dim);
   auto ham = data(m);
   std::vector<double> eigenvalues(dim);
-  CudaSolverHandle solver;
-  CudaSolverParams params;
+  const auto solver = cuda_solver_handle();
+  const auto params = cuda_solver_params();
   CudaDeviceBuffer<cuDoubleComplex> d_ham(elements);
   CudaDeviceBuffer<double> d_eigenvalues(dim);
   CudaDeviceBuffer<int> d_info(1);
-  std::vector<cuDoubleComplex> h_ham(elements);
-  for (const auto i : range0(elements)) h_ham[i] = make_cuDoubleComplex(ham[i].real(), ham[i].imag());
-  cuda_check(cudaMemcpy(d_ham.data(), h_ham.data(), elements * sizeof(cuDoubleComplex), cudaMemcpyHostToDevice), "cudaMemcpy H2D matrix");
+  // std::complex<double> and cuDoubleComplex have the same layout (real, imaginary): copy the matrix directly.
+  static_assert(sizeof(cuDoubleComplex) == sizeof(std::complex<double>));
+  cuda_check(cudaMemcpy(d_ham.data(), reinterpret_cast<const cuDoubleComplex *>(ham), elements * sizeof(cuDoubleComplex), cudaMemcpyHostToDevice),
+             "cudaMemcpy H2D matrix");
   const auto mode = jobz == 'V' ? CUSOLVER_EIG_MODE_VECTOR : CUSOLVER_EIG_MODE_NOVECTOR;
   size_t device_workspace_bytes = 0;
   size_t host_workspace_bytes = 0;
@@ -625,10 +623,9 @@ auto diagonalise_cuda_zheevd(CM &m, const char jobz = 'V', const bool log_worksp
     throw std::runtime_error(fmt::format("cuda_zheevd failed. INFO={}", info));
   }
   cuda_check(cudaMemcpy(eigenvalues.data(), d_eigenvalues.data(), eigenvalues.size() * sizeof(double), cudaMemcpyDeviceToHost), "cudaMemcpy D2H eigenvalues");
-  if (jobz == 'V') {
-    cuda_check(cudaMemcpy(h_ham.data(), d_ham.data(), elements * sizeof(cuDoubleComplex), cudaMemcpyDeviceToHost), "cudaMemcpy D2H eigenvectors");
-    for (const auto i : range0(elements)) ham[i] = std::complex<double>(cuCreal(h_ham[i]), cuCimag(h_ham[i]));
-  }
+  if (jobz == 'V')
+    cuda_check(cudaMemcpy(reinterpret_cast<cuDoubleComplex *>(ham), d_ham.data(), elements * sizeof(cuDoubleComplex), cudaMemcpyDeviceToHost),
+               "cudaMemcpy D2H eigenvectors");
   sort_eigenpairs_by_value(eigenvalues, ham, jobz, dim, dim);
   return copy_results<std::complex<double>>(eigenvalues, ham, jobz, dim, dim);
 }
@@ -674,7 +671,10 @@ template<matrix M> auto diagonalise(M &m, const DiagParams &DP, const int myrank
     if (DP.diag == "cuda"s || DP.diag == "cuda_dsyevd"s) {
 #if NRG_ENABLE_CUDA
       validate_cuda_diagonalisation_request(DP.diag);
-      d = diagonalise_cuda_dsyevd(m, 'V', log_workspace);
+      if (mdim < DP.cuda_min_dim) // small blocks: the transfers and the latency of the GPU solver dominate
+        d = diagonalise_dsyevd(m, 'V', DP.saveram, log_workspace);
+      else
+        d = diagonalise_cuda_dsyevd(m, 'V', log_workspace);
       if (d.getnrcomputed() == 0) {
         std::cout << "cuda_dsyevd failed, falling back to dsyev" << std::endl;
         d = diagonalise_dsyev(m, 'V', DP.saveram, log_workspace);
@@ -693,7 +693,10 @@ template<matrix M> auto diagonalise(M &m, const DiagParams &DP, const int myrank
     if (DP.diag == "cuda"s || DP.diag == "cuda_zheevd"s) {
 #if NRG_ENABLE_CUDA
       validate_cuda_diagonalisation_request(DP.diag);
-      d = diagonalise_cuda_zheevd(m, 'V', log_workspace);
+      if (mdim < DP.cuda_min_dim) // small blocks: the transfers and the latency of the GPU solver dominate
+        d = diagonalise_zheevd(m, 'V', DP.saveram, log_workspace);
+      else
+        d = diagonalise_cuda_zheevd(m, 'V', log_workspace);
       if (d.getnrcomputed() == 0) {
         std::cout << "cuda_zheevd failed, falling back to zheev" << std::endl;
         d = diagonalise_zheev(m, 'V', DP.saveram, log_workspace);

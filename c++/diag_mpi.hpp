@@ -33,6 +33,16 @@ namespace NRG {
 
 enum TAG : int { TAG_EXIT = 1, TAG_DIAG, TAG_SYNC, TAG_INVAR, TAG_MATRIX, TAG_MATRIX_PART, TAG_MATRIX_SIZE, TAG_VEC };
 
+// A matrix is sent as its contiguous row-major storage, in messages of at most max_message_bytes (MPI counts are int,
+// and some implementations limit a message to 2 GB): pairs (offset, count) of elements.
+inline constexpr size_t max_message_bytes = size_t(1) << 30;
+template <scalar S> std::vector<std::pair<size_t, size_t>> matrix_chunks_for(const size_t total) {
+  const size_t per_message = std::max<size_t>(1, max_message_bytes / sizeof(S));
+  std::vector<std::pair<size_t, size_t>> chunks;
+  for (size_t offset = 0; offset < total; offset += per_message) chunks.emplace_back(offset, std::min(per_message, total - offset));
+  return chunks;
+}
+
 template <scalar S>
 class DiagMPI : public DiagEngine<S>{
  private:
@@ -66,10 +76,9 @@ class DiagMPI : public DiagEngine<S>{
      const size_t size2 = NRG::size2(m);
      mpiw.send(dest, TAG_MATRIX_SIZE, size2);
      mpilog("Sending matrix of size " << size1 << " x " << size2 << " to " << dest);
-//   NOTE: MPI is limited to message size of 2GB (or 4GB). For big problems we thus need to send objects line by line.
-//   mpiw.send(dest, TAG_MATRIX, (S*)m.data(), size1*size2);
-     for (size_t i = 0; i < size1; i++)
-       mpiw.send(dest, TAG_MATRIX_PART, (S*)m.data() + i*size2, size2);
+     const auto *ptr = m.data();
+     for (const auto &[offset, count] : matrix_chunks_for<S>(size1 * size2))
+       mpiw.send(dest, TAG_MATRIX_PART, ptr + offset, static_cast<int>(count));
    }
    auto receive_matrix(const int source) {
      mpilog("receive_matrix() called, source=" << source);
@@ -79,9 +88,9 @@ class DiagMPI : public DiagEngine<S>{
      mpiw.recv(source, TAG_MATRIX_SIZE, size2);
      mpilog("Receiving matrix of size " << size1 << " x " << size2 << " from " << source);
      EigenMatrix<S> m(size1, size2);
-//     mpiw.recv(source, TAG_MATRIX, (S*)m.data(), size1*size2);
-     for (size_t i = 0; i < size1; i++)
-       mpiw.recv(source, TAG_MATRIX_PART, (S*)m.data() + i*size2, size2);
+     auto *ptr = m.data();
+     for (const auto &[offset, count] : matrix_chunks_for<S>(size1 * size2))
+       mpiw.recv(source, TAG_MATRIX_PART, ptr + offset, static_cast<int>(count));
      return m;
    }
    void send_raweigen(const int dest, const RawEigen<S> &eig) {

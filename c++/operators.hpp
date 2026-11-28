@@ -35,7 +35,7 @@
 namespace NRG {
 
 inline constexpr std::string_view density_checkpoint_magic = "NRGLjubljana-density\n";
-inline constexpr std::uint32_t density_checkpoint_version = 3;
+inline constexpr std::uint32_t density_checkpoint_version = 4; // 4: matrices stored as contiguous blocks
 
 inline void validate_density_checkpoint_magic(std::istream &input, const std::string &filename) {
   std::array<char, density_checkpoint_magic.size()> magic{};

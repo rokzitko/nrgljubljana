@@ -428,6 +428,7 @@ An empty string default means that the feature or list is disabled.
 | `preccpp` | non-negative integer | `2000` | GMP precision in bits for `tri=cpp` with `tridiag_method=lanczos`, where it must exceed `10`; parsed but unused by `rkpw`. |
 | `diag` | string | `default` | Eigensolver. See [Eigensolvers and backends](#eigensolvers-and-backends). |
 | `saveram` | boolean | `false` | Request minimal documented LAPACK workspace sizes. |
+| `cuda_min_dim` | non-negative integer | `512` | With `diag=cuda`, `cuda_dsyevd`, or `cuda_zheevd`, blocks of smaller dimension are diagonalized on the CPU with `dsyevd` or `zheevd`. |
 | `mult` | string | `blas` | Matrix multiplication backend, `blas` or `cuda`; case-insensitive. |
 | `diagratio` | number | `1.0` | Fraction of eigenpairs computed by `dsyevr` and `zheevr` in each subspace, or more if the truncation needs them; must be finite and in `(0,1]`. |
 | `keep` | non-negative integer | `100` | Maximum retained states; must be greater than `1`. |
@@ -605,6 +606,7 @@ what they write to `td`/`tdfdm` and the `spec_*`/`corr_*` families.
 | `omega0` | number | `-1.0` | Low-frequency crossover; negative selects `omega0_ratio*T`, while zero is invalid when broadening is used. |
 | `omega0_ratio` | number | `1.0` | Multiplier used by the automatic `omega0`. |
 | `diagth` | integer | `1` | Threads for the application OpenMP loop over independent diagonalization tasks; ignored without application OpenMP and separate from BLAS threading. |
+| `taskth` | non-negative integer | `1` | Threads for the application OpenMP loops over operators (recalculation), subspaces (DMNRG and FDM density matrices), and spectra; BLAS/LAPACK runs single-threaded inside these loops. Ignored without application OpenMP and with `mult=cuda`. Results do not depend on `taskth`. |
 | `substeps` | boolean | `false` | Enable interleaved diagonalization for supported `QS`, `QSZ`, `SPSU2`, `SPU1`, `QSZ4`, `SPZ4`, `P`, `NONE`, or `U1` calculations. |
 | `strategy` | string | `kept` | Recalculate `kept` states or `all` states; CFS/FDM can force `all`. |
 | `Ninit` | non-negative integer | `0` | Highest Wilson site included in the seed problem; must be below `Nmax` from `data`. |

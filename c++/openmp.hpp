@@ -489,11 +489,14 @@ inline void report_openMP(std::ostream &s = std::cout, const int mpi_size = 1) {
   s << std::endl;
 }
 
-inline void warn_application_openmp_request(const std::string &diag_mode, const int diagth, std::ostream &s = std::cout) {
+inline void warn_application_openmp_request(const std::string &diag_mode, const int diagth, std::ostream &s = std::cout,
+                                             [[maybe_unused]] const size_t taskth = 1) {
 #if NRG_ENABLE_APP_OPENMP
   if (diag_mode == "OpenMP" && diagth > 1 && detail::blas_thread_count() > 1)
     s << "WARNING: diag_mode=OpenMP with diagth=" << diagth << " runs simultaneous diagonalisations while BLAS/LAPACK is threaded; this is nested parallelism and should be used only intentionally." << std::endl;
 #else
+  if (taskth > 1)
+    s << "WARNING: taskth=" << taskth << " was requested, but application OpenMP is disabled at build time; taskth is ignored." << std::endl;
   if (diag_mode == "OpenMP")
     s << "WARNING: diag_mode=OpenMP was requested, but application OpenMP is disabled at build time; diagonalisation scheduling is serial and BLAS/LAPACK remains threaded." << std::endl;
   if (diagth > 1)

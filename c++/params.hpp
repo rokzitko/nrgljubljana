@@ -203,6 +203,8 @@ class Params {
 
   param<std::string> diag{"diag", "Eigensolver routine (dsyev|dsyevd|dsyevr|zheev|zheevd|zheevr|cuda|cuda_dsyevd|cuda_zheevd|default)", "default", all}; // N
   param<bool> saveram{"saveram", "Use minimal documented LAPACK workspace sizes", "false", all}; // N
+  // With diag=cuda, blocks of dimension below cuda_min_dim are diagonalised on the CPU (dsyevd, zheevd).
+  param<size_t> cuda_min_dim{"cuda_min_dim", "Smallest block dimension diagonalised on the GPU", "512", all}; // N
   param<std::string> mult{"mult", "Matrix multiply backend (blas|cuda)", "blas", all}; // N
 
   // For partial diagonalisation routines (dsyevr, zheevr), diagratio controls the fraction of the eigenspectrum that
@@ -346,6 +348,10 @@ class Params {
 
   // Number of concurrent threads for matrix diagonalisation
   param<int> diagth{"diagth", "Diagonalisation threads", "1", all}; // N
+
+  // Number of threads for the task-parallel loops over independent subspaces, operators, and spectra (operator
+  // recalculation, density matrices, spectral functions). Requires application OpenMP (see tasks.hpp).
+  param<size_t> taskth{"taskth", "Threads for task-parallel loops (requires application OpenMP)", "1", all}; // N
 
   // Interleaved diagonalization
   param<bool> substeps{"substeps", "Interleaved diagonalization", "false", all}; // N
@@ -636,6 +642,8 @@ class Params {
   bool keep_all_states_in_last_step() const noexcept { return lastall || (cfs_or_fdm_flags() && !lastalloverride); }
   bool need_rho() const noexcept { return cfs_flags() || dmnrg_flags(); }
   bool need_rhoFDM() const noexcept { return fdm_flags(); }
+  // Threads for parallel_tasks(); the CUDA recalculation backend is used from one thread
+  [[nodiscard]] size_t task_threads() const noexcept { return mult == "cuda" ? 1 : std::max<size_t>(1, taskth); }
   bool do_recalc_kept(const RUNTYPE &runtype) const noexcept {   // kept: Recalculate using vectors kept after truncation
     return strategy == "kept" && !(cfs_or_fdm_flags() && runtype == RUNTYPE::DMNRG); 
   }
@@ -901,11 +909,12 @@ class DiagParams {
    std::string logstr{};
    bool values_only{};
    std::map<Invar, size_t> min_states{};
+   size_t cuda_min_dim{};
 
    DiagParams() {}
    explicit DiagParams(const Params &P, const double diagratio_ = -1) :
      diag(P.diag), diagratio(diagratio_ > 0 ? diagratio_ : P.diagratio),
-     saveram(P.saveram), logall(P.logall), logstr(P.logstr) {}
+     saveram(P.saveram), logall(P.logall), logstr(P.logstr), cuda_min_dim(P.cuda_min_dim) {}
    bool logletter(char c) const { return logall ? true : logstr.find(c) != std::string::npos; }
    [[nodiscard]] bool partial() const { return (diag == "dsyevr" || diag == "zheevr") && diagratio < 1.0; }
    [[nodiscard]] size_t minimum(const Invar &I) const {
@@ -923,6 +932,7 @@ class DiagParams {
       ar &logstr;
       ar &values_only;
       ar &min_states;
+      ar &cuda_min_dim;
    }
 };
 

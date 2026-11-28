@@ -33,6 +33,7 @@
 #include "time_mem.hpp"
 #include "stats.hpp"
 #include "numerics.hpp"
+#include "tasks.hpp"
 
 #include <fmt/format.h>
 
@@ -57,6 +58,33 @@ class DmnrgProfile {
   DmnrgProfile(std::string label, const size_t N, const bool enabled) : label_(std::move(label)), N_(N), enabled_(enabled) {}
 
   [[nodiscard]] bool enabled() const noexcept { return enabled_; }
+  // An empty profile with the same label, for one task of a parallel loop; merged with merge().
+  [[nodiscard]] DmnrgProfile partial() const { return DmnrgProfile(label_, N_, enabled_); }
+  void merge(const DmnrgProfile &o) {
+    contributions_ += o.contributions_;
+    kk_contributions_ += o.kk_contributions_;
+    dd_contributions_ += o.dd_contributions_;
+    missing_rho_ += o.missing_rho_;
+    missing_diag_ += o.missing_diag_;
+    zero_dim_ += o.zero_dim_;
+    zero_omega_ += o.zero_omega_;
+    zero_rmax_ += o.zero_rmax_;
+    q_min_ = std::min(q_min_, o.q_min_);
+    q_max_ = std::max(q_max_, o.q_max_);
+    r_min_ = std::min(r_min_, o.r_min_);
+    r_max_ = std::max(r_max_, o.r_max_);
+    multiply_adds_ += o.multiply_adds_;
+    u_bytes_ += o.u_bytes_;
+    rho_bytes_ += o.rho_bytes_;
+    out_bytes_ += o.out_bytes_;
+    rotate_seconds_ += o.rotate_seconds_;
+    kk_rotate_seconds_ += o.kk_rotate_seconds_;
+    dd_rotate_seconds_ += o.dd_rotate_seconds_;
+    diag_load_seconds_ += o.diag_load_seconds_;
+    init_seconds_ += o.init_seconds_;
+    trace_seconds_ += o.trace_seconds_;
+    save_seconds_ += o.save_seconds_;
+  }
   [[nodiscard]] static time_point now() { return clock::now(); }
   [[nodiscard]] static double elapsed(const time_point start) { return std::chrono::duration<double>(clock::now() - start).count(); }
 
@@ -217,20 +245,31 @@ auto calc_densitymatrix_iterN(const DiagInfo<S> &diag, const DensMatElements<S> 
                               const size_t N, const BackiterStore &store_all, const Symmetry<S> &Sym, const Params &P,
                               DmnrgProfile *profile = nullptr) {
   nrglog('D', "calc_densitymatrix_iterN N=" << N);
+  // The subspaces at the previous iteration are independent: one task per subspace (see parallel_tasks()). The
+  // output matrices are created before the tasks run.
   DensMatElements<S> rhoPrev;
+  std::vector<std::pair<Invar, size_t>> tasks;
   for (const auto &[I, dimsub] : store_all[N - 1]) { // loop over all subspaces at *previous* iteration
-    const auto dim  = dimsub.kept();
-    rhoPrev[I]      = zero_matrix<S>(dim);
-    if (dim == 0) { if (profile != nullptr) profile->add_zero_dim(); continue; }
+    rhoPrev[I] = zero_matrix<S>(dimsub.kept());
+    tasks.emplace_back(I, dimsub.kept());
+  }
+  std::vector<DmnrgProfile> profiles;
+  if (profile != nullptr) profiles.assign(tasks.size(), profile->partial());
+  parallel_tasks(tasks.size(), P.task_threads(), [&](const size_t k) {
+    const auto &[I, dim] = tasks[k];
+    auto *prof = profile != nullptr ? &profiles[k] : nullptr;
+    if (dim == 0) { if (prof != nullptr) prof->add_zero_dim(); return; }
+    auto &out = rhoPrev.find(I)->second;
     const auto ns = Sym.new_subspaces(I);
     for (const auto &[i, sub] : ns | ranges::views::enumerate) {
       const auto x = rho.find(sub);
       const auto y = diag.find(sub);
-      if (x == rho.end()) { if (profile != nullptr) profile->add_missing_rho(); continue; }
-      if (y == diag.end()) { if (profile != nullptr) profile->add_missing_diag(); continue; }
-      cdmI(i, sub, x->second, y->second, rhoPrev[I], N, double(Sym.mult(sub)) / double(Sym.mult(I)), store_all, P, profile);
+      if (x == rho.end()) { if (prof != nullptr) prof->add_missing_rho(); continue; }
+      if (y == diag.end()) { if (prof != nullptr) prof->add_missing_diag(); continue; }
+      cdmI(i, sub, x->second, y->second, out, N, double(Sym.mult(sub)) / double(Sym.mult(I)), store_all, P, prof);
     }
-  }
+  });
+  for (const auto &p : profiles) profile->merge(p);
   return rhoPrev;
 }
 
@@ -337,11 +376,20 @@ auto calc_fulldensitymatrix_iterN(const Step &step, // only required for step::l
     rhoDD = init_rho_FDM_diagonal(N, store, stats, Sym.multfnc(), P.T, P.checkrho); // store here!
     if (profile != nullptr && profile->enabled()) profile->add_init(DmnrgProfile::elapsed(timer));
   }
+  // One task per subspace at the previous iteration (see calc_densitymatrix_iterN()).
+  std::vector<std::pair<Invar, size_t>> tasks;
   for (const auto &[I, ds] : store_all[N - 1]) { // loop over all subspaces at *previous* iteration, hence store_all here
+    rhoFDMPrev[I] = zero_matrix<S>(ds.kept());
+    tasks.emplace_back(I, ds.kept());
+  }
+  std::vector<DmnrgProfile> profiles;
+  if (profile != nullptr) profiles.assign(tasks.size(), profile->partial());
+  parallel_tasks(tasks.size(), P.task_threads(), [&](const size_t k) {
+    const auto &[I, dim] = tasks[k];
+    auto *task_profile = profile != nullptr ? &profiles[k] : nullptr;
+    if (!dim) { if (task_profile != nullptr) task_profile->add_zero_dim(); return; }
+    auto &out = rhoFDMPrev.find(I)->second;
     const auto subs = Sym.new_subspaces(I);
-    const auto dim  = ds.kept();
-    rhoFDMPrev[I]   = zero_matrix<S>(dim);
-    if (!dim) { if (profile != nullptr) profile->add_zero_dim(); continue; }
     for (const auto i : Sym.combs()) {
       const auto sub = subs[i];
       // DM construction for non-Abelian symmetries: must include the ratio of multiplicities as a coefficient.
@@ -350,25 +398,26 @@ auto calc_fulldensitymatrix_iterN(const Step &step, // only required for step::l
       const auto x1 = rhoFDM.find(sub);
       const auto y = diag.find(sub);
       if (x1 == rhoFDM.end()) {
-        if (profile != nullptr) profile->add_missing_rho();
+        if (task_profile != nullptr) task_profile->add_missing_rho();
       } else if (y == diag.end()) {
-        if (profile != nullptr) profile->add_missing_diag();
+        if (task_profile != nullptr) task_profile->add_missing_diag();
       } else {
-        cdmI(i, sub, x1->second, y->second, rhoFDMPrev[I], N, coef, store_all, P, profile, DmnrgProfile::Contribution::kk);
+        cdmI(i, sub, x1->second, y->second, out, N, coef, store_all, P, task_profile, DmnrgProfile::Contribution::kk);
       }
       // Contribution from the DD sector. rhoDD -> rhoFDMPrev
       if (!step.last(N)) {
         if (const auto x2 = rhoDD.find(sub); x2 == rhoDD.end()) {
-          if (profile != nullptr) profile->add_missing_rho();
+          if (task_profile != nullptr) task_profile->add_missing_rho();
         } else if (y == diag.end()) {
-          if (profile != nullptr) profile->add_missing_diag();
+          if (task_profile != nullptr) task_profile->add_missing_diag();
         } else {
-          cdmI<S>(i, sub, x2->second, y->second, rhoFDMPrev[I], N, coef, store_all, P, profile, DmnrgProfile::Contribution::dd);
+          cdmI<S>(i, sub, x2->second, y->second, out, N, coef, store_all, P, task_profile, DmnrgProfile::Contribution::dd);
         }
       }
       // (Exception: for the N-1 iteration, the rhoPrev is already initialized with the DD sector of the last iteration.) }
     } // over combinations
-  } // over subspaces
+  }); // over subspaces
+  for (const auto &p : profiles) profile->merge(p);
   return rhoFDMPrev;
 }
 

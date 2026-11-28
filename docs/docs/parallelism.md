@@ -45,6 +45,31 @@ Use this only intentionally. If `diagth>1` and BLAS/LAPACK also uses more than o
 
 The CMake configuration checks the visible BLAS/LAPACK and application OpenMP link line and fails if more than one OpenMP runtime family is detected. It also rejects explicitly sequential MKL selections. Opaque dispatcher libraries such as `mkl_rt` may not reveal the final runtime at configure time, so the executable prints runtime diagnostics at startup.
 
+### Task-Parallel Loops
+
+With application OpenMP, `taskth>1` runs three loops of independent tasks on `taskth` threads:
+
+- recalculation of the operators (one task per operator)
+- the backward construction of the DMNRG and FDM density matrices (one task per subspace)
+- the spectral functions (one task per requested spectrum and algorithm)
+
+During these loops BLAS/LAPACK is set to one thread (MKL and OpenBLAS) and restored afterwards. Each task is computed
+by one thread, so results do not depend on `taskth`. This helps most when there are many small blocks, as for
+high-symmetry types such as `QS` or `SPSU2`; for few large blocks, threaded BLAS is usually as fast. `mult=cuda`
+uses one thread.
+
+## MPI
+
+Each rank receives the Hamiltonian of a subspace from rank 0 and returns its eigenpairs. Matrices are sent as their
+contiguous storage in messages of at most 1 GiB. The ranks do not read `param` or `data`; rank 0 builds all
+Hamiltonians.
+
+## CUDA Diagonalization
+
+`diag=cuda` (or `cuda_dsyevd`, `cuda_zheevd`) uses one cuSOLVER handle per thread for all diagonalizations. Blocks of
+dimension below `cuda_min_dim` (default 512) are diagonalized on the CPU, where the transfer and launch latency of the
+GPU solver would dominate.
+
 ## Startup Diagnostics
 
 The `nrg` executable reports parallel configuration at startup on rank 0, including:

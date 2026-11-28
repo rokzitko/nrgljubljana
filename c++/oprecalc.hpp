@@ -10,7 +10,10 @@
 #include <utility>
 #include <ranges>
 #include <stdexcept>
+#include <functional>
+#include <vector>
 #include "spectrum_names.hpp"
+#include "tasks.hpp"
 #include "time_mem.hpp"
 #include "operators.hpp"
 #include "doublet_transfer.hpp"
@@ -58,7 +61,10 @@ class Oprecalc {
       void calc(const Step &step, const DiagInfo<S> &diag, DensMatElements<S> &rho, DensMatElements<S> &rhoFDM,
                 const Stats<S> &stats, MemTime &mt_, const Symmetry<S> &Sym_, const Params &P_) {
         const auto section_timing = mt_.time_it("spec");
-        for (auto &i : *this) i.calc(step, diag, rho, rhoFDM, stats, Sym_, P_);
+        // The spectra are independent (each has its own algorithm object): one task per spectrum.
+        std::vector<BaseSpectrum<S> *> spectra;
+        for (auto &i : *this) spectra.push_back(&i);
+        parallel_tasks(spectra.size(), P_.task_threads(), [&](const size_t k) { spectra[k]->calc(step, diag, rho, rhoFDM, stats, Sym_, P_); });
       }
       void save() {
         for (auto &i : *this) i.algo->save();
@@ -93,24 +99,33 @@ class Oprecalc {
           for (const auto block : range0(eig.U.size())) cuda_recalc->register_matrix(eig.U.get(block));
         }
       }
+      // Each operator is recalculated independently (one task per operator, see parallel_tasks()). Whether an
+      // operator is needed is decided before the tasks run.
+      std::vector<std::function<void()>> tasks;
+      const auto add = [&](const bool selected, auto &m, const std::string &name, auto recalc_fnc, const char *tip) {
+        tasks.emplace_back([this, selected, &m, &name, recalc_fnc, tip, &step, &diag, &substruct] {
+          m = recalc_or_clear(selected, name, m, recalc_fnc, tip, step, diag, substruct);
+        });
+      };
        for (auto &[name, m] : a.ops)
-         m = recalc_or_clear(ops.do_s(name, P_, step), name, m, [this](const auto &... pr) { return Sym->recalc_singlet(pr..., 1);  }, "s", step, diag, substruct);
+         add(ops.do_s(name, P_, step), m, name, [this](const auto &... pr) { return Sym->recalc_singlet(pr..., 1);  }, "s");
        for (auto &[name, m] : a.opsp)
-         m = recalc_or_clear(ops.count({"p", name}),  name, m, [this](const auto &... pr) { return Sym->recalc_singlet(pr..., -1); }, "p", step, diag, substruct);
+         add(ops.count({"p", name}), m, name, [this](const auto &... pr) { return Sym->recalc_singlet(pr..., -1); }, "p");
        for (auto &[name, m] : a.opsg)
-         m = recalc_or_clear(ops.do_g(name, P_, step), name, m, [this](const auto &... pr) { return Sym->recalc_singlet(pr...,  1); }, "g", step, diag, substruct);
+         add(ops.do_g(name, P_, step), m, name, [this](const auto &... pr) { return Sym->recalc_singlet(pr...,  1); }, "g");
        for (auto &[name, m] : a.opd) {
-         m = recalc_or_clear(ops.count({"d", name}), name, m, [this, &a, &op_name = name](const auto &... pr) {
+         add(ops.count({"d", name}), m, name, [this, &a, &op_name = name](const auto &... pr) {
            if (const auto it = a.doublet_masks.find(op_name); it != a.doublet_masks.end()) return Sym->recalc_doublet_masked(pr..., it->second);
            return Sym->recalc_doublet(pr...);
-         }, "d", step, diag, substruct);
+         }, "d");
        }
        for (auto &[name, m] : a.opt)
-         m = recalc_or_clear(ops.count({"t", name}),  name, m, [this](const auto &... pr) { return Sym->recalc_triplet(pr...);     }, "t", step, diag, substruct);
+         add(ops.count({"t", name}), m, name, [this](const auto &... pr) { return Sym->recalc_triplet(pr...);     }, "t");
        for (auto &[name, m] : a.opot)
-         m = recalc_or_clear(ops.count({"ot", name}), name, m, [this](const auto &... pr) { return Sym->recalc_orb_triplet(pr...); }, "ot", step, diag, substruct);
+         add(ops.count({"ot", name}), m, name, [this](const auto &... pr) { return Sym->recalc_orb_triplet(pr...); }, "ot");
        for (auto &[name, m] : a.opq)
-         m = recalc_or_clear(ops.count({"q", name}),  name, m, [this](const auto &... pr) { return Sym->recalc_quadruplet(pr...);  }, "q", step, diag, substruct);
+         add(ops.count({"q", name}), m, name, [this](const auto &... pr) { return Sym->recalc_quadruplet(pr...);  }, "q");
+       parallel_tasks(tasks.size(), P_.task_threads(), [&tasks](const size_t i) { tasks[i](); });
      }
 
    // Special case for Floquet problems

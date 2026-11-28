@@ -3,6 +3,11 @@
 This document records removals of deprecated or obsolete features, newest first.
 Dates use `YYYY-MM-DD` and identify when the feature was removed.
 
+## 2026-11-28: Unitary v2 And Density v3 Checkpoints
+
+- Checkpoint archives store matrices as contiguous blocks (unitary format v3, density format v4). Archives written by earlier versions (unitary v2, density v3) are rejected as unsupported.
+- There is no migration: start a resumable calculation with a fresh checkpoint directory.
+
 ## 2026-11-28: Partial-Diagonalization Restarts
 
 - Removed the parameters `restart` and `restartfactor`. A step with partial diagonalization (`dsyevr` or `zheevr` with `diagratio<1`) no longer restarts with a larger `diagratio` when too few states were computed. It first computes all eigenvalues, determines the truncation, and then computes in each subspace the fraction `diagratio` of the eigenpairs or the number of states the truncation retains, whichever is larger.

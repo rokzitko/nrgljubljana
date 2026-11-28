@@ -562,10 +562,13 @@ workdir for use between sweeps. For `resume=true`, each archive requires a
 versioned header with shell and configuration metadata and separate 64-bit
 hashes of `param` and `data`:
 
-- `unitaryN` (v2): a non-nil generation UUID and the preceding shell's UUID.
+- `unitaryN` (v3): a non-nil generation UUID and the preceding shell's UUID.
   Only the root at `Ninit` has a nil predecessor.
-- `rhoN` and `rhofdmN` (v3): the generation UUID of the final unitary in the
+- `rhoN` and `rhofdmN` (v4): the generation UUID of the final unitary in the
   complete chain, not the UUID of shell `N`.
+
+Matrices are stored as their dimensions followed by the row-major elements in
+one contiguous block.
 
 The UUIDs identify checkpoint generations, not hashes of archive contents.
 These native archives are not portable across Boost versions, architectures,

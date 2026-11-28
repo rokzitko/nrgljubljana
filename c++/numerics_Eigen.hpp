@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <ios>
 #include <istream>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
@@ -49,24 +50,24 @@ template<scalar S> S * data(EigenMatrix<S> &m) {
   return m.data();
 }
 
+// Matrices are written to binary archives as their dimensions followed by the contiguous row-major storage in one
+// block (the in-memory representation of double or std::complex<double>), not element by element.
 template <scalar T>
 void save(boost::archive::binary_oarchive &oa, const EigenMatrix<T> &m) {
-  const auto rows = size1(m);
-  const auto cols = size2(m);
+  const size_t rows = size1(m);
+  const size_t cols = size2(m);
   oa << rows << cols;
-  for (const auto i : range0(rows))
-    for (const auto j : range0(cols))
-      oa << m(i, j);
+  if (rows * cols) oa.save_binary(m.data(), rows * cols * sizeof(T));
 }
 
 template <scalar T>
 auto load_Eigen(boost::archive::binary_iarchive &ia) {
   const auto isize1 = read_one<size_t>(ia);
   const auto isize2 = read_one<size_t>(ia);
+  if (isize2 != 0 && isize1 > std::numeric_limits<size_t>::max() / sizeof(T) / isize2)
+    throw std::runtime_error("Matrix dimensions in archive are too large.");
   auto m = EigenMatrix<T>(isize1, isize2);
-  for (const auto i : range0(isize1))
-    for (const auto j : range0(isize2))
-      m(i, j) = read_one<T>(ia);
+  if (isize1 * isize2) ia.load_binary(m.data(), isize1 * isize2 * sizeof(T));
   return m;
 }
 

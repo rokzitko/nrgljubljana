@@ -45,7 +45,7 @@
 namespace NRG {
 
 inline constexpr std::string_view unitary_checkpoint_magic = "NRGLjubljana-unitary\n";
-inline constexpr std::uint32_t unitary_checkpoint_version = 2;
+inline constexpr std::uint32_t unitary_checkpoint_version = 3; // 3: matrices stored as contiguous blocks
 inline constexpr std::uint32_t unitary_checkpoint_stage_replay_ready = 1;
 
 template<typename T>

@@ -209,7 +209,7 @@ public:
     validate_cuda_diagonalisation_request(P.diag);
     validate_cuda_multiplication_request(P.mult);
     std::cout << "[Matrix multiply] Backend: " << std::string(P.mult) << std::endl;
-    warn_application_openmp_request(P.diag_mode, P.diagth);
+    warn_application_openmp_request(P.diag_mode, P.diagth, std::cout, P.taskth);
     select_diag_engine();
 
     auto diag = run_phase(RUNTYPE::NRG, operators_seed, coef_seed, diag_seed);
