@@ -82,26 +82,28 @@ two sources:
   `c++/symmetry/coefnew/{none,p,u1,qsz,spu1}`, entry by entry. `QSZ4` and `SPZ4` have no
   Mathematica tables; they are checked through the cross-symmetry tests below.
 - For `QS` (charge and SU(2) spin), `SPSU2` (SU(2) spin without charge conservation),
-  and `ISO`, `ISO2` (SU(2) isospin and SU(2) spin), the states of the added sites are
-  grouped into multiplets of the SU(2) factors. For `QS` and `SPSU2` they have definite
-  charge and numbers of electrons in each channel; for `SPSU2` the charge is not a quantum
-  number of the combinations, and the pairing and anomalous-hopping terms couple
-  multiplets of different charge. The isospin of a site of index $n$ is built from the
-  Nambu spinor $(c^\dagger_\uparrow, (-1)^n c_\downarrow)$, so for `ISO` and `ISO2` the
-  multiplets (with definite parities of the numbers of electrons in each channel) and
-  the coefficients are computed for both parities of the site index; `ISO2` shifts the
-  sites of the second channel by one.
+  `ISO`, `ISO2` (SU(2) isospin and SU(2) spin), and `ISOSZ` (SU(2) isospin and $S_z$, a
+  U(1) factor for which the Clebsch-Gordan coefficients reduce to the conservation of
+  $S_z$), the states of the added sites are grouped into multiplets of the SU(2) factors.
+  For `QS` and `SPSU2` they have definite charge and numbers of electrons in each
+  channel; for `SPSU2` the charge is not a quantum number of the combinations, and the
+  pairing and anomalous-hopping terms couple multiplets of different charge. The isospin
+  of a site of index $n$ is built from the Nambu spinor
+  $(c^\dagger_\uparrow, (-1)^n c_\downarrow)$, so for `ISO`, `ISO2`, and `ISOSZ` the
+  multiplets (with definite parities of the numbers of electrons in each channel) and the
+  coefficients are computed for both parities of the site index; `ISO2` shifts the sites
+  of the second channel by one.
   `SU2Shell::Shell` in `c++/su2_shell.hpp` builds the multiplets for any number of
   channels and computes the coefficients for each (iso)spin of a new subspace as sums of
   products of Clebsch-Gordan coefficients, with the operators of the previous sites in
   their Wigner-Eckart form; they are cached per (iso)spin (`c++/symmetry/su2-tables.hpp`).
   `test/unit/symmetry/su2_shell.cpp` checks them against the Mathematica tables in
-  `c++/symmetry/coefnew/{qs,spsu2,iso,iso2}`, which it includes and evaluates: entry by
-  entry for one and two channels, up to the phases of the multiplets (the Mathematica
-  basis orders the two electrons of a doubly occupied channel differently); for three and
-  four channels, where degenerate multiplets make the basis non-unique, through the
-  combinations and, in `test/unit/recalc`, the QS triplet coefficients against an
-  independent Clebsch-Gordan sum.
+  `c++/symmetry/coefnew/{qs,spsu2,iso,iso2,isosz}`, which it includes and evaluates:
+  entry by entry for one and two channels, up to the phases of the multiplets (the
+  Mathematica basis orders the two electrons of a doubly occupied channel differently);
+  for three and four channels, where degenerate multiplets make the basis non-unique,
+  through the combinations and, in `test/unit/recalc`, the QS triplet coefficients
+  against an independent Clebsch-Gordan sum.
 - All other types use tables generated with Mathematica (`c++/symmetry/coefnew`,
   driven by `nrgcoef.m`) for each supported number of channels. The Hamiltonian tables
   (`*-offdiag.dat`, `*-diag.dat`, ...) and the tables of global operators are sequences
@@ -274,5 +276,5 @@ of spin down those differing by $-1$ (`check_SPIN`); they are written as `-u` an
 The other abelian types (`NONE`, `P`, `U1`, `SPU1`, `QSZ4`, `SPZ4`) differ only in the quantum numbers of the shell
 states. The non-abelian types (`QS`, `SPSU2`, ...) label multiplets instead of states; their coefficients contain the
 Clebsch-Gordan factors of the coupling of the multiplets of the added sites to those of the previous step. For `QS`,
-`SPSU2`, `ISO`, and `ISO2` they are computed at run time (`c++/su2_shell.hpp`), for the other non-abelian types they
-come from the Mathematica tables in `c++/symmetry/coefnew`.
+`SPSU2`, `ISO`, `ISO2`, and `ISOSZ` they are computed at run time (`c++/su2_shell.hpp`), for the other non-abelian
+types they come from the Mathematica tables in `c++/symmetry/coefnew`.

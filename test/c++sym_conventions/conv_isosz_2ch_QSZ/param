@@ -1,0 +1,19 @@
+[extra]
+U=0.5
+B=0.05
+V1=0.3
+V2=0.2
+V3=0.15
+
+[param]
+symtype=QSZ
+model=model.m
+discretization=Z
+Lambda=3.0
+Nmax=2
+keep=100000
+T=0.05
+ops=q_d^2 A_d
+specd=A_d-A_d-u A_d-A_d-d
+fdm=true
+fdmexpv=true

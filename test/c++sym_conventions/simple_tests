@@ -20,6 +20,10 @@ conv_iso2_2ch_ISO2
 conv_iso2_2ch_QS
 conv_iso_2ch_ISO
 conv_iso_2ch_QS
+conv_isosz_2ch_ISOSZ
+conv_isosz_2ch_QSZ
+conv_isosz_3ch_ISOSZ
+conv_isosz_3ch_QSZ
 conv_pairing_1ch_NONE
 conv_pairing_1ch_P
 conv_pairing_1ch_SPSU2

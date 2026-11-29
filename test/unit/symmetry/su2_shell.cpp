@@ -452,16 +452,18 @@ void check_channels(const Type type, const std::size_t channels) {
 // occupations; their multiplets are the runs of consecutive combinations with the same QN, and multiplets with equal
 // QN are matched by trying all assignments.
 
+enum class Iso { ISO, ISO2, ISOSZ };
+
 struct IsoMath {
   std::vector<Invar> In, QN;
 };
 
-IsoMath iso_math(const bool iso2, const std::size_t channels) {
+IsoMath iso_math(const Iso kind, const std::size_t channels) {
   IsoMath t{std::vector<Invar>((std::size_t{1} << (2 * channels)) + 1), {}};
   t.QN = t.In;
   auto &In = t.In;
   auto &QN = t.QN;
-  if (!iso2) {
+  if (kind == Iso::ISO) {
     switch (channels) {
     case 1:
 #include "iso/iso-1ch-In2.dat"
@@ -476,7 +478,7 @@ IsoMath iso_math(const bool iso2, const std::size_t channels) {
 #include "iso/iso-3ch-QN.dat"
       break;
     }
-  } else {
+  } else if (kind == Iso::ISO2) {
     switch (channels) {
     case 1:
 #include "iso2/iso2-1ch-In2.dat"
@@ -485,6 +487,17 @@ IsoMath iso_math(const bool iso2, const std::size_t channels) {
     case 2:
 #include "iso2/iso2-2ch-In2.dat"
 #include "iso2/iso2-2ch-QN.dat"
+      break;
+    }
+  } else {
+    switch (channels) {
+    case 1:
+#include "isosz/isosz-1ch-In2.dat"
+#include "isosz/isosz-1ch-QN.dat"
+      break;
+    case 2:
+#include "isosz/isosz-2ch-In2.dat"
+#include "isosz/isosz-2ch-QN.dat"
       break;
     }
   }
@@ -496,18 +509,21 @@ struct IsoEvaluated {
   std::map<std::size_t, std::array<Values, 4>> f;      // per channel: I1 = Ip + (+1,+1), (+1,-1), (-1,+1), (-1,-1)
   std::array<Values, 4> doublet;                       // Ip = I1 + (+1,+1), (+1,-1), (-1,+1), (-1,-1)
   std::array<Values, 3> triplet;                       // Ip = I1 + (0,0), (0,+2), (0,-2)
+  Values spinz;                                        // global operator SZtot (ISOSZ)
   bool recalc = false;                                 // doublet and triplet tables available
 };
 
-IsoEvaluated iso_evaluate(const bool iso2, const std::size_t channels, const int ii, const int ss, const int NN) {
+IsoEvaluated iso_evaluate(const Iso kind, const std::size_t channels, const int ii, const int ss, const int NN) {
   IsoEvaluated e;
-  const int ii1 = ii, ss1 = ss, iip = ii, ssp = ss;
+  const bool iso2 = kind == Iso::ISO2;
+  const int ii1 = ii, ss1 = ss, iip = ii, ssp = ss, ssz1 = ss, sszp = ss; // ss: SS or SSZ
   using Rows = std::vector<std::tuple<std::size_t, std::size_t, Invar, Invar, double>>;
   using FRows = std::vector<std::tuple<std::size_t, std::size_t, double>>;
   const auto rows = [](const Rows &r) { Values v; for (const auto &[i, j, a, b, x] : r) v[{i, j}] += x; return v; };
   const auto frows = [](const FRows &r) { Values v; for (const auto &[i, j, x] : r) v[{i, j}] += x; return v; };
 #define OFFDIAG(i, j, ch, f) e.offdiag[ch][{i, j}] += (f)
-  if (!iso2 && channels == 1) {
+#define SPINZ(i, j, ch, f) e.spinz[{i, j}] += (f)
+  if (kind == Iso::ISO && channels == 1) {
 #include "iso/iso-1ch-offdiag.dat"
     e.f[0] = {frows(FRows{
 #include "iso/iso-1ch-spinup-isoupa.dat"
@@ -535,7 +551,7 @@ IsoEvaluated iso_evaluate(const bool iso2, const std::size_t channels, const int
 #include "iso/iso-1ch-tripletm.dat"
                  })};
     e.recalc = true;
-  } else if (!iso2 && channels == 2) {
+  } else if (kind == Iso::ISO && channels == 2) {
 #include "iso/iso-2ch-offdiag.dat"
     e.f[0] = {frows(FRows{
 #include "iso/iso-2ch-spinup-isoupa.dat"
@@ -572,7 +588,7 @@ IsoEvaluated iso_evaluate(const bool iso2, const std::size_t channels, const int
 #include "iso/iso-2ch-tripletm.dat"
                  })};
     e.recalc = true;
-  } else if (iso2 && channels == 1) {
+  } else if (kind == Iso::ISO2 && channels == 1) {
 #include "iso2/iso2-1ch-offdiag.dat"
     e.f[0] = {frows(FRows{
 #include "iso2/iso2-1ch-spinup-isoupa.dat"
@@ -600,7 +616,7 @@ IsoEvaluated iso_evaluate(const bool iso2, const std::size_t channels, const int
 #include "iso2/iso2-1ch-tripletm.dat"
                  })};
     e.recalc = true;
-  } else if (iso2 && channels == 2) {
+  } else if (kind == Iso::ISO2 && channels == 2) {
 #include "iso2/iso2-2ch-offdiag.dat"
     e.f[0] = {frows(FRows{
 #include "iso2/iso2-2ch-spinup-isoupa.dat"
@@ -637,15 +653,85 @@ IsoEvaluated iso_evaluate(const bool iso2, const std::size_t channels, const int
 #include "iso2/iso2-2ch-tripletm.dat"
                  })};
     e.recalc = true;
+  } else if (kind == Iso::ISOSZ && channels == 1) {
+#include "isosz/isosz-1ch-offdiag.dat"
+#include "isosz/isosz-1ch-spinz.dat"
+    e.f[0] = {frows(FRows{
+#include "isosz/isosz-1ch-spinup-isoupa.dat"
+              }), frows(FRows{
+#include "isosz/isosz-1ch-spindown-isoupa.dat"
+              }), frows(FRows{
+#include "isosz/isosz-1ch-spinup-isodowna.dat"
+              }), frows(FRows{
+#include "isosz/isosz-1ch-spindown-isodowna.dat"
+              })};
+    e.doublet = {rows(Rows{
+#include "isosz/isosz-1ch-doubletpp.dat"
+                 }), rows(Rows{
+#include "isosz/isosz-1ch-doubletpm.dat"
+                 }), rows(Rows{
+#include "isosz/isosz-1ch-doubletmp.dat"
+                 }), rows(Rows{
+#include "isosz/isosz-1ch-doubletmm.dat"
+                 })};
+    e.triplet = {rows(Rows{
+#include "isosz/isosz-1ch-triplets.dat"
+                 }), rows(Rows{
+#include "isosz/isosz-1ch-tripletp.dat"
+                 }), rows(Rows{
+#include "isosz/isosz-1ch-tripletm.dat"
+                 })};
+    e.recalc = true;
+  } else if (kind == Iso::ISOSZ && channels == 2) {
+#include "isosz/isosz-2ch-offdiag.dat"
+#include "isosz/isosz-2ch-spinz.dat"
+    e.f[0] = {frows(FRows{
+#include "isosz/isosz-2ch-spinup-isoupa.dat"
+              }), frows(FRows{
+#include "isosz/isosz-2ch-spindown-isoupa.dat"
+              }), frows(FRows{
+#include "isosz/isosz-2ch-spinup-isodowna.dat"
+              }), frows(FRows{
+#include "isosz/isosz-2ch-spindown-isodowna.dat"
+              })};
+    e.f[1] = {frows(FRows{
+#include "isosz/isosz-2ch-spinup-isoupb.dat"
+              }), frows(FRows{
+#include "isosz/isosz-2ch-spindown-isoupb.dat"
+              }), frows(FRows{
+#include "isosz/isosz-2ch-spinup-isodownb.dat"
+              }), frows(FRows{
+#include "isosz/isosz-2ch-spindown-isodownb.dat"
+              })};
+    e.doublet = {rows(Rows{
+#include "isosz/isosz-2ch-doubletpp.dat"
+                 }), rows(Rows{
+#include "isosz/isosz-2ch-doubletpm.dat"
+                 }), rows(Rows{
+#include "isosz/isosz-2ch-doubletmp.dat"
+                 }), rows(Rows{
+#include "isosz/isosz-2ch-doubletmm.dat"
+                 })};
+    e.triplet = {rows(Rows{
+#include "isosz/isosz-2ch-triplets.dat"
+                 }), rows(Rows{
+#include "isosz/isosz-2ch-tripletp.dat"
+                 }), rows(Rows{
+#include "isosz/isosz-2ch-tripletm.dat"
+                 })};
+    e.recalc = true;
   }
 #undef OFFDIAG
+#undef SPINZ
+  static_cast<void>(iso2); static_cast<void>(ssz1); static_cast<void>(sszp);
   static_cast<void>(ii1); static_cast<void>(ss1); static_cast<void>(iip); static_cast<void>(ssp); static_cast<void>(NN);
   return e;
 }
 
 // Compare all tables for the assignment perm (Mathematica combination -> runtime combination); returns the errors.
-std::vector<std::string> iso_compare(const bool iso2, const std::size_t channels, const std::array<SU2Shell::Shell, 2> &shells,
+std::vector<std::string> iso_compare(const Iso kind, const std::size_t channels, const std::array<SU2Shell::Shell, 2> &shells,
                                      const std::vector<std::size_t> &perm) {
+  const bool iso2 = kind == Iso::ISO2;
   using SU2Shell::Qn;
   std::vector<std::string> errors;
   constexpr std::array<Qn, 4> dshift{Qn{1, 1}, Qn{1, -1}, Qn{-1, 1}, Qn{-1, -1}};
@@ -660,7 +746,7 @@ std::vector<std::string> iso_compare(const bool iso2, const std::size_t channels
     const auto ok = [&shell](const Qn J1, const Qn Jp, const Qn k, const bool anc) {
       return [&shell, J1, Jp, k, anc](const std::size_t i, const std::size_t j) {
         const auto tri = [](const int a, const int b, const int c) { return c >= std::abs(a - b) && c <= a + b && (a + b + c) % 2 == 0; };
-        for (std::size_t g = 0; g < 2; ++g) {
+        for (std::size_t g = 0; g < shell.groups(); ++g) { // SU(2) factors (U(1): charge conservation is automatic)
           const int ta = J1[g] + shell.tds(i)[g], tb = Jp[g] + shell.tds(j)[g];
           if (J1[g] < 0 || Jp[g] < 0 || ta < 0 || tb < 0 || !tri(J1[g], Jp[g], k[g]) || (anc && !tri(ta, tb, k[g]))) return false;
           // the ancestor and the multiplet of the added sites couple to the new subspace
@@ -670,9 +756,9 @@ std::vector<std::string> iso_compare(const bool iso2, const std::size_t channels
       };
     };
     for (int ii = 1; ii <= 6; ++ii)
-      for (int ss = 1; ss <= 6; ++ss) {
-        const Qn J{ii - 1, ss - 1};
-        const auto e = iso_evaluate(iso2, channels, ii, ss, NN);
+      for (int ss = (kind == Iso::ISOSZ ? -5 : 1); ss <= 6; ++ss) {
+        const Qn J{ii - 1, kind == Iso::ISOSZ ? ss : ss - 1};
+        const auto e = iso_evaluate(kind, channels, ii, ss, NN);
         const std::string where = fmt::format(" (NN={} II={} SS={})", NN, ii, ss);
         for (std::size_t ch = 0; ch < channels; ++ch) {
           // Hamiltonian: the Mathematica table has the upper triangle in its numbering
@@ -691,6 +777,11 @@ std::vector<std::string> iso_compare(const bool iso2, const std::size_t channels
             compare("f" + std::to_string(k) + where, e.f.at(ch)[k], to_values(SU2Shell::ISO::recalc_f(shell, ch, p, iso2, add(J, dshift[k]), J)), perm,
                     gauge, ok(add(J, dshift[k]), J, Qn{1, 1}, false), errors);
         }
+        if (kind == Iso::ISOSZ) {
+          AbelianShell::Operator sz;
+          for (std::size_t ch = 0; ch < channels; ++ch) sz = sz + AbelianShell::spinz(ch);
+          compare("spinz" + where, e.spinz, to_values(shell.site_scalar(sz)), perm, gauge, ok(J, J, Qn{0, 0}, false), errors);
+        }
         if (e.recalc) {
           for (std::size_t k = 0; k < 4; ++k)
             compare("doublet" + std::to_string(k) + where, e.doublet[k], to_values(shell.recalc_tensor(Qn{1, 1}, J, add(J, dshift[k]), true)), perm,
@@ -704,17 +795,18 @@ std::vector<std::string> iso_compare(const bool iso2, const std::size_t channels
   return errors;
 }
 
-void check_iso(const bool iso2, const std::size_t channels) {
-  const std::array<SU2Shell::Shell, 2> shells{SU2Shell::Shell(channels, SU2Shell::ISO::spec(channels, 0, iso2)),
-                                              SU2Shell::Shell(channels, SU2Shell::ISO::spec(channels, 1, iso2))};
+void check_iso(const Iso kind, const std::size_t channels) {
+  const bool iso2 = kind == Iso::ISO2;
+  const auto spec = [&](const std::size_t p) { return kind == Iso::ISOSZ ? SU2Shell::ISO::spec_sz(channels, p) : SU2Shell::ISO::spec(channels, p, iso2); };
+  const std::array<SU2Shell::Shell, 2> shells{SU2Shell::Shell(channels, spec(0)), SU2Shell::Shell(channels, spec(1))};
   for (std::size_t i = 1; i <= shells[0].size(); ++i)
     ASSERT_TRUE(shells[0].in(i) == shells[1].in(i) && shells[0].qn(i) == shells[1].qn(i));
-  const auto t = iso_math(iso2, channels);
+  const auto t = iso_math(kind, channels);
   const auto &shell = shells[0];
-  // Mathematica multiplets: runs of combinations with the same QN of length (2I+1)(2S+1)
+  // Mathematica multiplets: runs of combinations with the same QN of length (2I+1)(2S+1), or 2I+1 for ISOSZ
   std::vector<std::vector<std::size_t>> mm;
   for (std::size_t i = 1; i <= shell.size();) {
-    const std::size_t len = std::size_t(t.QN[i].getqn(0) * t.QN[i].getqn(1));
+    const std::size_t len = std::size_t(t.QN[i].getqn(0) * (kind == Iso::ISOSZ ? 1 : t.QN[i].getqn(1)));
     mm.emplace_back();
     for (std::size_t k = 0; k < len; ++k) mm.back().push_back(i + k);
     i += len;
@@ -754,7 +846,7 @@ void check_iso(const bool iso2, const std::size_t channels) {
         }
       }
     ASSERT_TRUE(consistent) << "combinations of a multiplet do not match";
-    const auto errors = iso_compare(iso2, channels, shells, perm);
+    const auto errors = iso_compare(kind, channels, shells, perm);
     ++tried;
     if (errors.empty()) return; // a consistent assignment
     if (first_errors.empty()) first_errors = errors;
@@ -800,14 +892,16 @@ TEST(SU2Shell, ThreeAndFourChannels) {
   check_signatures(Type::SPSU2, 3);
 }
 
-TEST(SU2Shell, ISOOneChannel) { check_iso(false, 1); }
-TEST(SU2Shell, ISOTwoChannels) { check_iso(false, 2); }
-TEST(SU2Shell, ISO2OneChannel) { check_iso(true, 1); }
-TEST(SU2Shell, ISO2TwoChannels) { check_iso(true, 2); }
+TEST(SU2Shell, ISOOneChannel) { check_iso(Iso::ISO, 1); }
+TEST(SU2Shell, ISOTwoChannels) { check_iso(Iso::ISO, 2); }
+TEST(SU2Shell, ISO2OneChannel) { check_iso(Iso::ISO2, 1); }
+TEST(SU2Shell, ISO2TwoChannels) { check_iso(Iso::ISO2, 2); }
+TEST(SU2Shell, ISOSZOneChannel) { check_iso(Iso::ISOSZ, 1); }
+TEST(SU2Shell, ISOSZTwoChannels) { check_iso(Iso::ISOSZ, 2); }
 // Three channels: same combinations (In, QN) as the Mathematica tables (degenerate multiplets, no unique basis).
 TEST(SU2Shell, ISOThreeChannels) {
   const SU2Shell::Shell shell(3, SU2Shell::ISO::spec(3, 0, false));
-  const auto t = iso_math(false, 3);
+  const auto t = iso_math(Iso::ISO, 3);
   std::multiset<std::pair<std::vector<int>, std::vector<int>>> math, runtime;
   for (std::size_t i = 1; i <= shell.size(); ++i) {
     math.insert({qns(t.In[i]), qns(t.QN[i])});
