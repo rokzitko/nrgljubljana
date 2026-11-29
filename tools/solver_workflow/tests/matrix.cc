@@ -192,8 +192,8 @@ void kanamori_atom(const fs::path &model, const fs::path &work) {
     }
   }
   for (const auto energy : atom) expected.insert(expected.end(), 16, energy - ground);
-  std::ranges::sort(actual);
-  std::ranges::sort(expected);
+  std::sort(actual.begin(), actual.end());
+  std::sort(expected.begin(), expected.end());
   check(actual.size() == expected.size(), "Unexpected dimension of Kanamori atom and uncoupled bath.");
   for (std::size_t i = 0; i < expected.size(); ++i) close(actual[i], expected[i], 2e-12, "atomic spectrum");
 }

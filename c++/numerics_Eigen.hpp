@@ -146,7 +146,7 @@ void rotate_diagonal(EM &M, const t_coef factor, const U_type &U, const std::vec
   if (finite_size(U)) {
     assert(size1(M) == size2(U) && size1(U) == w.size() && size2(U) == size2(M));
     assert(my_isfinite(factor));
-    const bool rank_k = std::imag(factor) == 0.0 && std::real(factor) >= 0.0 && std::ranges::all_of(w, [](const double x) { return x >= 0.0; });
+    const bool rank_k = std::imag(factor) == 0.0 && std::real(factor) >= 0.0 && ranges::all_of(w, [](const double x) { return x >= 0.0; });
     EigenMatrix<S> temp(size1(U), size2(U));
     for (const auto i : range0(size1(U))) {
       const auto wi = rank_k ? std::sqrt(w[i]) : w[i];

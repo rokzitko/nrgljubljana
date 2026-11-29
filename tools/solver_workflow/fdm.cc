@@ -171,7 +171,7 @@ FdmResult collect_fdm(const std::vector<std::string> &directories, const FdmOper
     try {
       const auto sigma = symmetric_self_energy(result.orbitals, result.hartree, matrix(result.green, k),
                                                matrix(result.left, k), matrix(result.right, k), matrix(result.composite, k));
-      std::ranges::copy(sigma, result.self_energy.begin() + k * size);
+      std::copy(sigma.begin(), sigma.end(), result.self_energy.begin() + k * size);
     } catch (const std::exception &e) {
       throw std::runtime_error("FDM self-energy at mesh index " + std::to_string(k) + ": " + e.what());
     }
