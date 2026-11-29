@@ -52,7 +52,7 @@ The superconducting types do not conserve charge; their pairing term is describe
 | `SPSU2LR` | `SS`, `P` | 2 |  |  | yes |  |  | `SYM_ALL` |
 | `SPSU2T` | `SS`, `T` | 3 |  |  | yes |  |  | `SYM_ALL` |
 | `SPU1LR` | `SSZ`, `P` | 1–2 |  |  | yes | yes |  | `SYM_ALL` |
-| `SU2` | `II` | 1–2 |  |  |  |  |  | `SYM_ALL` |
+| `SU2` | `II` | ≥1 |  |  |  |  |  | `SYM_ALL` |
 | `QSLR` | `Q`, `SS`, `P` | 2 |  |  |  |  |  | `SYM_ALL` |
 | `QST` | `Q`, `SS`, `T` | 3 |  |  |  |  |  | `SYM_ALL` |
 | `QSTZ` | `Q`, `SS`, `TZ` | 3 |  |  |  |  |  | `SYM_ALL` |

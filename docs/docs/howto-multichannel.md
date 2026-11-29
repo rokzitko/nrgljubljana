@@ -30,8 +30,8 @@ set per channel with `bcsgap1`, `bcsgap2`, ... (see [Superconducting baths](howt
 
 Each NRG step adds one site of every channel, $4^K$ states, so the number of states before truncation is
 $4^K$ times the number kept. The table in [Choosing a symmetry type](choosing-symmetry.md#capabilities) lists the
-supported numbers of channels. `NONE`, `P`, `U1`, `QSZ`, `SPU1`, `QSZ4`, `SPZ4`, `QS`, `SPSU2`, `ISO`, and
-`ISOSZ` support any number, the other types those for which coefficient tables exist (e.g. `ISO2` up to 2).
+supported numbers of channels. `NONE`, `P`, `U1`, `QSZ`, `SPU1`, `QSZ4`, `SPZ4`, `QS`, `SPSU2`, `ISO`, `ISOSZ`,
+and `SU2` support any number, the other types those for which coefficient tables exist (e.g. `ISO2` up to 2).
 
 Symmetries between the channels reduce the cost further:
 

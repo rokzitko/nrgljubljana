@@ -35,6 +35,9 @@ class SymmetryCRAN : public Symmetry<SC> {
    std::vector<std::vector<AbelianShell::Entry<AbelianShell::cmpl>>> isospinx; // [ch], upper triangle
    std::vector<std::array<std::vector<Recalc_f<SC>>, 4>> ftables;             // [ch][fnr]
 
+   // quantum numbers of a fermion operator of channel ch (PP: they depend on the channel)
+   [[nodiscard]] virtual Invar fermion_qn([[maybe_unused]] const std::size_t ch) const { return Iferm; }
+
    static constexpr std::size_t fnr(const bool dagger, const AbelianShell::Spin s) {
      return (dagger ? 0 : 2) + (s == AbelianShell::Spin::down ? 0 : 1);
    }
@@ -92,7 +95,7 @@ class SymmetryCRAN : public Symmetry<SC> {
    void recalc_f_channel(const DiagInfo<SC> &diag, const std::size_t sch, const std::size_t ch, Opch<SC> &opch) const {
      for (const auto &[Ip, eig] : diag) {
        auto I1 = Ip;
-       I1.combine(Iferm);
+       I1.combine(fermion_qn(ch));
        for (std::size_t n = 0; n < 4; ++n)
          if (n < 2 || annihilators) AbelianShell::recalc_f_block<SC>(*this, diag, I1, Ip, ftables[sch][n], opch[ch][n]);
      }

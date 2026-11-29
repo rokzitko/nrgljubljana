@@ -1,12 +1,11 @@
 // abelian_shell.hpp - Coefficient tables of abelian symmetry types, generated at run time for any number of channels.
 //
 // In an NRG step, the states of the added Wilson-chain site (one site per channel) are combined with the invariant
-// subspaces of the previous step. For the abelian symmetry types NONE, P, U1, QSZ, SPU1, QSZ4, and SPZ4 every
-// combination is a
-// single Fock state of the added site, so all coefficients are matrix elements of fermion operators between Fock
-// states. They used to be generated with Mathematica (c++/symmetry/coefnew, kept as test reference) separately for
-// each channel number; this file computes the same tables for any number of channels. QSZ4 and SPZ4 (2S_z modulo 4)
-// have no Mathematica tables.
+// subspaces of the previous step. For the abelian symmetry types NONE, P, U1, QSZ, SPU1, QSZ4, SPZ4, and PP every
+// combination is a single Fock state of the added site, so all coefficients are matrix elements of fermion operators
+// between Fock states. They used to be generated with Mathematica (c++/symmetry/coefnew, kept as test reference)
+// separately for each channel number; this file computes the same tables for any number of channels (PP: two channels,
+// with the fermion parity of each). QSZ4 and SPZ4 (2S_z modulo 4) have no Mathematica tables.
 //
 // Conventions (identical to those of the Mathematica tables, see test/unit/symmetry/abelian_shell.cpp):
 // - Modes: spin-1/2 fermions of channels 0..K-1; mode index m = 2*ch + spin with spin up (0) before spin down (1).
@@ -17,7 +16,8 @@
 //   <i, r|O|j, r'> = delta_ij (-1)^(n_i |O|) <r|O|r'>, where n_i is the number of electrons in |i> and |O| the
 //   fermion parity of O, and the hopping terms have the signs given in hop_cr() and hop_an().
 // - Combination order: the 4^K states are enumerated as in SNEG (binary counting, the first mode being the most
-//   significant digit) and then stably sorted by the quantum numbers used to construct the basis of each symmetry type.
+//   significant digit) and then stably sorted by the quantum numbers used to construct the basis of each symmetry type
+//   (for PP, as the tensor product of the channel bases).
 
 #ifndef _abelian_shell_hpp_
 #define _abelian_shell_hpp_
@@ -42,7 +42,7 @@ namespace NRG::AbelianShell {
 using cmpl = std::complex<double>;
 using State = std::uint32_t;
 
-enum class Kind { NONE, P, U1, QSZ, SPU1, QSZ4, SPZ4 };
+enum class Kind { NONE, P, U1, QSZ, SPU1, QSZ4, SPZ4, PP };
 
 [[nodiscard]] inline Kind kind_from_name(const std::string &symtype) {
   if (symtype == "NONE") return Kind::NONE;
@@ -52,6 +52,7 @@ enum class Kind { NONE, P, U1, QSZ, SPU1, QSZ4, SPZ4 };
   if (symtype == "SPU1") return Kind::SPU1;
   if (symtype == "QSZ4") return Kind::QSZ4;
   if (symtype == "SPZ4") return Kind::SPZ4;
+  if (symtype == "PP") return Kind::PP;
   throw std::invalid_argument(fmt::format("No abelian shell tables for symmetry type {}.", symtype));
 }
 
@@ -171,6 +172,14 @@ class Shell {
        case Kind::SPU1: by(QSz); by(twoSz); break;                // qszbasis, then Sz
        case Kind::QSZ4: by(QSz); by([&](State s) { return std::pair{Q(s), mod4(twoSz(s))}; }); break;
        case Kind::SPZ4: by(QSz); by([&](State s) { return mod4(twoSz(s)); }); break;
+       case Kind::PP: // tensor product of the channel bases (parity +1: empty, double; -1: down, up), first channel outermost
+         by([&](State s) {
+           std::vector<int> k;
+           for (std::size_t ch = 0; ch < channels_; ++ch) k.push_back(channel_parity(s, ch));
+           for (std::size_t ch = 0; ch < channels_; ++ch) k.push_back(nr_electrons(s, ch) == 2 || nr_electrons(s, ch, Spin::up) == 1 ? 1 : 0);
+           return k;
+         });
+         break;
      }
      for (const auto s : states_) {
        switch (kind_) {
@@ -181,6 +190,13 @@ class Shell {
          case Kind::SPU1: qn_.emplace_back(twoSz(s)); in_.emplace_back(-twoSz(s)); break;
          case Kind::QSZ4: qn_.emplace_back(Q(s), mod4(twoSz(s))); in_.emplace_back(-Q(s), mod4(-twoSz(s))); break;
          case Kind::SPZ4: qn_.emplace_back(mod4(twoSz(s))); in_.emplace_back(mod4(-twoSz(s))); break;
+         case Kind::PP: {
+           if (channels_ != 2) throw std::invalid_argument("Symmetry type PP requires two channels.");
+           const Invar I(channel_parity(s, 0), channel_parity(s, 1));
+           qn_.push_back(I);
+           in_.push_back(I);
+           break;
+         }
        }
      }
    }
@@ -229,6 +245,8 @@ class Shell {
    // filling (nrgcoef convention 2(Mod[Q,2]-1/2)).
    [[nodiscard]] static int mod4(const int x) { return ((x % 4) + 4) % 4; }
    [[nodiscard]] int parity(const State s) const { return (nr_electrons(s) - int(channels_)) % 2 != 0 ? 1 : -1; }
+   // Fermion parity label of channel ch (PP), in the same convention: +1 for an odd charge n_ch - 1 of the channel.
+   [[nodiscard]] static int channel_parity(const State s, const std::size_t ch) { return (nr_electrons(s, ch) - 1) % 2 != 0 ? 1 : -1; }
    Kind kind_;
    std::size_t channels_;
    std::vector<State> states_;

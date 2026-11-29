@@ -1282,7 +1282,7 @@ std::vector<std::string> isolr_compare(const bool sz, const std::array<SU2Shell:
 SU2Shell::Shell qszlr_shell() {
   AbelianShell::Operator twosz;
   for (std::size_t ch = 0; ch < 2; ++ch) twosz = twosz + 2.0 * AbelianShell::spinz(ch);
-  return SU2Shell::Shell(2, SU2Shell::Spec{{}, {twosz}, true, true, true});
+  return SU2Shell::Shell(2, SU2Shell::Spec{{}, {twosz}, true, true, true, {}});
 }
 
 QslrTables qszlr_math() {
@@ -1355,7 +1355,7 @@ std::vector<std::string> qszlr_compare(const SU2Shell::Shell &shell, const QslrT
 SU2Shell::Shell spu1lr_shell(const std::size_t K) {
   AbelianShell::Operator twosz;
   for (std::size_t ch = 0; ch < K; ++ch) twosz = twosz + 2.0 * AbelianShell::spinz(ch);
-  return SU2Shell::Shell(K, SU2Shell::Spec{{}, {twosz}, false, true, true});
+  return SU2Shell::Shell(K, SU2Shell::Spec{{}, {twosz}, false, true, true, {}});
 }
 
 QslrTables spu1lr_math(const std::size_t K) {
@@ -1526,6 +1526,480 @@ std::vector<std::string> spu1lr_compare(const std::size_t K, const SU2Shell::She
   return errors;
 }
 
+// SU2: isospin only; two isospinors (types) per channel. Compared for both parities NN of the site index.
+std::array<SU2Shell::Shell, 2> su2_shells(const std::size_t K) {
+  return {SU2Shell::Shell(K, SU2Shell::ISO::spec_isospin(K, 0)), SU2Shell::Shell(K, SU2Shell::ISO::spec_isospin(K, 1))};
+}
+
+IsoLRTables su2_math(const std::size_t K) {
+  IsoLRTables t{std::vector<Invar>((std::size_t{1} << (2 * K)) + 1), {}};
+  t.QN = t.In;
+  auto &In = t.In;
+  auto &QN = t.QN;
+  if (K == 1) {
+#include "su2/su2-1ch-In2.dat"
+#include "su2/su2-1ch-QN.dat"
+  } else {
+#include "su2/su2-2ch-In2.dat"
+#include "su2/su2-2ch-QN.dat"
+  }
+  return t;
+}
+
+std::vector<std::string> su2_compare(const std::size_t K, const std::array<SU2Shell::Shell, 2> &shells, const std::vector<std::size_t> &perm) {
+  using SU2Shell::Qn;
+  using Rows = std::vector<std::tuple<std::size_t, std::size_t, Invar, Invar, double>>;
+  using FRows = std::vector<std::tuple<std::size_t, std::size_t, double>>;
+  const auto rows = [](const Rows &r) { Values v; for (const auto &[i, j, a, b, x] : r) v[{i, j}] += x; return v; };
+  const auto frows = [](const FRows &r) { Values v; for (const auto &[i, j, x] : r) v[{i, j}] += x; return v; };
+  std::vector<std::string> errors;
+  for (const int NN : {0, 1}) {
+    const std::size_t pp = std::size_t(NN + 1) % 2;
+    const auto &shell = shells[pp];
+    Gauge gauge;
+    const auto ok = [&shell](const int J1, const int Jp, const int k, const bool anc) {
+      return [&shell, J1, Jp, k, anc](const std::size_t i, const std::size_t j) {
+        const auto tri = [](const int a, const int b, const int c) { return c >= std::abs(a - b) && c <= a + b && (a + b + c) % 2 == 0; };
+        const int ta = J1 + shell.tds(i)[0], tb = Jp + shell.tds(j)[0];
+        return J1 >= 0 && Jp >= 0 && ta >= 0 && tb >= 0 && tri(J1, Jp, k) && (!anc || tri(ta, tb, k)) && tri(ta, shell.multiplet(i).twoj[0], J1)
+            && tri(tb, shell.multiplet(j).twoj[0], Jp);
+      };
+    };
+    for (int ii = 1; ii <= 7; ++ii) {
+      const int twoI = ii - 1, ii1 = ii, iip = ii;
+      std::map<std::size_t, std::array<Values, 2>> offdiag; // [ch][type]
+      std::map<std::size_t, std::array<Values, 4>> f;       // [ch][type 1 up, type 1 down, type 2 up, type 2 down]
+      std::array<Values, 2> doublet;
+      Values spinx, spinz;
+#define OFFDIAG_1(i, j, ch, x) offdiag[ch][0][{i, j}] += (x)
+#define OFFDIAG_2(i, j, ch, x) offdiag[ch][1][{i, j}] += (x)
+#define SPINX(i, j, ch, x) spinx[{i, j}] += (x)
+#define SPINZ(i, j, ch, x) spinz[{i, j}] += (x)
+      if (K == 1) {
+#include "su2/su2-1ch-offdiag-1.dat"
+#include "su2/su2-1ch-offdiag-2.dat"
+#include "su2/su2-1ch-spinx.dat"
+#include "su2/su2-1ch-spinz.dat"
+    f[0] = {frows(FRows{
+#include "su2/su2-1ch-type1-isoup-a.dat"
+          }), frows(FRows{
+#include "su2/su2-1ch-type1-isodown-a.dat"
+          }), frows(FRows{
+#include "su2/su2-1ch-type2-isoup-a.dat"
+          }), frows(FRows{
+#include "su2/su2-1ch-type2-isodown-a.dat"
+          })};
+    doublet = {rows(Rows{
+#include "su2/su2-1ch-doubletp.dat"
+               }), rows(Rows{
+#include "su2/su2-1ch-doubletm.dat"
+               })};
+      } else {
+#include "su2/su2-2ch-offdiag-1.dat"
+#include "su2/su2-2ch-offdiag-2.dat"
+#include "su2/su2-2ch-spinx.dat"
+#include "su2/su2-2ch-spinz.dat"
+    f[0] = {frows(FRows{
+#include "su2/su2-2ch-type1-isoup-a.dat"
+          }), frows(FRows{
+#include "su2/su2-2ch-type1-isodown-a.dat"
+          }), frows(FRows{
+#include "su2/su2-2ch-type2-isoup-a.dat"
+          }), frows(FRows{
+#include "su2/su2-2ch-type2-isodown-a.dat"
+          })};
+    f[1] = {frows(FRows{
+#include "su2/su2-2ch-type1-isoup-b.dat"
+          }), frows(FRows{
+#include "su2/su2-2ch-type1-isodown-b.dat"
+          }), frows(FRows{
+#include "su2/su2-2ch-type2-isoup-b.dat"
+          }), frows(FRows{
+#include "su2/su2-2ch-type2-isodown-b.dat"
+          })};
+    doublet = {rows(Rows{
+#include "su2/su2-2ch-doubletp.dat"
+               }), rows(Rows{
+#include "su2/su2-2ch-doubletm.dat"
+               })};
+      }
+#undef OFFDIAG_1
+#undef OFFDIAG_2
+#undef SPINX
+#undef SPINZ
+      static_cast<void>(ii1); static_cast<void>(iip);
+      const std::string where = fmt::format(" (NN={} II={})", NN, ii);
+      AbelianShell::Operator sx, sz;
+      for (std::size_t ch = 0; ch < K; ++ch) {
+        for (int type = 1; type <= 2; ++type) {
+          Values hop;
+          for (const auto &[i, j, x] : SU2Shell::ISO::hop_type(shell, ch, pp, type, twoI, false)) hop[{i, j}] = x;
+          compare("offdiag" + std::to_string(type) + where, offdiag[ch][std::size_t(type - 1)], hop, perm, gauge,
+                  [&](const std::size_t i, const std::size_t j) {
+                    std::size_t mi = 0, mj = 0;
+                    for (std::size_t k = 1; k < perm.size(); ++k) {
+                      if (perm[k] == i) mi = k;
+                      if (perm[k] == j) mj = k;
+                    }
+                    return mi < mj && ok(twoI, twoI, 0, false)(i, j);
+                  }, errors);
+          for (std::size_t k = 0; k < 2; ++k) {
+            const int J1 = twoI + (k == 0 ? 1 : -1);
+            compare("f" + std::to_string(type) + std::to_string(k) + where, f[ch][std::size_t(2 * (type - 1)) + k],
+                    to_values(SU2Shell::ISO::recalc_f_type(shell, ch, pp, type, J1, twoI)), perm, gauge, ok(J1, twoI, 1, false), errors);
+          }
+        }
+        sx = sx + AbelianShell::spinx(ch);
+        sz = sz + AbelianShell::spinz(ch);
+      }
+      compare("spinx" + where, spinx, to_values(shell.site_scalar(sx)), perm, gauge, ok(twoI, twoI, 0, false), errors);
+      compare("spinz" + where, spinz, to_values(shell.site_scalar(sz)), perm, gauge, ok(twoI, twoI, 0, false), errors);
+      for (std::size_t k = 0; k < 2; ++k) {
+        const int Jp = twoI + (k == 0 ? 1 : -1);
+        compare("doublet" + std::to_string(k) + where, doublet[k], to_values(shell.recalc_tensor(1, twoI, Jp, true)), perm, gauge, ok(twoI, Jp, 1, true),
+                errors);
+      }
+    }
+  }
+  return errors;
+}
+
+// DBLSU2: one isospin per channel (two channels), two isospinors (types) per channel.
+std::array<SU2Shell::Shell, 2> dblsu2_shells(const bool sz) {
+  return {SU2Shell::Shell(2, SU2Shell::ISO::spec_isospin_channels(2, 0, sz)), SU2Shell::Shell(2, SU2Shell::ISO::spec_isospin_channels(2, 1, sz))};
+}
+
+IsoLRTables dblsu2_math() {
+  IsoLRTables t{std::vector<Invar>(17), {}};
+  t.QN = t.In;
+  auto &In = t.In;
+  auto &QN = t.QN;
+#include "dblsu2/dblsu2-2ch-In2.dat"
+#include "dblsu2/dblsu2-2ch-QN.dat"
+  return t;
+}
+
+std::vector<std::string> dblsu2_compare(const std::array<SU2Shell::Shell, 2> &shells, const std::vector<std::size_t> &perm, const bool hamiltonian) {
+  using SU2Shell::Qn;
+  using Rows = std::vector<std::tuple<std::size_t, std::size_t, Invar, Invar, double>>;
+  using FRows = std::vector<std::tuple<std::size_t, std::size_t, double>>;
+  const auto rows = [](const Rows &r) { Values v; for (const auto &[i, j, a, b, x] : r) v[{i, j}] += x; return v; };
+  const auto frows = [](const FRows &r) { Values v; for (const auto &[i, j, x] : r) v[{i, j}] += x; return v; };
+  std::vector<std::string> errors;
+  for (const int NN : {0, 1}) {
+    const std::size_t pp = std::size_t(NN + 1) % 2;
+    const auto &shell = shells[pp];
+    Gauge gauge;
+    const auto ok = [&shell](const Qn J1, const Qn Jp, const Qn k, const bool anc) {
+      return [&shell, J1, Jp, k, anc](const std::size_t i, const std::size_t j) {
+        const auto tri = [](const int a, const int b, const int c) { return c >= std::abs(a - b) && c <= a + b && (a + b + c) % 2 == 0; };
+        for (std::size_t g = 0; g < 2; ++g) {
+          const int ta = J1[g] + shell.tds(i)[g], tb = Jp[g] + shell.tds(j)[g];
+          if (J1[g] < 0 || Jp[g] < 0 || ta < 0 || tb < 0 || !tri(J1[g], Jp[g], k[g]) || (anc && !tri(ta, tb, k[g]))) return false;
+          if (!tri(ta, shell.multiplet(i).twoj[g], J1[g]) || !tri(tb, shell.multiplet(j).twoj[g], Jp[g])) return false;
+        }
+        return true;
+      };
+    };
+    for (int i1 = 1; i1 <= 5; ++i1)
+      for (int i2 = 1; i2 <= 5; ++i2) {
+        const Qn J{i1 - 1, i2 - 1};
+        const int ii1 = i1, ii2 = i2, ii1p = i1, ii2p = i2, ii11 = i1, ii21 = i2;
+        std::map<std::size_t, std::array<Values, 2>> offdiag; // [ch][type]
+        std::map<std::size_t, std::array<Values, 4>> f;       // [ch][type 1 up, type 1 down, type 2 up, type 2 down]
+        std::array<Values, 4> doublet;                        // Ip = I1 + (-1,0), (+1,0), (0,-1), (0,+1)
+        Values spinx, spinz;
+#define OFFDIAG_1(i, j, ch, x) offdiag[ch][0][{i, j}] += (x)
+#define OFFDIAG_2(i, j, ch, x) offdiag[ch][1][{i, j}] += (x)
+#define SPINX(i, j, ch, x) spinx[{i, j}] += (x)
+#define SPINZ(i, j, ch, x) spinz[{i, j}] += (x)
+#include "dblsu2/dblsu2-2ch-offdiag-1.dat"
+#include "dblsu2/dblsu2-2ch-offdiag-2.dat"
+#include "dblsu2/dblsu2-2ch-spinx.dat"
+#include "dblsu2/dblsu2-2ch-spinz.dat"
+#undef OFFDIAG_1
+#undef OFFDIAG_2
+#undef SPINX
+#undef SPINZ
+        f[0] = {frows(FRows{
+#include "dblsu2/dblsu2-2ch-type1-isoup-a.dat"
+                }), frows(FRows{
+#include "dblsu2/dblsu2-2ch-type1-isodown-a.dat"
+                }), frows(FRows{
+#include "dblsu2/dblsu2-2ch-type2-isoup-a.dat"
+                }), frows(FRows{
+#include "dblsu2/dblsu2-2ch-type2-isodown-a.dat"
+                })};
+        f[1] = {frows(FRows{
+#include "dblsu2/dblsu2-2ch-type1-isoup-b.dat"
+                }), frows(FRows{
+#include "dblsu2/dblsu2-2ch-type1-isodown-b.dat"
+                }), frows(FRows{
+#include "dblsu2/dblsu2-2ch-type2-isoup-b.dat"
+                }), frows(FRows{
+#include "dblsu2/dblsu2-2ch-type2-isodown-b.dat"
+                })};
+        doublet = {rows(Rows{
+#include "dblsu2/dblsu2-2ch-doubletm0.dat"
+                   }), rows(Rows{
+#include "dblsu2/dblsu2-2ch-doubletp0.dat"
+                   }), rows(Rows{
+#include "dblsu2/dblsu2-2ch-doublet0m.dat"
+                   }), rows(Rows{
+#include "dblsu2/dblsu2-2ch-doublet0p.dat"
+                   })};
+        static_cast<void>(ii1); static_cast<void>(ii2); static_cast<void>(ii1p); static_cast<void>(ii2p); static_cast<void>(ii11); static_cast<void>(ii21);
+        const std::string where = fmt::format(" (NN={} II1={} II2={})", NN, i1, i2);
+        for (std::size_t ch = 0; ch < 2; ++ch) {
+          Qn k{};
+          k[ch] = 1;
+          for (int type = 1; type <= 2; ++type) {
+            if (hamiltonian) {
+              Values hop;
+              for (const auto &[i, j, x] : SU2Shell::ISO::hop_isospinor(shell, ch, pp, type, ch, -1, J, false)) hop[{i, j}] = x;
+              compare("offdiag" + std::to_string(type) + where, offdiag[ch][std::size_t(type - 1)], hop, perm, gauge,
+                      [&](const std::size_t i, const std::size_t j) {
+                        std::size_t mi = 0, mj = 0;
+                        for (std::size_t q = 1; q < perm.size(); ++q) {
+                          if (perm[q] == i) mi = q;
+                          if (perm[q] == j) mj = q;
+                        }
+                        return mi < mj && ok(J, J, Qn{}, false)(i, j);
+                      }, errors);
+            }
+            for (std::size_t d = 0; d < 2; ++d) {
+              Qn J1 = J;
+              J1[ch] += d == 0 ? 1 : -1;
+              compare("f" + std::to_string(type) + std::to_string(d) + where, f[ch][std::size_t(2 * (type - 1)) + d],
+                      to_values(SU2Shell::ISO::recalc_f_isospinor(shell, ch, pp, type, ch, -1, J1, J)), perm, gauge, ok(J1, J, k, false), errors);
+            }
+          }
+        }
+        AbelianShell::Operator sx, sz;
+        for (std::size_t ch = 0; ch < 2; ++ch) {
+          sx = sx + AbelianShell::spinx(ch);
+          sz = sz + AbelianShell::spinz(ch);
+        }
+        compare("spinx" + where, spinx, to_values(shell.site_scalar(sx)), perm, gauge, ok(J, J, Qn{}, false), errors);
+        compare("spinz" + where, spinz, to_values(shell.site_scalar(sz)), perm, gauge, ok(J, J, Qn{}, false), errors);
+        const std::array<Qn, 4> shifts{Qn{-1, 0}, Qn{1, 0}, Qn{0, -1}, Qn{0, 1}};
+        for (std::size_t q = 0; q < 4; ++q) {
+          const Qn Jp{J[0] + shifts[q][0], J[1] + shifts[q][1]};
+          const Qn k = q < 2 ? Qn{1, 0} : Qn{0, 1};
+          compare("doublet" + std::to_string(q) + where, doublet[q], to_values(shell.recalc_tensor(k, J, Jp, true)), perm, gauge, ok(J, Jp, k, true), errors);
+        }
+      }
+  }
+  return errors;
+}
+
+void check_dblsu2(const bool hamiltonian) {
+  const auto shells = dblsu2_shells(false);
+  for (std::size_t i = 1; i <= shells[0].size(); ++i)
+    ASSERT_TRUE(shells[0].in(i) == shells[1].in(i) && shells[0].qn(i) == shells[1].qn(i));
+  const auto t = dblsu2_math();
+  const auto mm = math_multiplets(t.QN, shells[0].size(), [](const Invar &q) { return q.getqn(0) * q.getqn(1); });
+  search_assignment(shells[0], t.In, mm, [&t](const std::size_t i) { return qns(t.QN[i]); }, [&](const std::size_t i) { return qns(shells[0].qn(i)); },
+                    [&](const std::vector<std::size_t> &perm) { return dblsu2_compare(shells, perm, hamiltonian); });
+}
+
+// DBLISOSZ: one isospin per channel and S_z (two channels).
+IsoLRTables dblisosz_math() {
+  IsoLRTables t{std::vector<Invar>(17), {}};
+  t.QN = t.In;
+  auto &In = t.In;
+  auto &QN = t.QN;
+#include "dblisosz/dblisosz-2ch-In2.dat"
+#include "dblisosz/dblisosz-2ch-QN.dat"
+  return t;
+}
+
+std::vector<std::string> dblisosz_compare(const std::array<SU2Shell::Shell, 2> &shells, const std::vector<std::size_t> &perm) {
+  using SU2Shell::Qn;
+  using Rows = std::vector<std::tuple<std::size_t, std::size_t, Invar, Invar, double>>;
+  using FRows = std::vector<std::tuple<std::size_t, std::size_t, double>>;
+  const auto rows = [](const Rows &r) { Values v; for (const auto &[i, j, a, b, x] : r) v[{i, j}] += x; return v; };
+  const auto frows = [](const FRows &r) { Values v; for (const auto &[i, j, x] : r) v[{i, j}] += x; return v; };
+  std::vector<std::string> errors;
+  for (const int NN : {0, 1}) {
+    const std::size_t pp = std::size_t(NN + 1) % 2;
+    const auto &shell = shells[pp];
+    Gauge gauge;
+    const auto ok = [&shell](const Qn J1, const Qn Jp, const Qn k, const bool anc) {
+      return [&shell, J1, Jp, k, anc](const std::size_t i, const std::size_t j) {
+        const auto tri = [](const int a, const int b, const int c) { return c >= std::abs(a - b) && c <= a + b && (a + b + c) % 2 == 0; };
+        for (std::size_t g = 0; g < 2; ++g) {
+          const int ta = J1[g] + shell.tds(i)[g], tb = Jp[g] + shell.tds(j)[g];
+          if (J1[g] < 0 || Jp[g] < 0 || ta < 0 || tb < 0 || !tri(J1[g], Jp[g], k[g]) || (anc && !tri(ta, tb, k[g]))) return false;
+          if (!tri(ta, shell.multiplet(i).twoj[g], J1[g]) || !tri(tb, shell.multiplet(j).twoj[g], Jp[g])) return false;
+        }
+        return true;
+      };
+    };
+    for (int i1 = 1; i1 <= 4; ++i1)
+      for (int i2 = 1; i2 <= 4; ++i2)
+        for (int ssz = -3; ssz <= 3; ++ssz) {
+          const Qn J{i1 - 1, i2 - 1, ssz};
+          const int ii1p = i1, ii2p = i2, ii11 = i1, ii21 = i2, ssz1 = ssz;
+          std::map<std::size_t, Values> offdiag;
+          std::map<std::size_t, std::array<Values, 4>> f; // [ch][type1 up, type2 up, type1 down, type2 down]
+          std::array<Values, 8> doublet;
+          Values spinz;
+#define OFFDIAG(i, j, ch, x) offdiag[ch][{i, j}] += (x)
+#define SPINZ(i, j, ch, x) spinz[{i, j}] += (x)
+#include "dblisosz/dblisosz-2ch-offdiag.dat"
+#include "dblisosz/dblisosz-2ch-spinz.dat"
+#undef OFFDIAG
+#undef SPINZ
+          f[0] = {frows(FRows{
+#include "dblisosz/dblisosz-2ch-type1-isoup-a.dat"
+                  }), frows(FRows{
+#include "dblisosz/dblisosz-2ch-type2-isoup-a.dat"
+                  }), frows(FRows{
+#include "dblisosz/dblisosz-2ch-type1-isodown-a.dat"
+                  }), frows(FRows{
+#include "dblisosz/dblisosz-2ch-type2-isodown-a.dat"
+                  })};
+          f[1] = {frows(FRows{
+#include "dblisosz/dblisosz-2ch-type1-isoup-b.dat"
+                  }), frows(FRows{
+#include "dblisosz/dblisosz-2ch-type2-isoup-b.dat"
+                  }), frows(FRows{
+#include "dblisosz/dblisosz-2ch-type1-isodown-b.dat"
+                  }), frows(FRows{
+#include "dblisosz/dblisosz-2ch-type2-isodown-b.dat"
+                  })};
+          doublet = {rows(Rows{
+#include "dblisosz/dblisosz-2ch-doubletm0m.dat"
+                     }), rows(Rows{
+#include "dblisosz/dblisosz-2ch-doubletm0p.dat"
+                     }), rows(Rows{
+#include "dblisosz/dblisosz-2ch-doubletp0m.dat"
+                     }), rows(Rows{
+#include "dblisosz/dblisosz-2ch-doubletp0p.dat"
+                     }), rows(Rows{
+#include "dblisosz/dblisosz-2ch-doublet0mm.dat"
+                     }), rows(Rows{
+#include "dblisosz/dblisosz-2ch-doublet0mp.dat"
+                     }), rows(Rows{
+#include "dblisosz/dblisosz-2ch-doublet0pm.dat"
+                     }), rows(Rows{
+#include "dblisosz/dblisosz-2ch-doublet0pp.dat"
+                     })};
+          static_cast<void>(ii1p); static_cast<void>(ii2p); static_cast<void>(ii11); static_cast<void>(ii21); static_cast<void>(ssz1);
+          const std::string where = fmt::format(" (NN={} II1={} II2={} SSZ={})", NN, i1, i2, ssz);
+          for (std::size_t ch = 0; ch < 2; ++ch) {
+            Values hop;
+            for (const auto &[i, j, x] : SU2Shell::ISO::hop_isospinor(shell, ch, pp, 0, ch, 2, J, false)) hop[{i, j}] = x;
+            compare("offdiag" + where, offdiag[ch], hop, perm, gauge,
+                    [&](const std::size_t i, const std::size_t j) {
+                      std::size_t mi = 0, mj = 0;
+                      for (std::size_t q = 1; q < perm.size(); ++q) {
+                        if (perm[q] == i) mi = q;
+                        if (perm[q] == j) mj = q;
+                      }
+                      return mi < mj && ok(J, J, Qn{}, false)(i, j);
+                    }, errors);
+            Qn k{};
+            k[ch] = 1;
+            for (std::size_t q = 0; q < 4; ++q) { // (iso up, spin up), (iso up, spin down), (iso down, spin up), (iso down, spin down)
+              Qn J1 = J;
+              J1[ch] += q < 2 ? 1 : -1;
+              J1[2] += q % 2 == 0 ? 1 : -1;
+              compare("f" + std::to_string(q) + where, f[ch][q], to_values(SU2Shell::ISO::recalc_f_isospinor(shell, ch, pp, 0, ch, 2, J1, J)), perm, gauge,
+                      ok(J1, J, k, false), errors);
+            }
+          }
+          compare("spinz" + where, spinz, to_values(shell.site_scalar(AbelianShell::spinz(0) + AbelianShell::spinz(1))), perm, gauge, ok(J, J, Qn{}, false),
+                  errors);
+          const std::array<Qn, 8> shifts{Qn{-1, 0, -1}, Qn{-1, 0, 1}, Qn{1, 0, -1}, Qn{1, 0, 1}, Qn{0, -1, -1}, Qn{0, -1, 1}, Qn{0, 1, -1}, Qn{0, 1, 1}};
+          for (std::size_t q = 0; q < 8; ++q) {
+            const Qn Jp{J[0] + shifts[q][0], J[1] + shifts[q][1], J[2] + shifts[q][2]};
+            const Qn k = q < 4 ? Qn{1, 0, 0} : Qn{0, 1, 0};
+            compare("doublet" + std::to_string(q) + where, doublet[q], to_values(shell.recalc_tensor(k, J, Jp, true)), perm, gauge, ok(J, Jp, k, true), errors);
+          }
+        }
+  }
+  return errors;
+}
+
+// DBLQSZ: charges of the two channels and S_z (three U(1) factors).
+SU2Shell::Shell dblqsz_shell() {
+  using namespace AbelianShell;
+  return SU2Shell::Shell(2, SU2Shell::Spec{{}, {charge(0), charge(1), 2.0 * (spinz(0) + spinz(1))}, false, true, false, {}});
+}
+
+std::vector<std::string> dblqsz_compare(const SU2Shell::Shell &shell, const QslrTables &t, const std::vector<std::size_t> &perm) {
+  using SU2Shell::Qn;
+  using AbelianShell::Spin;
+  using Rows = std::vector<std::tuple<std::size_t, std::size_t, Invar, Invar, double>>;
+  using FRows = std::vector<std::tuple<std::size_t, std::size_t, double>>;
+  const auto rows = [](const Rows &r) { Values v; for (const auto &[i, j, a, b, x] : r) v[{i, j}] += x; return v; };
+  const auto frows = [](const FRows &r) { Values v; for (const auto &[i, j, x] : r) v[{i, j}] += x; return v; };
+  std::vector<std::string> errors;
+  for (std::size_t i = 1; i <= shell.size(); ++i)
+    for (std::size_t ch = 0; ch < 2; ++ch) {
+      const double x = t.diag.count({i, ch}) ? t.diag.at({i, ch}) : 0.0;
+      if (std::abs(shell.electrons(perm[i], ch) - x) > 1e-10) errors.push_back(fmt::format("DIAG {} {}", i, ch));
+    }
+  Gauge gauge;
+  const auto all = [](const std::size_t, const std::size_t) { return true; };
+  for (int q1 = -2; q1 <= 2; ++q1)
+    for (int q2 = -2; q2 <= 2; ++q2)
+      for (int ssz = -3; ssz <= 3; ++ssz) {
+        const Qn J{q1, q2, ssz};
+        const int q11 = q1, q21 = q2, ssz1 = ssz;
+        std::map<std::size_t, Values> offdiag;
+        Values spinz;
+#define OFFDIAG(i, j, ch, x) offdiag[ch][{i, j}] += (x)
+#define SPINZ(i, j, ch, x) spinz[{i, j}] += (x)
+#include "dblqsz/dblqsz-2ch-offdiag.dat"
+#include "dblqsz/dblqsz-2ch-spinz.dat"
+#undef OFFDIAG
+#undef SPINZ
+        const std::array<std::array<Values, 2>, 2> f{{{frows(FRows{
+#include "dblqsz/dblqsz-2ch-spinup-a.dat"
+                                                       }), frows(FRows{
+#include "dblqsz/dblqsz-2ch-spindown-a.dat"
+                                                       })}, {frows(FRows{
+#include "dblqsz/dblqsz-2ch-spinup-b.dat"
+                                                       }), frows(FRows{
+#include "dblqsz/dblqsz-2ch-spindown-b.dat"
+                                                       })}}};
+        const std::array<Values, 4> doublet{rows(Rows{
+#include "dblqsz/dblqsz-2ch-doubletm0p.dat"
+                                            }), rows(Rows{
+#include "dblqsz/dblqsz-2ch-doubletm0m.dat"
+                                            }), rows(Rows{
+#include "dblqsz/dblqsz-2ch-doublet0mp.dat"
+                                            }), rows(Rows{
+#include "dblqsz/dblqsz-2ch-doublet0mm.dat"
+                                            })};
+        static_cast<void>(q11); static_cast<void>(q21); static_cast<void>(ssz1);
+        const std::string where = fmt::format(" (Q1={} Q2={} SSZ={})", q1, q2, ssz);
+        for (std::size_t ch = 0; ch < 2; ++ch) {
+          Qn up{}, down{};
+          up[ch] = down[ch] = 1;
+          up[2] = 1;
+          down[2] = -1;
+          compare("offdiag" + where, offdiag[ch], to_values(shell.coupling({{up, 1.0, &shell.c(ch, Spin::up)}, {down, 1.0, &shell.c(ch, Spin::down)}}, Qn{}, J)), perm,
+                  gauge, all, errors);
+          const std::vector<SU2Shell::Component> comps{{up, shell.cdag(ch, Spin::up)}, {down, shell.cdag(ch, Spin::down)}};
+          for (std::size_t k = 0; k < 2; ++k) {
+            const auto &d = k == 0 ? up : down;
+            compare("f" + std::to_string(k) + where, f[ch][k], to_values(shell.recalc_site(comps, Qn{}, Qn{q1 + d[0], q2 + d[1], ssz + d[2]}, J)), perm, gauge, all,
+                    errors);
+          }
+        }
+        compare("spinz" + where, spinz, to_values(shell.site_scalar(AbelianShell::spinz(0) + AbelianShell::spinz(1))), perm, gauge, all, errors);
+        const std::array<Qn, 4> shifts{Qn{-1, 0, 1}, Qn{-1, 0, -1}, Qn{0, -1, 1}, Qn{0, -1, -1}};
+        for (std::size_t k = 0; k < 4; ++k)
+          compare("doublet" + std::to_string(k) + where, doublet[k],
+                  to_values(shell.recalc_tensor(Qn{}, J, Qn{q1 + shifts[k][0], q2 + shifts[k][1], ssz + shifts[k][2]}, true)), perm, gauge, all, errors);
+      }
+  return errors;
+}
+
 } // namespace
 
 TEST(SU2Shell, ClebschGordan) {
@@ -1654,3 +2128,46 @@ void check_spu1lr(const std::size_t K) {
 
 TEST(SU2Shell, SPU1LROneChannel) { check_spu1lr(1); }
 TEST(SU2Shell, SPU1LRTwoChannels) { check_spu1lr(2); }
+
+void check_su2(const std::size_t K) {
+  const auto shells = su2_shells(K);
+  for (std::size_t i = 1; i <= shells[0].size(); ++i)
+    ASSERT_TRUE(shells[0].in(i) == shells[1].in(i) && shells[0].qn(i) == shells[1].qn(i));
+  const auto t = su2_math(K);
+  const auto mm = math_multiplets(t.QN, shells[0].size(), [](const Invar &q) { return q.getqn(0); });
+  search_assignment(shells[0], t.In, mm, [&t](const std::size_t i) { return qns(t.QN[i]); }, [&](const std::size_t i) { return qns(shells[0].qn(i)); },
+                    [&](const std::vector<std::size_t> &perm) { return su2_compare(K, shells, perm); });
+}
+
+TEST(SU2Shell, SU2OneChannel) { check_su2(1); }
+TEST(SU2Shell, SU2TwoChannels) { check_su2(2); }
+
+TEST(SU2Shell, DBLSU2) { check_dblsu2(true); }
+
+TEST(SU2Shell, DBLISOSZ) {
+  const auto shells = dblsu2_shells(true);
+  for (std::size_t i = 1; i <= shells[0].size(); ++i)
+    ASSERT_TRUE(shells[0].in(i) == shells[1].in(i) && shells[0].qn(i) == shells[1].qn(i));
+  const auto t = dblisosz_math();
+  const auto mm = math_multiplets(t.QN, shells[0].size(), [](const Invar &q) { return q.getqn(0) * q.getqn(1); });
+  search_assignment(shells[0], t.In, mm, [&t](const std::size_t i) { return qns(t.QN[i]); }, [&](const std::size_t i) { return qns(shells[0].qn(i)); },
+                    [&](const std::vector<std::size_t> &perm) { return dblisosz_compare(shells, perm); });
+}
+
+TEST(SU2Shell, DBLQSZ) {
+  const auto shell = dblqsz_shell();
+  QslrTables t{std::vector<Invar>(17), {}, {}};
+  {
+    t.QN = t.In;
+    auto &In = t.In;
+    auto &QN = t.QN;
+#define DIAG(i, ch, number) t.diag[{i, ch}] = number
+#include "dblqsz/dblqsz-2ch-In2.dat"
+#include "dblqsz/dblqsz-2ch-QN.dat"
+#include "dblqsz/dblqsz-2ch-diag.dat"
+#undef DIAG
+  }
+  const auto mm = math_multiplets(t.QN, shell.size(), [](const Invar &) { return 1; });
+  search_assignment(shell, t.In, mm, [&t](const std::size_t i) { return qns(t.QN[i]); }, [&](const std::size_t i) { return qns(shell.qn(i)); },
+                    [&](const std::vector<std::size_t> &perm) { return dblqsz_compare(shell, t, perm); });
+}

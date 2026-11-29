@@ -74,12 +74,12 @@ with the invariant subspaces of the previous step. The coefficients that define 
 new basis, the Hamiltonian blocks, and the recalculation of the operators come from
 two sources:
 
-- For the abelian types `NONE`, `P`, `U1`, `QSZ`, `SPU1`, `QSZ4`, and `SPZ4`, every combination is a
-  single Fock state of the added sites. `AbelianShell::Shell` in `c++/abelian_shell.hpp`
-  enumerates these states and computes all coefficients as fermion matrix elements,
-  for any number of channels. `test/unit/symmetry/abelian_shell.cpp` checks that the
-  result equals the Mathematica tables, which it reads from
-  `c++/symmetry/coefnew/{none,p,u1,qsz,spu1}`, entry by entry. `QSZ4` and `SPZ4` have no
+- For the abelian types `NONE`, `P`, `PP`, `U1`, `QSZ`, `SPU1`, `QSZ4`, and `SPZ4`, every
+  combination is a single Fock state of the added sites. `AbelianShell::Shell` in
+  `c++/abelian_shell.hpp` enumerates these states and computes all coefficients as fermion
+  matrix elements, for any number of channels (`PP`: two). `test/unit/symmetry/abelian_shell.cpp`
+  checks that the result equals the Mathematica tables, which it reads from
+  `c++/symmetry/coefnew/{none,p,pp,u1,qsz,spu1}`, entry by entry. `QSZ4` and `SPZ4` have no
   Mathematica tables; they are checked through the cross-symmetry tests below.
 - For `QS` (charge and SU(2) spin), `SPSU2` (SU(2) spin without charge conservation),
   `ISO`, `ISO2` (SU(2) isospin and SU(2) spin), and `ISOSZ` (SU(2) isospin and $S_z$, a
@@ -92,7 +92,10 @@ two sources:
   $(c^\dagger_\uparrow, (-1)^n c_\downarrow)$, so for `ISO`, `ISO2`, and `ISOSZ` the
   multiplets (with definite parities of the numbers of electrons in each channel) and the
   coefficients are computed for both parities of the site index; `ISO2` shifts the sites
-  of the second channel by one. The two-channel types with mirror symmetry (`QSLR`,
+  of the second channel by one. `SU2` (isospin only), `DBLSU2`, and `DBLISOSZ` (one
+  isospin per channel) split the operator $f$ of each channel into isospinors of definite
+  spin component; `DBLQSZ` has only U(1) factors. The two-channel types with mirror
+  symmetry (`QSLR`,
   `QSZLR`, `SPSU2LR`, `SPU1LR`, `ISOLR`, `ISOSZLR`) add the parity under the exchange of
   the channels as a Z<sub>2</sub> factor: the multiplets of the added sites are
   eigenstates of the exchange operator, so their numbers of electrons per channel are not
@@ -103,7 +106,7 @@ two sources:
   products of Clebsch-Gordan coefficients, with the operators of the previous sites in
   their Wigner-Eckart form; they are cached per (iso)spin (`c++/symmetry/su2-tables.hpp`).
   `test/unit/symmetry/su2_shell.cpp` checks them against the Mathematica tables in
-  `c++/symmetry/coefnew` (`qs`, `spsu2`, `iso`, `iso2`, `isosz`, and the LR types),
+  `c++/symmetry/coefnew` (`qs`, `spsu2`, `iso`, `iso2`, `isosz`, `su2`, the DBL and LR types),
   which it includes and evaluates: entry by entry for one and two channels, up to the
   phases of the multiplets (the Mathematica basis orders the two electrons of a doubly
   occupied channel differently); for three and four channels, where degenerate
@@ -283,5 +286,6 @@ of spin down those differing by $-1$ (`check_SPIN`); they are written as `-u` an
 The other abelian types (`NONE`, `P`, `U1`, `SPU1`, `QSZ4`, `SPZ4`) differ only in the quantum numbers of the shell
 states. The non-abelian types (`QS`, `SPSU2`, ...) label multiplets instead of states; their coefficients contain the
 Clebsch-Gordan factors of the coupling of the multiplets of the added sites to those of the previous step. For `QS`,
-`SPSU2`, `ISO`, `ISO2`, `ISOSZ`, and the LR types except `ISO2LR` they are computed at run time
-(`c++/su2_shell.hpp`), for the other non-abelian types they come from the Mathematica tables in `c++/symmetry/coefnew`.
+`SPSU2`, `ISO`, `ISO2`, `ISOSZ`, `SU2`, `DBLSU2`, `DBLISOSZ`, `DBLQSZ`, and the LR types except `ISO2LR` they are
+computed at run time (`c++/su2_shell.hpp`), for the other non-abelian types they come from the Mathematica tables in
+`c++/symmetry/coefnew`.

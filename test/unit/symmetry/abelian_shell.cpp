@@ -156,6 +156,7 @@ void init(const Kind kind) {
     case Kind::SPU1: initInvar({{"SSZ", additive}}); break;
     case Kind::QSZ4: initInvar({{"Q", additive}, {"SSZ", mod4}}); break;
     case Kind::SPZ4: initInvar({{"SSZ", mod4}}); break;
+    case Kind::PP: initInvar({{"Pa", multiplicative}, {"Pb", multiplicative}}); break;
   }
 }
 
@@ -167,11 +168,11 @@ void check_P_NONE(const Kind kind, const std::string &sym, const std::size_t K) 
   check_common_operators(s, pre);
   for (const auto &[name, sp] : {std::pair{"UP", Spin::up}, std::pair{"DO", Spin::down}}) {
     expect_equal(read_table(pre + "offdiag-CR-" + name + ".dat"), per_channel(s, [&, sp = sp](auto ch) { return s.hop_cr(c(ch, sp), true); }), pre + "offdiag-CR");
-    if (kind == Kind::P)
+    if (kind == Kind::P || kind == Kind::PP)
       expect_equal(read_table(pre + "offdiag-AN-" + name + ".dat"), per_channel(s, [&, sp = sp](auto ch) { return s.hop_an(cdag(ch, sp), true); }), pre + "offdiag-AN");
     for (std::size_t ch = 0; ch < K; ++ch) {
       expect_equal(read_table(pre + chname(ch) + "-CR-" + name + ".dat"), pairs(s.entries(cdag(ch, sp))), pre + "f CR");
-      if (kind == Kind::P) expect_equal(read_table(pre + chname(ch) + "-AN-" + name + ".dat"), pairs(s.entries(c(ch, sp))), pre + "f AN");
+      if (kind == Kind::P || kind == Kind::PP) expect_equal(read_table(pre + chname(ch) + "-AN-" + name + ".dat"), pairs(s.entries(c(ch, sp))), pre + "f AN");
     }
   }
   const std::vector<std::pair<std::string, Operator (*)(std::size_t)>> ops{
@@ -186,6 +187,8 @@ void check_P_NONE(const Kind kind, const std::string &sym, const std::size_t K) 
 TEST(AbelianShell, NONE) {
   for (const std::size_t K : {1, 2}) check_P_NONE(Kind::NONE, "none", K);
 }
+
+TEST(AbelianShell, PP) { check_P_NONE(Kind::PP, "pp", 2); }
 
 TEST(AbelianShell, P) {
   for (const std::size_t K : {1, 2}) check_P_NONE(Kind::P, "p", K);

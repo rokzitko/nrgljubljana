@@ -1,191 +1,72 @@
 #include <cmath>
 #include <complex>
-#include <vector>
 #include <string>
 #include <type_traits>
+#include <vector>
 
 namespace NRG {
 
-using std::sqrt;
+// Recalculation routines for (I) subspaces, with the coefficients of SU2Shell (see sym-SU2-impl.hpp).
 
-// Quantum number dependant recalculation routines
-// Rok Zitko, rok.zitko@ijs.si, Feb 2006, Sep 2009
-// This file pertains to (I) subspaces
-
+// <I1||O||Ip> of an isospinor O of the previous sites: Ip = (II1 +- 1). These coefficients do not depend on the parity
+// of the site index.
 template<typename SC>
 MatrixElements<SC> SymmetrySU2<SC>::recalc_doublet(const DiagInfo<SC> &diag, const SubspaceStructure &substruct, const MatrixElements<SC> &cold) const {
   MatrixElements<SC> cnew;
-  for(const auto &[I1, eig]: diag) {
-    int ii1 = I1.get("II");
-    Invar Ip;
-
-    Ip = Invar(ii1 - 1);
-    switch (P.channels) {
-      case 1:
-        this->recalc_table(diag, substruct, cold, I1, Ip, Invar(2), cnew, [&] { return RecalcTable<SC>{
-#include "su2/su2-1ch-doubletm.dat"
-        }; });
-        break;
-      case 2:
-        this->recalc_table(diag, substruct, cold, I1, Ip, Invar(2), cnew, [&] { return RecalcTable<SC>{
-#include "su2/su2-2ch-doubletm.dat"
-        }; });
-        break;
-      default: my_assert_not_reached();
-    }
-
-    Ip = Invar(ii1+1);
-    switch (P.channels) {
-      case 1:
-        this->recalc_table(diag, substruct, cold, I1, Ip, Invar(2), cnew, [&] { return RecalcTable<SC>{
-#include "su2/su2-1ch-doubletp.dat"
-        }; });
-        break;
-      case 2:
-        this->recalc_table(diag, substruct, cold, I1, Ip, Invar(2), cnew, [&] { return RecalcTable<SC>{
-#include "su2/su2-2ch-doubletp.dat"
-        }; });
-        break;
-      default: my_assert_not_reached();
+  for (const auto &[I1, eig] : diag) {
+    const int ii1 = I1.get("II");
+    const auto &c = coefficients(0, ii1 - 1);
+    for (const auto &[dii, k] : {std::pair{+1, 0}, std::pair{-1, 1}}) {
+      const Invar Ip(ii1 + dii);
+      this->recalc_table(diag, substruct, cold, I1, Ip, Invar(2), cnew, [&] { return SU2Shell::recalc_table<SC>(*shells[0], c.doublet[k], I1, Ip); });
     }
   }
   return cnew;
 }
 
+// <I1||F_type||Ip> of the added sites: I1 = (IIp +- 1), blocks 0 (type 1) and 1 (type 2) of <||f||>
 template<typename SC>
 Opch<SC> SymmetrySU2<SC>::recalc_irreduc(const Step &step, const DiagInfo<SC> &diag) const {
   Opch<SC> opch(P);
-  for(const auto &[Ip, eig]: diag) {
-    Invar I1;
-
-    int iip = Ip.get("II");
-    // NN is index n of f_n, the last site in the chain prior to adding
-    // the new site (f_{n+1}).
-    int NN = step.getnn();
-
-    // RECALC_F_TAB_... (filename, channel_number, matrix_number, array_length)
-
-    // type 1: [f^dag_UP, f_DO]
-    // type 2: [f^dag_DO, f_UP]
-
-    I1 = Invar(iip + 1);
-    switch (P.channels) {
-      case 1:
-        this->recalc_f_table(diag, I1, Ip, opch[0][0], [&] { return RecalcFTable<SC>{
-#include "su2/su2-1ch-type1-isoup-a.dat"
-        }; });
-        this->recalc_f_table(diag, I1, Ip, opch[0][1], [&] { return RecalcFTable<SC>{
-#include "su2/su2-1ch-type2-isoup-a.dat"
-        }; });
-        break;
-      case 2:
-        this->recalc_f_table(diag, I1, Ip, opch[0][0], [&] { return RecalcFTable<SC>{
-#include "su2/su2-2ch-type1-isoup-a.dat"
-        }; });
-        this->recalc_f_table(diag, I1, Ip, opch[1][0], [&] { return RecalcFTable<SC>{
-#include "su2/su2-2ch-type1-isoup-b.dat"
-        }; });
-        this->recalc_f_table(diag, I1, Ip, opch[0][1], [&] { return RecalcFTable<SC>{
-#include "su2/su2-2ch-type2-isoup-a.dat"
-        }; });
-        this->recalc_f_table(diag, I1, Ip, opch[1][1], [&] { return RecalcFTable<SC>{
-#include "su2/su2-2ch-type2-isoup-b.dat"
-        }; });
-        break;
-      default: my_assert_not_reached();
-    }
-
-    I1 = Invar(iip-1);
-    switch (P.channels) {
-      case 1:
-        this->recalc_f_table(diag, I1, Ip, opch[0][0], [&] { return RecalcFTable<SC>{
-#include "su2/su2-1ch-type1-isodown-a.dat"
-        }; });
-        this->recalc_f_table(diag, I1, Ip, opch[0][1], [&] { return RecalcFTable<SC>{
-#include "su2/su2-1ch-type2-isodown-a.dat"
-        }; });
-        break;
-      case 2:
-        this->recalc_f_table(diag, I1, Ip, opch[0][0], [&] { return RecalcFTable<SC>{
-#include "su2/su2-2ch-type1-isodown-a.dat"
-        }; });
-        this->recalc_f_table(diag, I1, Ip, opch[1][0], [&] { return RecalcFTable<SC>{
-#include "su2/su2-2ch-type1-isodown-b.dat"
-        }; });
-        this->recalc_f_table(diag, I1, Ip, opch[0][1], [&] { return RecalcFTable<SC>{
-#include "su2/su2-2ch-type2-isodown-a.dat"
-        }; });
-        this->recalc_f_table(diag, I1, Ip, opch[1][1], [&] { return RecalcFTable<SC>{
-#include "su2/su2-2ch-type2-isodown-b.dat"
-        }; });
-        break;
-      default: my_assert_not_reached();
-    }
+  const auto p = parity(step);
+  for (const auto &[Ip, eig] : diag) {
+    const int iip = Ip.get("II");
+    const auto &c = coefficients(p, iip - 1);
+    for (std::size_t ch = 0; ch < c.f.size(); ++ch)
+      for (std::size_t type = 0; type < 2; ++type)
+        for (const auto &[dii, k] : {std::pair{+1, 0}, std::pair{-1, 1}}) {
+          const Invar I1(iip + dii);
+          this->recalc_f_table(diag, I1, Ip, opch[ch][type], [&] { return SU2Shell::recalc_ftable<SC>(c.f[ch][type][k]); });
+        }
   }
   return opch;
 }
 
+// Global operators of the added sites: the total spin SZtot, SXtot, and (complex data) SYtot
 template<typename SC>
 void SymmetrySU2<SC>::recalc_global(const Step &step, const DiagInfo<SC> &diag, const std::string name, MatrixElements<SC> &cnew) const {
-  if (name == "SZtot") {
-    for(const auto &[I1, eig]: diag) {
-      const Twoinvar II = {I1, I1};
-      Matrix &cn        = cnew[II];
-      const GlobalTerms<SC> terms(*this, diag, I1, cn, psgn(step.getnn() + 1));
-      switch (P.channels) {
-        case 1:
-#include "su2/su2-1ch-spinz.dat"
-          break;
-        case 2:
-#include "su2/su2-2ch-spinz.dat"
-          break;
-        default: my_assert_not_reached();
-      }
-    }
-    return;
+  using namespace AbelianShell;
+  Operator op;
+  coef_traits<SC> factor = 1.0;
+  for (std::size_t ch = 0; ch < shells[0]->channels(); ++ch) {
+    if (name == "SZtot")
+      op = op + spinz(ch);
+    else if (name == "SXtot")
+      op = op + spinx(ch);
+    else if (name == "SYtot" && std::is_same_v<SC, std::complex<double>>)
+      op = op + 0.5 * (spinplus(ch) + (-1.0) * spinminus(ch)); // S_y = -i (S_+ - S_-)/2, real matrix elements
+    else
+      throw std::invalid_argument(fmt::format("Global operator {} is not supported for symmetry SU2 (SYtot requires complex data).", name));
   }
-
-  if constexpr (std::is_same_v<SC, std::complex<double>>) {
-#undef Complex
-#define Complex(x, y) cmpl(x, y)
   if (name == "SYtot") {
-    for(const auto &[I1, eig]: diag) {
-      const Twoinvar II = {I1, I1};
-      Matrix &cn        = cnew[II];
-      const GlobalTerms<SC> terms(*this, diag, I1, cn, psgn(step.getnn() + 1));
-      switch (P.channels) {
-        case 1:
-#include "su2/su2-1ch-spiny.dat"
-          break;
-        case 2:
-#include "su2/su2-2ch-spiny.dat"
-          break;
-        default: my_assert_not_reached();
-      }
-    }
-    return;
+    if constexpr (std::is_same_v<SC, std::complex<double>>) factor = coef_traits<SC>(0.0, -1.0);
   }
+  const auto entries = shells[0]->site_scalar(op);
+  for (const auto &[I1, eig] : diag) {
+    Matrix &cn = cnew[{I1, I1}];
+    const GlobalTerms<SC> terms(*this, diag, I1, cn, psgn(step.getnn() + 1));
+    for (const auto &[i1, ip, value] : entries) terms.add(i1, ip, 0, factor * value);
   }
-
-  if (name == "SXtot") {
-    for(const auto &[I1, eig]: diag) {
-      const Twoinvar II = {I1, I1};
-      Matrix &cn        = cnew[II];
-      const GlobalTerms<SC> terms(*this, diag, I1, cn, psgn(step.getnn() + 1));
-      switch (P.channels) {
-        case 1:
-#include "su2/su2-1ch-spinx.dat"
-          break;
-        case 2:
-#include "su2/su2-2ch-spinx.dat"
-          break;
-        default: my_assert_not_reached();
-      }
-    }
-    return;
-  }
-
-  my_assert_not_reached();
 }
 
 }

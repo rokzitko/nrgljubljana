@@ -93,6 +93,8 @@ struct Spec {
   bool exact_occupation = true;                // multiplets with definite numbers of electrons per channel (otherwise
                                                // their parities); with mirror, up to the exchange of the channels
   bool mirror = false;                         // Z2 mirror parity (channels ch <-> K-1-ch) as the last factor
+  std::vector<AbelianShell::Operator> sectors; // diagonal operators that only select the basis of degenerate multiplets
+                                               // (eigenstates of these operators; not quantum numbers)
 };
 
 // Spin SU(2) of K channels, with (QS) or without (SPSU2) the charge label
@@ -102,7 +104,7 @@ inline Spec spin_spec(const std::size_t K, const bool charge) {
     spin.raise = spin.raise + AbelianShell::spinplus(ch);
     spin.z = spin.z + AbelianShell::spinz(ch);
   }
-  return {{spin}, {}, charge, true};
+  return {{spin}, {}, charge, true, false, {}};
 }
 
 // Multiplet of the added sites: 2j (SU(2)) or the charge (U(1)) per factor, electrons in each channel (or their
@@ -190,6 +192,13 @@ class Shell {
        return t;
      };
      const ::Eigen::MatrixXd X = spec.mirror ? mirror_matrix() : ::Eigen::MatrixXd{};
+     std::vector<::Eigen::MatrixXd> sector_ops;
+     for (const auto &op : spec.sectors) sector_ops.push_back(dense(op));
+     const auto sector_key = [&](const State s) {
+       std::vector<long> k;
+       for (const auto &m : sector_ops) k.push_back(std::lround(2 * m(s, s)));
+       return k;
+     };
      // Sectors of definite numbers of electrons (or their parities) in each channel
      const std::size_t base = spec.exact_occupation ? 3 : 2;
      const auto occupation = [&](const State s, const std::size_t ch) { return nr_electrons(s, ch) % int(base); };
@@ -211,17 +220,17 @@ class Shell {
          }
          if (ok || okr) sector.push_back(s);
        }
-       std::set<Qn, std::greater<>> tops; // quantum numbers of the highest weights, in decreasing order
+       std::set<std::pair<Qn, std::vector<long>>, std::greater<>> tops; // quantum numbers of the highest weights (decreasing)
        for (const auto s : sector) {
          const auto t = twoz(s);
          bool nonneg = true;
          for (std::size_t g = 0; g < G; ++g) nonneg = nonneg && t[g] >= 0;
-         if (nonneg) tops.insert(t);
+         if (nonneg) tops.insert({t, sector_key(s)});
        }
-       for (const auto &top : tops) {
+       for (const auto &[top, skey] : tops) {
          std::vector<State> basis;
          for (const auto s : sector)
-           if (twoz(s) == top) basis.push_back(s);
+           if (twoz(s) == top && sector_key(s) == skey) basis.push_back(s);
          ::Eigen::MatrixXd B = ::Eigen::MatrixXd::Zero(::Eigen::Index(dim), ::Eigen::Index(basis.size()));
          for (std::size_t k = 0; k < basis.size(); ++k) B(basis[k], ::Eigen::Index(k)) = 1.0;
          ::Eigen::MatrixXd H = B; // highest weights: all states without SU(2) factors
@@ -670,7 +679,7 @@ namespace ISO {
     spin.raise = spin.raise + AbelianShell::spinplus(ch);
     spin.z = spin.z + AbelianShell::spinz(ch);
   }
-  return {{isospin, spin}, {}, false, false};
+  return {{isospin, spin}, {}, false, false, false, {}};
 }
 
 // ISOSZ: SU(2) isospin x U(1) 2S_z (the second factor); the functions below apply unchanged, with the spin
@@ -683,36 +692,122 @@ namespace ISO {
     isospin.z = isospin.z + AbelianShell::isospinz(ch);
     twosz = twosz + 2.0 * AbelianShell::spinz(ch);
   }
-  return {{isospin}, {twosz}, false, false};
+  return {{isospin}, {twosz}, false, false, false, {}};
+}
+
+// Terms of the hopping (see hop()) with the spin component ts of F (+1, -1; 0: both)
+[[nodiscard]] inline std::vector<Term> hop_terms(const Shell &shell, const std::size_t ch, const std::size_t p, const bool iso2, const int ts_only = 0) {
+  using AbelianShell::Spin;
+  const double sold = -site_sign(p, ch, iso2); // site N
+  std::vector<Term> terms;
+  for (const auto s : AbelianShell::both_spins) {
+    const int ts = s == Spin::up ? 1 : -1;
+    if (ts_only == 0 || ts == ts_only) terms.push_back({Qn{1, ts}, 1.0, &shell.c(ch, s)});
+    if (ts_only == 0 || -ts == ts_only) terms.push_back({Qn{-1, -ts}, sold * ts, &shell.cdag(ch, s)});
+  }
+  return terms;
+}
+
+// Components of F_{N+1} of channel ch with the spin component ts (+1, -1; 0: both)
+[[nodiscard]] inline std::vector<Component> f_components(const Shell &shell, const std::size_t ch, const std::size_t p, const bool iso2, const int ts_only = 0) {
+  using AbelianShell::Spin;
+  const double snew = site_sign(p, ch, iso2); // site N+1
+  std::vector<Component> comps;
+  if (ts_only >= 0) {
+    comps.push_back({Qn{1, 1}, shell.cdag(ch, Spin::up)});
+    comps.push_back({Qn{-1, 1}, snew * shell.c(ch, Spin::down)});
+  }
+  if (ts_only <= 0) {
+    comps.push_back({Qn{1, -1}, shell.cdag(ch, Spin::down)});
+    comps.push_back({Qn{-1, -1}, -snew * shell.c(ch, Spin::up)});
+  }
+  return comps;
 }
 
 // Hopping sum_s (f^dag_{N,s} f_{N+1,s} + f^dag_{N+1,s} f_{N,s}) of channel ch in a subspace J = (2I, 2S), with
 // f_{N,s} = (-1)^N (-2s) F_{-1/2,-s}: entries i < j (the Hamiltonian is Hermitian; upper_only=false: all entries).
 [[nodiscard]] inline std::vector<Entry<double>> hop(const Shell &shell, const std::size_t ch, const std::size_t p, const bool iso2, const Qn &J,
                                                    const bool upper_only = true) {
-  using AbelianShell::Spin;
-  const double sold = -site_sign(p, ch, iso2); // site N
-  std::vector<Term> terms;
-  for (const auto s : AbelianShell::both_spins) {
-    const int ts = s == Spin::up ? 1 : -1;
-    terms.push_back({Qn{1, ts}, 1.0, &shell.c(ch, s)});
-    terms.push_back({Qn{-1, -ts}, sold * ts, &shell.cdag(ch, s)});
-  }
   std::vector<Entry<double>> upper;
-  for (const auto &e : shell.coupling(terms, Qn{1, 1}, J))
+  for (const auto &e : shell.coupling(hop_terms(shell, ch, p, iso2), Qn{1, 1}, J))
     if (e.i < e.j || !upper_only) upper.push_back(e);
   return upper;
 }
 
 // Rows for <I1||F_{N+1}||Ip> of channel ch
 [[nodiscard]] inline std::vector<Row> recalc_f(const Shell &shell, const std::size_t ch, const std::size_t p, const bool iso2, const Qn &J1, const Qn &Jp) {
-  using AbelianShell::Spin;
-  const double snew = site_sign(p, ch, iso2); // site N+1
-  const std::vector<Component> comps{{Qn{1, 1}, shell.cdag(ch, Spin::up)},
-                                     {Qn{1, -1}, shell.cdag(ch, Spin::down)},
-                                     {Qn{-1, 1}, snew * shell.c(ch, Spin::down)},
-                                     {Qn{-1, -1}, -snew * shell.c(ch, Spin::up)}};
-  return shell.recalc_site(comps, Qn{1, 1}, J1, Jp);
+  return shell.recalc_site(f_components(shell, ch, p, iso2), Qn{1, 1}, J1, Jp);
+}
+
+// SU2 (isospin only): the two isospinors F_{.,+1/2} (type 1) and F_{.,-1/2} (type 2) of channel ch, which are separate
+// blocks of <||f||>. The shell has the isospin as its only factor; the spin component is dropped from the terms.
+[[nodiscard]] inline Spec spec_isospin(const std::size_t K, const std::size_t p) {
+  Group isospin;
+  AbelianShell::Operator twosz;
+  for (std::size_t ch = 0; ch < K; ++ch) {
+    isospin.raise = isospin.raise + site_sign(p, ch, false) * AbelianShell::isospinplus(ch);
+    isospin.z = isospin.z + AbelianShell::isospinz(ch);
+    twosz = twosz + AbelianShell::spinz(ch);
+  }
+  Spec spec{{isospin}, {}, false, false, false, {}};
+  spec.sectors = {twosz}; // multiplets with definite S_z
+  return spec;
+}
+
+// General form: F of channel ch is an isospinor of the isospin factor g (the other SU(2) factors are spectators); with
+// type 1 or 2 only the spin component +1/2 or -1/2 of F; with sz >= 0, the spin component is the charge of the U(1)
+// factor sz (2S_z).
+[[nodiscard]] inline Qn isospinor_mu(const Qn &mu, const std::size_t g, const int sz) {
+  Qn m{};
+  m[g] = mu[0];
+  if (sz >= 0) m[std::size_t(sz)] = mu[1];
+  return m;
+}
+
+[[nodiscard]] inline std::vector<Entry<double>> hop_isospinor(const Shell &shell, const std::size_t ch, const std::size_t p, const int type, const std::size_t g,
+                                                              const int sz, const Qn &J, const bool upper_only = true) {
+  auto terms = hop_terms(shell, ch, p, false, type == 0 ? 0 : type == 1 ? 1 : -1);
+  for (auto &t : terms) t.mu = isospinor_mu(t.mu, g, sz);
+  Qn twok{};
+  twok[g] = 1;
+  std::vector<Entry<double>> upper;
+  for (const auto &e : shell.coupling(terms, twok, J))
+    if (e.i < e.j || !upper_only) upper.push_back(e);
+  return upper;
+}
+
+[[nodiscard]] inline std::vector<Row> recalc_f_isospinor(const Shell &shell, const std::size_t ch, const std::size_t p, const int type, const std::size_t g,
+                                                         const int sz, const Qn &J1, const Qn &Jp) {
+  auto comps = f_components(shell, ch, p, false, type == 0 ? 0 : type == 1 ? 1 : -1);
+  for (auto &c : comps) c.mu = isospinor_mu(c.mu, g, sz);
+  Qn twok{};
+  twok[g] = 1;
+  return shell.recalc_site(comps, twok, J1, Jp);
+}
+
+[[nodiscard]] inline std::vector<Entry<double>> hop_type(const Shell &shell, const std::size_t ch, const std::size_t p, const int type, const int twoI,
+                                                         const bool upper_only = true) {
+  return hop_isospinor(shell, ch, p, type, 0, -1, Qn{twoI}, upper_only);
+}
+
+[[nodiscard]] inline std::vector<Row> recalc_f_type(const Shell &shell, const std::size_t ch, const std::size_t p, const int type, const int twoI1,
+                                                    const int twoIp) {
+  return recalc_f_isospinor(shell, ch, p, type, 0, -1, Qn{twoI1}, Qn{twoIp});
+}
+
+// DBLSU2 (sz = false) and DBLISOSZ (sz = true): one isospin factor per channel (factor ch), and for DBLISOSZ the U(1)
+// factor 2S_z (factor K)
+[[nodiscard]] inline Spec spec_isospin_channels(const std::size_t K, const std::size_t p, const bool sz) {
+  Spec spec;
+  AbelianShell::Operator twosz;
+  for (std::size_t ch = 0; ch < K; ++ch) {
+    spec.groups.push_back({site_sign(p, ch, false) * AbelianShell::isospinplus(ch), AbelianShell::isospinz(ch)});
+    twosz = twosz + 2.0 * AbelianShell::spinz(ch);
+  }
+  if (sz) spec.abelian = {twosz};
+  for (std::size_t ch = 0; ch < K; ++ch) spec.sectors.push_back(AbelianShell::spinz(ch)); // definite S_z in each channel
+  spec.exact_occupation = false;
+  return spec;
 }
 
 } // namespace ISO
