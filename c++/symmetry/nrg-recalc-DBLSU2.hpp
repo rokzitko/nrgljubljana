@@ -19,7 +19,7 @@ MatrixElements<SC> SymmetryDBLSU2<SC>::recalc_doublet(const DiagInfo<SC> &diag, 
     for (std::size_t k = 0; k < 4; ++k) {
       const auto Ip = invar(Qn{J1[0] + doublet_shifts[k][0], J1[1] + doublet_shifts[k][1]});
       this->recalc_table(diag, substruct, cold, I1, Ip, k < 2 ? Invar(2, 1) : Invar(1, 2), cnew,
-                         [&] { return SU2Shell::recalc_table<SC>(*shells[0], c.doublet[k], I1, Ip); });
+                         [&, &I1 = I1] { return SU2Shell::recalc_table<SC>(*shells[0], c.doublet[k], I1, Ip); });
     }
   }
   return cnew;

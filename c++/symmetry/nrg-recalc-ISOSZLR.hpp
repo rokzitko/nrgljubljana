@@ -15,7 +15,8 @@ MatrixElements<SC> SymmetryISOSZLR<SC>::recalc_doublet(const DiagInfo<SC> &diag,
     const auto &c = coefficients(0, J1);
     for (std::size_t k = 0; k < 4; ++k) {
       const auto Ip = invar(shifted(J1, doublet_shifts[k], 1));
-      this->recalc_table(diag, substruct, cold, I1, Ip, Invar(2, -doublet_shifts[k][1], +1), cnew, [&] { return SU2Shell::recalc_table<SC>(*shells[0], c.doublet[k], I1, Ip); });
+      this->recalc_table(diag, substruct, cold, I1, Ip, Invar(2, -doublet_shifts[k][1], +1), cnew,
+                         [&, &I1 = I1] { return SU2Shell::recalc_table<SC>(*shells[0], c.doublet[k], I1, Ip); });
     }
   }
   return cnew;
@@ -47,7 +48,8 @@ MatrixElements<SC> SymmetryISOSZLR<SC>::recalc_triplet(const DiagInfo<SC> &diag,
     const auto &c = coefficients(0, J1);
     for (std::size_t k = 0; k < 3; ++k) {
       const auto Ip = invar(shifted(J1, triplet_shifts[k], 1));
-      this->recalc_table(diag, substruct, cold, I1, Ip, Invar(1, -triplet_shifts[k][1], +1), cnew, [&] { return SU2Shell::recalc_table<SC>(*shells[0], c.triplet[k], I1, Ip); });
+      this->recalc_table(diag, substruct, cold, I1, Ip, Invar(1, -triplet_shifts[k][1], +1), cnew,
+                         [&, &I1 = I1] { return SU2Shell::recalc_table<SC>(*shells[0], c.triplet[k], I1, Ip); });
     }
   }
   return cnew;

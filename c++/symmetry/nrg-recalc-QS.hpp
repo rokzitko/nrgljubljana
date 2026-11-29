@@ -16,7 +16,7 @@ MatrixElements<SC> SymmetryQS<SC>::recalc_doublet(const DiagInfo<SC> &diag, cons
     const auto &c = coefficients(ss1 - 1);
     for (const auto &[dss, k] : {std::pair{+1, 0}, std::pair{-1, 1}}) {
       const Invar Ip(q1 - 1, ss1 + dss);
-      this->recalc_table(diag, substruct, cold, I1, Ip, Invar(1, 2), cnew, [&] { return table(c.doublet[k], I1, Ip); });
+      this->recalc_table(diag, substruct, cold, I1, Ip, Invar(1, 2), cnew, [&, &I1 = I1, k = k] { return table(c.doublet[k], I1, Ip); });
     }
   }
   return cnew;
@@ -33,7 +33,7 @@ Opch<SC> SymmetryQS<SC>::recalc_irreduc(const Step &, const DiagInfo<SC> &diag) 
     for (std::size_t ch = 0; ch < shell->channels(); ++ch)
       for (const auto &[dss, k] : {std::pair{+1, 0}, std::pair{-1, 1}}) {
         const Invar I1(qp + 1, ssp + dss);
-        this->recalc_f_table(diag, I1, Ip, opch[ch][0], [&] { return ftable(c.f[ch][k]); });
+        this->recalc_f_table(diag, I1, Ip, opch[ch][0], [&, k = k] { return ftable(c.f[ch][k]); });
       }
   }
   return opch;
@@ -49,7 +49,7 @@ OpchChannel<SC> SymmetryQS<SC>::recalc_irreduc_substeps(const Step &, const Diag
     const auto &c = coefficients(ssp - 1);
     for (const auto &[dss, k] : {std::pair{+1, 0}, std::pair{-1, 1}}) {
       const Invar I1(qp + 1, ssp + dss);
-      this->recalc_f_table(diag, I1, Ip, opch[M][0], [&] { return ftable(c.f[0][k]); });
+      this->recalc_f_table(diag, I1, Ip, opch[M][0], [&, k = k] { return ftable(c.f[0][k]); });
     }
   }
   return opch[M];
@@ -65,7 +65,7 @@ MatrixElements<SC> SymmetryQS<SC>::recalc_triplet(const DiagInfo<SC> &diag, cons
     const auto &c = coefficients(ss1 - 1);
     for (const auto &[dss, k] : {std::pair{0, 0}, std::pair{+2, 1}, std::pair{-2, 2}}) {
       const Invar Ip(q1, ss1 + dss);
-      this->recalc_table(diag, substruct, cold, I1, Ip, Invar(0, 3), cnew, [&] { return table(c.triplet[k], I1, Ip); });
+      this->recalc_table(diag, substruct, cold, I1, Ip, Invar(0, 3), cnew, [&, &I1 = I1, k = k] { return table(c.triplet[k], I1, Ip); });
     }
   }
   return cnew;

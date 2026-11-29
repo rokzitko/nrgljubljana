@@ -17,7 +17,8 @@ MatrixElements<SC> SymmetryDBLQSZ<SC>::recalc_doublet(const DiagInfo<SC> &diag, 
     for (std::size_t k = 0; k < 4; ++k) {
       const auto &d = doublet_shifts[k];
       const auto Ip = invar(shifted(J1, d));
-      this->recalc_table(diag, substruct, cold, I1, Ip, Invar(-d[0], -d[1], -d[2]), cnew, [&] { return SU2Shell::recalc_table<SC>(*shell, c.doublet[k], I1, Ip); });
+      this->recalc_table(diag, substruct, cold, I1, Ip, Invar(-d[0], -d[1], -d[2]), cnew,
+                         [&, &I1 = I1] { return SU2Shell::recalc_table<SC>(*shell, c.doublet[k], I1, Ip); });
     }
   }
   return cnew;
