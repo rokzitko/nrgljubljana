@@ -872,6 +872,45 @@ inline constexpr std::array<int, 3> tz{1, 0, -1};
 
 } // namespace Orbital
 
+// QJ: three channels with orbital projections m_l = +1, 0, -1 (channels 0, 1, 2) and spin, coupled to the total angular
+// momentum J = L + S (one SU(2) factor, L_+ as in namespace Orbital). The creation operators of the added sites are
+// combined into the tensors T^j_m = sum <1 m_l; 1/2 s | j m> c^dag_{m_l s} with j = 1/2 (block 0 of <||f||>) and
+// j = 3/2 (block 1), as defined by nrginit (fj[]).
+namespace QJ {
+
+[[nodiscard]] inline Spec spec() {
+  using namespace AbelianShell;
+  Group j;
+  for (std::size_t ch = 0; ch < 3; ++ch) {
+    j.raise = j.raise + spinplus(ch);
+    j.z = j.z + spinz(ch);
+  }
+  for (const auto s : both_spins) j.raise = j.raise + std::sqrt(2.0) * (product(cdag(0, s), c(1, s)) + product(cdag(1, s), c(2, s)));
+  j.z = j.z + number(0) + (-1.0) * number(2);
+  return {{j}, {}, true, true, false, {}, false, {}};
+}
+
+// Components T^j_m (twoj = 2j, twom = 2m) of the creation operators of the added sites, in the multiplet basis
+[[nodiscard]] inline ::Eigen::MatrixXd creation(const Shell &shell, const int twoj, const int twom) {
+  using AbelianShell::Spin;
+  ::Eigen::MatrixXd x = ::Eigen::MatrixXd::Zero(shell.cdag(0, Spin::up).rows(), shell.cdag(0, Spin::up).cols());
+  for (std::size_t ch = 0; ch < 3; ++ch)
+    for (const auto s : AbelianShell::both_spins) {
+      const int twoml = 2 * Orbital::tz[ch], twos = s == Spin::up ? 1 : -1;
+      const double cg = clebsch_gordan(2, twoml, 1, twos, twoj, twom);
+      if (cg != 0.0) x += cg * shell.cdag(ch, s);
+    }
+  return x;
+}
+
+[[nodiscard]] inline std::vector<Component> components(const Shell &shell, const int twoj) {
+  std::vector<Component> comps;
+  for (int twom = twoj; twom >= -twoj; twom -= 2) comps.push_back({Qn{twom}, creation(shell, twoj, twom)});
+  return comps;
+}
+
+} // namespace QJ
+
 } // namespace NRG::SU2Shell
 
 #endif

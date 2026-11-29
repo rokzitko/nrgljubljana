@@ -1,24 +1,60 @@
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
+#include <optional>
+#include <stdexcept>
 #include <vector>
 
-#include <boost/math/special_functions/factorials.hpp>
-
 #include "table_terms.hpp"
+#include "su2-tables.hpp"
 
 namespace NRG {
 
-using std::abs;
-using std::round;
-using std::sqrt;
-
+// U(1) charge and SU(2) total angular momentum J = L + S of three channels with orbital projections m_l = +1, 0, -1
+// (p orbitals, channels 0, 1, 2). The coefficient tables are generated at run time (c++/su2_shell.hpp, SU2Shell::QJ);
+// the Mathematica tables in coefnew/qj are the reference for test/unit/symmetry/su2_shell.cpp. The three Wilson chains
+// are equal: the Hamiltonian uses the coefficients of channel 0. <||f||> holds the doublet (j = 1/2) and quadruplet
+// (j = 3/2) tensors of the creation operators in blocks 0 and 1.
 template<typename SC>
 class SymmetryQJ : public Symmetry<SC> {
  private:
    using Symmetry<SC>::P;
    using Symmetry<SC>::In;
    using Symmetry<SC>::QN;
+   using Qn = SU2Shell::Qn;
+
+   std::optional<SU2Shell::Shell> shell;
+   std::array<std::vector<SU2Shell::Component>, 2> creation;   // [j = 1/2, 3/2] components T^j_m
+   std::array<std::vector<::Eigen::MatrixXd>, 2> annihilation; // [j][m] (T^j_m)^dag, m = j, ..., -j
+   static constexpr std::array<int, 2> twoj{1, 3};
+
+   // Coefficients for the spin 2J of the new subspace (Hamiltonian, <||f||>) or of the bra (recalculation of operators
+   // of the previous sites)
+   struct Coefficients {
+     std::array<std::vector<AbelianShell::Entry<double>>, 2> hop; // [j]
+     std::array<std::array<std::vector<SU2Shell::Row>, 4>, 2> f; // [j][J1 = Jp + 3, +1, -1, -3 (doubled)]
+     std::array<std::vector<SU2Shell::Row>, 2> doublet;          // [Ip = JJ1+1, JJ1-1]
+     std::array<std::vector<SU2Shell::Row>, 4> quadruplet;       // [Ip = JJ1+3, +1, -1, -3]
+   };
+   SU2Shell::Cache<int, Coefficients> cache;
+   static constexpr std::array<int, 4> shifts{3, 1, -1, -3};
+
+   const Coefficients &coefficients(const int twoJ) const {
+     return cache.get(twoJ, [&] {
+       Coefficients n;
+       for (std::size_t k = 0; k < 2; ++k) {
+         // H = sum_{j,m} T^j_m(N) (T^j_m)^dag(N+1), the old operator in Wigner-Eckart form
+         std::vector<SU2Shell::Term> terms;
+         for (std::size_t m = 0; m < annihilation[k].size(); ++m) terms.push_back({creation[k][m].mu, 1.0, &annihilation[k][m]});
+         n.hop[k] = shell->coupling(terms, Qn{twoj[k]}, Qn{twoJ});
+         for (std::size_t d = 0; d < 4; ++d) n.f[k][d] = shell->recalc_site(creation[k], Qn{twoj[k]}, Qn{twoJ + shifts[d]}, Qn{twoJ});
+       }
+       n.doublet = {shell->recalc_tensor(1, twoJ, twoJ + 1, true), shell->recalc_tensor(1, twoJ, twoJ - 1, true)};
+       for (std::size_t d = 0; d < 4; ++d) n.quadruplet[d] = shell->recalc_tensor(3, twoJ, twoJ + shifts[d], true);
+       return n;
+     });
+   }
 
  public:
    using Matrix = typename traits<SC>::Matrix;
@@ -43,10 +79,18 @@ class SymmetryQJ : public Symmetry<SC> {
   }
 
   void load() override {
-    my_assert(!P.substeps);
-    my_assert(P.channels == 3); // three p-orbitals (64 combinations)
-#include "qj/qj-In2.dat"
-#include "qj/qj-QN.dat"
+    if (P.substeps || P.channels != 3) throw std::invalid_argument("Symmetry QJ requires three channels (p orbitals, without substeps).");
+    shell.emplace(3, SU2Shell::QJ::spec());
+    my_assert(shell->size() == P.combs);
+    for (std::size_t i = 1; i <= shell->size(); ++i) {
+      In[i] = shell->in(i);
+      QN[i] = shell->qn(i);
+    }
+    for (std::size_t k = 0; k < 2; ++k) {
+      creation[k] = SU2Shell::QJ::components(*shell, twoj[k]);
+      annihilation[k].clear();
+      for (const auto &cp : creation[k]) annihilation[k].push_back(cp.x.transpose());
+    }
   }
 
   // ClebschGordan[ket (p), op, bra (1)]
@@ -83,32 +127,27 @@ class SymmetryQJ : public Symmetry<SC> {
   DECL;
 };
 
-double Factorial(const double x) { return boost::math::factorial<double>(round(x)); }
-
-// The table entries OFFDIAG(i, j, Jndx, factor) refer to the doublet (Jndx = 0) or quadruplet (Jndx = 1) <||f||>,
-// stored as channels 0 and 1. The hopping only contributes if the triangle inequality is satisfied for the ancestor
-// subspaces In[i-1], In[j-1] of the combinations i, j (1-based), whose <||f||> block is used.
+// <||f||> of the doublet (jndx = 0) and quadruplet (jndx = 1) tensors are stored as channels 0 and 1; the hopping uses
+// the coefficients of channel 0.
 template<typename SC>
 class QJTerms : public ShellTerms<SC> {
-   const SymmetryQJ<SC> &qj;
  public:
-   template<typename ... Args> QJTerms(const SymmetryQJ<SC> &qj, Args && ... args) : ShellTerms<SC>(qj, std::forward<Args>(args)...), qj(qj) {}
-   void offdiag(const size_t i, const size_t j, const size_t jndx, const coef_traits<SC> factor) const {
-     const Invar Iop = jndx == 0 ? Invar(1, 2) : Invar(1, 4);
-     if (qj.triangle_inequality(this->In[i-1], this->In[j-1], Iop)) this->hop(i, j, jndx, 0, factor * this->coef.xi(this->N, 0)); // I1 = I2+Iop
+   using ShellTerms<SC>::ShellTerms;
+   void offdiag_j(const std::size_t i, const std::size_t j, const std::size_t jndx, const coef_traits<SC> factor) const {
+     this->hop(i, j, jndx, 0, factor * this->coef.xi(this->N, 0));
    }
 };
 
-inline double J(int JJ) {
-  return (JJ - 1.0) / 2.0; // JJ=2J+1
-}
-
+// Hopping between the previous sites and the added sites through the doublet and quadruplet blocks of <||f||>, and
+// on-site energies, with the coefficients of channel 0.
 template<typename SC>
 void SymmetryQJ<SC>::make_matrix(Matrix &h, const Step &step, const SubspaceDimensions &qq, const Invar &I, const InvarVec &In, const Opch<SC> &opch, const Coef<SC> &coef) const {
   const QJTerms<SC> terms(*this, P, step, h, qq, In, opch, coef);
-  int jj = I.get("JJ");
-#include "qj/qj-offdiag.dat"
-#include "qj/qj-diag.dat"
+  const auto &c = coefficients(I.get("JJ") - 1);
+  for (std::size_t k = 0; k < 2; ++k)
+    for (const auto &[i, j, value] : c.hop[k])
+      if (terms.contributes(i, j)) terms.offdiag_j(i, j, k, value);
+  for (std::size_t i = 1; i <= shell->size(); ++i) terms.diag(i, shell->electrons(i));
 }
 
 }

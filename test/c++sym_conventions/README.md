@@ -23,7 +23,7 @@ columns and has a per-case reference. The groups fix the conventions described i
 | `conv_isosz_2ch_*`, `conv_isosz_3ch_*` | QSZ, ISOSZ | Particle-hole symmetric Anderson impurity in a field `B`, coupled to two (three) channels (`model.m`); spin-resolved `A_d` spectral functions | QSZ |
 | `conv_lr_2ch_*` | QS, ISO, ISOLR, QSLR | Particle-hole symmetric Anderson impurity between two equal channels (`model.m`, `lrchain`); `A_d` spectral function | QS |
 | `conv_lr_field_2ch_*` | QSZ, ISOSZ, ISOSZLR, QSZLR | As `conv_lr_2ch_*` in a field `B`; spin-resolved `A_d` spectral functions | QSZ |
-| `conv_orbital_3ch_*` | QSTZ, QST | Three equal clean channels with orbital charges $+1, 0, -1$ (`model.m`; QST: `QSTbasis.m`, `one_site_basis.dat`), two steps without truncation (QS gives the same results, but takes about ten minutes) | QSTZ |
+| `conv_orbital_3ch_*` | QSTZ, QST, QJ | Three equal clean channels with orbital charges $+1, 0, -1$ (`model.m`; QST: `QSTbasis.m`, `one_site_basis.dat`), two steps without truncation (QS gives the same results, but takes about ten minutes) | QSTZ |
 | `conv_spinless_3ch_*` | SL, SL3 | Three clean channels of spinless fermions; global operators `Qtot`, `N1`, `N2`, `N3` (`modeloperators.m`) | SL |
 | `conv_substeps_sc_2ch_*` | SPSU2, SPU1 | As `conv_substeps_2ch_*` with SC baths, `bcsgap=0.1`; agrees with ordinary NRG (`substeps=false`), since nothing is truncated | SPSU2 |
 | `conv_polarized_substeps_2ch_*` | QSZ (`QSZref`: without substeps); QSZ, U1, SPU1, QSZ4, SPZ4, P, NONE (with substeps) | Two-channel SIAM with a different hybridization for each channel and spin, `polarized=true`, impurity field | QSZ without substeps |

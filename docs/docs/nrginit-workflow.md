@@ -209,6 +209,22 @@ broaden=false
 Use same-name pairs: the first operator in an autocorrelator is adjointed
 by the solver. See the [signed-weight convention](output-formats.md#qsztz-transverse-spin).
 
+## QJ Basis
+
+`QJbasis.m` constructs the highest-weight states of the total angular momentum
+$J = L + S$ of p-like orbital triplets, labelled by `{Q, 2*J+1}` with $J_z = J$.
+The bath orbitals are `f[1]`, `f[0]`, `f[-1]` (orbital projections
+$m_l = +1, 0, -1$, the same relabelling of `def3ch` channels as for QSTZ);
+impurity orbitals are given as triplets `{o[1], o[0], o[-1]}` in
+`qjImpurityTriplets` (`{}` for a bath-only model). The orbital raising operator
+of each triplet is $L_+ = \sqrt{2}\sum_\sigma (o^\dagger_{1\sigma} o_{0\sigma} +
+o^\dagger_{0\sigma} o_{-1\sigma})$. The creation operators of the bath are written
+as the $j = 1/2$ and $j = 3/2$ tensors
+$\sum \langle 1 m_l; \tfrac12 \sigma | j m\rangle f^\dagger_{m_l\sigma}$ (`fj[]`
+in `initial.m`). The supported contract is three channels and `Ninit=0`;
+doublet and quadruplet impurity operators are not provided by the initializer.
+`test/c++sym_conventions/conv_orbital_3ch_QJ` is a bath-only example.
+
 ## Bundled SNEG
 
 `nrginit/sneg.m` is synchronized with the standalone SNEG 2.1.1 source,

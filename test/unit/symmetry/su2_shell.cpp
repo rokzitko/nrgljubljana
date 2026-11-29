@@ -2212,3 +2212,17 @@ TEST(SU2Shell, QST_combinations) {
   }
   EXPECT_EQ(math, runtime);
 }
+
+// QJ (total angular momentum of three p-like channels): same combinations (In, QN) as the Mathematica tables.
+TEST(SU2Shell, QJ_combinations) {
+  const SU2Shell::Shell shell(3, SU2Shell::QJ::spec());
+  std::vector<Invar> In(65), QN(65);
+#include "qj/qj-In2.dat"
+#include "qj/qj-QN.dat"
+  std::multiset<std::pair<std::vector<int>, std::vector<int>>> math, runtime;
+  for (std::size_t i = 1; i <= 64; ++i) {
+    math.insert({qns(In[i]), qns(QN[i])});
+    runtime.insert({qns(shell.in(i)), qns(shell.qn(i))});
+  }
+  EXPECT_EQ(math, runtime);
+}
