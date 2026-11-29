@@ -1,20 +1,68 @@
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
+#include <optional>
+#include <stdexcept>
 #include <vector>
 
 #include "table_terms.hpp"
+#include "su2-tables.hpp"
 
 namespace NRG {
 
 using std::sqrt;
 
+// U(1) charge, SU(2) spin, and Z2 mirror parity P (exchange of the two channels). The multiplets of the added sites are
+// eigenstates of the mirror operator; the coefficient tables are generated at run time (c++/su2_shell.hpp); the
+// Mathematica tables in coefnew/qslr are the reference for test/unit/symmetry/su2_shell.cpp. The Wilson chains of the
+// two channels are equal (mirror symmetry).
 template<typename SC>
 class SymmetryQSLR : public SymLR<SC> {
  private:
    using Symmetry<SC>::P;
    using Symmetry<SC>::In;
    using Symmetry<SC>::QN;
+   using Qn = SU2Shell::Qn;
+
+   std::optional<SU2Shell::Shell> shell;
+
+   // Coefficients for the spin and parity J = (2S, P) of the new subspace (Hamiltonian, <||f||>) or of the bra
+   // (recalculation of operators of the previous sites)
+   struct Coefficients {
+     std::vector<std::vector<AbelianShell::Entry<double>>> hop; // [site channel]
+     std::vector<std::array<std::vector<SU2Shell::Row>, 4>> f;  // [channel][I1 = (SSp+1, Pp), (SSp-1, Pp), (SSp+1, -Pp), (SSp-1, -Pp)]
+     std::array<std::vector<SU2Shell::Row>, 2> doublet;         // [Ip = (SS1+1, P1), (SS1-1, P1)], even operators
+     std::array<std::vector<SU2Shell::Row>, 3> triplet;         // [Ip = (SS1, P1), (SS1+2, P1), (SS1-2, P1)], even operators
+   };
+   SU2Shell::Cache<std::array<int, 2>, Coefficients> cache;
+
+   [[nodiscard]] static std::vector<SU2Shell::Component> creation(const SU2Shell::Shell &shell, const std::size_t ch) {
+     using AbelianShell::Spin;
+     return {{Qn{1, 0}, shell.cdag(ch, Spin::up)}, {Qn{-1, 0}, shell.cdag(ch, Spin::down)}};
+   }
+
+   const Coefficients &coefficients(const Qn &J) const {
+     return cache.get({J[0], J[1]}, [&] {
+       using AbelianShell::Spin;
+       Coefficients n;
+       for (std::size_t ch = 0; ch < 2; ++ch) {
+         n.hop.push_back(shell->coupling({{Qn{1, 0}, 1.0, &shell->c(ch, Spin::up)}, {Qn{-1, 0}, 1.0, &shell->c(ch, Spin::down)}}, Qn{1, 0}, J));
+         const auto comps = creation(*shell, ch);
+         std::array<std::vector<SU2Shell::Row>, 4> f;
+         for (std::size_t k = 0; k < 4; ++k) {
+           const Qn J1{J[0] + (k % 2 == 0 ? 1 : -1), k < 2 ? J[1] : -J[1]};
+           f[k] = shell->recalc_site(comps, Qn{1, 0}, J1, J);
+         }
+         n.f.push_back(std::move(f));
+       }
+       n.doublet = {shell->recalc_tensor(Qn{1, 1}, J, Qn{J[0] + 1, J[1]}, true), shell->recalc_tensor(Qn{1, 1}, J, Qn{J[0] - 1, J[1]}, true)};
+       n.triplet = {shell->recalc_tensor(Qn{2, 1}, J, J, false), shell->recalc_tensor(Qn{2, 1}, J, Qn{J[0] + 2, J[1]}, false),
+                    shell->recalc_tensor(Qn{2, 1}, J, Qn{J[0] - 2, J[1]}, false)};
+       return n;
+     });
+   }
+   [[nodiscard]] static Qn twoJ(const Invar &I) { return {I.get("SS") - 1, I.get("P")}; }
 
  public:
    using Matrix = typename traits<SC>::Matrix;
@@ -40,9 +88,15 @@ class SymmetryQSLR : public SymLR<SC> {
   }
 
   void load() override {
-    my_assert(P.channels == 2);
-#include "qslr/qslr-2ch-In2.dat"
-#include "qslr/qslr-2ch-QN.dat"
+    if (P.channels != 2) throw std::invalid_argument("Symmetry QSLR requires two channels.");
+    auto spec = SU2Shell::spin_spec(2, true);
+    spec.mirror = true;
+    shell.emplace(2, spec);
+    my_assert(shell->size() == P.combs);
+    for (std::size_t i = 1; i <= shell->size(); ++i) {
+      In[i] = shell->in(i);
+      QN[i] = shell->qn(i);
+    }
   }
 
   double dynamicsusceptibility_factor(const Invar &Ip, const Invar &I1) const override {
@@ -60,12 +114,17 @@ class SymmetryQSLR : public SymLR<SC> {
   HAS_TRIPLET;
 };
 
+// Hopping between the previous sites and the added sites, and on-site energies (expectation values of the numbers of
+// electrons of each channel; the on-site energies of the two channels are equal).
 template<typename SC>
 void SymmetryQSLR<SC>::make_matrix(Matrix &h, const Step &step, const SubspaceDimensions &qq, const Invar &I, const InvarVec &In, const Opch<SC> &opch, const Coef<SC> &coef) const {
   const ShellTerms<SC> terms(*this, P, step, h, qq, In, opch, coef);
-  int ss = I.get("SS");
-#include "qslr/qslr-2ch-diag.dat"
-#include "qslr/qslr-2ch-offdiag.dat"
+  const auto &c = coefficients(twoJ(I));
+  for (std::size_t ch = 0; ch < 2; ++ch) {
+    for (std::size_t i = 1; i <= shell->size(); ++i) terms.diag(i, ch, shell->occupancy(i, ch));
+    for (const auto &[i, j, value] : c.hop[ch])
+      if (terms.contributes(i, j)) terms.offdiag(i, j, ch, value);
+  }
 }
 
 }

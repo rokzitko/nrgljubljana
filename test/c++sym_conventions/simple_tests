@@ -24,6 +24,14 @@ conv_isosz_2ch_ISOSZ
 conv_isosz_2ch_QSZ
 conv_isosz_3ch_ISOSZ
 conv_isosz_3ch_QSZ
+conv_lr_2ch_ISO
+conv_lr_2ch_ISOLR
+conv_lr_2ch_QS
+conv_lr_2ch_QSLR
+conv_lr_field_2ch_ISOSZ
+conv_lr_field_2ch_ISOSZLR
+conv_lr_field_2ch_QSZ
+conv_lr_field_2ch_QSZLR
 conv_pairing_1ch_NONE
 conv_pairing_1ch_P
 conv_pairing_1ch_SPSU2

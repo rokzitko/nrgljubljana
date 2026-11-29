@@ -92,18 +92,25 @@ two sources:
   $(c^\dagger_\uparrow, (-1)^n c_\downarrow)$, so for `ISO`, `ISO2`, and `ISOSZ` the
   multiplets (with definite parities of the numbers of electrons in each channel) and the
   coefficients are computed for both parities of the site index; `ISO2` shifts the sites
-  of the second channel by one.
+  of the second channel by one. The two-channel types with mirror symmetry (`QSLR`,
+  `QSZLR`, `SPSU2LR`, `SPU1LR`, `ISOLR`, `ISOSZLR`) add the parity under the exchange of
+  the channels as a Z<sub>2</sub> factor: the multiplets of the added sites are
+  eigenstates of the exchange operator, so their numbers of electrons per channel are not
+  definite (the on-site energies use their expectation values, the two channels being
+  equal). Doublet and triplet operators must have even parity.
   `SU2Shell::Shell` in `c++/su2_shell.hpp` builds the multiplets for any number of
   channels and computes the coefficients for each (iso)spin of a new subspace as sums of
   products of Clebsch-Gordan coefficients, with the operators of the previous sites in
   their Wigner-Eckart form; they are cached per (iso)spin (`c++/symmetry/su2-tables.hpp`).
   `test/unit/symmetry/su2_shell.cpp` checks them against the Mathematica tables in
-  `c++/symmetry/coefnew/{qs,spsu2,iso,iso2,isosz}`, which it includes and evaluates:
-  entry by entry for one and two channels, up to the phases of the multiplets (the
-  Mathematica basis orders the two electrons of a doubly occupied channel differently);
-  for three and four channels, where degenerate multiplets make the basis non-unique,
-  through the combinations and, in `test/unit/recalc`, the QS triplet coefficients
-  against an independent Clebsch-Gordan sum.
+  `c++/symmetry/coefnew` (`qs`, `spsu2`, `iso`, `iso2`, `isosz`, and the LR types),
+  which it includes and evaluates: entry by entry for one and two channels, up to the
+  phases of the multiplets (the Mathematica basis orders the two electrons of a doubly
+  occupied channel differently); for three and four channels, where degenerate
+  multiplets make the basis non-unique, through the combinations and, in
+  `test/unit/recalc`, the QS triplet coefficients against an independent Clebsch-Gordan
+  sum. The Mathematica doublet tables of `ISOLR` lacked the fermionic sign of the added
+  sites, which made its doublet spectral functions wrong (`conv_lr_2ch_*`).
 - All other types use tables generated with Mathematica (`c++/symmetry/coefnew`,
   driven by `nrgcoef.m`) for each supported number of channels. The Hamiltonian tables
   (`*-offdiag.dat`, `*-diag.dat`, ...) and the tables of global operators are sequences
@@ -276,5 +283,5 @@ of spin down those differing by $-1$ (`check_SPIN`); they are written as `-u` an
 The other abelian types (`NONE`, `P`, `U1`, `SPU1`, `QSZ4`, `SPZ4`) differ only in the quantum numbers of the shell
 states. The non-abelian types (`QS`, `SPSU2`, ...) label multiplets instead of states; their coefficients contain the
 Clebsch-Gordan factors of the coupling of the multiplets of the added sites to those of the previous step. For `QS`,
-`SPSU2`, `ISO`, `ISO2`, and `ISOSZ` they are computed at run time (`c++/su2_shell.hpp`), for the other non-abelian
-types they come from the Mathematica tables in `c++/symmetry/coefnew`.
+`SPSU2`, `ISO`, `ISO2`, `ISOSZ`, and the LR types except `ISO2LR` they are computed at run time
+(`c++/su2_shell.hpp`), for the other non-abelian types they come from the Mathematica tables in `c++/symmetry/coefnew`.

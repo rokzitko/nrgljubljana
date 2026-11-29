@@ -21,6 +21,8 @@ columns and has a per-case reference. The groups fix the conventions described i
 | `conv_iso_2ch_*` | QS, ISO | Particle-hole symmetric Anderson impurity coupled to two channels with different hybridizations (`model.m`); `A_d` spectral function | QS |
 | `conv_iso2_2ch_*` | QS, ISO2 | Two particle-hole symmetric Anderson impurities in series between two channels (`model.m`, the impurities on opposite sublattices); `A_d` spectral function | QS |
 | `conv_isosz_2ch_*`, `conv_isosz_3ch_*` | QSZ, ISOSZ | Particle-hole symmetric Anderson impurity in a field `B`, coupled to two (three) channels (`model.m`); spin-resolved `A_d` spectral functions | QSZ |
+| `conv_lr_2ch_*` | QS, ISO, ISOLR, QSLR | Particle-hole symmetric Anderson impurity between two equal channels (`model.m`, `lrchain`); `A_d` spectral function | QS |
+| `conv_lr_field_2ch_*` | QSZ, ISOSZ, ISOSZLR, QSZLR | As `conv_lr_2ch_*` in a field `B`; spin-resolved `A_d` spectral functions | QSZ |
 | `conv_substeps_sc_2ch_*` | SPSU2, SPU1 | As `conv_substeps_2ch_*` with SC baths, `bcsgap=0.1`; agrees with ordinary NRG (`substeps=false`), since nothing is truncated | SPSU2 |
 | `conv_polarized_substeps_2ch_*` | QSZ (`QSZref`: without substeps); QSZ, U1, SPU1, QSZ4, SPZ4, P, NONE (with substeps) | Two-channel SIAM with a different hybridization for each channel and spin, `polarized=true`, impurity field | QSZ without substeps |
 | `conv_globalop_1ch_*` | QSZ, U1, QSZ4 | SIAM with a local field (`siamB.m`), global operator `SZtot` (`modeloperators.m`) | QSZ |
@@ -52,7 +54,8 @@ What the groups check:
   two files share the reference data. `custom` and `customfdm` contain $\langle S_x\rangle$ only for `P` and `U1`
   and therefore have per-case references in these groups.
 - **Fermion sign in operator recalculation.** A fermionic operator of the previous sites acquires the sign
-  (-1)^n of the occupation n of the added site. The P doublet tables generated with Mathematica lacked this sign.
+  (-1)^n of the occupation n of the added site. The P and ISOLR doublet tables generated with Mathematica lacked
+  this sign; for ISOLR this made the `A_d` spectral function wrong (`conv_lr_2ch_*`).
 - **Spin labels of the U1 hopping.** U1 stores f^dag_up in block 0 and f^dag_down in block 1 of `<||f||>`. Without
   spin polarization the previous code paired these blocks with the opposite spin of the added site, which is a
   spin relabeling of the bath sites: impurity quantities were unaffected, but the bath part of global operators such
@@ -82,11 +85,11 @@ ctest --test-dir build -L '^conventions$' --output-on-failure --no-tests=error
 The `data` files were generated with `nrginit` from each case's `param` and Mathematica files (`customoperators.m` for
 the two-channel pairing cases, which defines the isospin operators `Ix_f1`, `Iy_f1` of the second channel; the model
 `siamB.m` and `modeloperators.m` for the global-operator cases; `model.m` and the chain tables `xi*.dat`, `zeta*.dat`,
-`xiR*.dat`, `zetaR*.dat` (`tri=manual`) for `conv_rungs_*`; `model.m` for `conv_iso_2ch_*`, `conv_iso2_2ch_*`, and
-`conv_isosz_*` (which set the sublattice `nnop` of the impurities explicitly: `def2ch` places `d[]` on the sublattice of
-the first chain sites) and for the three-channel doublet cases, with `modeloperators.m` (impurity spin `SZdz`) for
-`conv_spinresolved_3ch_*`). For the `conv_pairing_kappa_*` cases, the Wilson-chain blocks are then replaced by
-`coefficients`. To regenerate (requires Mathematica):
+`xiR*.dat`, `zetaR*.dat` (`tri=manual`) for `conv_rungs_*`; `model.m` for `conv_iso_2ch_*`, `conv_iso2_2ch_*`,
+`conv_isosz_*`, `conv_lr_2ch_*`, and `conv_lr_field_2ch_*` (which set the sublattice `nnop` of the impurities
+explicitly: `def2ch` places `d[]` on the sublattice of the first chain sites) and for the three-channel doublet cases,
+with `modeloperators.m` (impurity spin `SZdz`) for `conv_spinresolved_3ch_*`). For the `conv_pairing_kappa_*` cases, the
+Wilson-chain blocks are then replaced by `coefficients`. To regenerate (requires Mathematica):
 
 ```sh
 test/c++sym_conventions/generate            # all cases
