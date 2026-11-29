@@ -135,8 +135,8 @@ The number of channels supported by the solver depends on the symmetry type:
 
 | Channels | Symmetry types |
 | --- | --- |
-| any | `NONE`, `P`, `U1`, `QSZ`, `SPU1`, `QSZ4`, `SPZ4`, `QS` (coefficient tables generated at run time; `nrginit` provides up to five channels; without `substeps`, each step adds 4^K states) |
-| 1–3 | `SPSU2`, `ISO`, `SL` |
+| any | `NONE`, `P`, `U1`, `QSZ`, `SPU1`, `QSZ4`, `SPZ4`, `QS`, `SPSU2` (coefficient tables generated at run time; `nrginit` provides up to five channels; without `substeps`, each step adds 4^K states) |
+| 1–3 | `ISO`, `SL` |
 | 1–2 | `ISO2`, `ISOSZ`, `SPU1LR`, `SU2` |
 | 2 | `PP`, `DBLQSZ`, `DBLSU2`, `DBLISOSZ`, `ISOLR`, `ISO2LR`, `ISOSZLR`, `QSLR`, `QSZLR`, `SPSU2LR` |
 | 3 | `QST`, `QSTZ`, `QSZTZ`, `QJ`, `QSC3`, `SPSU2C3`, `SPSU2T`, `SL3` |

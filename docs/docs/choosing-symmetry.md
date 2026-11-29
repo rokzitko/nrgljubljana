@@ -36,7 +36,7 @@ The superconducting types do not conserve charge; their pairing term is describe
 | `ISO` | `II`, `SS` | 1–3 |  |  |  |  |  | `SYM_MORE` |
 | `ISO2` | `II`, `SS` | 1–2 |  |  |  |  |  | `SYM_MORE` |
 | `ISOSZ` | `II`, `SSZ` | 1–2 |  |  |  | yes |  | `SYM_MORE` |
-| `SPSU2` | `SS` | 1–3 | yes |  | yes |  |  | `SYM_MORE` |
+| `SPSU2` | `SS` | ≥1 | yes |  | yes |  |  | `SYM_MORE` |
 | `SPU1` | `SSZ` | ≥1 | yes | yes | yes | yes |  | `SYM_MORE` |
 | `DBLQSZ` | `Q1`, `Q2`, `SSZ` | 2 |  |  |  | yes |  | `SYM_ALL` |
 | `DBLSU2` | `II1`, `II2` | 2 |  |  |  |  |  | `SYM_ALL` |

@@ -17,7 +17,8 @@ columns and has a per-case reference. The groups fix the conventions described i
 | `conv_3ch_*` | QS, QSZ, U1, SPU1, QSZ4, SPZ4, P | Three clean chains, particle-hole asymmetric bath | QS |
 | `conv_pairing_3ch_*` | SPSU2, SPU1, SPZ4 | Three clean SC chains, `bcsgap=0.1+0.1i` | SPSU2 |
 | `conv_doublet_1ch_*` | NONE, P | SIAM, spectral function of the doublet operator `A_d_1` | NONE |
-| `conv_substeps_2ch_*` | QS, QSZ, U1, SPU1, QSZ4, SPZ4, P, NONE | Two-channel SIAM, interleaved diagonalization (`substeps=true`), particle-hole asymmetric bath | QS |
+| `conv_substeps_2ch_*` | QS, QSZ, U1, SPSU2, SPU1, QSZ4, SPZ4, P, NONE | Two-channel SIAM, interleaved diagonalization (`substeps=true`), particle-hole asymmetric bath | QS |
+| `conv_substeps_sc_2ch_*` | SPSU2, SPU1 | As `conv_substeps_2ch_*` with SC baths, `bcsgap=0.1`; agrees with ordinary NRG (`substeps=false`), since nothing is truncated | SPSU2 |
 | `conv_polarized_substeps_2ch_*` | QSZ (`QSZref`: without substeps); QSZ, U1, SPU1, QSZ4, SPZ4, P, NONE (with substeps) | Two-channel SIAM with a different hybridization for each channel and spin, `polarized=true`, impurity field | QSZ without substeps |
 | `conv_globalop_1ch_*` | QSZ, U1, QSZ4 | SIAM with a local field (`siamB.m`), global operator `SZtot` (`modeloperators.m`) | QSZ |
 | `conv_aniso_sc_1ch_*` | P, SPZ4 | Spin-1 Kondo impurity (`variant=ANISONEW`) with $D$, $E$, and $B$ in a SC bath; correlator of $S_x$ | P |
@@ -32,9 +33,10 @@ columns and has a per-case reference. The groups fix the conventions described i
 
 What the groups check:
 
-- **Channel number.** The coefficient tables of NONE, P, U1, QSZ, SPU1, QSZ4, and SPZ4 are generated at run time for any number
-  of channels (`c++/abelian_shell.hpp`); for three channels they are compared with QS and SPSU2, whose tables are
-  still the Mathematica-generated ones. The NONE cases with three channels are omitted for their run time.
+- **Channel number.** The coefficient tables of NONE, P, U1, QSZ, SPU1, QSZ4, and SPZ4 (`c++/abelian_shell.hpp`) and
+  of QS and SPSU2 (`c++/su2_shell.hpp`) are generated at run time for any number of channels; the three-channel
+  groups compare the abelian and the SU(2) constructions. The NONE cases with three channels are omitted for their
+  run time.
 - **Interleaved diagonalization.** With `substeps=true` one channel is added per step; the coefficient tables are
   those of a one-channel shell, applied to the active channel. Without truncation, the last step of interleaved and
   ordinary NRG diagonalizes the same Hamiltonian, so the FDM results agree exactly; `conv_polarized_substeps_2ch_*`

@@ -79,8 +79,11 @@ conv_substeps_2ch_P
 conv_substeps_2ch_QS
 conv_substeps_2ch_QSZ
 conv_substeps_2ch_QSZ4
+conv_substeps_2ch_SPSU2
 conv_substeps_2ch_SPU1
 conv_substeps_2ch_SPZ4
 conv_substeps_2ch_U1
+conv_substeps_sc_2ch_SPSU2
+conv_substeps_sc_2ch_SPU1
 conv_unpolarized_1ch_P
 conv_unpolarized_1ch_QS

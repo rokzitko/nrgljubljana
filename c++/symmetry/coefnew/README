@@ -6,9 +6,9 @@ tables are rows included in c++/symmetry/nrg-recalc-*.hpp.
 Exception: the tables of none, p, u1, qsz, and spu1 are no longer compiled. For these
 symmetry types the tables are generated at run time for any number of channels
 (c++/abelian_shell.hpp). They are kept as the reference for
-test/unit/symmetry/abelian_shell.cpp. The tables of qs are not compiled either: QS
-generates its tables at run time (c++/su2_shell.hpp); they are the reference for
-test/unit/symmetry/su2_shell.cpp.
+test/unit/symmetry/abelian_shell.cpp. The tables of qs and spsu2 are not compiled
+either: QS and SPSU2 generate their tables at run time (c++/su2_shell.hpp); they are
+the reference for test/unit/symmetry/su2_shell.cpp.
 
 This version has been cleaned up (somewhat) and tested to run correctly with 
 Mathematica 13.1 in May 2023.

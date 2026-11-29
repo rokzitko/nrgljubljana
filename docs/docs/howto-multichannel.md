@@ -30,8 +30,8 @@ set per channel with `bcsgap1`, `bcsgap2`, ... (see [Superconducting baths](howt
 
 Each NRG step adds one site of every channel, $4^K$ states, so the number of states before truncation is
 $4^K$ times the number kept. The table in [Choosing a symmetry type](choosing-symmetry.md#capabilities) lists the
-supported numbers of channels. `NONE`, `P`, `U1`, `QSZ`, `SPU1`, `QSZ4`, `SPZ4`, and `QS` support any number, the
-other types those for which coefficient tables exist (e.g. `SPSU2` up to 3).
+supported numbers of channels. `NONE`, `P`, `U1`, `QSZ`, `SPU1`, `QSZ4`, `SPZ4`, `QS`, and `SPSU2` support any
+number, the other types those for which coefficient tables exist (e.g. `ISO` up to 3).
 
 Symmetries between the channels reduce the cost further:
 
@@ -46,7 +46,8 @@ With `substeps=true` (interleaved NRG), each step adds one site of one channel, 
 added, and the number of steps is multiplied by $K$. The channels may have different Wilson-chain coefficients. It
 is supported by `QS`, `QSZ`, `SPSU2`, `SPU1`, `QSZ4`, `SPZ4`, `P`, `NONE`, and `U1`, also with `polarized=true`, but
 not together with `rungs` or `pol2x2`. `test/c++sym_conventions/conv_substeps_2ch_*` compares it across symmetry
-types, and `conv_polarized_substeps_2ch_*` against ordinary NRG.
+types (`conv_substeps_sc_2ch_*` with superconducting baths), and `conv_polarized_substeps_2ch_*` against ordinary
+NRG.
 
 ## Channel Mixing
 
