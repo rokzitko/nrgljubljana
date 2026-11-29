@@ -144,18 +144,19 @@ TEST(QstzTransfer, NamedRecalcBothSpinSigns) {
         EXPECT_TRUE(op.at(key) == reference) << ket;
       }
       if (support & bit) {
-        EXPECT_EQ(reference(0, 0), 10.0*d + ket.get("SS")) << ket;
+        // the coefficients of the runtime tables are products of Clebsch-Gordan coefficients (1 up to rounding)
+        EXPECT_NEAR(reference(0, 0), 10.0*d + ket.get("SS"), 1e-12) << ket;
       } else {
         EXPECT_TRUE((reference.array() == 0.0).all()) << ket;
       }
     }
     // This same sector pair had an explicit zero in the seed, but another ancestor feeds it now.
     if (support & 4u) {
-      EXPECT_EQ(op.at(accidental_zero)(0, 0), 15.0);
+      EXPECT_NEAR(op.at(accidental_zero)(0, 0), 15.0, 1e-12);
     }
     // Probe has only +1 support. Both spin branches survive, even the one that is still zero.
     EXPECT_EQ(probe.size(), mode && std::string_view(mode) == "1" && !h5ops ? 2u : 6u);
-    EXPECT_EQ(probe.at({bra, Invar(0, 3, -1)})(0, 0), 9.0);
+    EXPECT_NEAR(probe.at({bra, Invar(0, 3, -1)})(0, 0), 9.0, 1e-12);
     EXPECT_TRUE((probe.at(accidental_zero).array() == 0.0).all());
     if (h5ops) {
       H5Easy::File file(P.workdir->get() + "/ops.h5", H5Easy::File::Overwrite);

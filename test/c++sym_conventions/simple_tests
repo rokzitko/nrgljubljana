@@ -32,6 +32,8 @@ conv_lr_field_2ch_ISOSZ
 conv_lr_field_2ch_ISOSZLR
 conv_lr_field_2ch_QSZ
 conv_lr_field_2ch_QSZLR
+conv_orbital_3ch_QST
+conv_orbital_3ch_QSTZ
 conv_pairing_1ch_NONE
 conv_pairing_1ch_P
 conv_pairing_1ch_SPSU2

@@ -1282,7 +1282,7 @@ std::vector<std::string> isolr_compare(const bool sz, const std::array<SU2Shell:
 SU2Shell::Shell qszlr_shell() {
   AbelianShell::Operator twosz;
   for (std::size_t ch = 0; ch < 2; ++ch) twosz = twosz + 2.0 * AbelianShell::spinz(ch);
-  return SU2Shell::Shell(2, SU2Shell::Spec{{}, {twosz}, true, true, true, {}});
+  return SU2Shell::Shell(2, SU2Shell::Spec{{}, {twosz}, true, true, true, {}, true, {}});
 }
 
 QslrTables qszlr_math() {
@@ -1355,7 +1355,7 @@ std::vector<std::string> qszlr_compare(const SU2Shell::Shell &shell, const QslrT
 SU2Shell::Shell spu1lr_shell(const std::size_t K) {
   AbelianShell::Operator twosz;
   for (std::size_t ch = 0; ch < K; ++ch) twosz = twosz + 2.0 * AbelianShell::spinz(ch);
-  return SU2Shell::Shell(K, SU2Shell::Spec{{}, {twosz}, false, true, true, {}});
+  return SU2Shell::Shell(K, SU2Shell::Spec{{}, {twosz}, false, true, true, {}, true, {}});
 }
 
 QslrTables spu1lr_math(const std::size_t K) {
@@ -1926,7 +1926,7 @@ std::vector<std::string> dblisosz_compare(const std::array<SU2Shell::Shell, 2> &
 // DBLQSZ: charges of the two channels and S_z (three U(1) factors).
 SU2Shell::Shell dblqsz_shell() {
   using namespace AbelianShell;
-  return SU2Shell::Shell(2, SU2Shell::Spec{{}, {charge(0), charge(1), 2.0 * (spinz(0) + spinz(1))}, false, true, false, {}});
+  return SU2Shell::Shell(2, SU2Shell::Spec{{}, {charge(0), charge(1), 2.0 * (spinz(0) + spinz(1))}, false, true, false, {}, true, {}});
 }
 
 std::vector<std::string> dblqsz_compare(const SU2Shell::Shell &shell, const QslrTables &t, const std::vector<std::size_t> &perm) {
@@ -2170,4 +2170,45 @@ TEST(SU2Shell, DBLQSZ) {
   const auto mm = math_multiplets(t.QN, shell.size(), [](const Invar &) { return 1; });
   search_assignment(shell, t.In, mm, [&t](const std::size_t i) { return qns(t.QN[i]); }, [&](const std::size_t i) { return qns(shell.qn(i)); },
                     [&](const std::vector<std::size_t> &perm) { return dblqsz_compare(shell, t, perm); });
+}
+
+// QSTZ and QSZTZ (three channels with orbital charges +1, 0, -1): same combinations (In, QN) as the Mathematica tables.
+// Degenerate multiplets make the basis non-unique; the coefficients are checked by test/unit/recalc (QSTZ triplets)
+// and the convention tests (conv_doublet_3ch_QSTZ1, conv_spinresolved_3ch_QSZTZ*).
+TEST(SU2Shell, QSTZ_QSZTZ_combinations) {
+  using namespace AbelianShell;
+  auto qstz = SU2Shell::spin_spec(3, true);
+  qstz.abelian = {number(0) + (-1.0) * number(2)};
+  const SU2Shell::Shell shells[2] = {SU2Shell::Shell(3, qstz),
+                                     SU2Shell::Shell(3, SU2Shell::Spec{{}, {2.0 * (spinz(0) + spinz(1) + spinz(2)), number(0) + (-1.0) * number(2)}, true, true, false, {}, true, {}})};
+  for (int k = 0; k < 2; ++k) {
+    std::vector<Invar> In(65), QN(65);
+    if (k == 0) {
+#include "qstz/qstz-In2.dat"
+#include "qstz/qstz-QN.dat"
+    } else {
+#include "qsztz/qsztz-In2.dat"
+#include "qsztz/qsztz-QN.dat"
+    }
+    std::multiset<std::pair<std::vector<int>, std::vector<int>>> math, runtime;
+    for (std::size_t i = 1; i <= 64; ++i) {
+      math.insert({qns(In[i]), qns(QN[i])});
+      runtime.insert({qns(shells[k].in(i)), qns(shells[k].qn(i))});
+    }
+    EXPECT_EQ(math, runtime) << (k == 0 ? "QSTZ" : "QSZTZ");
+  }
+}
+
+// QST (orbital SU(2) of three channels, label T): same combinations (In, QN) as the Mathematica tables.
+TEST(SU2Shell, QST_combinations) {
+  const SU2Shell::Shell shell(3, SU2Shell::Orbital::spec(true));
+  std::vector<Invar> In(65), QN(65);
+#include "qst/qst-In2.dat"
+#include "qst/qst-QN.dat"
+  std::multiset<std::pair<std::vector<int>, std::vector<int>>> math, runtime;
+  for (std::size_t i = 1; i <= 64; ++i) {
+    math.insert({qns(In[i]), qns(QN[i])});
+    runtime.insert({qns(shell.in(i)), qns(shell.qn(i))});
+  }
+  EXPECT_EQ(math, runtime);
 }

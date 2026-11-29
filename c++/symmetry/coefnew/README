@@ -7,7 +7,7 @@ Exception: the tables of none, p, pp, u1, qsz, and spu1 are no longer compiled. 
 these symmetry types the tables are generated at run time (c++/abelian_shell.hpp). They
 are kept as the reference for test/unit/symmetry/abelian_shell.cpp. The tables of qs,
 spsu2, iso, iso2, isosz, su2, dblsu2, dblisosz, dblqsz, qslr, qszlr, spsu2lr, spu1lr,
-isolr, and isoszlr are not compiled either: these symmetry types generate their tables
+isolr, isoszlr, qst, qstz, and qsztz are not compiled either: these symmetry types generate their tables
 at run time (c++/su2_shell.hpp); they are the reference for
 test/unit/symmetry/su2_shell.cpp.
 

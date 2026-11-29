@@ -1,0 +1,11 @@
+[param]
+symtype=QST
+model=model.m
+discretization=Z
+Lambda=3.0
+Nmax=2
+keep=1000000
+keepenergy=1000
+keepmin=0
+T=0.1
+fdmexpv=true

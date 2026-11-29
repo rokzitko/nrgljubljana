@@ -62,13 +62,18 @@ std::vector<Recalc<double>> triplet_table(const bool qstz, const int ss1, const 
   };
 }
 
-// Combinations of the Mathematica tables for QS with three channels (QS itself uses the runtime tables of SU2Shell,
+// Combinations of the Mathematica tables for QS or QSTZ with three channels (both use the runtime tables of SU2Shell,
 // whose combinations are ordered differently)
 struct MathCombinations {
   std::vector<Invar> In, QN;
-  MathCombinations() : In(65), QN(65) {
+  explicit MathCombinations(const bool qstz = false) : In(65), QN(65) {
+    if (qstz) {
+#include "qstz/qstz-In2.dat"
+#include "qstz/qstz-QN.dat"
+    } else {
 #include "qs/qs-3ch-In2.dat"
 #include "qs/qs-3ch-QN.dat"
+    }
   }
   [[nodiscard]] Invar ancestor(const Invar &I, const size_t i) const { auto a = I; a.combine(In.at(i)); return a; } // i: 1-based
 };
@@ -105,9 +110,9 @@ double triplet_cg_sum(const int s, const int sp, const int j, const int jp, cons
 void check_triplet_coefficients(const bool qstz) {
   Params P;
   const auto Sym = set_symmetry<double>(P, qstz ? "QSTZ" : "QS", 3);
-  const MathCombinations math;
-  const auto ancestor = [&](const Invar &I, const size_t i1) { return qstz ? Sym->ancestor(I, i1-1) : math.ancestor(I, i1); };
-  const auto local_qn = [&](const size_t i1) { return qstz ? Sym->QN_subspace(i1-1) : math.QN.at(i1); };
+  const MathCombinations math(qstz);
+  const auto ancestor = [&](const Invar &I, const size_t i1) { return math.ancestor(I, i1); };
+  const auto local_qn = [&](const size_t i1) { return math.QN.at(i1); };
   for (int ss1 = 1; ss1 <= 21; ++ss1)
     for (const int branch : {0, 1, -1}) {
       const int s = ss1-1, sp = s+2*branch;
@@ -197,16 +202,21 @@ void check_triplet_recalc_impl(const TripletEndpoint &e, const bool qstz, const 
   EXPECT_NEAR(std::abs(block(substruct.at(I1).offset(e.i1-1), substruct.at(Ip).offset(e.ip-1)) - factor*amplitude), 0.0, 1e-12);
 }
 
-// QS: the endpoints are given as combinations of the Mathematica tables; they are mapped to the runtime combinations.
+// The endpoints are given as combinations of the Mathematica tables; they are mapped to the runtime combinations.
+SU2Shell::Shell runtime_shell(const bool qstz) {
+  auto spec = SU2Shell::spin_spec(3, true);
+  if (qstz) spec.abelian = {AbelianShell::number(0) + (-1.0) * AbelianShell::number(2)};
+  return SU2Shell::Shell(3, spec);
+}
+
 template<typename Scalar>
 void check_triplet_recalc(const TripletEndpoint &e, const Scalar amplitude) {
-  if (e.qstz) return check_triplet_recalc_impl(e, true, amplitude);
-  const auto [i1, ip] = runtime_pair(SU2Shell::Shell(3), MathCombinations{}, e.i1, e.ip);
+  const auto [i1, ip] = runtime_pair(runtime_shell(e.qstz), MathCombinations(e.qstz), e.i1, e.ip);
   ASSERT_GT(i1, 0u);
   auto mapped = e;
   mapped.i1 = i1;
   mapped.ip = ip;
-  check_triplet_recalc_impl(mapped, false, amplitude);
+  check_triplet_recalc_impl(mapped, e.qstz, amplitude);
 }
 
 TEST(recalc, QSTZ_triplet_coefficients) { check_triplet_coefficients(true); }

@@ -95,6 +95,9 @@ struct Spec {
   bool mirror = false;                         // Z2 mirror parity (channels ch <-> K-1-ch) as the last factor
   std::vector<AbelianShell::Operator> sectors; // diagonal operators that only select the basis of degenerate multiplets
                                                // (eigenstates of these operators; not quantum numbers)
+  bool channel_sectors = true;                 // multiplets with definite occupations (or parities) of each channel;
+                                               // otherwise only of the total (SU(2) factors that mix the channels)
+  std::vector<bool> integer_labels;            // SU(2) factor g labelled by j and J'-J (not 2j+1 and 2(J'-J)), e.g. T
 };
 
 // Spin SU(2) of K channels, with (QS) or without (SPSU2) the charge label
@@ -104,7 +107,7 @@ inline Spec spin_spec(const std::size_t K, const bool charge) {
     spin.raise = spin.raise + AbelianShell::spinplus(ch);
     spin.z = spin.z + AbelianShell::spinz(ch);
   }
-  return {{spin}, {}, charge, true, false, {}};
+  return {{spin}, {}, charge, true, false, {}, true, {}};
 }
 
 // Multiplet of the added sites: 2j (SU(2)) or the charge (U(1)) per factor, electrons in each channel (or their
@@ -114,7 +117,8 @@ struct Multiplet {
   int q = 0;              // charge n - K (exact occupations)
   int n = 0;              // number of electrons (exact occupations)
   int parity = 0;         // fermion parity of the states
-  std::vector<int> occ;   // electrons (or their parities) in each channel (with mirror: of one of the two patterns)
+  std::vector<int> occ;   // electrons (or their parities) in each channel (with mirror: of one of the two patterns;
+                          // without channel sectors: not defined)
   std::vector<double> nexp; // expectation values of the numbers of electrons in each channel
   Qn twoj{};
   Qn dims{1, 1, 1};       // number of states per factor
@@ -204,21 +208,29 @@ class Shell {
      const auto occupation = [&](const State s, const std::size_t ch) { return nr_electrons(s, ch) % int(base); };
      std::vector<int> pattern(K, 0);
      std::size_t codes = 1;
-     for (std::size_t ch = 0; ch < K; ++ch) codes *= base;
+     if (spec.channel_sectors)
+       for (std::size_t ch = 0; ch < K; ++ch) codes *= base;
+     else
+       codes = spec.exact_occupation ? 2 * K + 1 : 2; // total number of electrons or its parity
      std::vector<std::vector<::Eigen::VectorXd>> states_of;
      for (std::size_t code = 0; code < codes; ++code) {
-       std::size_t c = code;
-       for (std::size_t ch = 0; ch < K; ++ch) { pattern[ch] = int(c % base); c /= base; }
-       const std::vector<int> reversed(pattern.rbegin(), pattern.rend());
-       if (spec.mirror && reversed < pattern) continue; // the sector of the mirror pattern
        std::vector<State> sector;
-       for (State s = 0; s < dim; ++s) {
-         bool ok = true, okr = spec.mirror;
-         for (std::size_t ch = 0; ch < K; ++ch) {
-           ok = ok && occupation(s, ch) == pattern[ch];
-           okr = okr && occupation(s, ch) == reversed[ch];
+       if (spec.channel_sectors) {
+         std::size_t c = code;
+         for (std::size_t ch = 0; ch < K; ++ch) { pattern[ch] = int(c % base); c /= base; }
+         const std::vector<int> reversed(pattern.rbegin(), pattern.rend());
+         if (spec.mirror && reversed < pattern) continue; // the sector of the mirror pattern
+         for (State s = 0; s < dim; ++s) {
+           bool ok = true, okr = spec.mirror;
+           for (std::size_t ch = 0; ch < K; ++ch) {
+             ok = ok && occupation(s, ch) == pattern[ch];
+             okr = okr && occupation(s, ch) == reversed[ch];
+           }
+           if (ok || okr) sector.push_back(s);
          }
-         if (ok || okr) sector.push_back(s);
+       } else {
+         for (State s = 0; s < dim; ++s)
+           if (std::size_t(nr_electrons(s)) % (spec.exact_occupation ? 2 * K + 1 : 2) == code) sector.push_back(s);
        }
        std::set<std::pair<Qn, std::vector<long>>, std::greater<>> tops; // quantum numbers of the highest weights (decreasing)
        for (const auto s : sector) {
@@ -266,7 +278,7 @@ class Shell {
              mu.nexp.push_back(nch / hw.squaredNorm());
            }
            if (spec.exact_occupation) {
-             mu.n = int(std::accumulate(pattern.begin(), pattern.end(), 0));
+             mu.n = nr_electrons(basis.front());
              mu.q = mu.n - int(K);
            }
            std::vector<::Eigen::VectorXd> states{hw.normalized()};
@@ -335,8 +347,9 @@ class Shell {
        std::vector<int> in, qn;
        if (spec.charge) { in.push_back(-m.q); qn.push_back(m.q); }
        for (std::size_t f = 0; f < F; ++f) {
-         in.push_back(c.td[f]);
-         qn.push_back(kind_[f] == Kind::SU2 ? m.twoj[f] + 1 : m.twoj[f]);
+         const bool integer = f < spec.integer_labels.size() && spec.integer_labels[f];
+         in.push_back(integer ? c.td[f] / 2 : c.td[f]);
+         qn.push_back(kind_[f] != Kind::SU2 ? m.twoj[f] : integer ? m.twoj[f] / 2 : m.twoj[f] + 1);
        }
        in_.push_back(make_invar(in));
        qn_.push_back(make_invar(qn));
@@ -679,7 +692,7 @@ namespace ISO {
     spin.raise = spin.raise + AbelianShell::spinplus(ch);
     spin.z = spin.z + AbelianShell::spinz(ch);
   }
-  return {{isospin, spin}, {}, false, false, false, {}};
+  return {{isospin, spin}, {}, false, false, false, {}, true, {}};
 }
 
 // ISOSZ: SU(2) isospin x U(1) 2S_z (the second factor); the functions below apply unchanged, with the spin
@@ -692,7 +705,7 @@ namespace ISO {
     isospin.z = isospin.z + AbelianShell::isospinz(ch);
     twosz = twosz + 2.0 * AbelianShell::spinz(ch);
   }
-  return {{isospin}, {twosz}, false, false, false, {}};
+  return {{isospin}, {twosz}, false, false, false, {}, true, {}};
 }
 
 // Terms of the hopping (see hop()) with the spin component ts of F (+1, -1; 0: both)
@@ -749,7 +762,7 @@ namespace ISO {
     isospin.z = isospin.z + AbelianShell::isospinz(ch);
     twosz = twosz + AbelianShell::spinz(ch);
   }
-  Spec spec{{isospin}, {}, false, false, false, {}};
+  Spec spec{{isospin}, {}, false, false, false, {}, true, {}};
   spec.sectors = {twosz}; // multiplets with definite S_z
   return spec;
 }
@@ -811,6 +824,53 @@ namespace ISO {
 }
 
 } // namespace ISO
+
+// QST, SPSU2T: three channels forming an orbital triplet (T = 1 per electron), with the orbital projections T_z = +1,
+// 0, -1 of channels 0, 1, 2 (as in nrginit). T_+ = sqrt(2) sum_s (c^dag_{0s} c_{1s} + c^dag_{1s} c_{2s}), so that
+// the creation operators c^dag_{ch,s} are the components (spin 2s, orbital 2 T_z) of a spin-1/2, orbital-1 tensor,
+// whose reduced matrix elements <||f||> are stored in block 0 of channel 0 (nrginit: f[CR, T_z, spin]).
+namespace Orbital {
+
+inline constexpr std::array<int, 3> tz{1, 0, -1};
+
+[[nodiscard]] inline Spec spec(const bool charge) {
+  Group spin, orbital;
+  for (std::size_t ch = 0; ch < 3; ++ch) {
+    spin.raise = spin.raise + AbelianShell::spinplus(ch);
+    spin.z = spin.z + AbelianShell::spinz(ch);
+  }
+  for (const auto s : AbelianShell::both_spins) {
+    orbital.raise = orbital.raise + std::sqrt(2.0) * (AbelianShell::product(AbelianShell::cdag(0, s), AbelianShell::c(1, s))
+                                                      + AbelianShell::product(AbelianShell::cdag(1, s), AbelianShell::c(2, s)));
+  }
+  orbital.z = AbelianShell::number(0) + (-1.0) * AbelianShell::number(2);
+  Spec sp{{spin, orbital}, {}, charge, true, false, {}, false, {false, true}};
+  return sp;
+}
+
+// Hopping sum_{ch,s} f^dag_{N,ch,s} f_{N+1,ch,s} (all channels); the operator of the previous sites has rank (1/2, 1)
+[[nodiscard]] inline std::vector<Term> hop_terms(const Shell &shell) {
+  using AbelianShell::Spin;
+  std::vector<Term> terms;
+  for (std::size_t ch = 0; ch < 3; ++ch) {
+    terms.push_back({Qn{1, 2 * tz[ch]}, 1.0, &shell.c(ch, Spin::up)});
+    terms.push_back({Qn{-1, 2 * tz[ch]}, 1.0, &shell.c(ch, Spin::down)});
+  }
+  return terms;
+}
+
+// Components of the creation operators of the added sites (rank (1/2, 1))
+[[nodiscard]] inline std::vector<Component> creation(const Shell &shell) {
+  using AbelianShell::Spin;
+  std::vector<Component> comps;
+  for (std::size_t ch = 0; ch < 3; ++ch) {
+    comps.push_back({Qn{1, 2 * tz[ch]}, shell.cdag(ch, Spin::up)});
+    comps.push_back({Qn{-1, 2 * tz[ch]}, shell.cdag(ch, Spin::down)});
+  }
+  return comps;
+}
+
+} // namespace Orbital
 
 } // namespace NRG::SU2Shell
 

@@ -23,6 +23,7 @@ columns and has a per-case reference. The groups fix the conventions described i
 | `conv_isosz_2ch_*`, `conv_isosz_3ch_*` | QSZ, ISOSZ | Particle-hole symmetric Anderson impurity in a field `B`, coupled to two (three) channels (`model.m`); spin-resolved `A_d` spectral functions | QSZ |
 | `conv_lr_2ch_*` | QS, ISO, ISOLR, QSLR | Particle-hole symmetric Anderson impurity between two equal channels (`model.m`, `lrchain`); `A_d` spectral function | QS |
 | `conv_lr_field_2ch_*` | QSZ, ISOSZ, ISOSZLR, QSZLR | As `conv_lr_2ch_*` in a field `B`; spin-resolved `A_d` spectral functions | QSZ |
+| `conv_orbital_3ch_*` | QSTZ, QST | Three equal clean channels with orbital charges $+1, 0, -1$ (`model.m`; QST: `QSTbasis.m`, `one_site_basis.dat`), two steps without truncation (QS gives the same results, but takes about ten minutes) | QSTZ |
 | `conv_substeps_sc_2ch_*` | SPSU2, SPU1 | As `conv_substeps_2ch_*` with SC baths, `bcsgap=0.1`; agrees with ordinary NRG (`substeps=false`), since nothing is truncated | SPSU2 |
 | `conv_polarized_substeps_2ch_*` | QSZ (`QSZref`: without substeps); QSZ, U1, SPU1, QSZ4, SPZ4, P, NONE (with substeps) | Two-channel SIAM with a different hybridization for each channel and spin, `polarized=true`, impurity field | QSZ without substeps |
 | `conv_globalop_1ch_*` | QSZ, U1, QSZ4 | SIAM with a local field (`siamB.m`), global operator `SZtot` (`modeloperators.m`) | QSZ |
@@ -87,9 +88,10 @@ the two-channel pairing cases, which defines the isospin operators `Ix_f1`, `Iy_
 `siamB.m` and `modeloperators.m` for the global-operator cases; `model.m` and the chain tables `xi*.dat`, `zeta*.dat`,
 `xiR*.dat`, `zetaR*.dat` (`tri=manual`) for `conv_rungs_*`; `model.m` for `conv_iso_2ch_*`, `conv_iso2_2ch_*`,
 `conv_isosz_*`, `conv_lr_2ch_*`, and `conv_lr_field_2ch_*` (which set the sublattice `nnop` of the impurities
-explicitly: `def2ch` places `d[]` on the sublattice of the first chain sites) and for the three-channel doublet cases,
-with `modeloperators.m` (impurity spin `SZdz`) for `conv_spinresolved_3ch_*`). For the `conv_pairing_kappa_*` cases, the
-Wilson-chain blocks are then replaced by `coefficients`. To regenerate (requires Mathematica):
+explicitly: `def2ch` places `d[]` on the sublattice of the first chain sites), for `conv_orbital_3ch_*` (with the QST
+basis files `QSTbasis.m` and `one_site_basis.dat`), and for the three-channel doublet cases, with `modeloperators.m`
+(impurity spin `SZdz`) for `conv_spinresolved_3ch_*`). For the `conv_pairing_kappa_*` cases, the Wilson-chain blocks are
+then replaced by `coefficients`. To regenerate (requires Mathematica):
 
 ```sh
 test/c++sym_conventions/generate            # all cases

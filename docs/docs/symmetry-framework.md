@@ -94,7 +94,13 @@ two sources:
   coefficients are computed for both parities of the site index; `ISO2` shifts the sites
   of the second channel by one. `SU2` (isospin only), `DBLSU2`, and `DBLISOSZ` (one
   isospin per channel) split the operator $f$ of each channel into isospinors of definite
-  spin component; `DBLQSZ` has only U(1) factors. The two-channel types with mirror
+  spin component; `DBLQSZ` has only U(1) factors. `QSTZ` and `QSZTZ` add the orbital
+  projection $T_z$ (channels with $T_z = +1, 0, -1$) as a U(1) factor; their three
+  channels share the Wilson-chain coefficients of channel 0, and the operator $f$ of all
+  three channels is one block of `<||f||>`, distinguished by the transfer of $T_z$. `QST`
+  replaces $T_z$ by the orbital SU(2) with $T_+ = \sqrt{2}\sum_\sigma (c^\dagger_{+1\sigma}
+  c_{0\sigma} + c^\dagger_{0\sigma} c_{-1\sigma})$, under which $f^\dagger$ is an orbital
+  triplet; its multiplets have definite total charge only. The two-channel types with mirror
   symmetry (`QSLR`,
   `QSZLR`, `SPSU2LR`, `SPU1LR`, `ISOLR`, `ISOSZLR`) add the parity under the exchange of
   the channels as a Z<sub>2</sub> factor: the multiplets of the added sites are
@@ -286,6 +292,6 @@ of spin down those differing by $-1$ (`check_SPIN`); they are written as `-u` an
 The other abelian types (`NONE`, `P`, `U1`, `SPU1`, `QSZ4`, `SPZ4`) differ only in the quantum numbers of the shell
 states. The non-abelian types (`QS`, `SPSU2`, ...) label multiplets instead of states; their coefficients contain the
 Clebsch-Gordan factors of the coupling of the multiplets of the added sites to those of the previous step. For `QS`,
-`SPSU2`, `ISO`, `ISO2`, `ISOSZ`, `SU2`, `DBLSU2`, `DBLISOSZ`, `DBLQSZ`, and the LR types except `ISO2LR` they are
-computed at run time (`c++/su2_shell.hpp`), for the other non-abelian types they come from the Mathematica tables in
+`SPSU2`, `ISO`, `ISO2`, `ISOSZ`, `SU2`, `DBLSU2`, `DBLISOSZ`, `DBLQSZ`, `QST`, `QSTZ`, `QSZTZ`, and the LR types except
+`ISO2LR` they are computed at run time (`c++/su2_shell.hpp`), for the other non-abelian types they come from the Mathematica tables in
 `c++/symmetry/coefnew`.
