@@ -13,7 +13,7 @@
 #include <vector>
 
 #include "table_terms.hpp"
-#include "su2_shell.hpp"
+#include "su2-tables.hpp"
 
 namespace NRG {
 
@@ -42,45 +42,28 @@ class SymmetrySPSU2 : public Symmetry<SC> {
      std::array<std::vector<SU2Shell::Row>, 2> doublet;                   // [Sp = S1+1/2, S1-1/2]
      std::array<std::vector<SU2Shell::Row>, 3> triplet;                   // [Sp = S1, S1+1, S1-1]
    };
-   mutable std::mutex cache_mutex;
-   mutable std::map<int, std::shared_ptr<const Coefficients>> cache;
+   SU2Shell::Cache<int, Coefficients> cache;
 
    const Coefficients &coefficients(const int twoS) const {
-     const std::lock_guard lock(cache_mutex);
-     auto &c = cache[twoS];
-     if (!c) {
-       auto n = std::make_shared<Coefficients>();
+     return cache.get(twoS, [&] {
+       Coefficients n;
        const auto K = shell->channels();
        for (std::size_t ch = 0; ch < K; ++ch) {
-         n->hop.push_back(shell->hop(ch, twoS));
-         n->anomalous.push_back(shell->anomalous(ch, twoS));
-         n->f.push_back({shell->recalc_f(ch, twoS, +1), shell->recalc_f(ch, twoS, -1)});
+         n.hop.push_back(shell->hop(ch, twoS));
+         n.anomalous.push_back(shell->anomalous(ch, twoS));
+         n.f.push_back({shell->recalc_f(ch, twoS, +1), shell->recalc_f(ch, twoS, -1)});
        }
-       n->doublet = {shell->recalc_tensor(1, twoS, twoS + 1, true), shell->recalc_tensor(1, twoS, twoS - 1, true)};
-       n->triplet = {shell->recalc_tensor(2, twoS, twoS, false), shell->recalc_tensor(2, twoS, twoS + 2, false),
-                     shell->recalc_tensor(2, twoS, twoS - 2, false)};
-       c = std::move(n);
-     }
-     return *c;
+       n.doublet = {shell->recalc_tensor(1, twoS, twoS + 1, true), shell->recalc_tensor(1, twoS, twoS - 1, true)};
+       n.triplet = {shell->recalc_tensor(2, twoS, twoS, false), shell->recalc_tensor(2, twoS, twoS + 2, false),
+                    shell->recalc_tensor(2, twoS, twoS - 2, false)};
+       return n;
+     });
    }
 
-   [[nodiscard]] Invar ancestor_of(const Invar &I, const std::size_t i) const {
-     auto anc = I;
-     anc.combine(shell->in(i));
-     return anc;
-   }
    [[nodiscard]] RecalcTable<SC> table(const std::vector<SU2Shell::Row> &rows, const Invar &I1, const Invar &Ip) const {
-     RecalcTable<SC> t;
-     t.reserve(rows.size());
-     for (const auto &r : rows) t.push_back({r.i1, r.ip, ancestor_of(I1, r.i1), ancestor_of(Ip, r.ip), coef_traits<SC>(r.factor)});
-     return t;
+     return SU2Shell::recalc_table<SC>(*shell, rows, I1, Ip);
    }
-   [[nodiscard]] static RecalcFTable<SC> ftable(const std::vector<SU2Shell::Row> &rows) {
-     RecalcFTable<SC> t;
-     t.reserve(rows.size());
-     for (const auto &r : rows) t.push_back({r.i1, r.ip, coef_traits<SC>(r.factor)});
-     return t;
-   }
+   [[nodiscard]] static RecalcFTable<SC> ftable(const std::vector<SU2Shell::Row> &rows) { return SU2Shell::recalc_ftable<SC>(rows); }
 
   public:
    using Matrix = typename traits<SC>::Matrix;

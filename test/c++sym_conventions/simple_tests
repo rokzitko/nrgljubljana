@@ -16,6 +16,10 @@ conv_doublet_3ch_QSTZ1
 conv_globalop_1ch_QSZ
 conv_globalop_1ch_QSZ4
 conv_globalop_1ch_U1
+conv_iso2_2ch_ISO2
+conv_iso2_2ch_QS
+conv_iso_2ch_ISO
+conv_iso_2ch_QS
 conv_pairing_1ch_NONE
 conv_pairing_1ch_P
 conv_pairing_1ch_SPSU2
