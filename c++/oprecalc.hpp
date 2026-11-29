@@ -92,7 +92,7 @@ class Oprecalc {
       nrglog('@', "recalculate_operators()");
       const auto section_timing = mt.time_it("recalc");
       std::unique_ptr<CudaRecalcScope<S>> cuda_recalc;
-      if (P_.mult == "cuda") {
+      if (P_.mult_backend() == MultBackend::cuda) {
         cuda_recalc = std::make_unique<CudaRecalcScope<S>>();
         for (const auto &diag_entry : diag) {
           const auto &eig = diag_entry.second;
@@ -274,7 +274,7 @@ void recalc_irreducible(const Step &step,
   const auto section_timing = mt.time_it("recalc f");
   if (!P.substeps) {
 #if NRG_ENABLE_CUDA
-    if (P.mult == "cuda") {
+    if (P.mult_backend() == MultBackend::cuda) {
       for (const bool cache_blocks : {true, false}) {
         try {
           CudaRecalcScope<S> scope;

@@ -35,6 +35,7 @@
 #include <fmt/format.h>
 
 #include "misc.hpp" // contains, from_string, is_stdout_redirected, parsing code
+#include "mult_backend.hpp"
 #include "workdir.hpp"
 #include "h5.hpp"
 #include "symmetry_traits.hpp"
@@ -642,8 +643,10 @@ class Params {
   bool keep_all_states_in_last_step() const noexcept { return lastall || (cfs_or_fdm_flags() && !lastalloverride); }
   bool need_rho() const noexcept { return cfs_flags() || dmnrg_flags(); }
   bool need_rhoFDM() const noexcept { return fdm_flags(); }
+  // Matrix-multiplication backend; validate() restricts mult to blas or cuda
+  [[nodiscard]] MultBackend mult_backend() const noexcept { return mult == "cuda" ? MultBackend::cuda : MultBackend::blas; }
   // Threads for parallel_tasks(); the CUDA recalculation backend is used from one thread
-  [[nodiscard]] size_t task_threads() const noexcept { return mult == "cuda" ? 1 : std::max<size_t>(1, taskth); }
+  [[nodiscard]] size_t task_threads() const noexcept { return mult_backend() == MultBackend::cuda ? 1 : std::max<size_t>(1, taskth); }
   bool do_recalc_kept(const RUNTYPE &runtype) const noexcept {   // kept: Recalculate using vectors kept after truncation
     return strategy == "kept" && !(cfs_or_fdm_flags() && runtype == RUNTYPE::DMNRG); 
   }

@@ -258,15 +258,14 @@ auto trace_contract(const M &A, const M &B, const size_t range) // Tr[AB]
 
 } // namespace
 
+#include "mult_backend.hpp"
 #include "numerics_Eigen.hpp"
 #include "numerics_CUDA.hpp"
 
 namespace NRG {
 
-// Matrix-multiplication backend selected by the 'mult' parameter. Resolve it once with mult_backend() rather than
-// comparing strings for every product.
-enum class MultBackend { blas, cuda };
-
+// Backend named by a 'mult' string, after checking that CUDA is available if requested. The solver uses
+// Params::mult_backend() instead and checks the CUDA request once at startup (nrg-general.hpp).
 [[nodiscard]] inline MultBackend mult_backend(const std::string &mult) {
   if (mult == "blas") return MultBackend::blas;
   if (mult == "cuda") {

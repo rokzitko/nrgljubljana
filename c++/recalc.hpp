@@ -102,7 +102,7 @@ auto Symmetry<S>::recalc_f(const DiagInfo<S> &diag,
   nrglog('f', "dim1=" << dim1 << " dimp=" << dimp);
   my_assert(dim1 < 1000000 && dimp < 1000000); // bug trap
   auto f = zero_matrix<S>(dim1, dimp);
-  const auto backend = mult_backend(P.mult);
+  const auto backend = P.mult_backend();
   if (backend == MultBackend::cuda) {
     CudaRecalcAccumulator<S, Matrix> cuda_f(f);
     if (cuda_f.active()) {
@@ -199,7 +199,7 @@ std::optional<Matrix_traits<S>> Symmetry<S>::recalc_general(const DiagInfo<S> &d
     my_assert(isfinite(factor));
     rows.push_back({i1, ip, &cold_it->second, factor});
   }
-  const auto backend = mult_backend(P.mult);
+  const auto backend = P.mult_backend();
   if (backend == MultBackend::cuda) {
     CudaRecalcAccumulator<S, Matrix> cuda_cn(cn);
     if (cuda_cn.active()) {
@@ -246,7 +246,7 @@ void Symmetry<S>::recalc1_global(const DiagInfo<S> &diag, // XXX: pass Eigen ins
                                  const t_coef value) const
 {
   const auto &diagI = diag.at(I);
-  product<S>(mult_backend(P.mult), m, value, diagI.U(i1), diagI.U(ip));
+  product<S>(P.mult_backend(), m, value, diagI.U(i1), diagI.U(ip));
 }
 
 } // namespace
