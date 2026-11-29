@@ -44,6 +44,7 @@ ctest --test-dir build -R '^store$' --output-on-failure --no-tests=error
 
 - The symmetry types are registered in `c++/symmetries.def`, which generates the factories (`mk_sym.hpp`, `sym-instance.cc.in`) and `symmetry_traits.hpp`; reconfigure after editing it. The recalculation routines `c++/symmetry/nrg-recalc-*.hpp` are ordinary sources; the coefficient-table statements are defined once in `c++/table_terms.hpp`.
 - `NONE`, `P`, `U1`, `QSZ`, `SPU1`, `QSZ4`, and `SPZ4` use no compiled tables: their coefficient tables are generated at run time by `c++/abelian_shell.hpp` (shared code in `c++/symmetry/abelian-common.hpp` and `abelian-cran.hpp`). The Mathematica tables of the first five in `c++/symmetry/coefnew/` are only the reference for `test/unit/symmetry/abelian_shell.cpp`.
+- `QS` also generates its tables at run time, for any number of channels, with `c++/su2_shell.hpp` (SU(2) multiplets of the added sites, Clebsch-Gordan sums); `c++/symmetry/coefnew/qs` is only the reference for `test/unit/symmetry/su2_shell.cpp`.
 - For the matrix tool, edit `tools/matrix/parser.yy` or `matrix.ll`, then run `bash update` with working directory `tools/matrix/` (requires Bison/Flex). CMake compiles the checked-in generated parser/scanner rather than regenerating them.
 - Numerical reference data under `test/reference/generated/` is generated with exactly `mpmath==1.3.0`; follow `test/reference/README.md`. `python3 test/reference/generate.py --check` checks committed bytes without rewriting. Normal CTest uses committed data and needs no generator environment.
 

@@ -15,7 +15,7 @@
 //   polarized     spin-polarized Wilson chains (polarized=true)
 //   pairing       on-site pairing (Wilson-chain coefficients delta), Symmetry::uses_pairing()
 
-NRG_SYMMETRY(QS,       QS,       BASIC, false, 1, 2, 1, 4, false, true,  false, false)
+NRG_SYMMETRY(QS,       QS,       BASIC, false, 1, 2, 1, 0, false, true,  false, false)
 NRG_SYMMETRY(QSZ,      QSZ,      BASIC, true,  1, 2, 1, 0, false, true,  true,  false)
 NRG_SYMMETRY(ISO,      ISO,      MORE,  false, 1, 2, 1, 3, false, false, false, false)
 NRG_SYMMETRY(ISO2,     ISO,      MORE,  false, 1, 2, 1, 2, false, false, false, false)

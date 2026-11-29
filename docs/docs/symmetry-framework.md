@@ -81,6 +81,18 @@ two sources:
   result equals the Mathematica tables, which it reads from
   `c++/symmetry/coefnew/{none,p,u1,qsz,spu1}`, entry by entry. `QSZ4` and `SPZ4` have no
   Mathematica tables; they are checked through the cross-symmetry tests below.
+- For `QS` (charge and SU(2) spin), the states of the added sites are grouped into spin
+  multiplets with definite charge and numbers of electrons in each channel.
+  `SU2Shell::Shell` in `c++/su2_shell.hpp` builds them for any number of channels and
+  computes the coefficients for each spin $S$ of a new subspace as sums of
+  Clebsch-Gordan coefficients, with the operators of the previous sites in their
+  Wigner-Eckart form; they are cached per spin. `test/unit/symmetry/su2_shell.cpp` checks
+  them against the Mathematica tables in `c++/symmetry/coefnew/qs`, which it includes
+  and evaluates: entry by entry for one and two channels, up to the phases of the
+  multiplets (the Mathematica basis orders the two electrons of a doubly occupied channel
+  differently); for three and four channels, where degenerate multiplets make the basis
+  non-unique, through the combinations and, in `test/unit/recalc`, the triplet
+  coefficients against an independent Clebsch-Gordan sum.
 - All other types use tables generated with Mathematica (`c++/symmetry/coefnew`,
   driven by `nrgcoef.m`) for each supported number of channels. The Hamiltonian tables
   (`*-offdiag.dat`, `*-diag.dat`, ...) and the tables of global operators are sequences
@@ -251,6 +263,7 @@ with the sign $(-1)^{n}$ of the site occupation for a fermionic operator (`recal
 of spin down those differing by $-1$ (`check_SPIN`); they are written as `-u` and `-d` spectra.
 
 The other abelian types (`NONE`, `P`, `U1`, `SPU1`, `QSZ4`, `SPZ4`) differ only in the quantum numbers of the shell
-states. The non-abelian types (`QS`, `SPSU2`, ...) label multiplets instead of states; their coefficient tables
-(`c++/symmetry/coefnew`) contain the Clebsch-Gordan factors of the coupling of the site states to the multiplets of
-the previous step.
+states. The non-abelian types (`QS`, `SPSU2`, ...) label multiplets instead of states; their coefficients contain the
+Clebsch-Gordan factors of the coupling of the multiplets of the added sites to those of the previous step. For `QS`
+they are computed at run time (`c++/su2_shell.hpp`), for the other non-abelian types they come from the Mathematica
+tables in `c++/symmetry/coefnew`.

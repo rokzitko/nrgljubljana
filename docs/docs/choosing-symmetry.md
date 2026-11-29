@@ -31,7 +31,7 @@ The superconducting types do not conserve charge; their pairing term is describe
 
 | Type | Quantum numbers | Channels | `substeps` | `polarized` | Pairing | Spin-resolved spectra | Data | Build |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `QS` | `Q`, `SS` | 1–4 | yes |  |  |  |  | basic |
+| `QS` | `Q`, `SS` | ≥1 | yes |  |  |  |  | basic |
 | `QSZ` | `Q`, `SSZ` | ≥1 | yes | yes |  | yes |  | basic |
 | `ISO` | `II`, `SS` | 1–3 |  |  |  |  |  | `SYM_MORE` |
 | `ISO2` | `II`, `SS` | 1–2 |  |  |  |  |  | `SYM_MORE` |

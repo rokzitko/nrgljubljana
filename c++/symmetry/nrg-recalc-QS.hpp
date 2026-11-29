@@ -1,376 +1,101 @@
 #include <cmath>
-#include <vector>
 #include <string>
+#include <vector>
 
 namespace NRG {
 
-using std::sqrt;
+// Recalculation routines for (Q,S) subspaces, with the coefficients of SU2Shell (see sym-QS-impl.hpp).
 
-// Quantum number dependant recalculation routines
-// Rok Zitko, rok.zitko@ijs.si, Feb 2006
-// This file pertains to (Q,S) subspaces
-
+// <I1||O||Ip> of a doublet operator O of the previous sites: Ip = (Q1-1, SS1 +- 1)
 template<typename SC>
 MatrixElements<SC> SymmetryQS<SC>::recalc_doublet(const DiagInfo<SC> &diag, const SubspaceStructure &substruct, const MatrixElements<SC> &cold) const {
   MatrixElements<SC> cnew;
-  if (!P.substeps) {
-    for(const auto &[I1, eig]: diag) {
-      int q1 = I1.get("Q");
-      int ss1 = I1.get("SS");
-      Invar Ip;
-
-      Ip = Invar(q1 - 1, ss1 + 1);
-    switch (P.channels) {
-      case 1:
-        this->recalc_table(diag, substruct, cold, I1, Ip, Invar(1, 2), cnew, [&] { return RecalcTable<SC>{
-#include "qs/qs-1ch-doubletp.dat"
-        }; });
-        break;
-      case 2:
-        this->recalc_table(diag, substruct, cold, I1, Ip, Invar(1, 2), cnew, [&] { return RecalcTable<SC>{
-#include "qs/qs-2ch-doubletp.dat"
-        }; });
-        break;
-      case 3:
-        this->recalc_table(diag, substruct, cold, I1, Ip, Invar(1, 2), cnew, [&] { return RecalcTable<SC>{
-#include "qs/qs-3ch-doubletp.dat"
-        }; });
-        break;
-      case 4:
-        this->recalc_table(diag, substruct, cold, I1, Ip, Invar(1, 2), cnew, [&] { return RecalcTable<SC>{
-#include "qs/qs-4ch-doubletp.dat"
-        }; });
-        break;
-      default: my_assert_not_reached();
-    }
-
-    Ip = Invar(q1-1, ss1-1);
-    switch (P.channels) {
-      case 1:
-        this->recalc_table(diag, substruct, cold, I1, Ip, Invar(1, 2), cnew, [&] { return RecalcTable<SC>{
-#include "qs/qs-1ch-doubletm.dat"
-        }; });
-        break;
-      case 2:
-        this->recalc_table(diag, substruct, cold, I1, Ip, Invar(1, 2), cnew, [&] { return RecalcTable<SC>{
-#include "qs/qs-2ch-doubletm.dat"
-        }; });
-        break;
-      case 3:
-        this->recalc_table(diag, substruct, cold, I1, Ip, Invar(1, 2), cnew, [&] { return RecalcTable<SC>{
-#include "qs/qs-3ch-doubletm.dat"
-        }; });
-        break;
-      case 4:
-        this->recalc_table(diag, substruct, cold, I1, Ip, Invar(1, 2), cnew, [&] { return RecalcTable<SC>{
-#include "qs/qs-4ch-doubletm.dat"
-        }; });
-        break;
-      default: my_assert_not_reached();
-    }
-    }
-  } else {
-    for(const auto &[I1, eig]: diag) {
-      int q1 = I1.get("Q");
-      int ss1 = I1.get("SS");
-      Invar Ip;
-
-      Ip = Invar(q1 - 1, ss1 + 1);
-      this->recalc_table(diag, substruct, cold, I1, Ip, Invar(1, 2), cnew, [&] { return RecalcTable<SC>{
-#include "qs/qs-1ch-doubletp.dat"
-      }; });
-
-      Ip = Invar(q1 - 1, ss1 - 1);
-      this->recalc_table(diag, substruct, cold, I1, Ip, Invar(1, 2), cnew, [&] { return RecalcTable<SC>{
-#include "qs/qs-1ch-doubletm.dat"
-      }; });
+  for (const auto &[I1, eig] : diag) {
+    const int q1 = I1.get("Q");
+    const int ss1 = I1.get("SS");
+    const auto &c = coefficients(ss1 - 1);
+    for (const auto &[dss, k] : {std::pair{+1, 0}, std::pair{-1, 1}}) {
+      const Invar Ip(q1 - 1, ss1 + dss);
+      this->recalc_table(diag, substruct, cold, I1, Ip, Invar(1, 2), cnew, [&] { return table(c.doublet[k], I1, Ip); });
     }
   }
   return cnew;
 }
 
-// (QS): Two calls of recalc_f() are necessary (for S+1/2 and S-1/2)
-// for each channel.
-// See Krishna-Murthy p. 1034, equation (B10).
-
-// <I1 | f^dag | Ip>, hence q1=qp+1
-
-// Driver routine for recalc_f()
+// <I1||f^dag||Ip> of the added site(s), I1 = (Qp+1, SSp +- 1), for channel ch of the shell, stored as channel ch_opch
 template<typename SC>
-Opch<SC> SymmetryQS<SC>::recalc_irreduc(const Step &step, const DiagInfo<SC> &diag) const {
+Opch<SC> SymmetryQS<SC>::recalc_irreduc(const Step &, const DiagInfo<SC> &diag) const {
   Opch<SC> opch(P);
-  for(const auto &[Ip, eig]: diag) {
-    int qp = Ip.get("Q");
-    int ssp = Ip.get("SS");
-    Invar I1;
-
-    // NOTE: q,ss only couples to q+1,ss+-1 in general, even for
-    // several channels.
-
-    I1 = Invar(qp + 1, ssp + 1);
-    switch (P.channels) {
-      case 1:
-        this->recalc_f_table(diag, I1, Ip, opch[0][0], [&] { return RecalcFTable<SC>{
-#include "qs/qs-1ch-spinupa.dat"
-        }; });
-        break;
-      case 2:
-        this->recalc_f_table(diag, I1, Ip, opch[0][0], [&] { return RecalcFTable<SC>{
-#include "qs/qs-2ch-spinupa.dat"
-        }; });
-        this->recalc_f_table(diag, I1, Ip, opch[1][0], [&] { return RecalcFTable<SC>{
-#include "qs/qs-2ch-spinupb.dat"
-        }; });
-        break;
-      case 3:
-        this->recalc_f_table(diag, I1, Ip, opch[0][0], [&] { return RecalcFTable<SC>{
-#include "qs/qs-3ch-spinupa.dat"
-        }; });
-        this->recalc_f_table(diag, I1, Ip, opch[1][0], [&] { return RecalcFTable<SC>{
-#include "qs/qs-3ch-spinupb.dat"
-        }; });
-        this->recalc_f_table(diag, I1, Ip, opch[2][0], [&] { return RecalcFTable<SC>{
-#include "qs/qs-3ch-spinupc.dat"
-        }; });
-        break;
-      case 4:
-        this->recalc_f_table(diag, I1, Ip, opch[0][0], [&] { return RecalcFTable<SC>{
-#include "qs/qs-4ch-spinupa.dat"
-        }; });
-        this->recalc_f_table(diag, I1, Ip, opch[1][0], [&] { return RecalcFTable<SC>{
-#include "qs/qs-4ch-spinupb.dat"
-        }; });
-        this->recalc_f_table(diag, I1, Ip, opch[2][0], [&] { return RecalcFTable<SC>{
-#include "qs/qs-4ch-spinupc.dat"
-        }; });
-        this->recalc_f_table(diag, I1, Ip, opch[3][0], [&] { return RecalcFTable<SC>{
-#include "qs/qs-4ch-spinupd.dat"
-        }; });
-        break;
-      default: my_assert_not_reached();
-    }
-
-    I1 = Invar(qp+1, ssp-1);
-    switch (P.channels) {
-      case 1:
-        this->recalc_f_table(diag, I1, Ip, opch[0][0], [&] { return RecalcFTable<SC>{
-#include "qs/qs-1ch-spindowna.dat"
-        }; });
-        break;
-      case 2:
-        this->recalc_f_table(diag, I1, Ip, opch[0][0], [&] { return RecalcFTable<SC>{
-#include "qs/qs-2ch-spindowna.dat"
-        }; });
-        this->recalc_f_table(diag, I1, Ip, opch[1][0], [&] { return RecalcFTable<SC>{
-#include "qs/qs-2ch-spindownb.dat"
-        }; });
-        break;
-      case 3:
-        this->recalc_f_table(diag, I1, Ip, opch[0][0], [&] { return RecalcFTable<SC>{
-#include "qs/qs-3ch-spindowna.dat"
-        }; });
-        this->recalc_f_table(diag, I1, Ip, opch[1][0], [&] { return RecalcFTable<SC>{
-#include "qs/qs-3ch-spindownb.dat"
-        }; });
-        this->recalc_f_table(diag, I1, Ip, opch[2][0], [&] { return RecalcFTable<SC>{
-#include "qs/qs-3ch-spindownc.dat"
-        }; });
-        break;
-      case 4:
-        this->recalc_f_table(diag, I1, Ip, opch[0][0], [&] { return RecalcFTable<SC>{
-#include "qs/qs-4ch-spindowna.dat"
-        }; });
-        this->recalc_f_table(diag, I1, Ip, opch[1][0], [&] { return RecalcFTable<SC>{
-#include "qs/qs-4ch-spindownb.dat"
-        }; });
-        this->recalc_f_table(diag, I1, Ip, opch[2][0], [&] { return RecalcFTable<SC>{
-#include "qs/qs-4ch-spindownc.dat"
-        }; });
-        this->recalc_f_table(diag, I1, Ip, opch[3][0], [&] { return RecalcFTable<SC>{
-#include "qs/qs-4ch-spindownd.dat"
-        }; });
-        break;
-      default: my_assert_not_reached();
-    }
+  for (const auto &[Ip, eig] : diag) {
+    const int qp = Ip.get("Q");
+    const int ssp = Ip.get("SS");
+    const auto &c = coefficients(ssp - 1);
+    for (std::size_t ch = 0; ch < shell->channels(); ++ch)
+      for (const auto &[dss, k] : {std::pair{+1, 0}, std::pair{-1, 1}}) {
+        const Invar I1(qp + 1, ssp + dss);
+        this->recalc_f_table(diag, I1, Ip, opch[ch][0], [&] { return ftable(c.f[ch][k]); });
+      }
   }
   return opch;
 }
- 
-// Driver routine for recalc_f() for substeps=true, i.e., chain by chain diagonalisations
+
+// substeps=true: the shell is one site of channel M
 template<typename SC>
-OpchChannel<SC> SymmetryQS<SC>::recalc_irreduc_substeps(const Step &step, const DiagInfo<SC> &diag, const int M) const {
+OpchChannel<SC> SymmetryQS<SC>::recalc_irreduc_substeps(const Step &, const DiagInfo<SC> &diag, const int M) const {
   Opch<SC> opch(P);
-  for(const auto &[Ip, eig]: diag) {
-    int qp = Ip.get("Q");
-    int ssp = Ip.get("SS");
-    Invar I1;
-
-    I1 = Invar(qp + 1, ssp + 1);
-    this->recalc_f_table(diag, I1, Ip, opch[M][0], [&] { return RecalcFTable<SC>{
-#include "qs/qs-1ch-spinupa.dat"
-    }; });
-
-    I1 = Invar(qp + 1, ssp - 1);
-    this->recalc_f_table(diag, I1, Ip, opch[M][0], [&] { return RecalcFTable<SC>{
-#include "qs/qs-1ch-spindowna.dat"
-    }; });
+  for (const auto &[Ip, eig] : diag) {
+    const int qp = Ip.get("Q");
+    const int ssp = Ip.get("SS");
+    const auto &c = coefficients(ssp - 1);
+    for (const auto &[dss, k] : {std::pair{+1, 0}, std::pair{-1, 1}}) {
+      const Invar I1(qp + 1, ssp + dss);
+      this->recalc_f_table(diag, I1, Ip, opch[M][0], [&] { return ftable(c.f[0][k]); });
+    }
   }
   return opch[M];
 }
 
-// Recalculate matrix elements of a triplet tenzor operator
+// <I1||O||Ip> of a triplet operator O of the previous sites: Ip = (Q1, SS1), (Q1, SS1+2), (Q1, SS1-2)
 template<typename SC>
 MatrixElements<SC> SymmetryQS<SC>::recalc_triplet(const DiagInfo<SC> &diag, const SubspaceStructure &substruct, const MatrixElements<SC> &cold) const {
   MatrixElements<SC> cnew;
-  if (!P.substeps) {
-    for(const auto &[I1, eig]: diag) {
-      int q1 = I1.get("Q");
-      int ss1 = I1.get("SS");
-      Invar Ip;
-
-      Ip = Invar(q1, ss1);
-    switch (P.channels) {
-      case 1:
-        this->recalc_table(diag, substruct, cold, I1, Ip, Invar(0, 3), cnew, [&] { return RecalcTable<SC>{
-#include "qs/qs-1ch-triplets.dat"
-        }; });
-        break;
-      case 2:
-        this->recalc_table(diag, substruct, cold, I1, Ip, Invar(0, 3), cnew, [&] { return RecalcTable<SC>{
-#include "qs/qs-2ch-triplets.dat"
-        }; });
-        break;
-      case 3:
-        this->recalc_table(diag, substruct, cold, I1, Ip, Invar(0, 3), cnew, [&] { return RecalcTable<SC>{
-#include "qs/qs-3ch-triplets.dat"
-        }; });
-        break;
-      case 4:
-        this->recalc_table(diag, substruct, cold, I1, Ip, Invar(0, 3), cnew, [&] { return RecalcTable<SC>{
-#include "qs/qs-4ch-triplets.dat"
-        }; });
-        break;
-      default: my_assert_not_reached();
+  for (const auto &[I1, eig] : diag) {
+    const int q1 = I1.get("Q");
+    const int ss1 = I1.get("SS");
+    const auto &c = coefficients(ss1 - 1);
+    for (const auto &[dss, k] : {std::pair{0, 0}, std::pair{+2, 1}, std::pair{-2, 2}}) {
+      const Invar Ip(q1, ss1 + dss);
+      this->recalc_table(diag, substruct, cold, I1, Ip, Invar(0, 3), cnew, [&] { return table(c.triplet[k], I1, Ip); });
     }
-
-    Ip = Invar(q1, ss1+2);
-    switch (P.channels) {
-      case 1:
-        this->recalc_table(diag, substruct, cold, I1, Ip, Invar(0, 3), cnew, [&] { return RecalcTable<SC>{
-#include "qs/qs-1ch-tripletp.dat"
-        }; });
-        break;
-      case 2:
-        this->recalc_table(diag, substruct, cold, I1, Ip, Invar(0, 3), cnew, [&] { return RecalcTable<SC>{
-#include "qs/qs-2ch-tripletp.dat"
-        }; });
-        break;
-      case 3:
-        this->recalc_table(diag, substruct, cold, I1, Ip, Invar(0, 3), cnew, [&] { return RecalcTable<SC>{
-#include "qs/qs-3ch-tripletp.dat"
-        }; });
-        break;
-      case 4:
-        this->recalc_table(diag, substruct, cold, I1, Ip, Invar(0, 3), cnew, [&] { return RecalcTable<SC>{
-#include "qs/qs-4ch-tripletp.dat"
-        }; });
-        break;
-      default: my_assert_not_reached();
-    }
-
-    Ip = Invar(q1, ss1-2);
-    switch (P.channels) {
-      case 1:
-        this->recalc_table(diag, substruct, cold, I1, Ip, Invar(0, 3), cnew, [&] { return RecalcTable<SC>{
-#include "qs/qs-1ch-tripletm.dat"
-        }; });
-        break;
-      case 2:
-        this->recalc_table(diag, substruct, cold, I1, Ip, Invar(0, 3), cnew, [&] { return RecalcTable<SC>{
-#include "qs/qs-2ch-tripletm.dat"
-        }; });
-        break;
-      case 3:
-        this->recalc_table(diag, substruct, cold, I1, Ip, Invar(0, 3), cnew, [&] { return RecalcTable<SC>{
-#include "qs/qs-3ch-tripletm.dat"
-        }; });
-        break;
-      case 4:
-        this->recalc_table(diag, substruct, cold, I1, Ip, Invar(0, 3), cnew, [&] { return RecalcTable<SC>{
-#include "qs/qs-4ch-tripletm.dat"
-        }; });
-        break;
-      default: my_assert_not_reached();
-    }
-    }
-  } else my_assert_not_reached();
+  }
   return cnew;
 }
 
+// Global operators of the added sites: Qtot (charge, sum over channels of n_ch - 1), Q1 and Q2 (numbers of electrons
+// in channels 1 and 2), Qdiff (Q2 - Q1).
 template<typename SC>
-void SymmetryQS<SC>::recalc_global(const Step &step, const DiagInfo<SC> &diag, 
-                                        std::string name, MatrixElements<SC> &cnew) const {
-  if (name == "Qdiff") {
-    for(const auto &[I1, eig]: diag) {
-      const Twoinvar II = {I1, I1};
-      Matrix &cn        = cnew[II];
-      const GlobalTerms<SC> terms(*this, diag, I1, cn, psgn(step.getnn() + 1));
-      switch (P.channels) {
-        case 2:
-#include "qs/qs-2ch-qdiff.dat"
-          break;
-        default: my_assert_not_reached();
-      }
-    }
-    return;
-  }
-
-  if (name == "Q1") {
-    for(const auto &[I1, eig]: diag) {
-      const Twoinvar II = {I1, I1};
-      Matrix &cn        = cnew[II];
-      const GlobalTerms<SC> terms(*this, diag, I1, cn, psgn(step.getnn() + 1));
-      switch (P.channels) {
-        case 2:
-#include "qs/qs-2ch-q1.dat"
-          break;
-        default: my_assert_not_reached();
-      }
-    }
-    return;
-  }
-
-  if (name == "Q2") {
-    for(const auto &[I1, eig]: diag) {
-      const Twoinvar II = {I1, I1};
-      Matrix &cn        = cnew[II];
-      const GlobalTerms<SC> terms(*this, diag, I1, cn, psgn(step.getnn() + 1));
-      switch (P.channels) {
-        case 2:
-#include "qs/qs-2ch-q2.dat"
-          break;
-        default: my_assert_not_reached();
-      }
-    }
-    return;
-  }
-
+void SymmetryQS<SC>::recalc_global(const Step &step, const DiagInfo<SC> &diag, std::string name, MatrixElements<SC> &cnew) const {
+  using namespace AbelianShell;
+  if (P.substeps) throw std::invalid_argument(fmt::format("Global operator {} is not supported with substeps for symmetry QS.", name));
+  const auto K = shell->channels();
+  Operator op;
   if (name == "Qtot") {
-    for(const auto &[I1, eig]: diag) {
-      const Twoinvar II = {I1, I1};
-      Matrix &cn        = cnew[II];
-      const GlobalTerms<SC> terms(*this, diag, I1, cn, psgn(step.getnn() + 1));
-      switch (P.channels) {
-        case 2:
-#include "qs/qs-2ch-qtot.dat"
-          break;
-        default: my_assert_not_reached();
-      }
-    }
-    return;
+    for (std::size_t ch = 0; ch < K; ++ch) op = op + charge(ch);
+  } else if (name == "Q1" && K >= 1) {
+    op = number(0);
+  } else if (name == "Q2" && K >= 2) {
+    op = number(1);
+  } else if (name == "Qdiff" && K >= 2) {
+    op = number(1) + (-1.0) * number(0);
+  } else {
+    throw std::invalid_argument(fmt::format("Global operator {} is not supported for symmetry QS with {} channels.", name, K));
   }
-
-  my_assert_not_reached();
+  const auto entries = shell->site_scalar(op);
+  for (const auto &[I1, eig] : diag) {
+    Matrix &cn = cnew[{I1, I1}];
+    const GlobalTerms<SC> terms(*this, diag, I1, cn, psgn(step.getnn() + 1));
+    for (const auto &[i1, ip, value] : entries) terms.add(i1, ip, 0, value);
+  }
 }
 
 }

@@ -11,6 +11,7 @@
 
 #include <core.hpp>
 #include <recalc.hpp>
+#include <su2_shell.hpp>
 #include "test_common.hpp"
 
 using namespace NRG;
@@ -61,6 +62,29 @@ std::vector<Recalc<double>> triplet_table(const bool qstz, const int ss1, const 
   };
 }
 
+// Combinations of the Mathematica tables for QS with three channels (QS itself uses the runtime tables of SU2Shell,
+// whose combinations are ordered differently)
+struct MathCombinations {
+  std::vector<Invar> In, QN;
+  MathCombinations() : In(65), QN(65) {
+#include "qs/qs-3ch-In2.dat"
+#include "qs/qs-3ch-QN.dat"
+  }
+  [[nodiscard]] Invar ancestor(const Invar &I, const size_t i) const { auto a = I; a.combine(In.at(i)); return a; } // i: 1-based
+};
+
+// Runtime combinations (i1, ip) with the same In and QN as the Mathematica combinations (m1, mp), and with the same
+// multiplet of the added sites
+std::pair<size_t, size_t> runtime_pair(const SU2Shell::Shell &shell, const MathCombinations &m, const size_t m1, const size_t mp) {
+  for (size_t i1 = 1; i1 <= shell.size(); ++i1) {
+    if (!(shell.in(i1) == m.In[m1]) || !(shell.qn(i1) == m.QN[m1])) continue;
+    for (size_t ip = 1; ip <= shell.size(); ++ip)
+      if (shell.in(ip) == m.In[mp] && shell.qn(ip) == m.QN[mp] && &shell.multiplet(i1) == &shell.multiplet(ip)) return {i1, ip};
+  }
+  ADD_FAILURE() << "no runtime combinations for " << m1 << "," << mp;
+  return {0, 0};
+}
+
 bool spin_triangle(const int a, const int b, const int c) {
   return a >= 0 && b >= 0 && c >= 0 && std::abs(a-b) <= c && c <= a+b && (a+b+c) % 2 == 0;
 }
@@ -81,6 +105,9 @@ double triplet_cg_sum(const int s, const int sp, const int j, const int jp, cons
 void check_triplet_coefficients(const bool qstz) {
   Params P;
   const auto Sym = set_symmetry<double>(P, qstz ? "QSTZ" : "QS", 3);
+  const MathCombinations math;
+  const auto ancestor = [&](const Invar &I, const size_t i1) { return qstz ? Sym->ancestor(I, i1-1) : math.ancestor(I, i1); };
+  const auto local_qn = [&](const size_t i1) { return qstz ? Sym->QN_subspace(i1-1) : math.QN.at(i1); };
   for (int ss1 = 1; ss1 <= 21; ++ss1)
     for (const int branch : {0, 1, -1}) {
       const int s = ss1-1, sp = s+2*branch;
@@ -94,10 +121,10 @@ void check_triplet_coefficients(const bool qstz) {
         ASSERT_LE(row.i1, Sym->nr_combs());
         ASSERT_GE(row.ip, 1u);
         ASSERT_LE(row.ip, Sym->nr_combs());
-        EXPECT_EQ(row.IN1, Sym->ancestor(I1, row.i1-1));
-        EXPECT_EQ(row.INp, Sym->ancestor(Ip, row.ip-1));
-        const auto local = Sym->QN_subspace(row.i1-1);
-        EXPECT_EQ(local, Sym->QN_subspace(row.ip-1));
+        EXPECT_EQ(row.IN1, ancestor(I1, row.i1));
+        EXPECT_EQ(row.INp, ancestor(Ip, row.ip));
+        const auto local = local_qn(row.i1);
+        EXPECT_EQ(local, local_qn(row.ip));
         const int j = row.IN1.get("SS")-1, jp = row.INp.get("SS")-1, l = local.get("SS")-1;
         if (!spin_triangle(j, l, s) || !spin_triangle(jp, l, sp) || !spin_triangle(j, jp, 2)) continue;
         ++checked;
@@ -105,6 +132,25 @@ void check_triplet_coefficients(const bool qstz) {
           ASSERT_TRUE(std::isfinite(row.factor));
           EXPECT_NEAR(row.factor, triplet_cg_sum(s, sp, j, jp, l), 1e-12);
         }();
+      }
+      EXPECT_GT(checked, 0u);
+    }
+}
+
+// The runtime triplet coefficients of QS with three channels against the same Clebsch-Gordan sum
+TEST(recalc, QS_runtime_three_channel_triplet_coefficients) {
+  const SU2Shell::Shell shell(3);
+  for (int ss1 = 1; ss1 <= 21; ++ss1)
+    for (const int branch : {0, 1, -1}) {
+      const int s = ss1-1, sp = s+2*branch;
+      if (!spin_triangle(s, sp, 2)) continue;
+      size_t checked = 0;
+      for (const auto &row : shell.recalc_tensor(2, s, sp, false)) {
+        SCOPED_TRACE(::testing::Message() << "ss1=" << ss1 << " branch=" << branch << " row=" << row.i1 << ',' << row.ip);
+        const int j = s + shell.td(row.i1), jp = sp + shell.td(row.ip), l = shell.multiplet(row.i1).twos;
+        if (!spin_triangle(j, l, s) || !spin_triangle(jp, l, sp) || !spin_triangle(j, jp, 2)) continue;
+        ++checked;
+        EXPECT_NEAR(row.factor, triplet_cg_sum(s, sp, j, jp, l), 1e-12);
       }
       EXPECT_GT(checked, 0u);
     }
@@ -120,11 +166,11 @@ struct TripletEndpoint {
 class TripletEndpoints : public ::testing::TestWithParam<TripletEndpoint> {};
 
 template<typename Scalar>
-void check_triplet_recalc(const TripletEndpoint &e, const Scalar amplitude) {
+void check_triplet_recalc_impl(const TripletEndpoint &e, const bool qstz, const Scalar amplitude) {
   Params P;
-  const auto Sym = set_symmetry<Scalar>(P, e.qstz ? "QSTZ" : "QS", 3);
-  const auto I1 = e.qstz ? Invar(0, e.ss1, 0) : Invar(0, e.ss1);
-  const auto Ip = e.qstz ? Invar(0, e.ss1+2*e.branch, 0) : Invar(0, e.ss1+2*e.branch);
+  const auto Sym = set_symmetry<Scalar>(P, qstz ? "QSTZ" : "QS", 3);
+  const auto I1 = qstz ? Invar(0, e.ss1, 0) : Invar(0, e.ss1);
+  const auto Ip = qstz ? Invar(0, e.ss1+2*e.branch, 0) : Invar(0, e.ss1+2*e.branch);
   const auto IN1 = Sym->ancestor(I1, e.i1-1), INp = Sym->ancestor(Ip, e.ip-1);
   const double factor = triplet_cg_sum(e.ss1-1, e.ss1-1+2*e.branch, IN1.get("SS")-1, INp.get("SS")-1,
                                        Sym->QN_subspace(e.i1-1).get("SS")-1);
@@ -149,6 +195,18 @@ void check_triplet_recalc(const TripletEndpoint &e, const Scalar amplitude) {
   ASSERT_EQ(size2(block), substruct.at(Ip).total());
   ASSERT_TRUE(block.allFinite());
   EXPECT_NEAR(std::abs(block(substruct.at(I1).offset(e.i1-1), substruct.at(Ip).offset(e.ip-1)) - factor*amplitude), 0.0, 1e-12);
+}
+
+// QS: the endpoints are given as combinations of the Mathematica tables; they are mapped to the runtime combinations.
+template<typename Scalar>
+void check_triplet_recalc(const TripletEndpoint &e, const Scalar amplitude) {
+  if (e.qstz) return check_triplet_recalc_impl(e, true, amplitude);
+  const auto [i1, ip] = runtime_pair(SU2Shell::Shell(3), MathCombinations{}, e.i1, e.ip);
+  ASSERT_GT(i1, 0u);
+  auto mapped = e;
+  mapped.i1 = i1;
+  mapped.ip = ip;
+  check_triplet_recalc_impl(mapped, false, amplitude);
 }
 
 TEST(recalc, QSTZ_triplet_coefficients) { check_triplet_coefficients(true); }
