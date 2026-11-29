@@ -21,6 +21,7 @@ columns and has a per-case reference. The groups fix the conventions described i
 | `conv_iso_2ch_*` | QS, ISO | Particle-hole symmetric Anderson impurity coupled to two channels with different hybridizations (`model.m`); `A_d` spectral function | QS |
 | `conv_iso2_2ch_*` | QS, ISO2 | Two particle-hole symmetric Anderson impurities in series between two channels (`model.m`, the impurities on opposite sublattices); `A_d` spectral function | QS |
 | `conv_isosz_2ch_*`, `conv_isosz_3ch_*` | QSZ, ISOSZ | Particle-hole symmetric Anderson impurity in a field `B`, coupled to two (three) channels (`model.m`); spin-resolved `A_d` spectral functions | QSZ |
+| `conv_iso2lr_2ch_*` | QS, ISO2, ISO2LR | As `conv_iso2_2ch_*` with equal hybridizations (mirror symmetric, `lrchain`); spectral function of the mirror-even doublet `A_lr` = $(d+a)/\sqrt{2}$ (`modeloperators.m`) | QS |
 | `conv_lr_2ch_*` | QS, ISO, ISOLR, QSLR | Particle-hole symmetric Anderson impurity between two equal channels (`model.m`, `lrchain`); `A_d` spectral function | QS |
 | `conv_lr_field_2ch_*` | QSZ, ISOSZ, ISOSZLR, QSZLR | As `conv_lr_2ch_*` in a field `B`; spin-resolved `A_d` spectral functions | QSZ |
 | `conv_orbital_3ch_*` | QSTZ, QST, QJ | Three equal clean channels with orbital charges $+1, 0, -1$ (`model.m`; QST: `QSTbasis.m`, `one_site_basis.dat`), two steps without truncation (QS gives the same results, but takes about ten minutes) | QSTZ |
@@ -61,6 +62,12 @@ What the groups check:
 - **Fermion sign in operator recalculation.** A fermionic operator of the previous sites acquires the sign
   (-1)^n of the occupation n of the added site. The P and ISOLR doublet tables generated with Mathematica lacked
   this sign; for ISOLR this made the `A_d` spectral function wrong (`conv_lr_2ch_*`).
+- **Mirror parity in ISO2LR.** With the two channels on opposite sublattices, the mirror operator anticommutes with
+  the isospin ladder operators, and the parity of a multiplet (that of its highest weight) composes as
+  $P = P' p\,(-1)^{I'+i-I}$. The Mathematica ISO2LR tables used $P = P' p$; their coefficients are correct, but the
+  Hamiltonian coupled the wrong ancestor subspaces, so the energies and all results were wrong (`conv_iso2lr_2ch_*`;
+  the references of `test/c++sym_all/legacy_iso2lr` were regenerated). An even doublet operator connects
+  $I_2 = I_1 + 1/2$ with the opposite parity.
 - **Spin labels of the U1 hopping.** U1 stores f^dag_up in block 0 and f^dag_down in block 1 of `<||f||>`. Without
   spin polarization the previous code paired these blocks with the opposite spin of the added site, which is a
   spin relabeling of the bath sites: impurity quantities were unaffected, but the bath part of global operators such
@@ -91,7 +98,7 @@ The `data` files were generated with `nrginit` from each case's `param` and Math
 the two-channel pairing cases, which defines the isospin operators `Ix_f1`, `Iy_f1` of the second channel; the model
 `siamB.m` and `modeloperators.m` for the global-operator cases and `conv_spinless_3ch_*`; `model.m` and the chain tables
 `xi*.dat`, `zeta*.dat`, `xiR*.dat`, `zetaR*.dat` (`tri=manual`) for `conv_rungs_*`; `model.m` for `conv_iso_2ch_*`,
-`conv_iso2_2ch_*`, `conv_isosz_*`, `conv_lr_2ch_*`, and `conv_lr_field_2ch_*` (which set the sublattice `nnop` of the
+`conv_iso2_2ch_*`, `conv_iso2lr_2ch_*` (with `modeloperators.m`, which defines `A_lr`), `conv_isosz_*`, `conv_lr_2ch_*`, and `conv_lr_field_2ch_*` (which set the sublattice `nnop` of the
 impurities explicitly: `def2ch` places `d[]` on the sublattice of the first chain sites), for `conv_orbital_3ch_*` (with
 the QST basis files `QSTbasis.m` and `one_site_basis.dat`), and for the three-channel doublet cases, with
 `modeloperators.m` (impurity spin `SZdz`) for `conv_spinresolved_3ch_*`). For the `conv_pairing_kappa_*` cases, the

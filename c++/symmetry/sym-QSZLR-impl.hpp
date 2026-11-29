@@ -77,7 +77,7 @@ class SymmetryQSZLR : public SymFieldLR<SC> {
     if (P.channels != 2) throw std::invalid_argument("Symmetry QSZLR requires two channels.");
     AbelianShell::Operator twosz;
     for (std::size_t ch = 0; ch < 2; ++ch) twosz = twosz + 2.0 * AbelianShell::spinz(ch);
-    shell.emplace(2, SU2Shell::Spec{{}, {twosz}, true, true, true, {}, true, {}});
+    shell.emplace(2, SU2Shell::Spec{{}, {twosz}, true, true, true, {}, true, {}, -1});
     my_assert(shell->size() == P.combs);
     for (std::size_t i = 1; i <= shell->size(); ++i) {
       In[i] = shell->in(i);

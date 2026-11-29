@@ -1,0 +1,17 @@
+[extra]
+U=0.5
+V=0.25
+t=0.1
+
+[param]
+symtype=QS
+model=model.m
+discretization=Z
+Lambda=3.0
+Nmax=2
+keep=100000
+T=0.05
+ops=q_d^2 A_lr
+specd=A_lr-A_lr
+fdm=true
+fdmexpv=true

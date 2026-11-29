@@ -3,18 +3,19 @@
 
 namespace NRG {
 
-// Recalculation routines for (I,S,P) subspaces of ISOLR, with the coefficients of SU2Shell (see sym-ISOLR-impl.hpp).
+// Recalculation routines for (I,S,P) subspaces of ISOLR and ISO2LR, with the coefficients of SU2Shell (see
+// sym-ISOLR-impl.hpp).
 
-// <I1||O||Ip> of a doublet operator O of even parity: Ip = (II1 +- 1, SS1 +- 1, P1). These coefficients do not depend
-// on the parity of the site index.
+// <I1||O||Ip> of a doublet operator O of even parity: Ip = (II1 +- 1, SS1 +- 1, P1); for ISO2LR, Ip = (II1 + 1, SS1 +- 1,
+// -P1) and (II1 - 1, SS1 +- 1, P1). These coefficients do not depend on the parity of the site index.
 template<typename SC>
-MatrixElements<SC> SymmetryISOLR<SC>::recalc_doublet(const DiagInfo<SC> &diag, const SubspaceStructure &substruct, const MatrixElements<SC> &cold) const {
+MatrixElements<SC> SymmetryISOLRcommon<SC>::recalc_doublet(const DiagInfo<SC> &diag, const SubspaceStructure &substruct, const MatrixElements<SC> &cold) const {
   MatrixElements<SC> cnew;
   for (const auto &[I1, eig] : diag) {
     const auto J1 = twoJ(I1);
     const auto &c = coefficients(0, J1);
     for (std::size_t k = 0; k < 4; ++k) {
-      const auto Ip = invar(shifted(J1, doublet_shifts[k], 1));
+      const auto Ip = invar(shifted(J1, doublet_shifts[k], doublet_parity(k)));
       this->recalc_table(diag, substruct, cold, I1, Ip, Invar(2, 2, +1), cnew, [&] { return SU2Shell::recalc_table<SC>(*shells[0], c.doublet[k], I1, Ip); });
     }
   }
@@ -23,7 +24,7 @@ MatrixElements<SC> SymmetryISOLR<SC>::recalc_doublet(const DiagInfo<SC> &diag, c
 
 // <I1||F_ch||Ip> of the added sites: I1 = (IIp +- 1, SSp +- 1, +-Pp); F_ch has no definite parity.
 template<typename SC>
-Opch<SC> SymmetryISOLR<SC>::recalc_irreduc(const Step &step, const DiagInfo<SC> &diag) const {
+Opch<SC> SymmetryISOLRcommon<SC>::recalc_irreduc(const Step &step, const DiagInfo<SC> &diag) const {
   Opch<SC> opch(P);
   const auto p = parity(step);
   for (const auto &[Ip, eig] : diag) {
@@ -40,7 +41,7 @@ Opch<SC> SymmetryISOLR<SC>::recalc_irreduc(const Step &step, const DiagInfo<SC> 
 
 // <I1||O||Ip> of a spin-triplet, isospin-singlet operator O of even parity: Ip = (II1, SS1, P1), (II1, SS1 +- 2, P1)
 template<typename SC>
-MatrixElements<SC> SymmetryISOLR<SC>::recalc_triplet(const DiagInfo<SC> &diag, const SubspaceStructure &substruct, const MatrixElements<SC> &cold) const {
+MatrixElements<SC> SymmetryISOLRcommon<SC>::recalc_triplet(const DiagInfo<SC> &diag, const SubspaceStructure &substruct, const MatrixElements<SC> &cold) const {
   MatrixElements<SC> cnew;
   for (const auto &[I1, eig] : diag) {
     const auto J1 = twoJ(I1);

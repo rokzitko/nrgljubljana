@@ -85,7 +85,7 @@ class SymmetryQSZTZ : public SymField<SC> {
   void load() override {
     if (P.substeps || P.channels != 3) throw std::invalid_argument("Symmetry QSZTZ requires three channels (without substeps).");
     using namespace AbelianShell;
-    shell.emplace(3, SU2Shell::Spec{{}, {2.0 * (spinz(0) + spinz(1) + spinz(2)), number(0) + (-1.0) * number(2)}, true, true, false, {}, true, {}});
+    shell.emplace(3, SU2Shell::Spec{{}, {2.0 * (spinz(0) + spinz(1) + spinz(2)), number(0) + (-1.0) * number(2)}, true, true, false, {}, true, {}, -1});
     my_assert(shell->size() == P.combs);
     for (std::size_t i = 1; i <= shell->size(); ++i) {
       In[i] = shell->in(i);

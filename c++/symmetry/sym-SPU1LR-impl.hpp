@@ -79,7 +79,7 @@ class SymmetrySPU1LR : public SymFieldLR<SC> {
     if (K != 1 && K != 2) throw std::invalid_argument("Symmetry SPU1LR requires one or two channels.");
     AbelianShell::Operator twosz;
     for (std::size_t ch = 0; ch < K; ++ch) twosz = twosz + 2.0 * AbelianShell::spinz(ch);
-    shell.emplace(K, SU2Shell::Spec{{}, {twosz}, false, true, true, {}, true, {}});
+    shell.emplace(K, SU2Shell::Spec{{}, {twosz}, false, true, true, {}, true, {}, -1});
     my_assert(shell->size() == P.combs);
     for (std::size_t i = 1; i <= shell->size(); ++i) {
       In[i] = shell->in(i);

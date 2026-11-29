@@ -76,7 +76,7 @@ class SymmetryDBLQSZ : public SymField<SC> {
   void load() override {
     if (P.channels != 2) throw std::invalid_argument("Symmetry DBLQSZ requires two channels.");
     using namespace AbelianShell;
-    shell.emplace(2, SU2Shell::Spec{{}, {charge(0), charge(1), 2.0 * (spinz(0) + spinz(1))}, false, true, false, {}, true, {}});
+    shell.emplace(2, SU2Shell::Spec{{}, {charge(0), charge(1), 2.0 * (spinz(0) + spinz(1))}, false, true, false, {}, true, {}, -1});
     my_assert(shell->size() == P.combs);
     for (std::size_t i = 1; i <= shell->size(); ++i) {
       In[i] = shell->in(i);

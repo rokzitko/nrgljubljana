@@ -105,11 +105,24 @@ two sources:
   momentum to the total $J = L + S$ (one SU(2) factor); the creation operators form
   $j = 1/2$ and $j = 3/2$ tensors, stored as two blocks of `<||f||>`. The two-channel types with mirror
   symmetry (`QSLR`,
-  `QSZLR`, `SPSU2LR`, `SPU1LR`, `ISOLR`, `ISOSZLR`) add the parity under the exchange of
+  `QSZLR`, `SPSU2LR`, `SPU1LR`, `ISOLR`, `ISO2LR`, `ISOSZLR`) add the parity under the exchange of
   the channels as a Z<sub>2</sub> factor: the multiplets of the added sites are
   eigenstates of the exchange operator, so their numbers of electrons per channel are not
   definite (the on-site energies use their expectation values, the two channels being
-  equal). Doublet and triplet operators must have even parity.
+  equal). Doublet and triplet operators must have even parity. In `ISO2LR` the two channels
+  lie on opposite sublattices, so the exchange operator $X$ anticommutes with the isospin
+  ladder operators $I_\pm$: within a multiplet the parity alternates as $P(-1)^{I-I_z}$,
+  and the label $P$ is the parity of the highest weight $I_z = I$ (as in `nrginit`). The
+  parities then compose with a sign: a state of the new shell built from an ancestor of
+  isospin $I'$ and parity $P'$ and a multiplet of the added sites of isospin $i$ and parity
+  $p$ has $P = P' p\,(-1)^{I'+i-I}$, and an operator of isospin rank $k$ and parity $P_O$
+  (that of its component $k_z = k$) has matrix elements $\langle I_1 P_1\|O\|I_2 P_2\rangle$
+  only for $P_1 = P_O P_2 (-1)^{k+I_2-I_1}$. An even doublet operator thus connects
+  $I_2 = I_1 + 1/2$ with $P_2 = -P_1$ and $I_2 = I_1 - 1/2$ with $P_2 = P_1$. In
+  `nrginit`, a mirror-even doublet of two impurities on opposite sublattices, such as
+  $(d+a)/\sqrt{2}$, needs its Nambu component given explicitly (see
+  `test/c++sym_conventions/conv_iso2lr_2ch_ISO2LR/modeloperators.m`); the built-in `A_even`
+  does not support the isospin types.
   `SU2Shell::Shell` in `c++/su2_shell.hpp` builds the multiplets for any number of
   channels and computes the coefficients for each (iso)spin of a new subspace as sums of
   products of Clebsch-Gordan coefficients, with the operators of the previous sites in
@@ -122,7 +135,10 @@ two sources:
   multiplets make the basis non-unique, through the combinations and, in
   `test/unit/recalc`, the QS triplet coefficients against an independent Clebsch-Gordan
   sum. The Mathematica doublet tables of `ISOLR` lacked the fermionic sign of the added
-  sites, which made its doublet spectral functions wrong (`conv_lr_2ch_*`).
+  sites, which made its doublet spectral functions wrong (`conv_lr_2ch_*`). The `ISO2LR`
+  tables had the right coefficients but labelled the ancestors with $P' = Pp$ instead of
+  $P' = Pp(-1)^{I'+i-I}$, which coupled the wrong subspaces: the energies and all results
+  were wrong (`conv_iso2lr_2ch_*`).
 - All other types use tables generated with Mathematica (`c++/symmetry/coefnew`,
   driven by `nrgcoef.m`) for each supported number of channels. The Hamiltonian tables
   (`*-offdiag.dat`, `*-diag.dat`, ...) and the tables of global operators are sequences
@@ -295,6 +311,6 @@ of spin down those differing by $-1$ (`check_SPIN`); they are written as `-u` an
 The other abelian types (`NONE`, `P`, `U1`, `SPU1`, `QSZ4`, `SPZ4`) differ only in the quantum numbers of the shell
 states. The non-abelian types (`QS`, `SPSU2`, ...) label multiplets instead of states; their coefficients contain the
 Clebsch-Gordan factors of the coupling of the multiplets of the added sites to those of the previous step. For `QS`,
-`SPSU2`, `ISO`, `ISO2`, `ISOSZ`, `SU2`, `DBLSU2`, `DBLISOSZ`, `DBLQSZ`, `QST`, `QSTZ`, `QSZTZ`, `QJ`, and the LR types except
-`ISO2LR` they are computed at run time (`c++/su2_shell.hpp`), for the other non-abelian types they come from the Mathematica tables in
+`SPSU2`, `ISO`, `ISO2`, `ISOSZ`, `SU2`, `DBLSU2`, `DBLISOSZ`, `DBLQSZ`, `QST`, `QSTZ`, `QSZTZ`, `QJ`, and the LR types
+they are computed at run time (`c++/su2_shell.hpp`), for the other non-abelian types they come from the Mathematica tables in
 `c++/symmetry/coefnew`.

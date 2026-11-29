@@ -1060,17 +1060,29 @@ std::vector<std::string> qslr_compare(const bool charge, const SU2Shell::Shell &
 
 // ISOLR: ISO with the mirror parity P (two channels). The tables are compared for both parities NN of the site index and
 // both parities P of the new subspace.
+//
+// ISO2LR (iso2): the Mathematica tables label the parity of the ancestor as P' = P p; with the parities of the highest
+// weights (as in nrginit and SU2Shell), P' = P p (-1)^(I' + i - I). Their In labels are converted, and the coefficients,
+// which do not depend on the parities, are compared with the rows regrouped accordingly: the <||f||> tables as the union
+// over both parities of I1, the doublet tables with Ip of parity -P1 for I_p = I_1 + 1/2.
 
 struct IsoLRTables {
   std::vector<Invar> In, QN;
 };
 
-IsoLRTables isolr_math(const bool sz) {
+IsoLRTables isolr_math(const bool sz, const bool iso2) {
   IsoLRTables t{std::vector<Invar>(17), {}};
   t.QN = t.In;
   auto &In = t.In;
   auto &QN = t.QN;
-  if (!sz) {
+  if (iso2) {
+#include "iso2lr/iso2lr-2ch-In2.dat"
+#include "iso2lr/iso2lr-2ch-QN.dat"
+    for (std::size_t i = 1; i < In.size(); ++i) {
+      const int odd = ((In[i].getqn(0) + QN[i].getqn(0) - 1) / 2) % 2; // I' - I + i
+      In[i] = Invar(In[i].getqn(0), In[i].getqn(1), odd != 0 ? -In[i].getqn(2) : In[i].getqn(2));
+    }
+  } else if (!sz) {
 #include "isolr/isolr-2ch-In2.dat"
 #include "isolr/isolr-2ch-QN.dat"
   } else {
@@ -1087,7 +1099,7 @@ struct IsoLREvaluated {
   std::array<Values, 3> triplet;                  // Ip = I1 + (0,0), (0,+2), (0,-2)
 };
 
-IsoLREvaluated isolr_evaluate(const bool sz, const int ii, const int ss, const int p, const int NN) {
+IsoLREvaluated isolr_evaluate(const bool sz, const bool iso2, const int ii, const int ss, const int p, const int NN) {
   IsoLREvaluated e;
   const int ii1 = ii, ss1 = ss, iip = ii, ssp = ss, ssz1 = ss, sszp = ss, p1 = p; // ss: SS or SSZ
   using Rows = std::vector<std::tuple<std::size_t, std::size_t, Invar, Invar, double>>;
@@ -1095,7 +1107,59 @@ IsoLREvaluated isolr_evaluate(const bool sz, const int ii, const int ss, const i
   const auto rows = [](const Rows &r) { Values v; for (const auto &[i, j, a, b, x] : r) v[{i, j}] += x; return v; };
   const auto frows = [](const FRows &r) { Values v; for (const auto &[i, j, x] : r) v[{i, j}] += x; return v; };
 #define OFFDIAG(i, j, ch, f) e.offdiag[ch][{i, j}] += (f)
-  if (!sz) {
+  if (iso2) {
+#include "iso2lr/iso2lr-2ch-offdiag.dat"
+  e.f[0] = {frows(FRows{
+#include "iso2lr/iso2lr-2ch-spinup-isoupa.dat"
+            }), frows(FRows{
+#include "iso2lr/iso2lr-2ch-spindown-isoupa.dat"
+            }), frows(FRows{
+#include "iso2lr/iso2lr-2ch-spinup-isodowna.dat"
+            }), frows(FRows{
+#include "iso2lr/iso2lr-2ch-spindown-isodowna.dat"
+            }), frows(FRows{
+#include "iso2lr/iso2lr-2ch-spinup-isoupdiffa.dat"
+            }), frows(FRows{
+#include "iso2lr/iso2lr-2ch-spindown-isoupdiffa.dat"
+            }), frows(FRows{
+#include "iso2lr/iso2lr-2ch-spinup-isodowndiffa.dat"
+            }), frows(FRows{
+#include "iso2lr/iso2lr-2ch-spindown-isodowndiffa.dat"
+            })};
+  e.f[1] = {frows(FRows{
+#include "iso2lr/iso2lr-2ch-spinup-isoupb.dat"
+            }), frows(FRows{
+#include "iso2lr/iso2lr-2ch-spindown-isoupb.dat"
+            }), frows(FRows{
+#include "iso2lr/iso2lr-2ch-spinup-isodownb.dat"
+            }), frows(FRows{
+#include "iso2lr/iso2lr-2ch-spindown-isodownb.dat"
+            }), frows(FRows{
+#include "iso2lr/iso2lr-2ch-spinup-isoupdiffb.dat"
+            }), frows(FRows{
+#include "iso2lr/iso2lr-2ch-spindown-isoupdiffb.dat"
+            }), frows(FRows{
+#include "iso2lr/iso2lr-2ch-spinup-isodowndiffb.dat"
+            }), frows(FRows{
+#include "iso2lr/iso2lr-2ch-spindown-isodowndiffb.dat"
+            })};
+  e.doublet = {rows(Rows{
+#include "iso2lr/iso2lr-2ch-doubletpp.dat"
+               }), rows(Rows{
+#include "iso2lr/iso2lr-2ch-doubletpm.dat"
+               }), rows(Rows{
+#include "iso2lr/iso2lr-2ch-doubletmp.dat"
+               }), rows(Rows{
+#include "iso2lr/iso2lr-2ch-doubletmm.dat"
+               })};
+  e.triplet = {rows(Rows{
+#include "iso2lr/iso2lr-2ch-triplets.dat"
+               }), rows(Rows{
+#include "iso2lr/iso2lr-2ch-tripletp.dat"
+               }), rows(Rows{
+#include "iso2lr/iso2lr-2ch-tripletm.dat"
+               })};
+  } else if (!sz) {
 #include "isolr/isolr-2ch-offdiag.dat"
   e.f[0] = {frows(FRows{
 #include "isolr/isolr-2ch-spinup-isoupa.dat"
@@ -1206,13 +1270,14 @@ IsoLREvaluated isolr_evaluate(const bool sz, const int ii, const int ss, const i
   return e;
 }
 
-SU2Shell::Shell isolr_shell(const bool sz, const std::size_t p) {
-  auto spec = sz ? SU2Shell::ISO::spec_sz(2, p) : SU2Shell::ISO::spec(2, p, false);
+SU2Shell::Shell isolr_shell(const bool sz, const bool iso2, const std::size_t p) {
+  auto spec = sz ? SU2Shell::ISO::spec_sz(2, p) : SU2Shell::ISO::spec(2, p, iso2);
   spec.mirror = true;
+  if (iso2) spec.mirror_ladder = 0;
   return SU2Shell::Shell(2, spec);
 }
 
-std::vector<std::string> isolr_compare(const bool sz, const std::array<SU2Shell::Shell, 2> &shells, const std::vector<std::size_t> &perm) {
+std::vector<std::string> isolr_compare(const bool sz, const bool iso2, const std::array<SU2Shell::Shell, 2> &shells, const std::vector<std::size_t> &perm) {
   using SU2Shell::Qn;
   std::vector<std::string> errors;
   constexpr std::array<Qn, 4> dshift{Qn{1, 1}, Qn{1, -1}, Qn{-1, 1}, Qn{-1, -1}};
@@ -1236,11 +1301,11 @@ std::vector<std::string> isolr_compare(const bool sz, const std::array<SU2Shell:
       for (int ii = 1; ii <= 5; ++ii)
         for (int ss = (sz ? -4 : 1); ss <= 5; ++ss) {
           const Qn J{ii - 1, sz ? ss : ss - 1, p};
-          const auto e = isolr_evaluate(sz, ii, ss, p, NN);
+          const auto e = isolr_evaluate(sz, iso2, ii, ss, p, NN);
           const std::string where = fmt::format(" (NN={} P={} II={} SS={})", NN, p, ii, ss);
           for (std::size_t ch = 0; ch < 2; ++ch) {
             Values hop;
-            for (const auto &[i, j, x] : SU2Shell::ISO::hop(shell, ch, pp, false, J, false)) hop[{i, j}] = x;
+            for (const auto &[i, j, x] : SU2Shell::ISO::hop(shell, ch, pp, iso2, J, false)) hop[{i, j}] = x;
             compare("offdiag" + where, e.offdiag.count(ch) ? e.offdiag.at(ch) : Values{}, hop, perm, gauge,
                     [&](const std::size_t i, const std::size_t j) {
                       std::size_t mi = 0, mj = 0;
@@ -1253,16 +1318,24 @@ std::vector<std::string> isolr_compare(const bool sz, const std::array<SU2Shell:
             for (std::size_t k = 0; k < 8; ++k) {
               const auto &d = dshift[k % 4];
               const Qn J1{J[0] + d[0], J[1] + d[1], k < 4 ? p : -p};
-              compare("f" + std::to_string(k) + where, e.f.at(ch)[k], to_values(SU2Shell::ISO::recalc_f(shell, ch, pp, false, J1, J)), perm, gauge,
-                      ok(J1, J, Qn{1, 1}, false), errors);
+              if (!iso2) {
+                compare("f" + std::to_string(k) + where, e.f.at(ch)[k], to_values(SU2Shell::ISO::recalc_f(shell, ch, pp, false, J1, J)), perm, gauge,
+                        ok(J1, J, Qn{1, 1}, false), errors);
+              } else if (k < 4) { // both parities of I1
+                const Qn J1o{J1[0], J1[1], -p};
+                Values math = e.f.at(ch)[k], runtime = to_values(SU2Shell::ISO::recalc_f(shell, ch, pp, true, J1, J));
+                for (const auto &[key, x] : e.f.at(ch)[k + 4]) math[key] += x;
+                for (const auto &[key, x] : to_values(SU2Shell::ISO::recalc_f(shell, ch, pp, true, J1o, J))) runtime[key] += x;
+                compare("f" + std::to_string(k) + where, math, runtime, perm, gauge, ok(J1, J, Qn{1, 1}, false), errors);
+              }
             }
           }
           for (std::size_t k = 0; k < 4; ++k) {
-            const Qn Jp{J[0] + dshift[k][0], J[1] + dshift[k][1], p};
-            // The Mathematica doublet tables of ISOLR (not those of ISOSZLR) lack the fermionic sign (-1)^n of the added
+            const Qn Jp{J[0] + dshift[k][0], J[1] + dshift[k][1], iso2 && dshift[k][0] > 0 ? -p : p};
+            // The Mathematica doublet tables of ISOLR (not those of ISOSZLR and ISO2LR) lack the fermionic sign (-1)^n of the added
             // sites (as did those of P); it is applied here.
             Values math = e.doublet[k];
-            if (!sz)
+            if (!sz && !iso2)
               for (auto &[key, x] : math)
                 if (perm[key.first] != 0 && shell.multiplet(perm[key.first]).parity != 0) x = -x;
             compare("doublet" + std::to_string(k) + where, math, to_values(shell.recalc_tensor(Qn{1, 1, 1}, J, Jp, true)), perm, gauge,
@@ -1282,7 +1355,7 @@ std::vector<std::string> isolr_compare(const bool sz, const std::array<SU2Shell:
 SU2Shell::Shell qszlr_shell() {
   AbelianShell::Operator twosz;
   for (std::size_t ch = 0; ch < 2; ++ch) twosz = twosz + 2.0 * AbelianShell::spinz(ch);
-  return SU2Shell::Shell(2, SU2Shell::Spec{{}, {twosz}, true, true, true, {}, true, {}});
+  return SU2Shell::Shell(2, SU2Shell::Spec{{}, {twosz}, true, true, true, {}, true, {}, -1});
 }
 
 QslrTables qszlr_math() {
@@ -1355,7 +1428,7 @@ std::vector<std::string> qszlr_compare(const SU2Shell::Shell &shell, const QslrT
 SU2Shell::Shell spu1lr_shell(const std::size_t K) {
   AbelianShell::Operator twosz;
   for (std::size_t ch = 0; ch < K; ++ch) twosz = twosz + 2.0 * AbelianShell::spinz(ch);
-  return SU2Shell::Shell(K, SU2Shell::Spec{{}, {twosz}, false, true, true, {}, true, {}});
+  return SU2Shell::Shell(K, SU2Shell::Spec{{}, {twosz}, false, true, true, {}, true, {}, -1});
 }
 
 QslrTables spu1lr_math(const std::size_t K) {
@@ -1926,7 +1999,7 @@ std::vector<std::string> dblisosz_compare(const std::array<SU2Shell::Shell, 2> &
 // DBLQSZ: charges of the two channels and S_z (three U(1) factors).
 SU2Shell::Shell dblqsz_shell() {
   using namespace AbelianShell;
-  return SU2Shell::Shell(2, SU2Shell::Spec{{}, {charge(0), charge(1), 2.0 * (spinz(0) + spinz(1))}, false, true, false, {}, true, {}});
+  return SU2Shell::Shell(2, SU2Shell::Spec{{}, {charge(0), charge(1), 2.0 * (spinz(0) + spinz(1))}, false, true, false, {}, true, {}, -1});
 }
 
 std::vector<std::string> dblqsz_compare(const SU2Shell::Shell &shell, const QslrTables &t, const std::vector<std::size_t> &perm) {
@@ -2073,18 +2146,19 @@ void check_lr(const bool charge) {
 TEST(SU2Shell, QSLR) { check_lr(true); }
 TEST(SU2Shell, SPSU2LR) { check_lr(false); }
 
-void check_isolr(const bool sz) {
-  const std::array<SU2Shell::Shell, 2> shells{isolr_shell(sz, 0), isolr_shell(sz, 1)};
+void check_isolr(const bool sz, const bool iso2 = false) {
+  const std::array<SU2Shell::Shell, 2> shells{isolr_shell(sz, iso2, 0), isolr_shell(sz, iso2, 1)};
   for (std::size_t i = 1; i <= shells[0].size(); ++i)
     ASSERT_TRUE(shells[0].in(i) == shells[1].in(i) && shells[0].qn(i) == shells[1].qn(i));
-  const auto t = isolr_math(sz);
+  const auto t = isolr_math(sz, iso2);
   const auto mm = math_multiplets(t.QN, shells[0].size(), [sz](const Invar &q) { return q.getqn(0) * (sz ? 1 : q.getqn(1)); });
   search_assignment(shells[0], t.In, mm, [&t](const std::size_t i) { return qns(t.QN[i]); }, [&](const std::size_t i) { return qns(shells[0].qn(i)); },
-                    [&](const std::vector<std::size_t> &perm) { return isolr_compare(sz, shells, perm); });
+                    [&](const std::vector<std::size_t> &perm) { return isolr_compare(sz, iso2, shells, perm); });
 }
 
 TEST(SU2Shell, ISOLR) { check_isolr(false); }
 TEST(SU2Shell, ISOSZLR) { check_isolr(true); }
+TEST(SU2Shell, ISO2LR) { check_isolr(false, true); }
 
 TEST(SU2Shell, QSZLR) {
   const auto shell = qszlr_shell();
@@ -2180,7 +2254,7 @@ TEST(SU2Shell, QSTZ_QSZTZ_combinations) {
   auto qstz = SU2Shell::spin_spec(3, true);
   qstz.abelian = {number(0) + (-1.0) * number(2)};
   const SU2Shell::Shell shells[2] = {SU2Shell::Shell(3, qstz),
-                                     SU2Shell::Shell(3, SU2Shell::Spec{{}, {2.0 * (spinz(0) + spinz(1) + spinz(2)), number(0) + (-1.0) * number(2)}, true, true, false, {}, true, {}})};
+                                     SU2Shell::Shell(3, SU2Shell::Spec{{}, {2.0 * (spinz(0) + spinz(1) + spinz(2)), number(0) + (-1.0) * number(2)}, true, true, false, {}, true, {}, -1})};
   for (int k = 0; k < 2; ++k) {
     std::vector<Invar> In(65), QN(65);
     if (k == 0) {
