@@ -27,7 +27,8 @@ MatrixElements<SC> SymmetryQSTZ<SC>::recalc_doublet_masked(const DiagInfo<SC> &d
       const int dtz = orbital_charge[k];
       for (std::size_t s = 0; s < 2; ++s) {
         const Invar Ip(q1 - 1, J1[0] + 1 + (s == 0 ? 1 : -1), J1[1] - dtz);
-        this->recalc_table(diag, substruct, cold, I1, Ip, Invar(1, 2, dtz), cnew, [&] { return SU2Shell::recalc_table<SC>(*shell, c.doublet[k][s], I1, Ip); });
+        this->recalc_table(diag, substruct, cold, I1, Ip, Invar(1, 2, dtz), cnew,
+                           [&, &I1 = I1] { return SU2Shell::recalc_table<SC>(*shell, c.doublet[k][s], I1, Ip); });
       }
     }
   }
@@ -61,7 +62,8 @@ MatrixElements<SC> SymmetryQSTZ<SC>::recalc_triplet(const DiagInfo<SC> &diag, co
     const auto &c = coefficients(J1);
     for (const auto &[dss, k] : {std::pair{0, 0}, std::pair{+2, 1}, std::pair{-2, 2}}) {
       const Invar Ip(q1, J1[0] + 1 + dss, J1[1]);
-      this->recalc_table(diag, substruct, cold, I1, Ip, Invar(0, 3, 0), cnew, [&] { return SU2Shell::recalc_table<SC>(*shell, c.triplet[k], I1, Ip); });
+      this->recalc_table(diag, substruct, cold, I1, Ip, Invar(0, 3, 0), cnew,
+                         [&, &I1 = I1, k = k] { return SU2Shell::recalc_table<SC>(*shell, c.triplet[k], I1, Ip); });
     }
   }
   return cnew;

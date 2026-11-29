@@ -14,7 +14,8 @@ MatrixElements<SC> SymmetrySPSU2LR<SC>::recalc_doublet(const DiagInfo<SC> &diag,
     const auto &c = coefficients(J1);
     for (const auto &[dss, k] : {std::pair{+1, 0}, std::pair{-1, 1}}) {
       const Invar Ip(J1[0] + 1 + dss, J1[1]);
-      this->recalc_table(diag, substruct, cold, I1, Ip, Invar(2, 1), cnew, [&] { return SU2Shell::recalc_table<SC>(*shell, c.doublet[k], I1, Ip); });
+      this->recalc_table(diag, substruct, cold, I1, Ip, Invar(2, 1), cnew,
+                         [&, &I1 = I1, k = k] { return SU2Shell::recalc_table<SC>(*shell, c.doublet[k], I1, Ip); });
     }
   }
   return cnew;
@@ -45,7 +46,8 @@ MatrixElements<SC> SymmetrySPSU2LR<SC>::recalc_triplet(const DiagInfo<SC> &diag,
     const auto &c = coefficients(J1);
     for (const auto &[dss, k] : {std::pair{0, 0}, std::pair{+2, 1}, std::pair{-2, 2}}) {
       const Invar Ip(J1[0] + 1 + dss, J1[1]);
-      this->recalc_table(diag, substruct, cold, I1, Ip, Invar(3, 1), cnew, [&] { return SU2Shell::recalc_table<SC>(*shell, c.triplet[k], I1, Ip); });
+      this->recalc_table(diag, substruct, cold, I1, Ip, Invar(3, 1), cnew,
+                         [&, &I1 = I1, k = k] { return SU2Shell::recalc_table<SC>(*shell, c.triplet[k], I1, Ip); });
     }
   }
   return cnew;
