@@ -47,7 +47,7 @@ The superconducting types do not conserve charge; their pairing term is describe
 | `NONE` | `x` | ≥1 | yes | yes | yes |  |  | `SYM_ALL` |
 | `P` | `P` | ≥1 | yes | yes | yes |  |  | `SYM_ALL` |
 | `PP` | `Pa`, `Pb` | 2 |  | yes | yes |  |  | `SYM_ALL` |
-| `SL` | `Q` | 1–3 |  |  |  |  |  | `SYM_ALL` |
+| `SL` | `Q` | ≥1 |  |  |  |  |  | `SYM_ALL` |
 | `SL3` | `Q1`, `Q2`, `Q3` | 3 |  |  |  |  |  | `SYM_ALL` |
 | `SPSU2LR` | `SS`, `P` | 2 |  |  | yes |  |  | `SYM_ALL` |
 | `SPSU2T` | `SS`, `T` | 3 |  |  | yes |  |  | `SYM_ALL` |

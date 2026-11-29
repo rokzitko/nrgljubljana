@@ -5,7 +5,8 @@
 // combination is a single Fock state of the added site, so all coefficients are matrix elements of fermion operators
 // between Fock states. They used to be generated with Mathematica (c++/symmetry/coefnew, kept as test reference)
 // separately for each channel number; this file computes the same tables for any number of channels (PP: two channels,
-// with the fermion parity of each). QSZ4 and SPZ4 (2S_z modulo 4) have no Mathematica tables.
+// with the fermion parity of each). QSZ4 and SPZ4 (2S_z modulo 4) have no Mathematica tables. The spinless types SL
+// (total charge) and SL3 (charge of each of three channels) use the spin-up modes only (2^K states).
 //
 // Conventions (identical to those of the Mathematica tables, see test/unit/symmetry/abelian_shell.cpp):
 // - Modes: spin-1/2 fermions of channels 0..K-1; mode index m = 2*ch + spin with spin up (0) before spin down (1).
@@ -42,7 +43,7 @@ namespace NRG::AbelianShell {
 using cmpl = std::complex<double>;
 using State = std::uint32_t;
 
-enum class Kind { NONE, P, U1, QSZ, SPU1, QSZ4, SPZ4, PP };
+enum class Kind { NONE, P, U1, QSZ, SPU1, QSZ4, SPZ4, PP, SL, SL3 };
 
 [[nodiscard]] inline Kind kind_from_name(const std::string &symtype) {
   if (symtype == "NONE") return Kind::NONE;
@@ -53,6 +54,8 @@ enum class Kind { NONE, P, U1, QSZ, SPU1, QSZ4, SPZ4, PP };
   if (symtype == "QSZ4") return Kind::QSZ4;
   if (symtype == "SPZ4") return Kind::SPZ4;
   if (symtype == "PP") return Kind::PP;
+  if (symtype == "SL") return Kind::SL;
+  if (symtype == "SL3") return Kind::SL3;
   throw std::invalid_argument(fmt::format("No abelian shell tables for symmetry type {}.", symtype));
 }
 
@@ -158,10 +161,11 @@ class Shell {
        State s = 0;
        for (std::size_t m = 0; m < n; ++m)
          if ((k >> (n - 1 - m)) & 1U) s |= State{1} << m; // first mode = most significant binary digit
+       if (spinless() && (s & spin_down_modes()) != 0) continue; // SL, SL3: spinless fermions (the spin-up modes only)
        states_.push_back(s);
      }
      const auto by = [this](auto key) { std::stable_sort(states_.begin(), states_.end(), [&key](State a, State b) { return key(a) < key(b); }); };
-     const auto Q = [this](State s) { return nr_electrons(s) - int(channels_); };
+     const auto Q = [this](State s) { return nr_electrons(s) - int(channels_); }; // SL: N - K, not measured from half filling
      const auto twoSz = [this](State s) { int r = 0; for (std::size_t ch = 0; ch < channels_; ++ch) r += nr_electrons(s, ch, Spin::up) - nr_electrons(s, ch, Spin::down); return r; };
      const auto QSz = [&](State s) { return std::pair{Q(s), twoSz(s)}; };
      switch (kind_) {
@@ -172,6 +176,8 @@ class Shell {
        case Kind::SPU1: by(QSz); by(twoSz); break;                // qszbasis, then Sz
        case Kind::QSZ4: by(QSz); by([&](State s) { return std::pair{Q(s), mod4(twoSz(s))}; }); break;
        case Kind::SPZ4: by(QSz); by([&](State s) { return mod4(twoSz(s)); }); break;
+       case Kind::SL: by(Q); break;  // qbasis
+       case Kind::SL3: break;        // enumeration order (= order of the charges of the channels)
        case Kind::PP: // tensor product of the channel bases (parity +1: empty, double; -1: down, up), first channel outermost
          by([&](State s) {
            std::vector<int> k;
@@ -190,6 +196,14 @@ class Shell {
          case Kind::SPU1: qn_.emplace_back(twoSz(s)); in_.emplace_back(-twoSz(s)); break;
          case Kind::QSZ4: qn_.emplace_back(Q(s), mod4(twoSz(s))); in_.emplace_back(-Q(s), mod4(-twoSz(s))); break;
          case Kind::SPZ4: qn_.emplace_back(mod4(twoSz(s))); in_.emplace_back(mod4(-twoSz(s))); break;
+         case Kind::SL: qn_.emplace_back(Q(s)); in_.emplace_back(-Q(s)); break;
+         case Kind::SL3: {
+           if (channels_ != 3) throw std::invalid_argument("Symmetry type SL3 requires three channels.");
+           const auto q = [s](const std::size_t ch) { return nr_electrons(s, ch) - 1; };
+           qn_.emplace_back(q(0), q(1), q(2));
+           in_.emplace_back(-q(0), -q(1), -q(2));
+           break;
+         }
          case Kind::PP: {
            if (channels_ != 2) throw std::invalid_argument("Symmetry type PP requires two channels.");
            const Invar I(channel_parity(s, 0), channel_parity(s, 1));
@@ -202,7 +216,8 @@ class Shell {
    }
    [[nodiscard]] Kind kind() const noexcept { return kind_; }
    [[nodiscard]] std::size_t channels() const noexcept { return channels_; }
-   [[nodiscard]] std::size_t size() const noexcept { return states_.size(); } // number of combinations, 4^channels
+   [[nodiscard]] std::size_t size() const noexcept { return states_.size(); } // number of combinations, 4^channels (SL, SL3: 2^channels)
+   [[nodiscard]] bool spinless() const noexcept { return kind_ == Kind::SL || kind_ == Kind::SL3; }
    [[nodiscard]] State state(const std::size_t i) const { return states_.at(i - 1); }
    [[nodiscard]] const Invar &qn(const std::size_t i) const { return qn_.at(i - 1); } // quantum numbers of the added states
    [[nodiscard]] const Invar &in(const std::size_t i) const { return in_.at(i - 1); } // ancestor = I.combine(in)
@@ -244,6 +259,11 @@ class Shell {
    // Fermion parity label of the P symmetry type: +1 for an odd, -1 for an even charge Q = N - K measured from half
    // filling (nrgcoef convention 2(Mod[Q,2]-1/2)).
    [[nodiscard]] static int mod4(const int x) { return ((x % 4) + 4) % 4; }
+   [[nodiscard]] State spin_down_modes() const {
+     State m = 0;
+     for (std::size_t ch = 0; ch < channels_; ++ch) m |= State{1} << mode(ch, Spin::down);
+     return m;
+   }
    [[nodiscard]] int parity(const State s) const { return (nr_electrons(s) - int(channels_)) % 2 != 0 ? 1 : -1; }
    // Fermion parity label of channel ch (PP), in the same convention: +1 for an odd charge n_ch - 1 of the channel.
    [[nodiscard]] static int channel_parity(const State s, const std::size_t ch) { return (nr_electrons(s, ch) - 1) % 2 != 0 ? 1 : -1; }

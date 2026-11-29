@@ -74,12 +74,13 @@ with the invariant subspaces of the previous step. The coefficients that define 
 new basis, the Hamiltonian blocks, and the recalculation of the operators come from
 two sources:
 
-- For the abelian types `NONE`, `P`, `PP`, `U1`, `QSZ`, `SPU1`, `QSZ4`, and `SPZ4`, every
-  combination is a single Fock state of the added sites. `AbelianShell::Shell` in
+- For the abelian types `NONE`, `P`, `PP`, `U1`, `QSZ`, `SPU1`, `QSZ4`, `SPZ4`, and the
+  spinless `SL`, `SL3` (spin-up modes only), every combination is a single Fock state of
+  the added sites. `AbelianShell::Shell` in
   `c++/abelian_shell.hpp` enumerates these states and computes all coefficients as fermion
   matrix elements, for any number of channels (`PP`: two). `test/unit/symmetry/abelian_shell.cpp`
   checks that the result equals the Mathematica tables, which it reads from
-  `c++/symmetry/coefnew/{none,p,pp,u1,qsz,spu1}`, entry by entry. `QSZ4` and `SPZ4` have no
+  `c++/symmetry/coefnew/{none,p,pp,u1,qsz,spu1,sl,sl3}`, entry by entry. `QSZ4` and `SPZ4` have no
   Mathematica tables; they are checked through the cross-symmetry tests below.
 - For `QS` (charge and SU(2) spin), `SPSU2` (SU(2) spin without charge conservation),
   `ISO`, `ISO2` (SU(2) isospin and SU(2) spin), and `ISOSZ` (SU(2) isospin and $S_z$, a

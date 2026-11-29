@@ -85,6 +85,8 @@ conv_rungs_spinflip_2ch_Bflip
 conv_rungs_u0_2ch_aa
 conv_rungs_u0_2ch_ab
 conv_rungs_u0_2ch_bb
+conv_spinless_3ch_SL
+conv_spinless_3ch_SL3
 conv_spinresolved_1ch_QSZ
 conv_spinresolved_1ch_QSZ4
 conv_spinresolved_3ch_QSZ

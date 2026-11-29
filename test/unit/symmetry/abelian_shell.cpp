@@ -157,6 +157,8 @@ void init(const Kind kind) {
     case Kind::QSZ4: initInvar({{"Q", additive}, {"SSZ", mod4}}); break;
     case Kind::SPZ4: initInvar({{"SSZ", mod4}}); break;
     case Kind::PP: initInvar({{"Pa", multiplicative}, {"Pb", multiplicative}}); break;
+    case Kind::SL: initInvar({{"Q", additive}}); break;
+    case Kind::SL3: initInvar({{"Q1", additive}, {"Q2", additive}, {"Q3", additive}}); break;
   }
 }
 
@@ -182,7 +184,64 @@ void check_P_NONE(const Kind kind, const std::string &sym, const std::size_t K) 
   if (kind == Kind::NONE) expect_equal(read_table(pre + "doublet.dat"), pairs(s.recalc_rows(true)), pre + "doublet");
 }
 
+// Spinless fermions: SL (total charge, one to three channels) and SL3 (charge of each of three channels)
+void check_spinless(const Kind kind, const std::string &sym, const std::size_t K) {
+  init(kind);
+  const Shell s(kind, K);
+  EXPECT_EQ(s.size(), std::size_t{1} << K);
+  const auto pre = prefix(sym, K);
+  if (kind == Kind::SL) {
+    expect_equal(read_table(pre + "In2.dat"), in_table(s, false), pre + "In2");
+    expect_equal(read_table(pre + "QN.dat"), in_table(s, true), pre + "QN");
+  } else { // three quantum numbers
+    for (const auto &[name, qn] : {std::pair{"In2", false}, std::pair{"QN", true}}) {
+      std::ifstream f(coefnew / (pre + name + ".dat"));
+      std::string line;
+      std::size_t i = 0;
+      while (std::getline(f, line)) {
+        if (line.empty()) continue;
+        ++i;
+        const auto &I = qn ? s.qn(i) : s.in(i);
+        EXPECT_NE(line.find("Invar(" + std::to_string(I.getqn(0)) + ", " + std::to_string(I.getqn(1)) + ", " + std::to_string(I.getqn(2)) + ")"),
+                  std::string::npos) << line;
+      }
+      EXPECT_EQ(i, s.size());
+    }
+  }
+  expect_equal(read_table(pre + "diag.dat"), diag_table(s), pre + "diag");
+  expect_equal(read_table(pre + "offdiag.dat"), per_channel(s, [&](auto ch) { return s.hop_cr(c(ch, Spin::up), true); }), pre + "offdiag");
+  for (std::size_t ch = 0; ch < K; ++ch)
+    expect_equal(read_table(pre + chname(ch) + ".dat"), pairs(s.entries(cdag(ch, Spin::up))), pre + "f");
+  // doublet: the operator of channel 1 (SL3) or any channel (SL)
+  expect_equal(read_table(pre + "doublet.dat"), pairs(s.recalc_rows(true)), pre + "doublet");
+  // global operators, written per channel (SL) or as one total in channel 0 (SL3)
+  if (kind == Kind::SL && K == 2) {
+    expect_equal(read_table(pre + "qtot.dat"), per_channel(s, [&](auto ch) { return s.entries(charge(ch)); }), pre + "qtot");
+    expect_equal(read_table(pre + "qdiff.dat"), per_channel(s, [&](auto ch) { return s.entries((ch == 0 ? -1.0 : 1.0) * number(ch)); }), pre + "qdiff");
+  }
+  // N1, N2, N3: charge of one channel. The Mathematica tables of SL contain the operator three times (once for each
+  // value of the channel index of the generating loop, see sl.m), which made these global operators three times too
+  // large; those of SL3 contain it once.
+  if (K == 3)
+    for (std::size_t ch = 0; ch < 3; ++ch) {
+      Table t;
+      for (const auto &e : s.entries(charge(ch)))
+        for (long copy = 0; copy < (kind == Kind::SL ? 3 : 1); ++copy) t[{long(e.i), long(e.j), kind == Kind::SL ? copy : long(ch)}] = e.value;
+      expect_equal(read_table(pre + "N" + std::to_string(ch + 1) + ".dat"), t, pre + "N");
+    }
+  // Qtot of SL3: the Mathematica table has n_ch - 3 for each channel ch (sl3.m), whose sum n - 9 differs from the charge
+  // n - 3 by a constant; the runtime operator is n - 3 (sum of the charges n_ch - 1 of the channels).
+  if (kind == Kind::SL3)
+    expect_equal(read_table(pre + "qtot.dat"), per_channel(s, [&](auto ch) { return s.entries(number(ch) + (-3.0) * unity()); }), pre + "qtot");
+}
+
 } // namespace
+
+TEST(AbelianShell, SL) {
+  for (const std::size_t K : {1, 2, 3}) check_spinless(Kind::SL, "sl", K);
+}
+
+TEST(AbelianShell, SL3) { check_spinless(Kind::SL3, "sl3", 3); }
 
 TEST(AbelianShell, NONE) {
   for (const std::size_t K : {1, 2}) check_P_NONE(Kind::NONE, "none", K);

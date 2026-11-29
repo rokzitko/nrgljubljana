@@ -1,0 +1,10 @@
+[param]
+symtype=SL3
+model=ZERO3CH
+discretization=Z
+Lambda=2.0
+Nmax=2
+keep=100000
+T=0.1
+ops=n_f q_f012 Qtot N1 N2 N3
+fdmexpv=true
