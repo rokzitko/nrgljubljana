@@ -57,14 +57,12 @@ TYPED_TEST(SpecChit, DispatchAndCurieNormalization) { // NOLINT
 #endif
 #ifdef NRG_SYM_ALL
   for (const auto *name : {"QSLR", "SPSU2LR"}) symmetries.emplace_back(name, 2);
-  for (const auto *name : {"QST", "QSTZ", "SPSU2T"}) symmetries.emplace_back(name, 3);
-  if constexpr (is_complex<TypeParam>::value)
-    for (const auto *name : {"QSC3", "SPSU2C3"}) symmetries.emplace_back(name, 3);
+  for (const auto *name : {"QST", "QSTZ"}) symmetries.emplace_back(name, 3);
 #endif
   for (const auto &[symmetry, channels] : symmetries) {
     SCOPED_TRACE(symmetry);
     for (const int ss : {2, 3}) for (const int orbital_t : {0, 1, 2}) {
-      if (orbital_t != 0 && symmetry != "QST" && symmetry != "SPSU2T") continue;
+      if (orbital_t != 0 && symmetry != "QST") continue;
       SCOPED_TRACE(ss);
       SCOPED_TRACE(orbital_t);
       Params P;
@@ -127,7 +125,6 @@ TYPED_TEST(SpecChit, NonconservedLocalSpinLehmann) { // NOLINT
   std::vector<std::pair<std::string, size_t>> symmetries{{"QS", 1}};
 #ifdef NRG_SYM_ALL
   symmetries.emplace_back("QST", 3);
-  symmetries.emplace_back("SPSU2T", 3);
 #endif
   for (const auto &[symmetry, channels] : symmetries) for (const bool absolute : {false, true}) {
     SCOPED_TRACE(symmetry);

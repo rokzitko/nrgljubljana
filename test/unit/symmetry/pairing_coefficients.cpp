@@ -20,8 +20,8 @@ using namespace NRG;
 
 namespace {
 
-const std::set<std::string> pairing_types{"SPSU2", "SPU1", "SPU1LR", "SPSU2LR", "SPSU2T", "SPSU2C3", "P", "PP", "NONE", "SPZ4"};
-const std::set<std::string> anomalous_types{"SPSU2", "SPU1", "SPU1LR", "SPSU2LR", "SPSU2T", "SPZ4"};
+const std::set<std::string> pairing_types{"SPSU2", "SPU1", "SPU1LR", "SPSU2LR", "P", "PP", "NONE", "SPZ4"};
+const std::set<std::string> anomalous_types{"SPSU2", "SPU1", "SPU1LR", "SPSU2LR", "SPZ4"};
 
 // One coefficient set (one channel) with values for indexes 0 and 1, in the data-file format: max index, values.
 template <typename S> void read_table(set_of_coef_tables<S> &table, const std::string &values) {
@@ -54,7 +54,6 @@ template <typename S> int check_hooks() {
       const auto Sym = get<S>(name, P);
       EXPECT_EQ(Sym->uses_pairing(), pairing_types.contains(name)) << name;
       EXPECT_EQ(Sym->uses_anomalous_hopping(), anomalous_types.contains(name)) << name;
-      EXPECT_EQ(Sym->complex_pairing_supported(), name != "SPSU2T") << name;
       ++checked;
     } catch (const std::runtime_error &) {} // not compiled in
   }
@@ -94,7 +93,6 @@ TEST(pairing_coefficients, kappa_rejected_without_anomalous_term) {
   EXPECT_THROW(validate<double>("P", "0.1 0.1", "0.123 0"), std::invalid_argument);
   EXPECT_THROW(validate<double>("NONE", "0.1 0.1", "0 0.123"), std::invalid_argument);
   EXPECT_THROW(validate<double>("PP", "0.1 0.1", "0.123 0"), std::invalid_argument);
-  EXPECT_THROW(validate<cmpl>("SPSU2C3", "(0.1,0.1) (0.1,0.1)", "0.123 0"), std::invalid_argument);
 #endif
 }
 
@@ -102,13 +100,6 @@ TEST(pairing_coefficients, superconducting_types_accept_delta_and_kappa) {
 #ifdef NRG_SYM_MORE
   EXPECT_NO_THROW(validate<double>("SPSU2", "0.1 0.1", "0.123 0"));
   EXPECT_NO_THROW(validate<cmpl>("SPU1", "(0.1,0.1) (0.1,0.1)", "0.123 0"));
-#endif
-}
-
-TEST(pairing_coefficients, SPSU2T_requires_real_delta) {
-#ifdef NRG_SYM_ALL
-  EXPECT_NO_THROW(validate<cmpl>("SPSU2T", "(0.1,0) (0.1,0)", "0.123 0"));
-  EXPECT_THROW(validate<cmpl>("SPSU2T", "(0.1,0) (0.1,0.1)", "0 0"), std::invalid_argument);
 #endif
 }
 

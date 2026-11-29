@@ -122,14 +122,12 @@ uses them again.
 Recognized built-in symmetry names are:
 
 ```text
-QS QST QSTZ QSZTZ QJ ISO ISO2 QSZ ISOLR ISO2LR QSLR QSC3
+QS QST QSTZ QSZTZ QJ ISO ISO2 QSZ ISOLR ISO2LR QSLR
 QSZLR DBLQSZ DBLSU2 DBLISOSZ SU2 U1 SPSU2 SPU1 SPU1LR
-SPSU2LR SPSU2C3 SPSU2T SL SL3 P PP NONE ISOSZ ISOSZLR
-QSZ4 SPZ4
+SPSU2LR SL SL3 P PP NONE ISOSZ ISOSZLR QSZ4 SPZ4
 ```
 
-Builds made without the extended symmetry sets support only a subset. Complex
-`data` is required by the complex-only implementations.
+Builds made without the extended symmetry sets support only a subset.
 
 The number of channels supported by the solver depends on the symmetry type:
 
@@ -138,7 +136,7 @@ The number of channels supported by the solver depends on the symmetry type:
 | any | `NONE`, `P`, `U1`, `QSZ`, `SPU1`, `QSZ4`, `SPZ4`, `QS`, `SPSU2`, `ISO`, `ISOSZ`, `SU2`, `SL` (coefficient tables generated at run time; `nrginit` provides up to five channels; without `substeps`, each step adds 4^K states, for `SL` 2^K) |
 | 1–2 | `ISO2`, `SPU1LR` |
 | 2 | `PP`, `DBLQSZ`, `DBLSU2`, `DBLISOSZ`, `ISOLR`, `ISO2LR`, `ISOSZLR`, `QSLR`, `QSZLR`, `SPSU2LR` |
-| 3 | `QST`, `QSTZ`, `QSZTZ`, `QJ`, `QSC3`, `SPSU2C3`, `SPSU2T`, `SL3` |
+| 3 | `QST`, `QSTZ`, `QSZTZ`, `QJ`, `SL3` |
 
 Custom models select the number of channels with `def1ch[n]` ... `def5ch[n]`
 (`nrginit/hamiltonian.m`), where `n` is the number of impurity sites. Constant

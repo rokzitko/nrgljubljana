@@ -320,19 +320,6 @@ TEST(recalc, SPU1LR_doublet_preserves_parity) { // NOLINT
   expect_block(doublet, center, Invar(6, 1));
 }
 
-TEST(recalc, SPSU2T_doublet_rank) { // NOLINT
-  Params P;
-  const auto Sym = set_symmetry<double>(P, "SPSU2T", 3);
-  const Invar center(5, 3);
-  const auto diag = one_state_diag({center, Invar(4, 2), Invar(6, 2), Invar(4, 3), Invar(6, 3), Invar(4, 4), Invar(6, 4)});
-  const auto substruct = empty_ancestor_subspaces(diag, *Sym);
-
-  const auto doublet = Sym->recalc_doublet(diag, substruct, {});
-  for (const int ss : {4, 6})
-    for (const int t : {2, 3, 4})
-      expect_block(doublet, center, Invar(ss, t));
-}
-
 TEST(recalc, DBLSU2_doublet_ranks) { // NOLINT
   Params P;
   const auto Sym = set_symmetry<double>(P, "DBLSU2", 2);
@@ -369,9 +356,6 @@ TEST(recalc, corrected_spectral_factors) { // NOLINT
   Sym = set_symmetry<double>(P, "DBLSU2", 2);
   EXPECT_DOUBLE_EQ(Sym->specdens_factor(Invar(3, 5), Invar(4, 5)), 10.0);
   EXPECT_DOUBLE_EQ(Sym->specdens_factor(Invar(3, 5), Invar(3, 6)), 9.0);
-
-  Sym = set_symmetry<double>(P, "SPSU2T", 3);
-  EXPECT_DOUBLE_EQ(Sym->specdens_factor(Invar(3, 0), Invar(4, 0)), 0.0);
 }
 #endif
 

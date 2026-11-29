@@ -106,14 +106,13 @@ Symmetry fields are inserted immediately after `T` in this order:
 | `SU2` | `<Q^2>` |
 | `SL` | `<Q>`, `<Q^2>`, `<sQ^2>` |
 | `SL3` | `<Q1>`, `<Q1^2>`, `<sQ1^2>`, `<Q2>`, `<Q2^2>`, `<sQ2^2>`, `<Q3>`, `<Q3^2>`, `<sQ3^2>` |
-| `QS`, `QSLR`, `QSC3` | `<Sz^2>`, `<Q>`, `<Q^2>` |
+| `QS`, `QSLR` | `<Sz^2>`, `<Q>`, `<Q^2>` |
 | `QSZ`, `QSZLR` | `<Sz^2>`, `<Sz>`, `<Q>`, `<Q^2>` |
 | `QSZ4` | `<Q>`, `<Q^2>` |
 | `QST`, `QSTZ` | `<Sz^2>`, `<Tz^2>`, `<Q>`, `<Q^2>` |
 | `QSZTZ` | `<Sz>`, `<Sz^2>`, `<Tz>`, `<Tz^2>`, `<Q>`, `<Q^2>` |
 | `QJ` | `<Jz^2>`, `<Q>`, `<Q^2>` |
-| `SPSU2`, `SPSU2LR`, `SPSU2C3` | `<Sz^2>` |
-| `SPSU2T` | `<Sz^2>`, `<Tz^2>` |
+| `SPSU2`, `SPSU2LR` | `<Sz^2>` |
 | `SPU1`, `SPU1LR` | `<Sz^2>`, `<Sz>` |
 | `SPZ4` | none |
 | `ISO`, `ISO2`, `ISOLR`, `ISO2LR` | `<Sz^2>`, `<Q^2>` |
@@ -308,7 +307,7 @@ generally the equal-time moment `<S_local^2>/3`. These are shell-temperature
 curves even when an FDM calculation is also requested. Scalar CHIT does not
 subtract disconnected means automatically.
 
-For `QST` and `SPSU2T`, the spin-response trace includes the spectator orbital
+For `QST`, the spin-response trace includes the spectator orbital
 multiplicity `2*T_orb+1`, matching the partition function. This applies to
 both triplet CHIT and dynamical spin spectra; no extra orbital factor should
 be applied in postprocessing.

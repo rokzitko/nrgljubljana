@@ -851,7 +851,7 @@ namespace ISO {
 
 } // namespace ISO
 
-// QST, SPSU2T: three channels forming an orbital triplet (T = 1 per electron), with the orbital projections T_z = +1,
+// QST: three channels forming an orbital triplet (T = 1 per electron), with the orbital projections T_z = +1,
 // 0, -1 of channels 0, 1, 2 (as in nrginit). T_+ = sqrt(2) sum_s (c^dag_{0s} c_{1s} + c^dag_{1s} c_{2s}), so that
 // the creation operators c^dag_{ch,s} are the components (spin 2s, orbital 2 T_z) of a spin-1/2, orbital-1 tensor,
 // whose reduced matrix elements <||f||> are stored in block 0 of channel 0 (nrginit: f[CR, T_z, spin]).

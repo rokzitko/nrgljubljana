@@ -94,7 +94,7 @@ auto Symmetry<S>::recalc_f(const DiagInfo<S> &diag,
                            const T &table) const
 {
   nrglog('f', "*** recalc_f() ** f: I1=(" << I1 << ") Ip=(" << Ip << ")");
-  if (!recalc_f_coupled(I1, Ip, this->Invar_f)) return Matrix(0,0); // exception for QST and SPSU2T
+  if (!recalc_f_coupled(I1, Ip, this->Invar_f)) return Matrix(0,0); // exception for QST
   const auto &diagI1 = diag.at(I1);
   const auto &diagIp = diag.at(Ip);
   const auto dim1 = diagI1.getnrstored(); // # of states in I1, i.e. the dimension of the <||f||> matrix.

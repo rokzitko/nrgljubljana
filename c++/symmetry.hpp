@@ -44,7 +44,6 @@ inline auto su2_triangle_inequality(const int ss1, const int ss2, const int ss3)
 
 inline auto u1_equality(const int q1, const int q2, const int q3) { return q1 == q2 + q3; }     // Equality for U(1) symmetry
 inline auto z2_equality(const int p1, const int p2, const int p3) { return p1 == p2 * p3; }
-inline auto c3_equality(const int p1, const int p2, const int p3) { return p1 == (p2+p3) % 3; } // C_3 quantum number: Equality modulo 3
 
 // Factors due to the SU(2) multiplet structure in the traces over the invariant subspaces. Arguments are the
 // multiplicities (2j+1) of the subspaces Ip and I1. See spectral_density_clebschgordan.nb and DMNRG_clebschgordan.nb.
@@ -192,8 +191,6 @@ class Symmetry {
    // For some symmetry types with two-channels we distinguish between even and odd parity with respect to the
    // channel-interchange operation.
    virtual bool islr() const { return false; }
-   // Ditto for 3 channels: C_3 symmetry.
-   virtual bool isc3() const { return false; }
    // For some symmetry types, we may distinguish between spin-up and spin-down quantities (in particular spin-up and
    // spin-down spectral functions).
    virtual bool isfield() const { return false; }
@@ -204,11 +201,9 @@ class Symmetry {
    // Phase convention: the ISOSPINX tables hold the (real) matrix elements of the isospin x component between shell
    // states i < j, and only the upper triangle of the Hamiltonian is filled. Since the state with the lower index has
    // fewer electrons, the coefficient of these entries is conj(delta). This is consistent with the pairing term of the
-   // initial sites set up by nrginit and is the same for all superconducting symmetry types (test/c++sym_conventions)
-   // except SPSU2T, which supports only real delta (complex_pairing_supported() is false).
+   // initial sites set up by nrginit and is the same for all superconducting symmetry types (test/c++sym_conventions).
    [[nodiscard]] virtual bool uses_pairing() const { return false; }
    [[nodiscard]] virtual bool uses_anomalous_hopping() const { return false; }
-   [[nodiscard]] virtual bool complex_pairing_supported() const { return true; }
    // Multiplicity of the states in the invariant subspace
    [[nodiscard]] virtual size_t mult(const Invar &) const { return 1; };
    auto multfnc() const { return [this](const Invar &I) { return this->mult(I); }; }
@@ -348,7 +343,7 @@ class Symmetry {
      }
    }
 
-   // only overriden for symtypes QST and SPSU2T
+   // only overriden for symtype QST
    virtual bool recalc_f_coupled([[maybe_unused]] const Invar &I1, [[maybe_unused]] const Invar &I2, [[maybe_unused]] const Invar &If) const { return true; } // used in recalc_f()
 
    [[nodiscard]] bool have_stored_subspaces(const DiagInfo<S> &diag, const Invar &I1, const Invar &Ip) const {
@@ -437,13 +432,6 @@ class SymLR : public Symmetry<S> {
  public:
    using Symmetry<S>::Symmetry;
    bool islr() const final override { return true; }
-};
-
-template<scalar S>
-class SymC3 : public Symmetry<S> {
- public:
-   using Symmetry<S>::Symmetry;
-   bool isc3() const final override { return true; }
 };
 
 template<scalar S>

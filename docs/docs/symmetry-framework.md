@@ -52,17 +52,16 @@ Each symmetry type labels its invariant subspaces with the quantum numbers decla
 
 | Label | Quantity | Encoding | Types |
 | --- | --- | --- | --- |
-| `Q` | charge | $N - N_{\text{half filling}}$ | QS, QSLR, QSZ, QSZLR, QSZ4, QST, QSTZ, QSZTZ, QJ, QSC3, U1, SL |
+| `Q` | charge | $N - N_{\text{half filling}}$ | QS, QSLR, QSZ, QSZLR, QSZ4, QST, QSTZ, QSZTZ, QJ, U1, SL |
 | `Q1`, `Q2`, `Q3` | charge of one channel | as `Q` | DBLQSZ, SL3 |
-| `SS` | total spin $S$ | multiplicity $2S+1$ | QS, QSLR, QST, QSTZ, QSC3, SPSU2, SPSU2LR, SPSU2T, SPSU2C3, ISO, ISO2, ISOLR, ISO2LR |
+| `SS` | total spin $S$ | multiplicity $2S+1$ | QS, QSLR, QST, QSTZ, SPSU2, SPSU2LR, ISO, ISO2, ISOLR, ISO2LR |
 | `SSZ` | spin projection $S_z$ | $2S_z+1$; for QSZ4 and SPZ4 $(2S_z+1) \bmod 4$ | QSZ, QSZLR, QSZTZ, QSZ4, SPU1, SPU1LR, SPZ4, ISOSZ, ISOSZLR, DBLQSZ, DBLISOSZ |
 | `II`, `II1`, `II2` | isospin $I$ (`II1`, `II2`: of one channel) | multiplicity $2I+1$ | ISO, ISO2, ISOLR, ISO2LR, ISOSZ, ISOSZLR, SU2; DBLSU2, DBLISOSZ |
 | `JJ` | total angular momentum $J$ | multiplicity $2J+1$ | QJ |
-| `T` | orbital isospin $T$ | $T$ (not $2T+1$) | QST, SPSU2T |
+| `T` | orbital isospin $T$ | $T$ (not $2T+1$) | QST |
 | `TZ` | orbital projection $T_z$ | $T_z$ | QSTZ, QSZTZ |
 | `P` | parity (Z<sub>2</sub>): fermion parity (P), left-right mirror parity (LR types) | $\pm 1$ | P, ISOLR, ISO2LR, ISOSZLR, QSLR, QSZLR, SPSU2LR, SPU1LR |
 | `Pa`, `Pb` | fermion parity of channel a, b | $\pm 1$ | PP |
-| `C3` | C<sub>3</sub> representation | $0, 1, 2$ (Z<sub>3</sub>) | QSC3, SPSU2C3 |
 | `x` | none (single subspace) | 0 | NONE |
 
 `S()`, `ISO()`, and `SZ()` in `c++/invar.hpp` convert the multiplicity labels to the quantum numbers.
@@ -236,11 +235,11 @@ For site $n$ of channel $\alpha$ with spin $\sigma\in\{\uparrow,\downarrow\}$:
   $\Delta_{n\alpha} f^\dagger_{n\alpha\uparrow} f^\dagger_{n\alpha\downarrow} + \Delta^*_{n\alpha} f_{n\alpha\downarrow} f_{n\alpha\uparrow}$,
   with complex $\Delta_{n\alpha}$ allowed (`bcsgap=!0.1+0.1I`, `options=COMPLEX`).
   The phase is physical when it varies along the chain or between channels, for
-  example in Josephson junctions. `SPSU2T` supports only real $\Delta$.
+  example in Josephson junctions.
 - **Unsupported terms are rejected.** Nonzero pairing (`delta`) coefficients are
-  accepted only by `SPSU2`, `SPU1`, `SPU1LR`, `SPZ4`, `SPSU2LR`, `SPSU2T`, `SPSU2C3`, `P`,
+  accepted only by `SPSU2`, `SPU1`, `SPU1LR`, `SPZ4`, `SPSU2LR`, `P`,
   `PP`, and `NONE`; nonzero anomalous-hopping (`kappa`) coefficients only by
-  `SPSU2`, `SPU1`, `SPU1LR`, `SPZ4`, `SPSU2LR`, and `SPSU2T`. `substeps=true` is accepted
+  `SPSU2`, `SPU1`, `SPU1LR`, `SPZ4`, and `SPSU2LR`. `substeps=true` is accepted
   only by `QS`, `QSZ`, `SPSU2`, `SPU1`, `QSZ4`, `SPZ4`, `P`, `NONE`, and `U1`.
 
 The regression cases in `test/c++sym_conventions/` solve the same problem with

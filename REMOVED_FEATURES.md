@@ -3,6 +3,11 @@
 This document records removals of deprecated or obsolete features, newest first.
 Dates use `YYYY-MM-DD` and identify when the feature was removed.
 
+## 2026-11-29: SPSU2T, QSC3, And SPSU2C3 Symmetry Types
+
+- Removed the symmetry types `SPSU2T` (spin SU(2) x orbital SO(3), three channels, superconducting), `QSC3` (charge, spin SU(2), and C<sub>3</sub> rotations of three channels), and `SPSU2C3` (spin SU(2) and C<sub>3</sub> rotations, superconducting) from the solver and from `nrginit`, together with their Mathematica coefficient tables. `symtype=SPSU2T`, `QSC3`, or `SPSU2C3` is rejected as an unknown symmetry type by both.
+- Use `SPSU2` or `SPU1` (superconducting baths) and `QS` (charge-conserving problems) with three channels instead; these types generate their coefficient tables at run time for any number of channels. For an orbital triplet without pairing, `QST`, `QSTZ`, and `QSZTZ` remain available.
+
 ## 2026-11-28: Unitary v2 And Density v3 Checkpoints
 
 - Checkpoint archives store matrices as contiguous blocks (unitary format v3, density format v4). Archives written by earlier versions (unitary v2, density v3) are rejected as unsupported.

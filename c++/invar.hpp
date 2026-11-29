@@ -43,7 +43,7 @@ using InvType = std::vector<int>;
 // Combination rules of the quantum numbers. A type n >= 2 is addition modulo n, with values 0..n-1 (Z_n symmetry).
 constexpr int multiplicative = 0;
 constexpr int additive       = 1;
-constexpr int mod3           = 3; // Z_3, e.g. C_3 rotations of three channels
+constexpr int mod3           = 3; // Z_3
 constexpr int mod4           = 4; // Z_4, e.g. 2S_z modulo 4 for rhombic spin anisotropy
 
 [[nodiscard]] constexpr bool is_modulo(const int t) { return t >= 2; }

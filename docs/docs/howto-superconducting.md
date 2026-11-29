@@ -21,7 +21,6 @@ for the phase convention.
 | arbitrary spin terms | `P`, or `NONE` |
 | two channels with mirror symmetry | `SPSU2LR`, `SPU1LR` |
 | two channels, fermion parity of each conserved | `PP` |
-| three channels with orbital SU(2) | `SPSU2T` (real $\Delta$ only) |
 
 ## Constant Gap
 
@@ -82,7 +81,7 @@ channel-dependent gaps for `SPSU2`, `SPU1`, `SPZ4`, `P`, `NONE`, and `PP` agains
 
 For pairing amplitudes that vary along the chain, provide the coefficient tables yourself with `tri=manual_nambu`
 or `tri=manual_nambu_new` (see the [`tri` parameter](parameter-reference.md)). The anomalous hopping $\kappa$
-(pairing between neighbouring sites) is supported by `SPSU2`, `SPU1`, `SPU1LR`, `SPZ4`, `SPSU2LR`, and `SPSU2T`;
+(pairing between neighbouring sites) is supported by `SPSU2`, `SPU1`, `SPU1LR`, `SPZ4`, and `SPSU2LR`;
 the other types reject nonzero $\kappa$.
 
 ## Operators

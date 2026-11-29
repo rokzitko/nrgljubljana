@@ -36,9 +36,8 @@ supported numbers of channels. `NONE`, `P`, `U1`, `QSZ`, `SPU1`, `QSZ4`, `SPZ4`,
 Symmetries between the channels reduce the cost further:
 
 - left-right mirror symmetry of two equivalent channels: the `*LR` types;
-- three channels forming an orbital triplet: `QST`, `QSTZ`, `QSZTZ`, `SPSU2T` (see the
-  [QSTZ and QSZTZ basis](nrginit-workflow.md#qstz-basis) for the channel labels and orbital charges);
-- three channels related by $C_3$ rotations: `QSC3`, `SPSU2C3` (complex data).
+- three channels forming an orbital triplet: `QST`, `QSTZ`, `QSZTZ` (see the
+  [QSTZ and QSZTZ basis](nrginit-workflow.md#qstz-basis) for the channel labels and orbital charges).
 
 ## Interleaved Diagonalization
 

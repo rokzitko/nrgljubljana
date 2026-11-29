@@ -114,7 +114,7 @@ the local Kubo response from an equal-time spin moment and from the fixed-T
 FDM result. The `specchit` C++ unit test additionally checks free spin-1/2
 and spin-1 Curie constants, a nonconserved Heisenberg-dimer local spin,
 scalar-pairing preservation and real/complex spin-SU(2) dispatch.
-Nonzero orbital multiplets in QST/SPSU2T test the spectator factor `2*T+1`,
+Nonzero orbital multiplets in QST test the spectator factor `2*T+1`,
 including spin-changing transitions in the local-dimer response.
 
 `keep=100000`, `keepenergy=-1`, full `dsyevd` diagonalization and explicit

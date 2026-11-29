@@ -623,7 +623,7 @@ op2matrix[op_, inv1_, inv2_] := Module[{bz1, bz2, mm, b1, b2},
   b1 = bazavctransf[inv1];
   b2 = bazavctransf[inv2];
 
-  (* For rotation symmetries such as C_3, the basis is complex!  We conjugate the bras, transpose the kets. *)
+  (* The basis may be complex: we conjugate the bras, transpose the kets. *)
   Conjugate[b1].mm.Transpose[b2]
 ];
 
@@ -790,13 +790,6 @@ spincoupledQ["QS" | "QSLR", {{q1_, ss1_, i1___}, {q2_, ss2_, i2___}}] :=
     SameQ[{i1}, {i2}], True, False,
     MyError["oops"]];
 
-(* f[p] of three types. Need finer grained checks. *)
-coupledQ["QSC3", {{q1_, ss1_, p1_, i1___}, {q2_, ss2_, p2_, i2___}}] :=
-  If[q1 == q2+1 && Abs[ss1-ss2] == 1, True, False, MyError["oops"]];
-spincoupledQ["QSC3", {{q1_, ss1_, p1_, i1___}, {q2_, ss2_, p2_, i2___}}] :=
-  If[q1 == q2 && (ss1 == ss2 || ss1 == ss2-2 || ss1 == ss2+2) && p1 == p2, True, False,
-    MyError["oops"]];
-
 (* Since f is an orbital triplet operator, the case t1=t2=0 counts as not coupled. *)
 coupledQ["QST", {{q1_, ss1_, t1_, i1___}, {q2_, ss2_, t2_, i2___}}] :=
   If[q1 == q2+1 && Abs[ss1-ss2] == 1 && (Abs[t1-t2] <= 1 && !(t1==0 && t2==0)), True, False, MyError["oops"]];
@@ -824,16 +817,9 @@ coupledQ["QJ", {{q1_, jj1_}, {q2_, jj2_}}, j_] :=
   If[q1 == q2+1 && Abs[jj1-jj2] <= 2j && Abs[JJ2J[jj1]-j] <= JJ2J[jj2] && Abs[JJ2J[jj2]-j] <= JJ2J[jj1], True, False, MyError["oops"]];
 coupledQ["QJ", _] := False;
 
-(* Since f is an orbital triplet operator, the case t1=t2=0 counts as not coupled. *)
-coupledQ["SPSU2T", {{ss1_, t1_, i1___}, {ss2_, t2_, i2___}}] :=
-  If[Abs[ss1-ss2] == 1 && (Abs[t1-t2] <= 1 && !(t1==0 && t2==0)), True, False, MyError["oops"]];
-spincoupledQ["SPSU2T", {{ss1_, t1_, i1___}, {ss2_, t2_, i2___}}] :=
-  If[(ss1 == ss2 || ss1 == ss2-2 || ss1 == ss2+2) && t1 == t2, True, False,
-    MyError["oops"]];
-
-coupledQ["SPSU2" | "SPSU2LR" | "SPSU2C3", {{ss1_, i1___}, {ss2_, i2___}}] :=
+coupledQ["SPSU2" | "SPSU2LR", {{ss1_, i1___}, {ss2_, i2___}}] :=
   If[Abs[ss1-ss2] == 1, True, False, MyError["oops"]];
-spincoupledQ["SPSU2" | "SPSU2LR" | "SPSU2C3", {{ss1_, i1___}, {ss2_, i2___}}] :=
+spincoupledQ["SPSU2" | "SPSU2LR", {{ss1_, i1___}, {ss2_, i2___}}] :=
   If[(ss1 == ss2 || ss1 == ss2-2 || ss1 == ss2+2) && SameQ[{i1}, {i2}], True, False,
     MyError["oops"]];
 
@@ -995,13 +981,12 @@ getIsospinQN["ISO" | "ISOLR" | "ISO2" | "ISO2LR" | "ISOSZ" | "ISOSZLR" |
              "SU2", inv_] := inv[[1]];
 
 getSpinQN["DBLQSZ", inv_] := inv[[3]];
-getSpinQN["QS" | "QSLR" | "QSC3" | "QSZ" | "QSZLR" | "ISO" | "ISOLR" |
+getSpinQN["QS" | "QSLR" | "QSZ" | "QSZLR" | "ISO" | "ISOLR" |
           "ISO2" | "ISO2LR" | "ISOSZ" | "ISOSZLR" | "QST" | "QSTZ" | "QSZTZ", inv_] := inv[[2]];
-getSpinQN["SPSU2" | "SPSU2LR" | "SPSU2T" | "SPU1" | "SPU1LR" | "SPSU2C3" | "SPZ4", inv_] := inv[[1]];
+getSpinQN["SPSU2" | "SPSU2LR" | "SPU1" | "SPU1LR" | "SPZ4", inv_] := inv[[1]];
 getSpinQN["QSZ4", inv_] := inv[[2]];
 
 getOrbitalQN["QST" | "QSTZ" | "QSZTZ", inv_] := inv[[3]];
-getOrbitalQN["SPSU2T", inv_] := inv[[2]];
 
 getJQN["QJ", inv_] := inv[[2]];
 
@@ -1033,7 +1018,7 @@ z4DeltaTwoTable[held_] := Module[{op = ReleaseHold[held]},
   Join[{{Length[spincoupledpairs]}}, Flatten[(Prepend[Last[#], Flatten[First[#]]] &) /@ opdata, 1]]
 ];
 
-ireducMatrixSpeedy[symtype:("QS" | "QSLR" | "QSC3" | "SPSU2" | "SPSU2LR" | "SPSU2C3"),
+ireducMatrixSpeedy[symtype:("QS" | "QSLR" | "SPSU2" | "SPSU2LR"),
                    op_, {inv1_, inv2_}, ___] :=
 Module[{ss1, ss2, sz1, sz2, szop, op1, ud, cg},
   ss1 = getSpinQN[symtype, inv1];
@@ -1063,7 +1048,7 @@ Module[{jj1, jj2, jz1, jz2, jzop, op1, cg},
   optransform[op1, inv1, inv2, cg]
 ];
 
-ireducMatrixSpeedy[symtype:("QST" | "SPSU2T"),
+ireducMatrixSpeedy[symtype:("QST"),
                    op_, {inv1_, inv2_}, ___] :=
 Module[{ss1, ss2, sz1, sz2, szop, op1, ud, t1, t2, tzop, cg1, cg2},
   ss1 = getSpinQN[symtype, inv1];
@@ -1485,7 +1470,7 @@ Module[{t, cp, i, mat, opfnsub, op = ReleaseHold[opinput]},
 (*                     --- TRIPLET OPERATORS ---               *)
 
 (* Irreducible matrix elements of triplet tenzor operator op *)
-ireducsigma[SYMTYPE:("SPSU2" | "QS" | "QSLR" | "QSC3" | "QST" | "QSTZ" | "SPSU2T" | "SPSU2C3"),
+ireducsigma[SYMTYPE:("SPSU2" | "QS" | "QSLR" | "QST" | "QSTZ"),
  op_, {inv1_, inv2_}] :=
   Module[{ss1, ss2, sz1, sz2, szop, op1, xa, xb},
    ss1 = getSpinQN[SYMTYPE, inv1];
@@ -1505,7 +1490,7 @@ ireducsigma[SYMTYPE:("SPSU2" | "QS" | "QSLR" | "QSC3" | "QST" | "QSTZ" | "SPSU2T
    xa/xb
 ];
 
-ireducSPIN[SYMTYPE:("SPSU2" | "QS" | "QSLR" | "QSC3" | "QST" | "QSTZ" | "SPSU2T" | "SPSU2C3"),
+ireducSPIN[SYMTYPE:("SPSU2" | "QS" | "QSLR" | "QST" | "QSTZ"),
  SPIN_, {inv1_, inv2_}] :=
   Module[{ss1, ss2, sz1, sz2, szop, op1, xa, xb},
    ss1 = getSpinQN[SYMTYPE, inv1];
@@ -1525,7 +1510,7 @@ ireducSPIN[SYMTYPE:("SPSU2" | "QS" | "QSLR" | "QSC3" | "QST" | "QSTZ" | "SPSU2T"
    xa/xb
 ];
 
-ireducSPINList[SYMTYPE:("SPSU2" | "QS" | "QSLR" | "QSC3" | "QST" | "QSTZ" | "SPSU2T" | "SPSU2C3"),
+ireducSPINList[SYMTYPE:("SPSU2" | "QS" | "QSLR" | "QST" | "QSTZ"),
  {ndx_}, {inv1_, inv2_}] :=
   Module[{ss1, ss2, sz1, sz2, szop, op1, xa, xb, SPIN, id, skl},
    ss1 = getSpinQN[SYMTYPE, inv1];
@@ -1894,11 +1879,11 @@ makeireducf["NONE" | "P" | "PP"] := Module[{},
                    {i, 0, CHANNELS-1}, {j, 0, 3}]
 ];
 
-(* For QST & SPSU2T, there is a single coefficient table,
+(* For QST, there is a single coefficient table,
    since the three channels correspond to the orbital quantum
    number. *)
-makeireducf["QST" | "SPSU2T"] := Module[{},
-  MyPrint["makeireducf QST or SPSU2T"];
+makeireducf["QST"] := Module[{},
+  MyPrint["makeireducf QST"];
   Flatten1 @ {{ "f 0 0" }, opfn = "opf"; ireducTable[ f[#1,#2,#3]& ], {"f 1 0"}, {"0"}, {"f 2 0"}, {"0"}}
 ];
 
@@ -1907,21 +1892,6 @@ makeireducf["QST" | "SPSU2T"] := Module[{},
 makeireducf["QSTZ" | "QSZTZ"] := Module[{},
   MyPrint["makeireducf QSTZ/QSZTZ"];
   Flatten1 @ {{ "f 0 0" }, opfn = "opf"; ireducTable[ f[#1,#2,#3]& ], {"f 1 0"}, {"0"}, {"f 2 0"}, {"0"}}
-];
-
-(* p quantum number handling in QSC3 and SPSU2C3 *)
-makeireducf["xxxxxQSC3"] := Module[{x, u, o},
-  MyPrint["makeireducf QSC3 and SPSU2C3"];
-
-  u = Exp[I 2 Pi/3];
-
-  (* see c3_representations_NEW.nb for details *)
-  x[s_] = {f[CR, 0, s], f[CR, 1, s], f[CR, 2, s]};
-  o[0,s_] = x[s] . {1,1,1}/Sqrt[3];
-  o[1,s_] = x[s] . {u^2,u,1}/Sqrt[3];
-  o[2,s_] = x[s] . {u,u^2,1}/Sqrt[3];
-
-  Flatten2 @ Table[{{{ "f " <> ToString[p] <> " 0" }}, opfn = "opf" <> ToString[p]; ireducTable[ o[p,#]& ]}, {p, 0, 2}]
 ];
 
 If[is["QJ"],

@@ -179,7 +179,7 @@ If[GENERATEBASIS == True,
     ];
   ];
 
-  basisexceptions = {"QST", "QSTZ", "QSZTZ", "SPSU2T", "QSC3", "SPSU2C3", "QJ"};
+  basisexceptions = {"QST", "QSTZ", "QSZTZ", "QJ"};
   If[MemberQ[basisexceptions, SYMTYPE],
     loadmodule[SYMTYPE <> "basis.m"];
   ];
@@ -284,7 +284,7 @@ If[GENERATEBASIS == True,
     degnr[{___}] := 1;
   ];
 
-  (* Nothing to do for QST, QSTZ and SPSU2T *)
+  (* Nothing to do for QST and QSTZ *)
 
   nrstates1 = Plus @@ Map[(degnr @ #[[1]] * Length @ #[[2]])&, bvc];
   nrstates2 = Plus @@ Map[(degnr @ #[[1]] * Length @ #[[2]])&, bz];
@@ -370,8 +370,7 @@ If[GENERATEBASIS == True,
   If[ MAKESPINKET =!= Null,
    MyPrint["MAKESPINKET=", MAKESPINKET];
 
-   If[isQS[] || isSPSU2[] || isSPSU2LR[] || isQST[] || isQSTZ[] ||
-     isSPSU2T[] || isQSC3[] || isSPSU2C3[],
+   If[isQS[] || isSPSU2[] || isSPSU2LR[] || isQST[] || isQSTZ[],
       If[ BZSPIN === Null,
         bzspin = spinbasis[MAKESPINKET];
         MyPrint["spin basis=", bzspin];
@@ -398,11 +397,11 @@ If[GENERATEBASIS == True,
         spin1fnc = ((#[[1]]-1)/2 &);
         spincombinefncNRG[s_, {___}, {___}] := {2s+1};
       ];
-      If[isSPSU2T[] || isSPSU2LR[] || isSPSU2C3[],
+      If[isSPSU2LR[],
         spin1fnc = ((#[[1]]-1)/2 &);
         spincombinefncNRG[s_, {s1_, p1_}, {___}] := {2s+1, p1};
       ];
-      If[isQST[] || isQSTZ[] || isQSC3[],
+      If[isQST[] || isQSTZ[],
         spin1fnc = ((#[[2]]-1)/2 &);
         spincombinefncNRG[s_, {q1_, s1_, t1_}, {___}] := {q1, 2s+1, t1};
       ];
@@ -526,10 +525,6 @@ If[GENERATEBASIS == True,
       bvc = basistensorproduct[orbbz, bvc, Function[{qn1, qn2}, {qn2[[1]], qn2[[2]], qn2[[3]]+qn1[[1]]}] ];
       bz = bzvc2bzop[bvc];
      ];
-    ];
-
-    If[isSPSU2T[],
-      MyError["Not implemented."];
     ];
 
     If[!isORB[] && !isQJ[],

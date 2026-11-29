@@ -77,7 +77,7 @@ Block[{isSC, SYMTYPE, COEFCHANNELS, CHANNELS, BAND},
     loadWilson[{{"tri", mode}, {"tridiag_method", "rkpw"}, {"bcsgap", "0"}}], "pairing-table handoff"], {mode, {"cpp", "none"}}];
   BAND = "cosine";
   expectError["no non-flat SC extension", loadWilson[{{"tri", "rkpw"}, {"bcsgap", "0"}}], "flat-band"];
-  BAND = "flat"; SYMTYPE = "SPSU2T";
+  BAND = "flat"; SYMTYPE = "SPSU2LR";
   expectError["no unaudited SC extension", loadWilson[{{"tri", "rkpw"}, {"bcsgap", "0"}}], "audited scalar"];
   SYMTYPE = "SPSU2";
   Block[{hookfile},

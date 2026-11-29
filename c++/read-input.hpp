@@ -91,12 +91,6 @@ void validate_pairing_coefficients(const Coef<S> &coef, const Symmetry<S> &Sym, 
   };
   check(coef.delta, "pairing (delta)", Sym.uses_pairing());
   check(coef.kappa, "anomalous hopping (kappa)", Sym.uses_anomalous_hopping());
-  if (!Sym.complex_pairing_supported())
-    for (size_t ch = 0; ch < coef.delta.nr_tabs(); ++ch)
-      for (size_t n = 0; n <= coef.delta.max(ch); ++n)
-        if (std::imag(coef.delta(n, ch)) != 0.0)
-          throw std::invalid_argument(fmt::format("symtype={} supports only real pairing (delta) coefficients, but coefficient "
-                                                  "set {} has a complex value at index {}.", P.symtype.value(), ch, n));
 }
 
 template<scalar S>

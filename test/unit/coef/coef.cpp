@@ -227,7 +227,7 @@ TYPED_TEST(EqualBathChains, ignores_unused_arrays_and_extra_channels) { // NOLIN
 }
 
 TYPED_TEST(EqualBathChains, leaves_other_symmetries_unchanged) { // NOLINT
-  for (const auto sym : {"QS", "QSZ", "QST", "SPSU2T"}) {
+  for (const auto sym : {"QS", "QSZ", "QST"}) {
     Params P;
     P.symtype = sym;
     P.set_channels_and_combs(3);
