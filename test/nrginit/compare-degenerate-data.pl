@@ -59,7 +59,7 @@ sub project_data {
     }
 
     while (1) {
-        my $label = $read->(qr/f \d+ \d+|e|dA_d|z/, 'Wilson, ground-state, A_d or coefficient block');
+        my $label = $read->(qr/f \d+ \d+|e|[ds]\S+|z/, 'Wilson, ground-state, singlet, doublet or coefficient block');
         print {$out} "$label\n";
         last if $label eq 'z';
         if ($label eq 'e') {

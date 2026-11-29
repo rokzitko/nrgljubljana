@@ -582,25 +582,35 @@ f 0 0
 4 12
 e
 -1
-dA_d
+dA_d1
 1
 0 1 0 1 0 1
 3 5
 4 12
+sn_d1
+1
+0 1 0 0 1 0
+2 0
+0 0
 z
 0
 0.5
 DATA
     my $rotated = $expected =~ s/3 5\n4 12\n/4 12\n-3 -5\n/gr;
+    $rotated =~ s/\n2 0\n0 0\n/\n0 0\n0 2\n/;
     write_file("$dir/expected", $expected);
     write_file("$dir/actual", $rotated);
     my @command = ($^X, $compare_degenerate, 'expected', 'actual');
     my ($status) = run_command($dir, @command);
-    is($status, 0, 'a degenerate basis rotation preserves Wilson and A_d weights');
+    is($status, 0, 'a degenerate basis rotation preserves Wilson, doublet and singlet weights');
 
-    write_file("$dir/actual", $rotated =~ s/4 12\n-3 -5\nz/12 4\n-5 -3\nz/r);
+    write_file("$dir/actual", $rotated =~ s/4 12\n-3 -5\nsn_d1/12 4\n-5 -3\nsn_d1/r);
     ($status) = run_command($dir, @command);
-    is($status, 1, 'the A_d weight assigned to each distinct energy must match');
+    is($status, 1, 'the doublet weight assigned to each distinct energy must match');
+
+    write_file("$dir/actual", $rotated =~ s/\n0 2\nz/\n0 3\nz/r);
+    ($status) = run_command($dir, @command);
+    is($status, 1, 'a change in the singlet weight fails');
 
     write_file("$dir/actual", $rotated =~ s/\n1 2\n/\n1 2.1\n/r);
     ($status) = run_command($dir, @command);
@@ -610,7 +620,7 @@ DATA
     ($status) = run_command($dir, @command);
     is($status, 1, 'chain coefficient changes fail');
 
-    write_file("$dir/actual", $rotated =~ s/4 12\n-3 -5\nz/4 12\n-3 1e-9999\nz/r);
+    write_file("$dir/actual", $rotated =~ s/4 12\n-3 -5\nsn_d1/4 12\n-3 1e-9999\nsn_d1/r);
     ($status) = run_command($dir, @command);
     isnt($status, 0, 'unrepresentable entries fail before the projection');
 };

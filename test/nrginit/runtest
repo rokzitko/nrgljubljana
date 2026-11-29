@@ -3,7 +3,7 @@ set -euo pipefail
 # $1 = PROJECT_SOURCE_DIR
 # $2 = CMAKE_CURRENT_SOURCE_DIR/${test}
 # $3 = Mathematica kernel executable
-# $4 = optional --degenerate-data for the real QSTZ and QSZTZ A_d fixtures
+# $4 = optional --degenerate-data for real QSTZ and QSZTZ fixtures with degenerate seed energies
 nrginit="$1/nrginit/nrginit"
 if [[ -e "${nrginit}.local" ]]; then
   nrginit="${nrginit}.local"

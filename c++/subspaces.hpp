@@ -2,7 +2,6 @@
 #define _subspaces_hpp_
 
 #include <cstddef>
-#include <ranges>
 #include <iostream>
 #include <iterator>
 #include <map>
@@ -14,6 +13,7 @@
 #include <algorithm>
 #include <functional>
 
+#include <boost/range/irange.hpp>
 #include <range/v3/all.hpp>
 
 #include "eigen.hpp"
@@ -52,7 +52,8 @@ class SubspaceDimensions {
      return std::make_pair(offset(i1-1), rmax(i1-1));
    }
    [[nodiscard]] auto view(const size_t i) const { // index range in the Hamiltonian matrix // XXX: rename to range
-     return std::views::iota(offset(i), offset(i)+rmax(i));
+     const auto begin = offset(i);
+     return boost::irange(begin, begin + rmax(i));
    }
    [[nodiscard]] auto view_mma(const size_t i) const {
      return view(i-1); // Mathematica uses 1-based indexing

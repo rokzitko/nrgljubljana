@@ -8,7 +8,6 @@
 #define _numerics_hpp_
 
 #include <algorithm>
-#include <ranges>
 #include <concepts>
 #include <array>
 #include <cassert>
@@ -27,6 +26,7 @@
 #include <range/v3/all.hpp>
 #include <boost/io/ios_state.hpp>
 #include <boost/math/special_functions/sign.hpp>
+#include <boost/range/irange.hpp>
 
 #include "traits.hpp"
 
@@ -411,7 +411,7 @@ bool is_unitary(const Matrix &vec,
   }
   // Check orthogonality
   for (const auto r1 : range0(M)) {
-    for (const auto r2 : std::views::iota(r1 + 1, M)) {
+    for (const auto r2 : boost::irange(r1 + 1, M)) {
       S skpdt{};
       for (const auto j : range0(d)) skpdt += conj_me(vec(r1, j)) * vec(r2, j);
       if (!num_equal(std::abs(skpdt), 0.0, ORTHOGONALITY_EPSILON)) {
@@ -441,7 +441,7 @@ bool is_unitary_blocks(const std::vector<Matrix> &U,
   }
   // Check orthogonality
   for (const auto r1 : range0(M)) {
-    for (const auto r2 : std::views::iota(r1 + 1, M)) {
+    for (const auto r2 : boost::irange(r1 + 1, M)) {
       S skpdt{};
       for (const auto i : range0(U.size())) {
         const auto d = dim(U[i]);

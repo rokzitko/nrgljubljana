@@ -8,10 +8,10 @@
 #include <memory>
 #include <ostream>
 #include <utility>
-#include <ranges>
 #include <stdexcept>
 #include <functional>
 #include <vector>
+#include <range/v3/view/map.hpp>
 #include "spectrum_names.hpp"
 #include "tasks.hpp"
 #include "time_mem.hpp"
@@ -232,8 +232,8 @@ class Oprecalc {
     const auto require_spin_suffix = [&](const char *param, const std::string &list) {
       if (!Sym->isfield()) return;
       const string_token tokens(list);
-      for (const auto &name1 : a.opd | std::views::keys)
-        for (const auto &name2 : a.opd | std::views::keys)
+      for (const auto &name1 : a.opd | ranges::views::keys)
+        for (const auto &name2 : a.opd | ranges::views::keys)
           if (const auto name = spectrum_correlator(name1, name2); tokens.find(name))
             throw std::invalid_argument(fmt::format("{}: symmetry type {} computes the doublet spectra per spin; request {}-u and/or {}-d instead of {}.",
                                                     param, std::string(P.symtype), name, name, name));

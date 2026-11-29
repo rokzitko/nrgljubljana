@@ -29,7 +29,7 @@ inline auto keepall(const Step &step, const Params &P) {
    if (P.keepall == "odd"s && step.N() % 2 == 1) return true;
    const auto list = split(P.keepall, ',');
    const auto iteration = to_string(step.N());
-   return std::ranges::any_of(list, [&iteration](const auto &token) { return trim_parameter_text(token) == iteration; });
+   return std::any_of(list.begin(), list.end(), [&iteration](const auto &token) { return trim_parameter_text(token) == iteration; });
 }
 
 // Determine the number of states to be retained. Returns Emax - the highest energy (cost) to still be retained.
