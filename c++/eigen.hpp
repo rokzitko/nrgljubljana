@@ -506,6 +506,12 @@ class StoredEigen {
   void subtract_GS_energy(const t_eigen GS_energy) { values.set_abs_GS_energy(GS_energy); }
 };
 
+inline void add_state_count(size_t &total, const size_t multiplicity, const size_t levels) {
+  if (levels && multiplicity > (std::numeric_limits<size_t>::max() - total) / levels)
+    throw std::overflow_error("Physical state count exceeds the supported range");
+  total += multiplicity * levels;
+}
+
 // Full information after diagonalizations (eigenspectra in all subspaces)
 template <scalar S, typename Matrix = Matrix_traits<S>, typename t_eigen = eigen_traits<S>>
 class DiagInfo : public std::map<Invar, Eigen<S>> {
@@ -592,14 +598,17 @@ class DiagInfo : public std::map<Invar, Eigen<S>> {
    }
    // Total number of states (symmetry taken into account)
    template <typename MF>
-   [[nodiscard]] auto count_states(MF && mult) const noexcept {
-     return ranges::accumulate(*this, 0, {}, [mult](const auto &x) { const auto &[I, eig] = x; return mult(I)*eig.getnrstored(); });
+   [[nodiscard]] auto count_states(MF && mult) const {
+     size_t total = 0;
+     for (const auto &[I, eig] : *this)
+       add_state_count(total,mult(I),eig.getnrstored());
+     return total;
    }
    [[nodiscard]] auto count_subspaces() const noexcept {    // Count non-empty subspaces
      return ranges::count_if(eigs(), [](const auto &eig) { return eig.getnrstored()>0; });
    }
    template<typename F, typename M>
-   [[nodiscard]] auto trace(F fnc, const double factor, M mult) const noexcept { // Tr[fnc(factor*E) exp(-factor*E)]
+   [[nodiscard]] auto trace(F fnc, const double factor, M mult) const { // Tr[fnc(factor*E) exp(-factor*E)]
      return ranges::accumulate(*this, 0.0, {}, [fnc, factor, mult](const auto &x) { const auto &[I, eig] = x; return mult(I) * eig.trace(fnc, factor); });
    }
    template <typename MF>

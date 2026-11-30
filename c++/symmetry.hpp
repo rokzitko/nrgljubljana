@@ -188,6 +188,9 @@ class Symmetry {
      for (const auto &t : td_traces) names.push_back(t.name);
      return names;
    }
+   [[nodiscard]] virtual bool uses_explicit_fusion() const { return false; }
+   [[nodiscard]] virtual std::vector<FusionProduct> fusion_products(const Invar &) const { return {}; }
+   virtual void report_coefficients() const {}
    // For some symmetry types with two-channels we distinguish between even and odd parity with respect to the
    // channel-interchange operation.
    virtual bool islr() const { return false; }
@@ -281,6 +284,9 @@ class Symmetry {
    }
 
    virtual Opch<S> recalc_irreduc([[maybe_unused]] const Step &step, [[maybe_unused]] const DiagInfo<S> &diag) const { my_assert_not_reached(); }
+   virtual Opch<S> recalc_chain_end(const Step &step, const DiagInfo<S> &diag, const SubspaceStructure &) const {
+     return recalc_irreduc(step, diag);
+   }
    virtual OpchChannel<S> recalc_irreduc_substeps([[maybe_unused]] const Step &step, [[maybe_unused]] const DiagInfo<S> &diag,
                                                        [[maybe_unused]] int M) const { my_assert_not_reached(); }
    virtual MatrixElements<S> recalc_doublet([[maybe_unused]] const DiagInfo<S> &diag, [[maybe_unused]] const SubspaceStructure &substruct,

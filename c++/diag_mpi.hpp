@@ -130,10 +130,11 @@ class DiagMPI : public DiagEngine<S>{
      mpiw.send(master, TAG_INVAR, I);
    }
    DiagInfo<S> diagonalisations(const Step &step, const Opch<S> &opch, const Coef<S> &coef, const DiagInfo<S> &diagprev, const Output<S> &output,
-                                const std::vector<Invar> &tasks, const DiagParams &DP, const Symmetry<S> &Sym, const Params &P) override {
+                                const std::vector<Invar> &tasks, const SubspaceStructure &structure, const DiagParams &DP,
+                                const Symmetry<S> &Sym, const Params &P) override {
        DiagInfo<S> diagnew;
        send_params(DP);                                         // Synchronise parameters
-       const auto tasks_by_size = tasks_descending_by_subspace_dimension(tasks, diagprev, Sym);
+      const auto tasks_by_size = tasks_descending_by_subspace_dimension(tasks, structure);
        std::list<std::pair<size_t, Invar>> tasks_todo(tasks_by_size.begin(), tasks_by_size.end());
        std::list<Invar> tasks_done;
        std::deque<int> nodes_available(mpiw.size());            // Available nodes including the master, which is always at the head of the deque
@@ -146,7 +147,7 @@ class DiagMPI : public DiagEngine<S>{
          const auto i = tasks_todo.size() != 1 ? get_back(nodes_available) : 0;
          // Master handles short jobs locally; workers receive long jobs first.
          const auto [dim, I] = i == 0 ? get_back(tasks_todo) : get_front(tasks_todo);
-         auto h = hamiltonian(step, I, opch, coef, diagprev, output, Sym, P); // non-const
+        auto h = hamiltonian(step, I, opch, coef, diagprev, output, structure.at(I), Sym, P);
          nrglog('M', "Scheduler: job " << I << " (dim=" << dim << ")" << " on node " << i);
          if (i == 0) {
            // On master, diagonalize immediately.

@@ -2,6 +2,10 @@
 
 The `nrginit/` part of the repository is the Mathematica-side initialization layer that prepares the seed input for the C++ runtime.
 
+The native `instantiate --spin1-kondo` workflow prepares the site-zero Hamiltonian,
+reduced chain-end fermion, and Wilson coefficients for the
+[symplectic spin-1 Kondo model](howto-multichannel.md#spin-1-kondo-model-with-symplectic-symmetry).
+
 ## Why It Exists
 
 The C++ executable does not build the model Hamiltonian from symbolic expressions. Instead, that work is done before the iterative run starts.

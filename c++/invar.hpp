@@ -45,12 +45,14 @@ constexpr int multiplicative = 0;
 constexpr int additive       = 1;
 constexpr int mod3           = 3; // Z_3
 constexpr int mod4           = 4; // Z_4, e.g. 2S_z modulo 4 for rhombic spin anisotropy
+constexpr int highest_weight = -1; // combined by an explicit tensor product
 
 [[nodiscard]] constexpr bool is_modulo(const int t) { return t >= 2; }
 
 inline std::string typestr(const int t) {
   if (t == multiplicative) return "multiplicative";
   if (t == additive) return "additive";
+  if (t == highest_weight) return "highest weight";
   if (is_modulo(t)) return "mod" + std::to_string(t);
   my_assert_not_reached();
 }
@@ -61,7 +63,7 @@ inline std::string typestr(const int t) {
 // std::vector<int>, so checkpoint and MPI archives do not depend on the in-memory storage.
 class Invar {
  public:
-   static constexpr size_t MAX_INVDIM = 4;
+   static constexpr size_t MAX_INVDIM = 6;
  private:
    std::array<int, MAX_INVDIM> data{};
    size_t len = 0;
@@ -196,7 +198,7 @@ struct InvarStructure {
   int type;
 };
 
-inline void initInvar(std::initializer_list<InvarStructure> l) {
+inline void initInvar(const std::vector<InvarStructure> &l) {
   my_assert(l.size() <= Invar::MAX_INVDIM);
   Invar::invdim = l.size();
   Invar::qntype.clear();
@@ -204,7 +206,7 @@ inline void initInvar(std::initializer_list<InvarStructure> l) {
   Invar::names.clear();
   auto i = 0;
   for (const auto & [n, t]: l) {
-    my_assert(t == additive || t == multiplicative || is_modulo(t));
+     my_assert(t == additive || t == multiplicative || t == highest_weight || is_modulo(t));
     Invar::names[n] = i++;
     Invar::qntype.push_back(t);
     std::cout << fmt::format("{} {} {}\n", i, n, typestr(t));

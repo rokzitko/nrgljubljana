@@ -1,9 +1,9 @@
 # Scientific Validation
 
-This opt-in suite compares untruncated, finite-chain single-impurity Anderson
-model (SIAM) calculations with a separately constructed exact-diagonalization
-(ED) reference. It is distinct from the saved-output regression comparisons
-described in [`test/README.md`](../README.md).
+This opt-in suite includes comparisons of untruncated, finite-chain
+single-impurity Anderson model (SIAM) calculations with a separately
+constructed exact-diagonalization (ED) reference. The saved-output regression
+comparisons are described in [`test/README.md`](../README.md).
 
 The separate [asymmetric finite-star qualification](STAR.md) exercises scalar
 chain frontends, a nontrivial seed, and a nonflat noninteracting Green function.
@@ -14,6 +14,14 @@ The separate [QSTZ dynamical-spin regression](QSTZ_SPIN.md) checks an exact,
 untruncated three-channel spin response against an independent free-fermion
 Wick sum, including the zero Matsubara frequency. Its prepared input needs
 `SYM_ALL`, but no Mathematica at test time.
+
+The [`scientific_spin1_kondo`](validate_spin1_kondo.py) test requires `SYM_MORE`.
+It compares `SP2KSU2` and `SP2KSZ` with independently constructed Fock-space
+Hamiltonians through five channels. It checks full short-chain spectra and
+thermodynamics through three channels, then the full seed and selected two-site
+charge and spin-projection sectors at four and five channels. It also exercises
+complex data, bath subtraction, matched truncation across the two spin modes,
+and checkpoint replay. The native `instantiate` tool prepares the inputs.
 
 ## Running Tests
 
@@ -92,6 +100,33 @@ ctest --test-dir build \
 The direct commands here use the single-config executable path; adjust it for
 multi-config builds. CTest also fixes numerical-library thread counts to one
 and uses `LC_ALL=C`. The adapter applies these settings to each NRG subprocess.
+
+## Spin-1 Kondo Cross-Symmetry Tests
+
+The tests `scientific_spin1_kondo_cross_k1` through
+`scientific_spin1_kondo_cross_k5` require `SYM_MORE`. Each compares `SP2KSU2` with `QS` at
+$(J_z,J_\perp,D)=(0.20,0.20,0)$ and `SP2KSZ` with `QSZ` at
+$(0.24,0.18,0.05)$. NumPy constructs the `QS` and `QSZ` seeds from the Fock
+Hamiltonian and creation operators. Native `instantiate` prepares the
+symplectic seeds. All four runs use the same $\Lambda=10$, $z=1$ Yoshida chain
+and `fixeps=1e-10`.
+
+The first three ranks compare complete spectra and thermodynamics through
+three sites for $k=1,2$ and two sites for $k=3$. The last two ranks compare the
+full one-site seed spectrum, then use a shared excitation cutoff of $0.15$
+for the isotropic pair and $0.19$ for the axial pair. This retains 19 physical
+seed states at $k=4$ and 34 at $k=5$. Each solver extends its projected seed
+by one site and the test compares all resulting states. Spectra include
+physical multiplicities in every total-spin or spin-projection sector summed
+over charge. The tests also compare shell temperature, entropy, heat capacity,
+and the longitudinal spin variance $T\chi_z$.
+
+Run the cross-symmetry and independent Fock-space checks together with
+
+```sh
+ctest --test-dir build -R '^scientific_spin1_kondo($|_cross_k[1-5]$)' \
+  --output-on-failure --no-tests=error
+```
 
 ## Reference Boundary
 

@@ -54,8 +54,9 @@ Each symmetry type labels its invariant subspaces with the quantum numbers decla
 | --- | --- | --- | --- |
 | `Q` | charge | $N - N_{\text{half filling}}$ | QS, QSLR, QSZ, QSZLR, QSZ4, QST, QSTZ, QSZTZ, QJ, U1, SL |
 | `Q1`, `Q2`, `Q3` | charge of one channel | as `Q` | DBLQSZ, SL3 |
-| `SS` | total spin $S$ | multiplicity $2S+1$ | QS, QSLR, QST, QSTZ, SPSU2, SPSU2LR, ISO, ISO2, ISOLR, ISO2LR |
-| `SSZ` | spin projection $S_z$ | $2S_z+1$; for QSZ4 and SPZ4 $(2S_z+1) \bmod 4$ | QSZ, QSZLR, QSZTZ, QSZ4, SPU1, SPU1LR, SPZ4, ISOSZ, ISOSZLR, DBLQSZ, DBLISOSZ |
+| `SS` | total spin $S$ | multiplicity $2S+1$ | QS, QSLR, QST, QSTZ, SPSU2, SPSU2LR, ISO, ISO2, ISOLR, ISO2LR, SP2KSU2 |
+| `SSZ` | spin projection $S_z$ | $2S_z+1$; for QSZ4 and SPZ4 $(2S_z+1) \bmod 4$ | QSZ, QSZLR, QSZTZ, QSZ4, SPU1, SPU1LR, SPZ4, ISOSZ, ISOSZLR, DBLQSZ, DBLISOSZ, SP2KSZ |
+| `a1`, …, `ak` | compact symplectic irrep | nonnegative type-$C_k$ Dynkin labels | SP2KSU2, SP2KSZ |
 | `II`, `II1`, `II2` | isospin $I$ (`II1`, `II2`: of one channel) | multiplicity $2I+1$ | ISO, ISO2, ISOLR, ISO2LR, ISOSZ, ISOSZLR, SU2; DBLSU2, DBLISOSZ |
 | `JJ` | total angular momentum $J$ | multiplicity $2J+1$ | QJ |
 | `T` | orbital isospin $T$ | $T$ (not $2T+1$) | QST |
@@ -70,9 +71,18 @@ Each symmetry type labels its invariant subspaces with the quantum numbers decla
 
 Each NRG step combines the states of the added Wilson-chain sites (one per channel)
 with the invariant subspaces of the previous step. The coefficients that define the
-new basis, the Hamiltonian blocks, and the recalculation of the operators come from
-two sources:
+new basis, the Hamiltonian blocks, and the recalculation of the operators depend on
+the symmetry:
 
+- `SP2KSU2` and `SP2KSZ` use primitive symplectic forms for the local shell.
+  For rank $k$, the form of degree $a$ has spin $(k-a)/2$ and bath irrep
+  $\omega_a$. The solver enumerates each fusion copy separately, and a Hamiltonian
+  row records its ancestor, local multiplet and copy index. It computes on-demand
+  recouplings from the required weight spaces and caches the reduced coefficients.
+  The chain-end tensor has the bath fundamental irrep. The staggered Nambu basis
+  pairs up-electron creation with down-electron annihilation.
+  See [Weichselbaum's construction](https://arxiv.org/html/1202.5664v2#A1.SS10.SSS3)
+  and the [X-symbol contractions](https://arxiv.org/html/1910.13736#S3).
 - For the abelian types `NONE`, `P`, `PP`, `U1`, `QSZ`, `SPU1`, `QSZ4`, `SPZ4`, and the
   spinless `SL`, `SL3` (spin-up modes only), every combination is a single Fock state of
   the added sites. `AbelianShell::Shell` in

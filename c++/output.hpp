@@ -112,7 +112,7 @@ class Annotated {
          while (i < len && my_fcmp(seznam[i].first, e0, P.grouptol) == 0) {
            const auto [e, I] = seznam[i];
            QNstrings.push_back(to_string(I));
-           total_degeneracy += mult(I);
+           add_state_count(total_degeneracy,mult(I),1);
            i++;
          }
          ranges::sort(QNstrings);

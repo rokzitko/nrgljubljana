@@ -117,9 +117,16 @@ Symmetry fields are inserted immediately after `T` in this order:
 | `SPZ4` | none |
 | `ISO`, `ISO2`, `ISOLR`, `ISO2LR` | `<Sz^2>`, `<Q^2>` |
 | `ISOSZ`, `ISOSZLR` | `<Sz^2>`, `<Sz>`, `<Q^2>` |
+| `SP2KSU2` | `<Sz^2>`, `Tchi_z` |
+| `SP2KSZ` | `<Sz>`, `<Sz^2>`, `Tchi_z` |
 | `DBLSU2` | `<Q1^2>`, `<Q2^2>` |
 | `DBLISOSZ` | `<Sz^2>`, `<Sz>`, `<Q1^2>`, `<Q2^2>` |
 | `DBLQSZ` | `<Sz^2>`, `<Sz>`, `<Q1>`, `<Q1^2>`, `<Q2>`, `<Q2^2>` |
+
+For symplectic types, `Tchi_z` is $\langle S_z^2\rangle-\langle S_z\rangle^2$
+for the combined bath and impurity, with $k_B=g\mu_B=1$. Compute the
+impurity contribution by subtracting the bath-only value at the same temperature.
+The spin label in `annotated.dat` precedes the $k$ bath Dynkin labels.
 
 **Convention.** Thermal moments of conserved quantum numbers (`<Sz>`,
 `<Sz^2>`, `<Q>`, `<Q^2>`, ...) are raw moments of the bare quantum-number
@@ -470,6 +477,8 @@ inspect the actual file produced by their release and parameter set.
 `h5U=true` stores only ancestor blocks with positive width. Internal
 zero-width combination slots are retained for recalculation indexing but are
 not exposed as HDF5 datasets; `|nr=` keeps the original combination index.
+Symplectic `structure/<invariant>` groups include zero-based `local_multiplets`
+and `fusion_copies` arrays aligned with `ancestors`.
 
 ## `nrginit` Hand-Off Files
 
@@ -479,6 +488,10 @@ not exposed as HDF5 datasets; `|nr=` keeps the original combination index.
 `#!9` marker followed by symmetry, channel, chain, seed-eigenspectrum,
 operator, and coefficient blocks. Complex files encode values textually as
 `(real,imag)` and identify themselves in the comment header.
+
+The symplectic initializer writes a `# sp_convention` header and one
+`f 0 0` block for the reduced Nambu tensor of the whole shell. The `z` block
+contains the identical hopping table and a zero onsite table for each channel.
 
 The format is coupled to the runtime reader and contains inferred dimensions
 and symmetry-specific blocks. Treat it as a same-release hand-off: do not edit

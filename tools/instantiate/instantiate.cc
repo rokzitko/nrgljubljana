@@ -32,6 +32,7 @@
 #include <diag.hpp>
 #include <tridiag.hpp>
 #include <read-input.hpp>
+#include <spin1-kondo.hpp>
 #include <traits.hpp>
 #include <workdir.hpp>
 #include <parse_bool.hpp>
@@ -56,6 +57,8 @@ struct Options {
   bool wilson_only = false;
   bool diag_seed_only = false;
   bool generate_temporaries = false;
+  bool spin1_kondo = false;
+  bool bath_only = false;
   int verbosity = 0;
 };
 
@@ -63,6 +66,8 @@ void usage(std::ostream &out = std::cout) {
   out << "Usage: instantiate [options]\n"
       << "  --wilson-only          generate Wilson-chain files only\n"
       << "  --diag-seed-only       generate and diagonalize the seed only\n"
+      << "  --spin1-kondo          generate data for SP2KSU2 or SP2KSZ\n"
+      << "  --bath-only            generate the matching bath for --spin1-kondo\n"
       << "  --generate-temporaries publish legacy temporary files\n"
       << "  --param FILE           read parameters from FILE (default: param)\n"
       << "  --template-dir DIR     find template inputs under DIR (default: template)\n"
@@ -91,6 +96,14 @@ Options parse_options(const int argc, char *argv[]) {
     }
     if (arg == "--diag-seed-only") {
       options.diag_seed_only = true;
+      continue;
+    }
+    if (arg == "--spin1-kondo") {
+      options.spin1_kondo = true;
+      continue;
+    }
+    if (arg == "--bath-only") {
+      options.bath_only = true;
       continue;
     }
     if (arg == "--generate-temporaries") {
@@ -1063,11 +1076,74 @@ void initialize_template_symmetry(NRG::Params &params, const TemplateHeader &hea
 }
 
 void validate_generated_data(const std::string &param_filename, const std::string &data_text,
-                             const std::filesystem::path &workdir_parent = ".") {
+                             const std::filesystem::path &workdir_parent = ".", const bool complex = false) {
   std::istringstream data_in(data_text);
   ScopedCoutRedirect quiet;
   auto params = make_instantiate_params(param_filename, workdir_parent);
-  const NRG::InputData<double> input(*params, data_in);
+  if (complex) {
+    const NRG::InputData<std::complex<double>> input(*params, data_in);
+  } else {
+    const NRG::InputData<double> input(*params, data_in);
+  }
+}
+
+void run_spin1_kondo(const Options &options) {
+  if (options.wilson_only || options.diag_seed_only || options.generate_temporaries || options.template_dir != "template")
+    throw std::invalid_argument("--spin1-kondo uses its own seed and writes a complete data file");
+  auto parameters = read_nrgchain_parameters(options.param_filename);
+  parameters.try_emplace("band", "flat");
+  const auto config = resolve_nrgchain_configuration(parameters, NrgChainTableMode::Calculate);
+  validate_instantiation_configuration(config, false);
+  validate_workflow_nmax(config.Nmax);
+  if (config.band != "flat" || config.adapt || config.hardgap || config.tables_load || config.tables_save)
+    throw std::invalid_argument("--spin1-kondo requires a flat, ungapped band generated in this run");
+
+  const auto destination = std::filesystem::absolute("data");
+  NRG::Workdir staging(destination.parent_path().string(), true);
+  const std::filesystem::path directory(staging.get());
+  auto params = make_instantiate_params(options.param_filename, directory);
+  const auto &extra = params->extra_params;
+  const auto get_coupling = [&extra](const std::string &key, double fallback) {
+    const auto it = extra.find(key);
+    return it != extra.end() ? NRG::Tools::parse_parameter_double(it->second,key) : fallback;
+  };
+  if (!extra.contains("channels")) throw std::invalid_argument("--spin1-kondo requires channels in [extra]");
+  const size_t channels = NRG::from_string<size_t>(extra.at("channels"));
+  const auto jz = get_coupling("jz", options.bath_only ? 0. : std::numeric_limits<double>::quiet_NaN());
+  if (!std::isfinite(jz)) throw std::invalid_argument("--spin1-kondo requires finite jz in [extra]");
+  const bool complex = parameters.contains("options") && parameters.at("options").find("COMPLEX") != std::string::npos;
+  const NRG::Spin1Kondo model{channels,jz,get_coupling("jperp",jz),get_coupling("anisotropy",0.),options.bath_only,complex};
+  std::ostringstream data;
+  NRG::write_spin1_kondo_seed(data,*params,config.Nmax,model);
+
+  NRG::Tools::NrgChain::WilsonChannel chain;
+  if (params->discretization == "Y") {
+    if (config.z != 1.) throw std::invalid_argument("The analytic Yoshida chain requires z=1. Use discretization=Z for other twists.");
+    const double inverse = 1. / config.Lambda;
+    const double prefactor = config.bandrescale * (1.+inverse)/2.;
+    for (const auto n : NRG::range0(config.Nmax+1)) {
+      const double f = std::pow(inverse,n);
+      chain.xi.push_back(prefactor * std::sqrt(f) * (1.-f*inverse) /
+                         std::sqrt((1.-f*f*inverse)*(1.-f*f*inverse*inverse*inverse)));
+    }
+    chain.zeta.resize(chain.xi.size(),0.);
+  } else {
+    if (params->discretization != "Z") throw std::invalid_argument("--spin1-kondo supports discretization=Y or Z");
+    auto wilson = NRG::Tools::NrgChain::calculate_from_params(parameters, NrgChainTableMode::Calculate, directory);
+    chain = std::move(wilson.channels.at(0));
+    for (const auto n : NRG::range0(chain.zeta.size())) {
+      const auto scale = std::max(std::abs(chain.xi.at(n)),std::abs(chain.xi.at(n ? n-1 : n)));
+      if (!std::isfinite(chain.zeta[n]) || std::abs(chain.zeta[n]) > 1e-12*scale)
+        throw std::invalid_argument("Flat-band Wilson chain has a nonzero onsite energy at index " + std::to_string(n));
+      chain.zeta[n] = 0.;
+    }
+  }
+  write_z_coefficients(data,{std::vector(channels,chain)},channels,config.Nmax);
+  const auto text = data.str();
+  validate_generated_data(options.param_filename,text,directory,complex);
+  const auto temporary = directory / "data";
+  write_text_file_checked(temporary,text);
+  publish_file(temporary,destination);
 }
 
 void register_full_legacy_artifacts(ArtifactManifest &artifacts, const std::filesystem::path &staging_dir,
@@ -1296,9 +1372,13 @@ int main(int argc, char *argv[]) {
   if (NRG::Tools::report_version_if_requested(argc, argv, "instantiate")) return EXIT_SUCCESS;
   try {
     const auto options = parse_options(argc, argv);
+    if (options.bath_only && !options.spin1_kondo)
+      throw std::invalid_argument("--bath-only requires --spin1-kondo");
     if (options.wilson_only && options.diag_seed_only)
       throw std::runtime_error("Use only one of --wilson-only and --diag-seed-only.");
-    if (options.wilson_only) {
+    if (options.spin1_kondo) {
+      run_spin1_kondo(options);
+    } else if (options.wilson_only) {
       run_wilson_only(options);
     } else if (options.diag_seed_only) {
       run_diag_seed_only(options);

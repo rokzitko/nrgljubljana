@@ -1,0 +1,275 @@
+#ifndef NRG_SYMMETRY_SP2K_HPP
+#define NRG_SYMMETRY_SP2K_HPP
+
+#include "matrix.hpp"
+#include "recalc.hpp"
+#include "su2_shell.hpp"
+#include "symplectic.hpp"
+
+namespace NRG {
+
+template<scalar SC>
+class SymmetrySP2K : public Symmetry<SC> {
+ public:
+  struct Local {
+    int irrep;
+    int spin; // twice J in SU(2), twice M in U(1)
+  };
+
+  [[nodiscard]] const Local &site(const size_t i) const { return sites.at(i); }
+  [[nodiscard]] static int spin(const Invar &sector) { return sector.getqn(0)-1; }
+
+  [[nodiscard]] Invar sector(const int spin_label, const Symplectic::Weight &weight) const {
+    InvType labels{spin_label+1};
+    for (int i = 0; i < rank; ++i)
+      labels.push_back(weight[i] - (i+1 < rank ? weight[i+1] : 0));
+    return Invar(labels);
+  }
+
+  [[nodiscard]] bool isfield() const override { return axial; }
+  [[nodiscard]] bool uses_explicit_fusion() const override { return true; }
+  void report_coefficients() const override {
+    const auto info = coefficients.statistics();
+    fmt::print("Symplectic coefficients: {:.6g} s, {} hopping factors, {} chain-end factors, largest bath irrep {}\n",
+               info.recoupling_seconds,info.hopping_factors,info.end_factors,info.largest_irrep);
+  }
+  [[nodiscard]] bool Invar_allowed(const Invar &I) const override {
+    if (!axial && spin(I) < 0) return false;
+    for (int i = 0; i < rank; ++i)
+      if (I.getqn(i+1) < 0) return false;
+    return true;
+  }
+
+  [[nodiscard]] size_t mult(const Invar &I) const override {
+    const auto dim = coefficients.dimension(weight(I));
+    const size_t spin_dim = axial ? 1 : I.getqn(0);
+    if (dim > std::numeric_limits<size_t>::max() / spin_dim)
+      throw std::overflow_error("Combined spin and symplectic degeneracy exceeds the state count range");
+    return dim * spin_dim;
+  }
+
+  void load() override {
+    for (int a = 0; a <= rank; ++a) {
+      const int j = local_spin(a);
+      if (axial)
+        for (int m = -j; m <= j; m += 2) sites.push_back({a,m});
+      else
+        sites.push_back({a,j});
+    }
+  }
+
+  [[nodiscard]] std::vector<FusionProduct> fusion_products(const Invar &ancestor) const override {
+    std::vector<FusionProduct> result;
+    const auto parent = weight(ancestor);
+    const int j = spin(ancestor);
+    int previous = -1;
+    Symplectic::Product products;
+    for (size_t i = 0; i < sites.size(); ++i) {
+      const auto [a, local] = sites[i];
+      if (a != previous) {
+        products = coefficients.fuse(parent, a);
+        previous = a;
+      }
+      const int lower = axial ? j+local : std::abs(j-local);
+      const int upper = j+local;
+      for (const auto &[child, count] : products)
+        for (int spin_label = lower; spin_label <= upper; spin_label += 2) {
+          const auto I = sector(spin_label, child);
+          for (int copy = 0; copy < count; ++copy) result.push_back({I,i,size_t(copy)});
+        }
+    }
+    return result;
+  }
+
+  void make_matrix(typename Symmetry<SC>::Matrix &h, const Step &step, const SubspaceDimensions &layout, const Invar &child,
+                   const InvarVec &ancestors, const Opch<SC> &opch, const Coef<SC> &coef) const override {
+    const auto hopping = coef.xi(step.getnn(), 0);
+    if (hopping == SC{}) return;
+    const int parity = is_even(step.getnn()+1) ? 1 : -1;
+    const auto w = weight(child);
+    const auto &edges = opch[0][0];
+    const Invar first_ket(std::numeric_limits<int>::min());
+    const int J = spin(child);
+    // All rows of an ancestor are consecutive. Visit only ancestor pairs
+    // with a nonzero chain-end operator block in the chosen orientation.
+    for (auto first = ancestors.begin(); first != ancestors.end();) {
+      const auto last = std::upper_bound(first,ancestors.end(),*first);
+      for (auto edge = edges.lower_bound({*first,first_ket}); edge != edges.end() && edge->first.first == *first; ++edge) {
+        const auto [in_first,in_last] = std::equal_range(ancestors.begin(),ancestors.end(),edge->first.second);
+        for (auto out_row = first; out_row != last; ++out_row) {
+          const auto i = size_t(out_row-ancestors.begin());
+          const auto bra = layout.row(i);
+          for (auto in_row = in_first; in_row != in_last; ++in_row) {
+            const auto j = size_t(in_row-ancestors.begin());
+            const auto ket = layout.row(j);
+            if (std::abs(site(bra.local).irrep-site(ket.local).irrep) == 1)
+              add_hopping(h,step,layout,ancestors,opch,i,j,w,J,bra,ket,parity,hopping);
+          }
+        }
+      }
+      first = last;
+    }
+  }
+
+  Opch<SC> recalc_chain_end(const Step &step, const DiagInfo<SC> &diag, const SubspaceStructure &structure) const override {
+    const int parity = is_even(step.getnn()+1) ? 1 : -1;
+    return chain_end(parity, diag, structure);
+  }
+
+  Opch<SC> chain_end(const int parity, const DiagInfo<SC> &diag, const SubspaceStructure &structure) const {
+    Opch<SC> result(this->P);
+    auto &operator_blocks = result[0][0];
+    for (const auto &[ket, eig] : diag) {
+      if (!eig.getnrstored()) continue;
+      const auto ket_weight = weight(ket);
+      const int j = spin(ket);
+      const auto &ket_layout = structure.at(ket);
+      for (const auto &product : coefficients.fuse(ket_weight, 1)) {
+        const auto &bra_weight = product.first;
+        for (int b = axial ? j+1 : std::abs(j-1); b <= j+1; b += 2) {
+          const auto bra = sector(b,bra_weight);
+          if (!diag.size_subspace(bra)) continue;
+          const auto &bra_layout = structure.at(bra);
+          RecalcFTable<SC> table;
+          const auto &parents = ket_layout.ancestor_labels();
+          for (const auto i : range0(bra_layout.combs())) {
+            const auto out = bra_layout.row(i);
+            const auto [first,last] = std::equal_range(parents.begin(),parents.end(),out.ancestor);
+            for (auto it = first; it != last; ++it) {
+              const auto p = size_t(it-parents.begin());
+              const auto in = ket_layout.row(p);
+              if (std::abs(site(out.local).irrep-site(in.local).irrep) != 1) continue;
+              const double spin_factor = end_spin(b,j,out,in);
+              if (std::abs(spin_factor) < 1e-14) continue;
+              const auto out_branch = branch(out);
+              const double factor = spin_factor * local_creation(out.local,in.local,parity) * Symplectic::fermion_sign(out_branch.ancestor)
+                                  * coefficients.end(bra_weight,ket_weight,out_branch,branch(in));
+              if (std::abs(factor) > 1e-14) table.push_back({i+1,p+1,factor});
+            }
+          }
+          if (!table.empty()) operator_blocks.emplace(Twoinvar{bra,ket}, this->recalc_f(diag,bra,ket,table));
+        }
+      }
+    }
+    coefficients.release_weight_spaces();
+    return result;
+  }
+
+ protected:
+  SymmetrySP2K(const Params &P, const bool axial) : SymmetrySP2K(P, axial, make_labels(P,axial)) {}
+
+ private:
+  using Matrix = typename Symmetry<SC>::Matrix;
+  const int rank;
+  const bool axial;
+  const Symplectic::Coefficients coefficients;
+  std::vector<Local> sites;
+
+  struct OperatorLabels { Invar singlet, fermion; };
+
+  static OperatorLabels make_labels(const Params &P, const bool axial) {
+    std::vector<InvarStructure> structure{{axial ? "SSZ" : "SS", additive}};
+    for (const auto a : range1(P.channels)) structure.push_back({"a"+std::to_string(a), highest_weight});
+    initInvar(structure);
+    InvType labels(structure.size(),0);
+    labels[0] = 1;
+    const Invar singlet(labels);
+    labels[0] = 2;
+    labels[1] = 1;
+    return {singlet,Invar(labels)};
+  }
+
+  SymmetrySP2K(const Params &P, const bool axial, const OperatorLabels &labels)
+    : Symmetry<SC>(P, axial ? std::vector<TDTrace>{td::sz("<Sz>"),td::sz_square("<Sz^2>"), {"Tchi_z", [](const Invar &I) {
+                                                          return spin(I)/2.; }, true}}
+                           : std::vector<TDTrace>{td::su2_z_square("<Sz^2>","SS"),td::su2_z_square("Tchi_z","SS")},
+                   labels.singlet,labels.fermion), rank(int(P.channels)), axial(axial), coefficients(rank) {}
+
+  [[nodiscard]] Symplectic::Weight weight(const Invar &I) const {
+    Symplectic::Weight w{};
+    int value = 0;
+    for (int i = rank; i >= 1; --i) {
+      if (I.getqn(i) > std::numeric_limits<int>::max()/32-value)
+        throw std::overflow_error("Symplectic highest weight exceeds label range");
+      value += I.getqn(i);
+      w[i-1] = value;
+    }
+    return w;
+  }
+
+  [[nodiscard]] Symplectic::Branch branch(const CouplingRow &row) const {
+    return {weight(row.ancestor),site(row.local).irrep,int(row.copy)};
+  }
+
+  [[nodiscard]] int local_spin(const int a) const { return rank-a; }
+
+  [[nodiscard]] double local_creation(const size_t out, const size_t in, const int parity) const {
+    using SU2Shell::clebsch_gordan;
+    const int a = site(in).irrep, b = site(out).irrep;
+    const int j = local_spin(a), j_out = local_spin(b);
+    const double fock = b > a ? 1. : parity / std::sqrt(j+1.);
+    return coefficients.local_creation(b,a) * fock / clebsch_gordan(j,-j,1,1,j_out,1-j);
+  }
+
+  [[nodiscard]] double hopping_spin(const int J, const CouplingRow &out, const CouplingRow &in) const {
+    using SU2Shell::clebsch_gordan;
+    const auto [a,A] = site(out.local);
+    const auto [b,B] = site(in.local);
+    const int old_a = spin(out.ancestor), old_b = spin(in.ancestor);
+    if (axial) {
+      if (old_a != old_b+1 || B != A+1) return 0.;
+      return clebsch_gordan(local_spin(a),A,1,1,local_spin(b),B);
+    }
+    double result = 0.;
+    for (int m = -A; m <= A; m += 2) {
+      result += clebsch_gordan(old_a,J-m,A,m,J,J)
+              * clebsch_gordan(old_b,J-m-1,B,m+1,J,J)
+              * clebsch_gordan(old_b,J-m-1,1,1,old_a,J-m)
+              * clebsch_gordan(A,m,1,1,B,m+1);
+    }
+    return result;
+  }
+
+  [[nodiscard]] double end_spin(const int J, const int K, const CouplingRow &out, const CouplingRow &in) const {
+    using SU2Shell::clebsch_gordan;
+    const auto [a,A] = site(out.local);
+    const auto [b,B] = site(in.local);
+    if (axial) return clebsch_gordan(local_spin(b),B,1,1,local_spin(a),A);
+    const int j = spin(out.ancestor);
+    double result = 0.;
+    for (int m = -B; m <= B; m += 2)
+      result += clebsch_gordan(j,J-1-m,A,m+1,J,J)
+              * clebsch_gordan(j,J-1-m,B,m,K,J-1)
+              * clebsch_gordan(B,m,1,1,A,m+1);
+    return result / clebsch_gordan(K,J-1,1,1,J,J);
+  }
+
+  void add_hopping(Matrix &h, const Step &step, const SubspaceDimensions &layout, const InvarVec &ancestors, const Opch<SC> &opch,
+                   const size_t i, const size_t j, const Symplectic::Weight &child, const int spin,
+                   const CouplingRow &out, const CouplingRow &in, const int parity, const SC hopping) const {
+    const double spin_factor = hopping_spin(spin,out,in);
+    if (std::abs(spin_factor) < 1e-14) return;
+    const auto in_branch = branch(in);
+    // Site order is ancestor first in the g-fermion Fock space: g_old^+
+    // P_old tensor g_local. The adjoint orientation uses the other string.
+    const double factor = spin_factor * local_creation(in.local,out.local,parity) * Symplectic::fermion_sign(in_branch.ancestor)
+                        * coefficients.hopping(child,branch(out),in_branch);
+    if (std::abs(factor) > 1e-14)
+      this->offdiag_function_impl(step,i+1,j+1,0,0,hopping*factor,h,layout,ancestors,opch);
+  }
+};
+
+template<scalar SC>
+class SymmetrySP2KSU2 : public SymmetrySP2K<SC> {
+ public:
+  explicit SymmetrySP2KSU2(const Params &P) : SymmetrySP2K<SC>(P,false) {}
+};
+
+template<scalar SC>
+class SymmetrySP2KSZ : public SymmetrySP2K<SC> {
+ public:
+  explicit SymmetrySP2KSZ(const Params &P) : SymmetrySP2K<SC>(P,true) {}
+};
+
+} // namespace NRG
+#endif

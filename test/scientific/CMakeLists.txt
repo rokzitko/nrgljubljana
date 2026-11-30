@@ -76,6 +76,23 @@ set_tests_properties(${scientific_tests} PROPERTIES
   PROCESSORS 1
   ENVIRONMENT "${SCIENTIFIC_TEST_ENV}")
 
+if(SYM_MORE)
+  add_test(NAME scientific_spin1_kondo
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/validate_spin1_kondo.py"
+      --nrg $<TARGET_FILE:nrg> --instantiate $<TARGET_FILE:instantiate>)
+  set_tests_properties(scientific_spin1_kondo PROPERTIES
+    LABELS scientific TIMEOUT 900 PROCESSORS 1 ENVIRONMENT "${SCIENTIFIC_TEST_ENV}")
+  foreach(rank RANGE 1 5)
+    set(test_name scientific_spin1_kondo_cross_k${rank})
+    add_test(NAME ${test_name}
+      COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/validate_spin1_kondo_cross.py"
+        --nrg $<TARGET_FILE:nrg> --instantiate $<TARGET_FILE:instantiate> --rank ${rank}
+        --work-root "${CMAKE_CURRENT_BINARY_DIR}/runs/$<CONFIG>/${test_name}")
+    set_tests_properties(${test_name} PROPERTIES
+      LABELS scientific TIMEOUT 180 PROCESSORS 1 ENVIRONMENT "${SCIENTIFIC_TEST_ENV}")
+  endforeach()
+endif()
+
 if(TEST_SCIENTIFIC AND Mathematica_FOUND AND SYM_ALL)
   foreach(backend IN LISTS CHAIN_TEST_BACKENDS)
     foreach(fixture IN ITEMS siam_qsz siam_qs siam_u0_qsz)

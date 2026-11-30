@@ -62,7 +62,7 @@ SubspaceDimensions::SubspaceDimensions(const Invar &I, const InvarVec &ancestors
                                        const Symmetry<S> &Sym, const bool ignore_inequality) : ancestors(ancestors_) {
   for (const auto &[i, anc] : ancestors_ | ranges::views::enumerate) {
     const bool coupled = Sym.triangle_inequality(I, anc, Sym.QN_subspace(i));
-    dims.push_back(coupled || ignore_inequality? diagprev.size_subspace(anc) : 0);
+    append_dimension(coupled || ignore_inequality ? diagprev.size_subspace(anc) : 0);
   }
   // The triangle inequality test here is *required*. There are cases where a candidate subspace exists (as generated
   // from the In vector as one of the "combinations"), but it is actually decoupled from space I, because the
@@ -72,6 +72,15 @@ SubspaceDimensions::SubspaceDimensions(const Invar &I, const InvarVec &ancestors
 // Determine the structure of matrices in the new NRG shell
 template<scalar S>
 SubspaceStructure::SubspaceStructure(const DiagInfo<S> &diagprev, const Symmetry<S> &Sym) {
+  if (Sym.uses_explicit_fusion()) {
+    for (const auto &[ancestor, eig] : diagprev) {
+      const auto dim = eig.getnrstored();
+      if (dim == 0) continue;
+      for (const auto &[child, local, copy] : Sym.fusion_products(ancestor))
+        (*this)[child].append({ancestor, local, copy}, dim);
+    }
+    return;
+  }
   for (const auto &I : new_subspaces(diagprev, Sym))
     (*this)[I] = SubspaceDimensions{I, Sym.ancestors(I), diagprev, Sym};
 }
@@ -90,9 +99,8 @@ auto new_subspaces(const DiagInfo<S> &diagprev, const Symmetry<S> &Sym) {
 
 template<scalar S>
 auto hamiltonian(const Step &step, const Invar &I, const Opch<S> &opch, const Coef<S> &coef,
-                 const DiagInfo<S> &diagprev, const Output<S> &output, const Symmetry<S> &Sym, const Params &P) {
-  const auto anc = Sym.ancestors(I);
-  const SubspaceDimensions rm{I, anc, diagprev, Sym};
+                 const DiagInfo<S> &diagprev, const Output<S> &output, const SubspaceDimensions &rm, const Symmetry<S> &Sym, const Params &P) {
+  const auto &anc = rm.ancestor_labels();
   const auto dim = rm.total();
   nrglog('i', std::endl << "Subspace (" << I << ") dim=" << dim); // skip a line
   if (P.logletter('s')) {
@@ -100,7 +108,7 @@ auto hamiltonian(const Step &step, const Invar &I, const Opch<S> &opch, const Co
     rm.info();
   }
   auto h = zero_matrix<S>(dim);
-  for (const auto i : Sym.combs()) {
+  for (const auto i : range0(rm.combs())) {
     const auto range = rm.view(i);
     for (const auto & [n, r] : range | ranges::views::enumerate)
       h(r,r) = P.nrg_step_scale_factor() * diagprev.at(anc[i]).values.corr(n); // H_{N+1}=\lambda^{1/2} H_N+\xi_N (hopping terms)
@@ -118,18 +126,28 @@ auto hamiltonian(const Step &step, const Invar &I, const Opch<S> &opch, const Co
 
 template<scalar S>
 auto load_or_compute_diag(const Step &step, const Operators<S> &operators, const Coef<S> &coef, Stats<S> &stats, const DiagInfo<S> &diagprev,
-                          Output<S> &output, const TaskList &tasklist, const Symmetry<S> &Sym, DiagEngine<S> *eng, MemTime &mt,
+                          Output<S> &output, const TaskList &tasklist, const SubspaceStructure &substruct, const Symmetry<S> &Sym, DiagEngine<S> *eng, MemTime &mt,
                           const Params &P, const DiagParams &DP) {
   if (step.nrg()) {
     if (!P.resume_iteration(step.ndx())) {
       const auto section_timing = mt.time_it("diag");
-      return eng->diagonalisations(step, operators.opch, coef, diagprev, output, tasklist.get(), DP, Sym, P);
+      return eng->diagonalisations(step, operators.opch, coef, diagprev, output, tasklist.get(), substruct, DP, Sym, P);
     }
     std::cout << "Loading checkpoint for iteration " << step.ndx() << '.' << std::endl;
     if (P.h5raw && P.h5ham && (P.h5all || (P.h5last && step.last())))
       for (const auto &I : tasklist.get())
-        static_cast<void>(hamiltonian(step, I, operators.opch, coef, diagprev, output, Sym, P));
-    return DiagInfo<S>(step.ndx(), P, false);
+        static_cast<void>(hamiltonian(step, I, operators.opch, coef, diagprev, output, substruct.at(I), Sym, P));
+    DiagInfo<S> diag(step.ndx(), P, false);
+    if (Sym.uses_explicit_fusion()) {
+      if (diag.size() != tasklist.get().size())
+        throw std::runtime_error("Checkpoint sectors disagree with the current fusion layout");
+      for (const auto &[I, eig] : diag) {
+        const auto &layout = substruct.at(I);
+        if (eig.getdim() != layout.total() || eig.U.size() != layout.combs())
+          throw std::runtime_error("Checkpoint blocks disagree with the fusion layout in sector " + I.name());
+      }
+    }
+    return diag;
   }
   auto diag = DiagInfo<S>(step.ndx(), P, P.remove_consumed_files());
   diag.subtract_GS_energy(stats.GS_energy);
@@ -200,13 +218,13 @@ inline DiagParams diag_params_for_step(const Step &step, const Params &P) {
 // also used for the thermodynamics (td) of the step.
 template<scalar S>
 DiagInfo<S> required_states_for_truncation(const Step &step, const Operators<S> &operators, const Coef<S> &coef, const DiagInfo<S> &diagprev,
-                                           Output<S> &output, const TaskList &tasklist, const Symmetry<S> &Sym, DiagEngine<S> *eng,
+                                           Output<S> &output, const TaskList &tasklist, const SubspaceStructure &substruct, const Symmetry<S> &Sym, DiagEngine<S> *eng,
                                            MemTime &mt, const Params &P, DiagParams &DP) {
   auto values_DP = DP;
   values_DP.values_only = true;
   auto values = [&] {
     const auto section_timing = mt.time_it("diag values");
-    return eng->diagonalisations(step, operators.opch, coef, diagprev, output, tasklist.get(), values_DP, Sym, P);
+    return eng->diagonalisations(step, operators.opch, coef, diagprev, output, tasklist.get(), substruct, values_DP, Sym, P);
   }();
   values.set_shift_Egs(values.find_Egs());
   fix_diag_splittings(values, P);
@@ -228,8 +246,8 @@ auto do_diag(const Step &step, Operators<S> &operators, const Coef<S> &coef, Sta
   auto DP = diag_params_for_step(step, P);
   all_values.reset();
   if (step.nrg() && DP.partial())
-    all_values = required_states_for_truncation(step, operators, coef, diagprev, output, tasklist, Sym, eng, mt, P, DP);
-  auto diag = load_or_compute_diag(step, operators, coef, stats, diagprev, output, tasklist, Sym, eng, mt, P, DP);
+    all_values = required_states_for_truncation(step, operators, coef, diagprev, output, tasklist, substruct, Sym, eng, mt, P, DP);
+  auto diag = load_or_compute_diag(step, operators, coef, stats, diagprev, output, tasklist, substruct, Sym, eng, mt, P, DP);
   if (diag.loaded_from_checkpoint()) {
     if (step.nrg()) stats.Egs = diag.checkpoint_Egs();
     return diag;
@@ -381,6 +399,7 @@ auto nrg_loop(Step &step, Operators<S> &operators, const Coef<S> &coef, Stats<S>
               Output<S> &output, ThermoStore<S> &store, BackiterStore &store_all, Oprecalc<S> &oprecalc, const Symmetry<S> &Sym, DiagEngine<S> *eng, MemTime &mt, Params &P) {
   for (step.init(); !step.end(); step.next())
     diag = iterate(step, operators, coef, stats, diag, output, store, store_all, oprecalc, Sym, eng, mt, P);
+  if (step.nrg() && !P.silent) Sym.report_coefficients();
   step.set(step.lastndx());
   return diag;
 }

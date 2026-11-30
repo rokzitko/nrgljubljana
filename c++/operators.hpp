@@ -225,13 +225,13 @@ struct CustomOp : public std::map<std::string, MatrixElements<S>> {
 template<scalar S>
 using OpchChannel = std::vector<MatrixElements<S>>;
 
-// Each channel contains P.perchannel OpchChannel matrices.
+// The symplectic fundamental combines all channels into one reduced tensor.
 template<scalar S>
 class Opch : public std::vector<OpchChannel<S>> {
  public:
    Opch() = default;
    explicit Opch(const Params &P) {
-      this->resize(P.channels);
+      this->resize(is_symplectic(P.symtype.value()) ? 1 : P.channels);
       for (auto &oc: *this) {
         oc.resize(P.perchannel);
         for (auto &o: oc)
@@ -240,7 +240,7 @@ class Opch : public std::vector<OpchChannel<S>> {
    }
    explicit Opch(std::istream &fdata, const DiagInfo<S> &diag, const Params &P) {
      skip_comments(fdata);
-     this->resize(P.channels);
+     this->resize(is_symplectic(P.symtype.value()) ? 1 : P.channels);
      for (auto &oc : *this) {
        oc.resize(P.perchannel);
        for (auto &o : oc) {
@@ -248,6 +248,8 @@ class Opch : public std::vector<OpchChannel<S>> {
          [[maybe_unused]] const auto iread = read_one<size_t>(fdata);
          [[maybe_unused]] const auto jread = read_one<size_t>(fdata);
          my_assert(ch == 'f');
+         if (is_symplectic(P.symtype.value()) && (iread != 0 || jread != 0))
+           throw std::invalid_argument("The symplectic chain-end block must be f 0 0");
          o = MatrixElements<S>(fdata, diag);
        }
      }

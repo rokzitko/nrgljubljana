@@ -288,7 +288,7 @@ void recalc_irreducible(const Step &step,
               for (const auto block : range0(eig.U.size())) remaining -= scope.register_matrix(eig.U.get(block), remaining);
             }
           }
-          opch = Sym.recalc_irreduc(step, diag);
+          opch = Sym.recalc_chain_end(step, diag, substruct);
           return;
         } catch (const CudaMultOutOfMemory &e) {
           // The scope and unpublished result have unwound. Don't mask an unrelated CUDA error.
@@ -299,7 +299,7 @@ void recalc_irreducible(const Step &step,
       }
     }
 #endif
-    opch = Sym.recalc_irreduc(step, diag);
+    opch = Sym.recalc_chain_end(step, diag, substruct);
   } else {
     const auto [N, M] = step.NM();
     for (const auto i: range0(size_t(P.channels)))

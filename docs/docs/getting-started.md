@@ -232,6 +232,10 @@ A successful initializer exits with status zero, prints `Success!`, and leaves
 `data` and `mmalog` in the calculation directory. `data` is the generated input
 for `nrg`; `mmalog` is a diagnostic Mathematica transcript.
 
+For the particle–hole-symmetric spin-1 Kondo model, `instantiate --spin1-kondo`
+generates `data` directly for `SP2KSU2` or `SP2KSZ`. See the
+[example parameter file and commands](howto-multichannel.md#spin-1-kondo-model-with-symplectic-symmetry).
+
 For a three-channel `symtype=QSZTZ` model, declare the impurity orbital charges
 in the model before generating `data`. Changing those rules changes the seed
 sectors, so rerun `nrginit`; see [QSZTZ basis initialization](nrginit-workflow.md#qsztz-basis).

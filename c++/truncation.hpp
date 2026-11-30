@@ -71,13 +71,16 @@ template <scalar S> auto highest_retained(const Step &step, const DiagInfo<S> &d
 }
 
 struct truncate_stats {
-  size_t nrall, nrallmult, nrkept, nrkeptmult;
+  size_t nrall = 0, nrallmult = 0, nrkept = 0, nrkeptmult = 0;
   template <scalar S, typename MF>
   truncate_stats(const DiagInfo<S> &diag, MF mult) {
-    nrall      = ranges::accumulate(diag, 0, {}, [](const auto &d)     { const auto &[I, eig] = d; return eig.getdim(); });
-    nrallmult  = ranges::accumulate(diag, 0, {}, [mult](const auto &d) { const auto &[I, eig] = d; return mult(I) * eig.getdim(); });
-    nrkept     = ranges::accumulate(diag, 0, {}, [](const auto &d)     { const auto &[I, eig] = d; return eig.getnrkept(); });
-    nrkeptmult = ranges::accumulate(diag, 0, {}, [mult](const auto &d) { const auto &[I, eig] = d; return mult(I) * eig.getnrkept(); });
+    for (const auto &[I, eig] : diag) {
+      const auto m = mult(I);
+      add_state_count(nrall,1,eig.getdim());
+      add_state_count(nrallmult,m,eig.getdim());
+      add_state_count(nrkept,1,eig.getnrkept());
+      add_state_count(nrkeptmult,m,eig.getnrkept());
+    }
   }
   void report() { std::cout << nrgdump4(nrkept, nrkeptmult, nrall, nrallmult) << std::endl; }
 };

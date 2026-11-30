@@ -4,6 +4,11 @@
 selected Wilson-chain backend. `--diag-seed-only` stops after generating and
 diagonalizing the seed; `--wilson-only` generates chain files without a seed.
 
+`instantiate --spin1-kondo` builds a native reduced seed for `SP2KSU2`
+or `SP2KSZ`. Use `--bath-only` with the same settings in a separate
+directory to prepare the thermodynamic reference. See the
+[multichannel example](../../docs/docs/howto-multichannel.md#spin-1-kondo-model-with-symplectic-symmetry).
+
 Seed-producing modes fix each real eigenvector's sign by making its first
 largest-magnitude component positive. Exact zero components are written as
 positive zero. The same vectors are used for all operator transformations and

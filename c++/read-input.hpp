@@ -30,6 +30,7 @@
 #include "coef.hpp"
 #include "tridiag.hpp"
 #include "mk_sym.hpp"
+#include "symplectic.hpp"
 
 #include <fmt/format.h>
 
@@ -40,11 +41,13 @@ struct DataHeader {
   size_t channels;
   size_t Nmax;
   size_t nsubs;
+  int sp_convention = 0;
 };
 
 inline auto read_data_header(std::istream &fdata, const int expected_version = 9) {
   std::string sym_string;
   int dataversion = -1;
+  int sp_convention = 0;
   while (fdata.peek() == '#') {
     fdata.ignore();
     if (fdata.peek() == '!') {
@@ -53,6 +56,8 @@ inline auto read_data_header(std::istream &fdata, const int expected_version = 9
     } else {
       std::string line;
       std::getline(fdata, line);
+      if (line.starts_with(" sp_convention "))
+        sp_convention = from_string<int>(strip_whitespace(line.substr(15)));
       if (const auto pos = line.find("symtype", 1); pos != std::string::npos) {
         if (const auto p = line.find_last_of(" \t"); p != std::string::npos && p < line.size() - 1)
           sym_string = line.substr(p + 1);
@@ -61,7 +66,7 @@ inline auto read_data_header(std::istream &fdata, const int expected_version = 9
     if (fdata.peek() == '\n') fdata.ignore();
   }
   my_assert(dataversion == expected_version);
-  return DataHeader{sym_string, read_one<size_t>(fdata), read_one<size_t>(fdata), read_one<size_t>(fdata)};
+  return DataHeader{sym_string, read_one<size_t>(fdata), read_one<size_t>(fdata), read_one<size_t>(fdata), sp_convention};
 }
 
 // Determine Nmax & Nlen, taking into account P.substeps. Must be called after the
@@ -134,6 +139,37 @@ void validate_equal_bath_chains(const Coef<S> &coef, const Params &P) {
       }
 }
 
+// The symplectic hopping contracts all channels and both Nambu components.
+// Any coefficient that distinguishes them must be rejected before iteration.
+template<scalar S>
+void validate_symplectic_chain(const Coef<S> &coef, const Params &P, const size_t Nmax) {
+  if (!is_symplectic(P.symtype.value())) return;
+  if (coef.xi.nr_tabs() != P.channels || coef.zeta.nr_tabs() != P.channels)
+    throw std::invalid_argument("Symplectic symmetry requires xi/zeta for each channel");
+  for (const auto ch : range0(P.channels)) {
+    if (coef.xi.max(ch) != Nmax || coef.zeta.max(ch) != Nmax)
+      throw std::invalid_argument("Symplectic xi/zeta lengths must match the data header");
+    for (size_t n = 0; n <= Nmax; ++n) {
+      const auto t = coef.xi(n,ch);
+      if (!std::isfinite(std::real(t)) || std::imag(t) != 0. || t != coef.xi(n,0))
+        throw std::invalid_argument(fmt::format("Symplectic symmetry requires identical real hoppings (channel {}, index {})", ch, n));
+      if (coef.zeta(n,ch) != S{})
+        throw std::invalid_argument(fmt::format("Symplectic symmetry requires zero onsite energy (channel {}, index {})", ch, n));
+    }
+  }
+}
+
+inline void validate_symplectic_options(const Params &P) {
+  if (!is_symplectic(P.symtype.value())) return;
+  if (P.Ninit.value() != 0 || P.tri != "old" || P.rungs || P.pol2x2 || P.substeps || P.polarized)
+    throw std::invalid_argument("Symplectic symmetry requires the site-zero seed and an unpolarized, channel-symmetric chain (tri=old)");
+  if (P.dm || P.floquet || !P.project.value().empty() || P.checksumrules ||
+      !P.ops.value().empty() || !P.specs.value().empty() || !P.specd.value().empty() || !P.spect.value().empty() ||
+      !P.specq.value().empty() || !P.specot.value().empty() || !P.specchit.value().empty() ||
+      !P.specgt.value().empty() || !P.speci1t.value().empty() || !P.speci2t.value().empty())
+    throw std::invalid_argument("Symplectic symmetry supports energy flows and shell thermodynamics. Disable density-matrix, projection, Floquet and custom operator requests.");
+}
+
 template<scalar S>
 class InputData {
 private:
@@ -147,11 +183,19 @@ private:
 
   void initialize_symmetry(Params &P, const DataHeader &header) {
     my_assert(header.symtype == P.symtype.value());
+    validate_symplectic_options(P);
+    if (is_symplectic(header.symtype) && header.sp_convention != Symplectic::convention)
+      throw std::invalid_argument("Unsupported symplectic basis convention. Regenerate data with instantiate --spin1-kondo.");
     Sym = set_symmetry<S>(P, header.symtype, header.channels);
   }
 
   void read_seed_data(std::istream &fdata, const DataHeader &header, Params &P) {
     diag = DiagInfo<S>(fdata, header.nsubs, P);
+    if (is_symplectic(header.symtype))
+      for (const auto &[sector, eig] : diag)
+        if (!Sym->Invar_allowed(sector) || !eig.getnrstored() || !std::all_of(eig.values.all_rel().begin(), eig.values.all_rel().end(),
+                                                                            [](double e) { return std::isfinite(e); }))
+          throw std::invalid_argument("Invalid symplectic seed sector " + sector.name());
     if (!P.silent)
       diag.states_report(Sym->multfnc());
     operators.opch = Opch<S>(fdata, diag, P);
@@ -161,6 +205,8 @@ private:
     while (true) {
       const auto [ch, opname] = read_next_block(fdata);
       if (fdata.eof()) break;
+      if (is_symplectic(P.symtype.value()) && ch != '#' && ch != 'e' && ch != 'z' && ch != 'Z')
+        throw std::invalid_argument(fmt::format("Unsupported block {} in symplectic data", ch));
       if (ch != '#' && !P.silent) std::cout << "Reading <||" << opname << "||> (" << ch << ")" << std::endl;
       switch (ch) {
       case '#':
@@ -200,6 +246,7 @@ private:
     if (std::string(P.tri) == "cpp") Tridiag<S>(coef, header.Nmax, P);
     validate_pairing_coefficients(coef, *Sym, P);
     validate_equal_bath_chains(coef, P);
+    validate_symplectic_chain(coef, P, header.Nmax);
     determine_Nmax_Nlen(coef, header.Nmax, P);
     P.validate_after_data_file();
   }

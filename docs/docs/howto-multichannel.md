@@ -39,6 +39,46 @@ Symmetries between the channels reduce the cost further:
 - three channels forming an orbital triplet: `QST`, `QSTZ`, `QSZTZ` (see the
   [QSTZ and QSZTZ basis](nrginit-workflow.md#qstz-basis) for the channel labels and orbital charges).
 
+## Spin-1 Kondo Model With Symplectic Symmetry
+
+For a spin-1 impurity coupled equally to one through five channels of a half-filled flat band, use
+`SP2KSU2` for spin SU(2) or `SP2KSZ` for total spin projection. Both exploit the full bath symmetry
+$\mathrm{Sp}(2k)$. With `SP2KSZ` the impurity terms are
+$J_z S_z s_0^z + J_\perp(S^+s_0^-+S^-s_0^+)/2 + D S_z^2$, where $\mathbf{s}_0$
+is the spin density summed over the channels.
+
+Put the following in `param` for an example with five equivalent channels. `Nmax` counts sites beyond site zero.
+
+```ini
+[param]
+symtype=SP2KSZ
+Lambda=4
+z=1
+Nmax=49
+discretization=Y
+keepenergy=8
+keep=2000
+dumpannotated=60
+
+[extra]
+channels=5
+jz=0.2
+jperp=0.2
+anisotropy=0.01
+```
+
+Run `instantiate --spin1-kondo` followed by `nrg`. Use `SP2KSU2` at
+`anisotropy=0` and `jperp=jz` for an isotropic comparison. Each row in
+`annotated.dat` gives the spin label followed by the $k$ Dynkin labels of the bath irrep.
+`keep` counts multiplets. Match the retained energy projectors when comparing
+calculations with different spin symmetries.
+
+For impurity thermodynamics, copy `param` to a separate calculation directory, run
+`instantiate --spin1-kondo --bath-only` and `nrg`, and subtract the bath's
+`S` and `Tchi_z` columns from the impurity calculation's `td` at the same shell temperatures.
+Keep the chain, twist, and temperature schedule identical. The supported measurements
+are the symmetry-resolved energy flow and shell thermodynamics.
+
 ## Interleaved Diagonalization
 
 With `substeps=true` (interleaved NRG), each step adds one site of one channel, so only 4 states per kept state are
