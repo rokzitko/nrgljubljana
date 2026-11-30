@@ -390,7 +390,9 @@ TEST(AbelianShell, Z4_labels) {
         int twoSz = 0;
         for (std::size_t ch = 0; ch < K; ++ch) twoSz += s.electrons(i, ch, Spin::up) - s.electrons(i, ch, Spin::down);
         EXPECT_EQ(s.qn(i).getqn(spin_index), ((twoSz % 4) + 4) % 4);
-        if (kind == Kind::QSZ4) EXPECT_EQ(s.qn(i).getqn(0), s.electrons(i) - int(K));
+        if (kind == Kind::QSZ4) {
+          EXPECT_EQ(s.qn(i).getqn(0), s.electrons(i) - int(K));
+        }
       }
       for (std::size_t ch = 0; ch < K; ++ch)
         for (const auto &[sp, d] : {std::pair{Spin::up, 1}, std::pair{Spin::down, 3}})

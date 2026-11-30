@@ -34,7 +34,7 @@ TEST(Clean, H) { // NOLINT
   SubspaceStructure substruct{diagprev, Sym};
   TaskList tasklist{substruct, false};
   DiagInfo<double> diag;
-  for(const auto &I : tasklist.get()) {
+  for (const auto &[dim, I] : tasklist.get()) {
     auto h = hamiltonian<double>(step, I, operators.opch, coef, diagprev, output, substruct.at(I), Sym, P);
     dump_matrix(h);
     auto e = diagonalise(h, DiagParams(P, 1.0), -1); // -1 = not using MPI

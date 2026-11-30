@@ -66,8 +66,8 @@ The superconducting types do not conserve charge; their pairing term is describe
 
 - **Quantum numbers:** see [Quantum-number labels](symmetry-framework.md#quantum-number-labels) for their meaning
   and encoding.
-- **Channels:** without `substeps`. "≥1" means any number: these types generate their coefficient tables at run
-  time; the cost grows as $4^K$ states per step for $K$ channels.
+- **Channels** are counted with `substeps=false`. "≥1" indicates any positive channel count. For $K$ channels the added
+  sites have $4^K$ states with spin and $2^K$ in the spinless case.
 - **`substeps`:** interleaved diagonalization, one channel per step.
 - **`polarized`:** spin-dependent Wilson chains (separate coefficients for spin up and down).
 - **Pairing:** on-site pairing in the bath (`bcsgap`); anomalous hopping (`kappa`) is supported by `SPSU2`, `SPU1`,
@@ -77,5 +77,6 @@ The superconducting types do not conserve charge; their pairing term is describe
 - **Channel mixing:** `rungs=true` is supported by `QS` and `QSZ` (two channels); the full $2\times 2$ spin structure
   of the chain (`pol2x2=true`) only by `U1`.
 
-The table is generated from the registry `c++/symmetries.def`; `set_symmetry()` rejects unsupported combinations of
-channels, `substeps`, and `polarized` before the calculation starts.
+The build sets and runtime capabilities are defined in `c++/symmetries.def`. `set_symmetry()` checks the
+channel count, `substeps`, and `polarized` before the calculation starts. `QST`, `QSTZ`, `QSZTZ`, and
+`QJ` require matching normalized bath chains across all three orbitals. See [Model and initialization](parameter-reference.md#model-and-initialization).

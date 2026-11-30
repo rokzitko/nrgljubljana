@@ -119,15 +119,8 @@ uses them again.
 | `readdir` | path | `.` | First directory searched for saved basis, Hamiltonian, and operator expressions; `..` is a fallback. |
 | `writedir` | path | empty | Prefix for saved Mathematica expressions; it does not relocate `data` or `mmalog`. |
 
-Recognized built-in symmetry names are:
-
-```text
-QS QST QSTZ QSZTZ QJ ISO ISO2 QSZ ISOLR ISO2LR QSLR
-QSZLR DBLQSZ DBLSU2 DBLISOSZ SU2 U1 SPSU2 SPU1 SPU1LR
-SPSU2LR SL SL3 P PP NONE ISOSZ ISOSZLR QSZ4 SPZ4
-```
-
-Builds made without the extended symmetry sets support only a subset.
+See [Symmetry capabilities](choosing-symmetry.md#capabilities) for built-in
+symmetry names and their build sets.
 
 The number of channels supported by the solver depends on the symmetry type:
 
@@ -170,17 +163,18 @@ declare `qstzImpurityCharges` for [QSTZ](nrginit-workflow.md#qstz-basis) or
 Neither adapter supports auxiliary kets, spinless projection, or `READBASIS`.
 Calculation-local basis modules still participate in normal module lookup.
 
-`QSTZ` and `QSZTZ` currently reuse channel zero's bath-chain coefficients.
-The runtime therefore rejects unequal `xi` or `zeta` chains after loading
-coefficients or generating them with `tri=cpp`, before starting iterations.
-It checks all three arrays for matching lengths and finite entries, then
-compares with relative tolerance `1e-12` on the local coefficient scale;
-onsite roundoff is also measured against the incoming hopping. There is no
-global absolute tolerance that could hide low-energy differences. Error
-messages use zero-based channel and coefficient indices. Different impurity
-couplings or proportional Gamma functions are allowed when their normalized
-bath chains coincide. This guard does not implement independent channel
-shapes or alter any coefficients.
+The bundled [QJ basis adapter](nrginit-workflow.md#qj-basis) uses three spinful
+bath orbitals `f[1],f[0],f[-1]` with `Ninit=0`. Define `qjImpurityTriplets`
+to list each impurity triplet in decreasing order of orbital projection.
+
+`QST`, `QSTZ`, `QSZTZ`, and `QJ` use channel zero's bath-chain coefficients for
+all three orbitals. Before iteration, the solver checks that loaded or
+`tri=cpp`-generated `xi` and `zeta` tables have matching lengths and finite
+entries. It compares each channel to channel zero with a relative tolerance
+of `1e-12` on the local coefficient scale. For onsite energies the scale
+also includes the incoming hopping. Errors identify the channel and coefficient
+using zero-based indices. `QSTZ` and `QSZTZ` permit different impurity
+hybridization amplitudes when the normalized bath chains coincide.
 
 ### Discretization And Wilson Chain
 

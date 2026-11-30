@@ -3,7 +3,6 @@
 
 #include <cstddef>
 #include <utility>
-#include <vector>
 
 #include "traits.hpp"
 #include "step.hpp"
@@ -31,11 +30,11 @@ template<scalar S>
 class DiagOpenMP : public DiagEngine<S> {
 public:
    DiagInfo<S> diagonalisations(const Step &step, const Opch<S> &opch, const Coef<S> &coef, const DiagInfo<S> &diagprev, const Output<S> &output,
-                                const std::vector<Invar> &tasks, const SubspaceStructure &structure, const DiagParams &DP,
+                                const TaskList &tasklist, const SubspaceStructure &structure, const DiagParams &DP,
                                 const Symmetry<S> &Sym, const Params &P) override {
       DiagInfo<S> diagnew;
-      const auto tasks_by_size = tasks_descending_by_subspace_dimension(tasks, structure);
-      const auto nr = tasks_by_size.size();
+      const auto &tasks = tasklist.get();
+      const auto nr = tasks.size();
       size_t itask = 0;
 #if NRG_ENABLE_APP_OPENMP
       // cppcheck-suppress unreadVariable symbolName=nth
@@ -43,8 +42,8 @@ public:
 #pragma omp parallel for schedule(dynamic) num_threads(nth)
 #endif
       for (itask = 0; itask < nr; itask++) {
-        const auto [dim, I] = tasks_by_size[itask];
-        auto h = hamiltonian(step, I, opch, coef, diagprev, output, structure.at(I), Sym, P);
+        const auto &[dim, I] = tasks[itask];
+        auto h = hamiltonian(step, I, opch, coef, diagprev, output, structure.at(I), Sym, P, !DP.values_only);
 #if NRG_ENABLE_APP_OPENMP
         const int thid = omp_get_thread_num();
 #pragma omp critical

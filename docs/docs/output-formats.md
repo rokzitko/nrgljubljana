@@ -451,6 +451,10 @@ second phase in overwrite mode. The files have no root schema-version marker.
 Their hierarchy depends on `h5all`, `h5last`, `h5ham`, `h5ops`, `h5vectors`,
 `h5U`, and `h5struct`.
 
+For each iteration selected by `h5all` or `h5last`, `h5ham=true` writes the Hamiltonian
+once during the eigenpair pass or the reconstruction of a checkpointed iteration.
+The eigenvalues-only pass in partial diagonalization supplies thermodynamics and the truncation cutoff.
+
 Current content can include:
 
 ```text

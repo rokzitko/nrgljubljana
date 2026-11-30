@@ -240,6 +240,10 @@ For a three-channel `symtype=QSZTZ` model, declare the impurity orbital charges
 in the model before generating `data`. Changing those rules changes the seed
 sectors, so rerun `nrginit`; see [QSZTZ basis initialization](nrginit-workflow.md#qsztz-basis).
 
+For `symtype=QJ`, group the impurity orbitals into triplets in the model before
+generating `data`. Both workflows require three matching normalized Wilson chains.
+See [QJ basis initialization](nrginit-workflow.md#qj-basis).
+
 ### Optional scalar chain backend
 
 The example above retains the legacy defaults: `tri=old` and
@@ -290,7 +294,7 @@ before changing these generation inputs; regenerate tables and `data` together.
 
 ### Run the solver
 
-Run the iterative solver only after `nrginit` succeeds:
+Run the iterative solver after the initializer writes `data`.
 
 ```sh
 nrg && test -f DONE

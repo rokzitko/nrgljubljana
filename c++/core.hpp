@@ -99,7 +99,8 @@ auto new_subspaces(const DiagInfo<S> &diagprev, const Symmetry<S> &Sym) {
 
 template<scalar S>
 auto hamiltonian(const Step &step, const Invar &I, const Opch<S> &opch, const Coef<S> &coef,
-                 const DiagInfo<S> &diagprev, const Output<S> &output, const SubspaceDimensions &rm, const Symmetry<S> &Sym, const Params &P) {
+                 const DiagInfo<S> &diagprev, const Output<S> &output, const SubspaceDimensions &rm, const Symmetry<S> &Sym, const Params &P,
+                 const bool write_h5 = true) {
   const auto &anc = rm.ancestor_labels();
   const auto dim = rm.total();
   nrglog('i', std::endl << "Subspace (" << I << ") dim=" << dim); // skip a line
@@ -115,7 +116,7 @@ auto hamiltonian(const Step &step, const Invar &I, const Opch<S> &opch, const Co
   }
   Sym.make_matrix(h, step, rm, I, anc, opch, coef);  // Symmetry-type-specific matrix initialization steps
   if (P.logletter('m')) dump_matrix(h);
-  if (P.h5raw && (P.h5all || (P.h5last && step.last())) && P.h5ham) {
+  if (write_h5 && P.h5raw && (P.h5all || (P.h5last && step.last())) && P.h5ham) {
 #if NRG_ENABLE_APP_OPENMP
 #pragma omp critical(nrgljubljana_h5raw)
 #endif
@@ -131,11 +132,11 @@ auto load_or_compute_diag(const Step &step, const Operators<S> &operators, const
   if (step.nrg()) {
     if (!P.resume_iteration(step.ndx())) {
       const auto section_timing = mt.time_it("diag");
-      return eng->diagonalisations(step, operators.opch, coef, diagprev, output, tasklist.get(), substruct, DP, Sym, P);
+      return eng->diagonalisations(step, operators.opch, coef, diagprev, output, tasklist, substruct, DP, Sym, P);
     }
     std::cout << "Loading checkpoint for iteration " << step.ndx() << '.' << std::endl;
     if (P.h5raw && P.h5ham && (P.h5all || (P.h5last && step.last())))
-      for (const auto &I : tasklist.get())
+      for (const auto &[dim, I] : tasklist.get())
         static_cast<void>(hamiltonian(step, I, operators.opch, coef, diagprev, output, substruct.at(I), Sym, P));
     DiagInfo<S> diag(step.ndx(), P, false);
     if (Sym.uses_explicit_fusion()) {
@@ -224,7 +225,7 @@ DiagInfo<S> required_states_for_truncation(const Step &step, const Operators<S> 
   values_DP.values_only = true;
   auto values = [&] {
     const auto section_timing = mt.time_it("diag values");
-    return eng->diagonalisations(step, operators.opch, coef, diagprev, output, tasklist.get(), substruct, values_DP, Sym, P);
+    return eng->diagonalisations(step, operators.opch, coef, diagprev, output, tasklist, substruct, values_DP, Sym, P);
   }();
   values.set_shift_Egs(values.find_Egs());
   fix_diag_splittings(values, P);

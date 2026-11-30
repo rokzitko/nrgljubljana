@@ -110,16 +110,12 @@ filenames, columns, units, and lifecycle behavior. See [State and
 persistence](state-and-persistence.md) for the in-memory storage model and
 serialization boundaries.
 
-## Mathematica Side
+## Seed Preparation
 
-The C++ executable does not construct the initial problem description by itself. The Mathematica-side `nrginit` pipeline is responsible for:
+The solver starts from a prepared `data` file. The Mathematica initializer builds the
+basis from the model, diagonalizes the initial Hamiltonian, constructs the seed operators,
+and writes the file. See the [nrginit workflow](nrginit-workflow.md).
 
-- model definition
-- basis construction
-- initial Hamiltonian diagonalization
-- seed operator generation
-- `data` file emission
-
-That is why understanding the full project flow requires keeping both `nrginit/` and `c++/` in mind, even though the iterative heavy lifting happens in C++.
-
-See [nrginit workflow](nrginit-workflow.md) for the Mathematica-side entry path.
+For `SP2KSU2` and `SP2KSZ`, `instantiate --spin1-kondo` prepares the site-zero
+eigensystem, reduced chain-end tensor, and Wilson coefficients in C++. The solver uses
+the same entry point for both seed sources. See the [native spin-1 Kondo workflow](howto-multichannel.md#spin-1-kondo-model-with-symplectic-symmetry).

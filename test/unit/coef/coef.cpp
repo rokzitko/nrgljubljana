@@ -48,6 +48,8 @@ TEST(Coef, parse) { // NOLINT
 
 namespace {
 
+constexpr const char *equal_bath_symmetries[] = {"QST", "QSTZ", "QSZTZ", "QJ"};
+
 template<typename S>
 Coef<S> equal_bath_coef(const Params &P) {
   Coef<S> coef(P);
@@ -92,7 +94,7 @@ std::string bath_input(const Params &P, const Coef<S> &coef) {
   data << std::setprecision(std::numeric_limits<double>::max_digits10);
   data << "#!9\n# symtype " << P.symtype.value() << "\n3\n" << coef.xi.max(0) << "\n1\n";
   // One seed eigenstate, no boundary-operator matrix elements: parsing only, no NRG iterations.
-  data << "0 1 0\n1\n0\n";
+  data << (P.symtype == "QJ" ? "0 1\n" : "0 1 0\n") << "1\n0\n";
   for (size_t ch = 0; ch < 3; ++ch) data << "f " << ch << " 0\n0\n";
   data << "z\n";
   for (const auto *table : {&coef.xi, &coef.zeta})
@@ -120,7 +122,7 @@ using BathScalarTypes = ::testing::Types<double, std::complex<double>>;
 TYPED_TEST_SUITE(EqualBathChains, BathScalarTypes);
 
 TYPED_TEST(EqualBathChains, equal_nonzero_onsites_and_local_roundoff_pass) { // NOLINT
-  for (const auto sym : {"QSTZ", "QSZTZ"}) {
+  for (const auto sym : equal_bath_symmetries) {
     SCOPED_TRACE(sym);
     Params P;
     P.symtype = sym;
@@ -147,7 +149,7 @@ TYPED_TEST(EqualBathChains, equal_nonzero_onsites_and_local_roundoff_pass) { // 
 }
 
 TYPED_TEST(EqualBathChains, rejects_late_differences_including_max_index) { // NOLINT
-  for (const auto sym : {"QSTZ", "QSZTZ"})
+  for (const auto sym : equal_bath_symmetries)
     for (const auto name : {"xi", "zeta"})
       for (size_t ch = 1; ch < 3; ++ch) {
         Params P;
@@ -162,7 +164,7 @@ TYPED_TEST(EqualBathChains, rejects_late_differences_including_max_index) { // N
 }
 
 TYPED_TEST(EqualBathChains, rejects_mismatched_lengths_and_missing_channels) { // NOLINT
-  for (const auto sym : {"QSTZ", "QSZTZ"})
+  for (const auto sym : equal_bath_symmetries)
     for (const auto name : {"xi", "zeta"}) {
       Params P;
       P.symtype = sym;
@@ -189,7 +191,7 @@ TYPED_TEST(EqualBathChains, rejects_mismatched_lengths_and_missing_channels) { /
 }
 
 TYPED_TEST(EqualBathChains, rejects_nonfinite_values_in_every_channel) { // NOLINT
-  for (const auto sym : {"QSTZ", "QSZTZ"})
+  for (const auto sym : equal_bath_symmetries)
     for (const auto name : {"xi", "zeta"})
       for (size_t ch = 0; ch < 3; ++ch)
         for (const auto bad : {std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity(),
@@ -209,7 +211,7 @@ TYPED_TEST(EqualBathChains, rejects_nonfinite_values_in_every_channel) { // NOLI
 }
 
 TYPED_TEST(EqualBathChains, ignores_unused_arrays_and_extra_channels) { // NOLINT
-  for (const auto sym : {"QSTZ", "QSZTZ"}) {
+  for (const auto sym : equal_bath_symmetries) {
     Params P;
     P.symtype = sym;
     P.polarized = true;
@@ -227,7 +229,7 @@ TYPED_TEST(EqualBathChains, ignores_unused_arrays_and_extra_channels) { // NOLIN
 }
 
 TYPED_TEST(EqualBathChains, leaves_other_symmetries_unchanged) { // NOLINT
-  for (const auto sym : {"QS", "QSZ", "QST"}) {
+  for (const auto sym : {"QS", "QSZ"}) {
     Params P;
     P.symtype = sym;
     P.set_channels_and_combs(3);
@@ -240,7 +242,7 @@ TYPED_TEST(EqualBathChains, leaves_other_symmetries_unchanged) { // NOLINT
 
 TEST(Coef, equal_bath_chains_compare_complex_components) { // NOLINT
   using S = std::complex<double>;
-  for (const auto sym : {"QSTZ", "QSZTZ"})
+  for (const auto sym : equal_bath_symmetries)
     for (const auto name : {"xi", "zeta"}) {
       Params P;
       P.symtype = sym;
@@ -261,7 +263,7 @@ class EqualBathInput : public EqualBathChains<S> {
  protected:
   void SetUp() override {
 #ifndef NRG_SYM_ALL
-    GTEST_SKIP() << "QSTZ/QSZTZ InputData integration requires SYM_ALL.";
+    GTEST_SKIP() << "Orbital symmetry InputData integration requires SYM_ALL.";
 #endif
   }
 };
@@ -269,7 +271,7 @@ class EqualBathInput : public EqualBathChains<S> {
 TYPED_TEST_SUITE(EqualBathInput, BathScalarTypes);
 
 TYPED_TEST(EqualBathInput, legacy_equal_chains_and_roundoff_pass) { // NOLINT
-  for (const auto sym : {"QSTZ", "QSZTZ"}) {
+  for (const auto sym : equal_bath_symmetries) {
     Params P;
     P.symtype = sym;
     P.silent = true;
@@ -286,7 +288,7 @@ TYPED_TEST(EqualBathInput, legacy_equal_chains_and_roundoff_pass) { // NOLINT
 }
 
 TYPED_TEST(EqualBathInput, legacy_rejects_late_xi_and_zeta_differences) { // NOLINT
-  for (const auto sym : {"QSTZ", "QSZTZ"})
+  for (const auto sym : equal_bath_symmetries)
     for (const auto name : {"xi", "zeta"}) {
       Params P;
       P.symtype = sym;
@@ -302,7 +304,7 @@ TYPED_TEST(EqualBathInput, legacy_rejects_late_xi_and_zeta_differences) { // NOL
 }
 
 TYPED_TEST(EqualBathInput, legacy_rejects_mismatched_lengths) { // NOLINT
-  for (const auto sym : {"QSTZ", "QSZTZ"})
+  for (const auto sym : equal_bath_symmetries)
     for (const auto name : {"xi", "zeta"}) {
       Params P;
       P.symtype = sym;
@@ -318,7 +320,7 @@ TYPED_TEST(EqualBathInput, legacy_rejects_mismatched_lengths) { // NOLINT
 }
 
 TYPED_TEST(EqualBathInput, cpp_replaces_placeholders_and_accepts_proportional_stars) { // NOLINT
-  for (const auto sym : {"QSTZ", "QSZTZ"}) {
+  for (const auto sym : equal_bath_symmetries) {
     Params P;
     P.symtype = sym;
     P.silent = true;
@@ -342,7 +344,7 @@ TYPED_TEST(EqualBathInput, cpp_replaces_placeholders_and_accepts_proportional_st
 }
 
 TYPED_TEST(EqualBathInput, cpp_rejects_generated_xi_and_zeta_differences) { // NOLINT
-  for (const auto sym : {"QSTZ", "QSZTZ"})
+  for (const auto sym : equal_bath_symmetries)
     for (const auto name : {"xi", "zeta"}) {
       Params P;
       P.symtype = sym;

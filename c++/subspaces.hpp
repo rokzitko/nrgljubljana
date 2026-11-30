@@ -15,7 +15,6 @@
 #include <functional>
 
 #include <boost/range/irange.hpp>
-#include <range/v3/all.hpp>
 
 #include "eigen.hpp"
 #include "invar.hpp"
@@ -162,42 +161,30 @@ class SubspaceStructure : public std::map<Invar, SubspaceDimensions> {
    }
 };
 
-// List of invariant subspaces in which diagonalisations need to be performed
+// Nonempty sectors in descending order of dimension, then of sector label.
 class TaskList {
  private:
-   std::vector<std::pair<size_t, Invar>> tasks_with_sizes;
-   std::vector<Invar> tasks;
-  public:
-    void stats(std::ostream &F) {
-      const auto nr = tasks_with_sizes.size();
-      if (tasks_with_sizes.empty()) {
-        F << "Stats: nr=0 min=0 max=0" << std::endl;
-        return;
-      }
-      const auto min_size = tasks_with_sizes.back().first;
-      const auto max_size = tasks_with_sizes.front().first;
-      F << "Stats: nr=" << nr << " min=" << min_size << " max=" << max_size << std::endl;
-    }
-   explicit TaskList(const SubspaceStructure &structure, const bool verbose, std::ostream &F = std::cout) {
-     for (const auto &[I, rm] : structure)
-       if (rm.total())
-         tasks_with_sizes.emplace_back(rm.total(), I);
-     ranges::sort(tasks_with_sizes, std::greater<>()); // sort in the *decreasing* order!
-     if (verbose)
-       stats(F);
-     tasks = tasks_with_sizes | ranges::views::transform( [](const auto &p) { return p.second; } ) | ranges::to<std::vector>();
-   }
-    [[nodiscard]] const std::vector<Invar> &get() const { return tasks; }
-};
+  std::vector<std::pair<size_t, Invar>> tasks;
 
-[[nodiscard]] inline auto tasks_descending_by_subspace_dimension(const std::vector<Invar> &tasks, const SubspaceStructure &structure) {
-  std::vector<std::pair<size_t, Invar>> tasks_by_size;
-  tasks_by_size.reserve(tasks.size());
-  for (const auto &I : tasks)
-    tasks_by_size.emplace_back(structure.at(I).total(), I);
-  std::sort(tasks_by_size.begin(), tasks_by_size.end(), std::greater<>());
-  return tasks_by_size;
-}
+  void stats(std::ostream &F) const {
+    if (tasks.empty()) {
+      F << "Stats: nr=0 min=0 max=0" << std::endl;
+      return;
+    }
+    F << "Stats: nr=" << tasks.size() << " min=" << tasks.back().first << " max=" << tasks.front().first << std::endl;
+  }
+
+ public:
+  explicit TaskList(const SubspaceStructure &structure, const bool verbose, std::ostream &F = std::cout) {
+    for (const auto &[I, rm] : structure)
+      if (rm.total())
+        tasks.emplace_back(rm.total(), I);
+    std::sort(tasks.begin(), tasks.end(), std::greater<>());
+    if (verbose) stats(F);
+  }
+
+  [[nodiscard]] const auto &get() const { return tasks; }
+};
 
 } // namespace
 

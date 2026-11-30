@@ -22,11 +22,11 @@ A symmetry backend is responsible for:
 
 The runtime chooses a concrete symmetry implementation through `mk_sym.hpp`, based on the configured `symtype` and channel count.
 
-The symmetry types are listed in one registry, `c++/symmetries.def`. For each type it records the class
-(`c++/symmetry/sym-<name>-impl.hpp`), the build set (`SYM_MORE`, `SYM_ALL`), and the properties that are needed
-before a symmetry object is constructed: spin-resolved spectra (`isfield()`), the number of `<||f||>` blocks per
-channel in `data`, the spin states per orbital, the supported numbers of channels, complex-only implementations, and
-support for `substeps`, `polarized`, and pairing. The registry generates the factory functions and `get()` in
+The symmetry types are listed in one registry, `c++/symmetries.def`. Each entry names the implementation header,
+the build set, and the traits available before construction. The traits cover spin resolution (`isfield()`),
+`<||f||>` blocks per channel, spin states per orbital, supported channel counts, complex-only implementations,
+and support for `substeps`, `polarized`, and pairing. The symplectic types represent the entire chain end with one
+`f 0 0` block in `data`. The registry generates the factory functions and `get()` in
 `mk_sym.hpp`, the traits table in `symmetry_traits.hpp`, and (in `c++/CMakeLists.txt`) one factory source per type
 from `c++/sym-instance.cc.in`. `set_symmetry()` rejects a number of channels or a `substeps`/`polarized` setting that
 the type does not support before its tables are loaded. `test/unit/mk_sym` checks the registry against the classes.
@@ -148,18 +148,12 @@ the symmetry:
   tables had the right coefficients but labelled the ancestors with $P' = Pp$ instead of
   $P' = Pp(-1)^{I'+i-I}$, which coupled the wrong subspaces: the energies and all results
   were wrong (`conv_iso2lr_2ch_*`).
-- All other types use tables generated with Mathematica (`c++/symmetry/coefnew`,
-  driven by `nrgcoef.m`) for each supported number of channels. The Hamiltonian tables
-  (`*-offdiag.dat`, `*-diag.dat`, ...) and the tables of global operators are sequences
-  of statements such as `OFFDIAG(i, j, ch, factor);`, whose factors are expressions in the
-  quantum numbers of the subspace. Each statement is a macro defined once in
-  `c++/table_terms.hpp`; it calls a method of a context object (`ShellTerms` in
-  `make_matrix()`, `GlobalTerms` in `recalc_global()`) that selects the Wilson-chain
-  coefficients and, with `substeps`, the channel of the added site. The recalculation
-  tables (`*-doubletp.dat`, `*-spinupa.dat`, ...) are lists of rows included in the
-  recalculation routines `c++/symmetry/nrg-recalc-*.hpp` through
-  `Symmetry::recalc_table()` and `recalc_f_table()`; the rows are only evaluated if both
-  subspaces hold states, since their factors may be undefined otherwise.
+
+Each solver backend generates its shell coefficients at run time. `ShellTerms` in
+`c++/table_terms.hpp` applies coefficients to Hamiltonian blocks and selects the active
+Wilson-chain channel when using `substeps`. `GlobalTerms` applies the local contribution
+to global operators in the recalculation sources under `c++/symmetry/`. The `coefnew` tables generated
+by `nrgcoef.m` serve as references for the `abelian_shell`, `su2_shell`, and `recalc` tests.
 
 The conventions of the abelian tables are those of `nrgcoef.m`: modes are ordered by
 channel with spin up before spin down; a Fock state is the product of the creation
@@ -317,9 +311,6 @@ with the sign $(-1)^{n}$ of the site occupation for a fermionic operator (`recal
 **Spectral functions.** The doublet spectrum of spin up uses the pairs of subspaces whose $2S_z$ differ by $+1$, that
 of spin down those differing by $-1$ (`check_SPIN`); they are written as `-u` and `-d` spectra.
 
-The other abelian types (`NONE`, `P`, `U1`, `SPU1`, `QSZ4`, `SPZ4`) differ only in the quantum numbers of the shell
-states. The non-abelian types (`QS`, `SPSU2`, ...) label multiplets instead of states; their coefficients contain the
-Clebsch-Gordan factors of the coupling of the multiplets of the added sites to those of the previous step. For `QS`,
-`SPSU2`, `ISO`, `ISO2`, `ISOSZ`, `SU2`, `DBLSU2`, `DBLISOSZ`, `DBLQSZ`, `QST`, `QSTZ`, `QSZTZ`, `QJ`, and the LR types
-they are computed at run time (`c++/su2_shell.hpp`), for the other non-abelian types they come from the Mathematica tables in
-`c++/symmetry/coefnew`.
+The other abelian types use the same Fock-space construction with their own quantum numbers and Hamiltonian
+terms. Multiplet symmetries couple the added sites to the previous shell using the Clebsch-Gordan sums or
+symplectic fusion and recoupling described under [Coefficient Tables](#coefficient-tables).

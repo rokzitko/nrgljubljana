@@ -3,6 +3,7 @@
 #include <iostream>
 #include <ostream>
 #include <utility>
+#include <vector>
 #include <gtest/gtest.h>
 
 #include "test_common.hpp"
@@ -18,9 +19,6 @@ TEST(Subspaces, SubspaceStructure) { // NOLINT
   auto &Sym = *SymSP;
   auto diag = setup_diag(P, Sym);
   SubspaceStructure substruct{diag, Sym};
-  TaskList tasklist{substruct, false};
-  auto tasks = tasklist.get();
-  std::cout << tasks << std::endl;
   substruct.dump();
   EXPECT_EQ(substruct.at_or_null(Invar(0,2)).total(), 5);
   EXPECT_EQ(substruct.at_or_null(Invar(0,0)).total(), 0);
@@ -52,6 +50,18 @@ TEST(Subspaces, SubspaceDimensions) { // NOLINT
   EXPECT_EQ(sd.chunk(2), std::make_pair(2ul,3ul));
   EXPECT_EQ(sd.chunk(3), std::make_pair(5ul,4ul));
   EXPECT_EQ(sd.total(), 9);
+}
+
+TEST(Subspaces, TaskOrder) { // NOLINT
+  SubspaceStructure substruct;
+  const Invar a(0, 1), b(1, 2), c(2, 1), empty(3, 2);
+  substruct[a].append({a, 0, 0}, 2);
+  substruct[b].append({a, 0, 0}, 3);
+  substruct[c].append({a, 0, 0}, 2);
+  substruct[empty].append({a, 0, 0}, 0);
+  const TaskList tasklist{substruct, false};
+  const std::vector<std::pair<size_t, Invar>> expected{{3, b}, {2, c}, {2, a}};
+  EXPECT_EQ(tasklist.get(), expected);
 }
 
 TEST(Subspaces, EmptyTaskListVerboseStats) { // NOLINT

@@ -48,7 +48,7 @@ void SymmetryDBLQSZ<SC>::recalc_global(const Step &step, const DiagInfo<SC> &dia
   for (const auto &[I1, eig] : diag) {
     Matrix &cn = cnew[{I1, I1}];
     const GlobalTerms<SC> terms(*this, diag, I1, cn, psgn(step.getnn() + 1));
-    for (const auto &[i1, ip, value] : entries) terms.add(i1, ip, 0, value);
+    for (const auto &[i1, ip, value] : entries) terms.add(i1, ip, value);
   }
 }
 

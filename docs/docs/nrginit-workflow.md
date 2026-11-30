@@ -123,7 +123,7 @@ orbital, e.g. `mtTzDoubletOp["A_d1", d[1]]`.
 
 The initializer is tested on the 64-state pure-bath seed and the 4096-state
 three-impurity/three-bath seed, including quantum numbers, orthonormality,
-highest weights, and invalid-input paths. The C++ runtime still requires
+highest weights, and invalid-input paths. The C++ runtime requires
 identical normalized bath chains for QSTZ and QSZTZ; unequal impurity
 hybridization amplitudes alone do not violate that condition.
 
@@ -225,9 +225,14 @@ of each triplet is $L_+ = \sqrt{2}\sum_\sigma (o^\dagger_{1\sigma} o_{0\sigma} +
 o^\dagger_{0\sigma} o_{-1\sigma})$. The creation operators of the bath are written
 as the $j = 1/2$ and $j = 3/2$ tensors
 $\sum \langle 1 m_l; \tfrac12 \sigma | j m\rangle f^\dagger_{m_l\sigma}$ (`fj[]`
-in `initial.m`). The supported contract is three channels and `Ninit=0`;
-doublet and quadruplet impurity operators are not provided by the initializer.
-`test/c++sym_conventions/conv_orbital_3ch_QJ` is a bath-only example.
+in `initial.m`). Use three spinful channels and `Ninit=0`, and supply each impurity
+orbital exactly once in `qjImpurityTriplets`. The adapter generates a fresh basis from
+fermionic orbitals. It rejects `READBASIS` and auxiliary spin, orbital, phonon, and
+Floquet kets. The runtime requires matching normalized bath chains across the three
+channels. `test/c++sym_conventions/conv_orbital_3ch_QJ` is a bath-only example.
+
+The initializer exports the two reduced bath tensors. Impurity doublets and quadruplets
+require custom input.
 
 ## Bundled SNEG
 

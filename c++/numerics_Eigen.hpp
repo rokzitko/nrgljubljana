@@ -57,7 +57,7 @@ void save(boost::archive::binary_oarchive &oa, const EigenMatrix<T> &m) {
   const size_t rows = size1(m);
   const size_t cols = size2(m);
   oa << rows << cols;
-  if (rows * cols) oa.save_binary(m.data(), rows * cols * sizeof(T));
+  if (rows != 0 && cols != 0) oa.save_binary(m.data(), rows * cols * sizeof(T));
 }
 
 template <scalar T>
@@ -67,7 +67,7 @@ auto load_Eigen(boost::archive::binary_iarchive &ia) {
   if (isize2 != 0 && isize1 > std::numeric_limits<size_t>::max() / sizeof(T) / isize2)
     throw std::runtime_error("Matrix dimensions in archive are too large.");
   auto m = EigenMatrix<T>(isize1, isize2);
-  if (isize1 * isize2) ia.load_binary(m.data(), isize1 * isize2 * sizeof(T));
+  if (isize1 != 0 && isize2 != 0) ia.load_binary(m.data(), isize1 * isize2 * sizeof(T));
   return m;
 }
 

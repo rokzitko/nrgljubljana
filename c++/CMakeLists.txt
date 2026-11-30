@@ -43,7 +43,6 @@ target_compile_options(nrgljubljana_c     PRIVATE ${NRG_CXX_OPT} $<$<BOOL:${GPRO
 nrgljubljana_apply_strict_floating_point(nrgljubljana_c)
 target_include_directories(nrgljubljana_c     PUBLIC $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/c++>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/c++/symmetry>
-  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/c++/symmetry/coefnew>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/c++/include>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/c++/include/range-v3>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/tools>

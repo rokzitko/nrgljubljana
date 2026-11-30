@@ -18,7 +18,7 @@ ctest --test-dir build --output-on-failure --timeout 3600 --no-tests=error
 ## Code Paths
 
 - Runtime flow: `c++/nrg.cc` -> `c++/nrg-lib.cc` -> `NRG_calculation` in `c++/nrg-general.hpp` -> iteration engine in `c++/core.hpp`. The shared library target is `nrgljubljana_c`; most solver implementation is in headers. Shared numerical changes must support both `double` and `std::complex<double>` instantiations.
-- `nrginit/` constructs the initial model data with Mathematica; C++ reads `param` and `data` from the calculation directory. Prepared data allows solver regressions without Mathematica. Parameter handling spans `c++/params.hpp`, `c++/read-input.hpp`, and the initializer, not just the CLI.
+- `nrginit/` constructs model seeds with Mathematica. `instantiate --spin1-kondo` writes the native SP2K seed and Wilson chain. C++ reads `param` and `data` from the calculation directory. Prepared data allows solver regressions without Mathematica. Parameter handling spans `c++/params.hpp`, `c++/read-input.hpp`, and the initializer.
 
 ## Focused Verification
 
@@ -42,9 +42,8 @@ ctest --test-dir build -R '^store$' --output-on-failure --no-tests=error
 
 ## Generated Sources
 
-- The symmetry types are registered in `c++/symmetries.def`, which generates the factories (`mk_sym.hpp`, `sym-instance.cc.in`) and `symmetry_traits.hpp`; reconfigure after editing it. The recalculation routines `c++/symmetry/nrg-recalc-*.hpp` are ordinary sources; the coefficient-table statements are defined once in `c++/table_terms.hpp`.
-- `NONE`, `P`, `PP`, `U1`, `QSZ`, `SPU1`, `QSZ4`, `SPZ4`, and the spinless `SL`, `SL3` use no compiled tables: their coefficient tables are generated at run time by `c++/abelian_shell.hpp` (shared code in `c++/symmetry/abelian-common.hpp` and `abelian-cran.hpp`). Their Mathematica tables in `c++/symmetry/coefnew/` are only the reference for `test/unit/symmetry/abelian_shell.cpp`.
-- `QS`, `SPSU2`, `ISO`, `ISO2`, `ISOSZ`, `SU2`, `DBLSU2`, `DBLISOSZ`, `DBLQSZ`, `QST`, `QSTZ`, `QSZTZ`, `QJ`, and the LR types `QSLR`, `QSZLR`, `SPSU2LR`, `SPU1LR`, `ISOLR`, `ISO2LR`, `ISOSZLR` also generate their tables at run time with `c++/su2_shell.hpp` (multiplets of SU(2), U(1), and Z2 mirror factors of the added sites, Clebsch-Gordan sums; shared code in `c++/symmetry/su2-tables.hpp`); their tables in `c++/symmetry/coefnew` are only the reference for `test/unit/symmetry/su2_shell.cpp`.
+- `c++/symmetries.def` defines the symmetry build sets, factories, and traits. Reconfigure after editing it. The recalculation routines in `c++/symmetry/nrg-recalc-*.hpp` are ordinary sources. `c++/table_terms.hpp` applies runtime coefficients to Hamiltonian blocks and global operators.
+- The solver computes shell coefficients at run time with `c++/abelian_shell.hpp`, `c++/su2_shell.hpp`, or `c++/symplectic.cc` according to the symmetry. See `docs/docs/symmetry-framework.md` for the conventions. Mathematica tables in `c++/symmetry/coefnew/` are references for the `abelian_shell`, `su2_shell`, and `recalc` unit tests.
 - For the matrix tool, edit `tools/matrix/parser.yy` or `matrix.ll`, then run `bash update` with working directory `tools/matrix/` (requires Bison/Flex). CMake compiles the checked-in generated parser/scanner rather than regenerating them.
 - Numerical reference data under `test/reference/generated/` is generated with exactly `mpmath==1.3.0`; follow `test/reference/README.md`. `python3 test/reference/generate.py --check` checks committed bytes without rewriting. Normal CTest uses committed data and needs no generator environment.
 

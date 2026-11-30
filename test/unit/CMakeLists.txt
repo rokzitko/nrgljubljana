@@ -48,6 +48,9 @@ foreach(test ${all_tests})
     ${CMAKE_CURRENT_BINARY_DIR}/include
     ${CMAKE_CURRENT_SOURCE_DIR}/include
     ${PROJECT_BINARY_DIR}/tools/generated)
+  if(test_name STREQUAL "recalc" OR test_name STREQUAL "su2_shell")
+    target_include_directories(${test_name} PRIVATE ${PROJECT_SOURCE_DIR}/c++/symmetry/coefnew)
+  endif()
   if(test_name STREQUAL "scalar_chain_qualification")
     target_sources(${test_name} PRIVATE $<TARGET_OBJECTS:nrgchain_core>)
     foreach(backend IN LISTS CHAIN_TEST_BACKENDS)

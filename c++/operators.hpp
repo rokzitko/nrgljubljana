@@ -230,29 +230,22 @@ template<scalar S>
 class Opch : public std::vector<OpchChannel<S>> {
  public:
    Opch() = default;
-   explicit Opch(const Params &P) {
-      this->resize(is_symplectic(P.symtype.value()) ? 1 : P.channels);
-      for (auto &oc: *this) {
-        oc.resize(P.perchannel);
-        for (auto &o: oc)
-          o.clear(); // set all matrix elements to zero
-      }
+   explicit Opch(const Params &P) : std::vector<OpchChannel<S>>(is_symplectic(P.symtype.value()) ? 1 : P.channels) {
+     for (auto &oc : *this) oc.resize(P.perchannel);
    }
-   explicit Opch(std::istream &fdata, const DiagInfo<S> &diag, const Params &P) {
+   explicit Opch(std::istream &fdata, const DiagInfo<S> &diag, const Params &P) : Opch(P) {
      skip_comments(fdata);
-     this->resize(is_symplectic(P.symtype.value()) ? 1 : P.channels);
-     for (auto &oc : *this) {
-       oc.resize(P.perchannel);
+     const bool symplectic = is_symplectic(P.symtype.value());
+     for (auto &oc : *this)
        for (auto &o : oc) {
-         [[maybe_unused]] const auto ch = read_one<char>(fdata);
-         [[maybe_unused]] const auto iread = read_one<size_t>(fdata);
-         [[maybe_unused]] const auto jread = read_one<size_t>(fdata);
+         const auto ch = read_one<char>(fdata);
+         const auto iread = read_one<size_t>(fdata);
+         const auto jread = read_one<size_t>(fdata);
          my_assert(ch == 'f');
-         if (is_symplectic(P.symtype.value()) && (iread != 0 || jread != 0))
+         if (symplectic && (iread != 0 || jread != 0))
            throw std::invalid_argument("The symplectic chain-end block must be f 0 0");
          o = MatrixElements<S>(fdata, diag);
        }
-     }
    }
    void dump(std::ostream &F = std::cout) {
      F << std::endl;

@@ -78,9 +78,9 @@ void SymmetrySPU1LR<SC>::recalc_global(const Step &step, const DiagInfo<SC> &dia
     const GlobalTerms<SC> terms(*this, diag, I1, cn, psgn(step.getnn() + 1));
     for (const auto &[i1, ip, value] : entries) {
       if (transverse)
-        terms.add_iso(i1, ip, 0, value);
+        terms.add_iso(i1, ip, value);
       else
-        terms.add(i1, ip, 0, value);
+        terms.add(i1, ip, value);
     }
   }
 }

@@ -19,5 +19,8 @@ dumpannotated=10
 
 diag=dsyevr
 diagratio=0.1
+h5raw=true
+h5all=true
+h5ham=true
 
 log=At

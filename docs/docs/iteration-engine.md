@@ -22,7 +22,7 @@ for each Step:
 Its structure is:
 
 1. construct `SubspaceStructure` from the previous `DiagInfo`
-2. build a `TaskList` from the subspace structure
+2. build a `TaskList` of nonempty sectors ordered by descending dimension and sector label
 3. optionally persist structure information to HDF5
 4. run diagonalization via `do_diag(...)`
 5. run post-diagonalization processing via `after_diag(...)`
@@ -36,7 +36,7 @@ Its structure is:
 The flow is:
 
 1. print iteration information through `step.infostring()`
-2. report Wilson-chain coefficients via `Sym->show_coefficients(...)`
+2. report Wilson-chain coefficients via `Sym.show_coefficients(...)`
 3. for partial diagonalization (`dsyevr` or `zheevr` with `diagratio<1`), compute all eigenvalues without
    eigenvectors and determine the truncation from them (`required_states_for_truncation(...)`)
 4. obtain the eigenspectra with `load_or_compute_diag(...)`
@@ -50,20 +50,15 @@ With partial diagonalization, step 3 gives the number of states that the truncat
 computes in each subspace the fraction `diagratio` of the eigenpairs, or that number if it is larger, so every state
 below the truncation cutoff has been computed. The thermodynamics (`td`) are computed from the eigenvalues of step 3,
 so they include all states of the step. The eigenvalue pass costs one more reduction of each Hamiltonian to
-tridiagonal form.
+tridiagonal form. Resuming from a checkpoint also runs the eigenvalue pass to reproduce `td`.
 
 ## Hamiltonian Construction
 
-The actual block Hamiltonian for one invariant subspace is built by `hamiltonian(...)`.
-
-That function:
-
-1. computes the ancestor list for the target `Invar`
-2. constructs `SubspaceDimensions`
-3. initializes the diagonal from the previous shell's corrected eigenvalues
-4. delegates symmetry-specific matrix filling to `Sym->make_matrix(...)`
-
-This is the point where the generic iteration engine hands off to the symmetry backend.
+`SubspaceStructure` builds the layout for each sector before diagonalization.
+`hamiltonian(...)` uses that sector's `SubspaceDimensions` for the ancestor labels and
+matrix offsets. It fills the diagonal with the rescaled, corrected eigenvalues from
+the previous shell and calls `Sym.make_matrix(...)` for the symmetry-specific terms.
+Both diagonalization passes reuse the same layout.
 
 ## Post-Diagonalization: `after_diag(...)`
 

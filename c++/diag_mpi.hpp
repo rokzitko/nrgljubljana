@@ -108,11 +108,11 @@ class DiagMPI : public DiagEngine<S>{
    // Read results from a slave process.
    std::pair<Invar, RawEigen<S>> read_from(const int source) {
      mpilog("Reading results from " << source);
-     const auto eig = receive_raweigen(source);
+     auto eig = receive_raweigen(source);
      Invar Irecv;
      mpiw.recv(source, TAG_INVAR, Irecv);
      mpilog("Received results for subspace " << Irecv << " [nr=" << eig.getnrcomputed() << ", dim=" << eig.getdim() << "]");
-     return {Irecv, eig};
+     return {Irecv, std::move(eig)};
    }
    auto myrank() { return mpiw.rank(); }
    // Handle a diagonalisation request
@@ -130,12 +130,12 @@ class DiagMPI : public DiagEngine<S>{
      mpiw.send(master, TAG_INVAR, I);
    }
    DiagInfo<S> diagonalisations(const Step &step, const Opch<S> &opch, const Coef<S> &coef, const DiagInfo<S> &diagprev, const Output<S> &output,
-                                const std::vector<Invar> &tasks, const SubspaceStructure &structure, const DiagParams &DP,
+                                const TaskList &tasklist, const SubspaceStructure &structure, const DiagParams &DP,
                                 const Symmetry<S> &Sym, const Params &P) override {
        DiagInfo<S> diagnew;
        send_params(DP);                                         // Synchronise parameters
-      const auto tasks_by_size = tasks_descending_by_subspace_dimension(tasks, structure);
-       std::list<std::pair<size_t, Invar>> tasks_todo(tasks_by_size.begin(), tasks_by_size.end());
+       const auto &tasks = tasklist.get();
+       std::list<std::pair<size_t, Invar>> tasks_todo(tasks.begin(), tasks.end());
        std::list<Invar> tasks_done;
        std::deque<int> nodes_available(mpiw.size());            // Available nodes including the master, which is always at the head of the deque
        std::iota(nodes_available.begin(), nodes_available.end(), 0);
@@ -147,7 +147,7 @@ class DiagMPI : public DiagEngine<S>{
          const auto i = tasks_todo.size() != 1 ? get_back(nodes_available) : 0;
          // Master handles short jobs locally; workers receive long jobs first.
          const auto [dim, I] = i == 0 ? get_back(tasks_todo) : get_front(tasks_todo);
-        auto h = hamiltonian(step, I, opch, coef, diagprev, output, structure.at(I), Sym, P);
+         auto h = hamiltonian(step, I, opch, coef, diagprev, output, structure.at(I), Sym, P, !DP.values_only);
          nrglog('M', "Scheduler: job " << I << " (dim=" << dim << ")" << " on node " << i);
          if (i == 0) {
            // On master, diagonalize immediately.

@@ -100,8 +100,9 @@ void validate_pairing_coefficients(const Coef<S> &coef, const Symmetry<S> &Sym, 
 
 template<scalar S>
 void validate_equal_bath_chains(const Coef<S> &coef, const Params &P) {
-  if (P.symtype != "QSTZ" && P.symtype != "QSZTZ") return;
-  const auto requirement = fmt::format("{}: only equal normalized bath chains (xi/zeta) are supported", P.symtype.value());
+  const auto &symtype = P.symtype.value();
+  if (symtype != "QST" && symtype != "QSTZ" && symtype != "QSZTZ" && symtype != "QJ") return;
+  const auto requirement = fmt::format("{}: only equal normalized bath chains (xi/zeta) are supported", symtype);
   const auto tables = {std::pair{"xi", &coef.xi}, std::pair{"zeta", &coef.zeta}};
   // These runtimes reuse channel 0 for all three orbitals; other coefficient arrays are not used.
   for (const auto &[name, table] : tables) {

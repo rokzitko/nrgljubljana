@@ -28,16 +28,16 @@ set per channel with `bcsgap1`, `bcsgap2`, ... (see [Superconducting baths](howt
 
 ## Symmetry And Cost
 
-Each NRG step adds one site of every channel, $4^K$ states, so the number of states before truncation is
-$4^K$ times the number kept. The table in [Choosing a symmetry type](choosing-symmetry.md#capabilities) lists the
-supported numbers of channels. `NONE`, `P`, `U1`, `QSZ`, `SPU1`, `QSZ4`, `SPZ4`, `QS`, `SPSU2`, `ISO`, `ISOSZ`,
-`SU2`, and `SL` support any number, the other types those for which coefficient tables exist (e.g. `ISO2` up to 2).
+With simultaneous channel addition each NRG step adds one site per channel. The Hilbert-space dimension
+grows by a factor of $4^K$ for spinful channels or $2^K$ for spinless channels before truncation.
+See [Choosing a symmetry type](choosing-symmetry.md#capabilities) for supported channel counts and interleaving.
 
 Symmetries between the channels reduce the cost further:
 
 - left-right mirror symmetry of two equivalent channels: the `*LR` types;
-- three channels forming an orbital triplet: `QST`, `QSTZ`, `QSZTZ` (see the
-  [QSTZ and QSZTZ basis](nrginit-workflow.md#qstz-basis) for the channel labels and orbital charges).
+- three equivalent orbital channels with a conserved orbital angular momentum or projection in `QST`,
+  `QSTZ`, or `QSZTZ`, or conserved total angular momentum in `QJ`. See the
+  [QSTZ basis](nrginit-workflow.md#qstz-basis) and [QJ basis](nrginit-workflow.md#qj-basis).
 
 ## Spin-1 Kondo Model With Symplectic Symmetry
 
