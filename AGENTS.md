@@ -15,6 +15,13 @@ ctest --test-dir build --output-on-failure --timeout 3600 --no-tests=error
 - Threaded BLAS/LAPACK supplies normal parallelism; application OpenMP defaults OFF. Keep BLAS/LAPACK and `NRGLJUBLJANA_BLAS_ILP64` on the same integer ABI, and do not mix GNU, Intel, and LLVM OpenMP runtimes. See `docs/docs/parallelism.md`.
 - `local_conda_build_test.sh` builds committed HEAD, excluding uncommitted edits; it is not a check of the working tree.
 
+## C++ And Toolchain Compatibility
+
+- Use `.github/workflows/build.yml` and `.github/workflows/conda.yml` as the compatibility baseline. Check the compiler, C++ standard library, and dependency versions together. For macOS, also check the SDK and package deployment target.
+- When a lambda uses a structured-binding name, use an init-capture such as `[&, &name = name]` for a reference or `[name = name]` for a copy. Apply this in solver code, tools, and tests.
+- Reuse `range0`, `range1`, or `boost::irange` for integer ranges and range-v3's `ranges::views::keys` and `ranges::views::values` for map views. Before replacing these with `std::views`, compile the exact use with Ubuntu 22.04 Clang 15 and libstdc++ 12.
+- When introducing a language feature, library API, or platform-dependent behavior, use a separate build directory with the flags from the oldest relevant CI job. Build the affected targets, including test executables and consumers of changed headers, then run the focused CTests. For macOS-sensitive changes, check the relevant macOS or Conda job. If a configuration is unavailable locally, record that gap and check its CI result for the changed revision.
+
 ## Code Paths
 
 - Runtime flow: `c++/nrg.cc` -> `c++/nrg-lib.cc` -> `NRG_calculation` in `c++/nrg-general.hpp` -> iteration engine in `c++/core.hpp`. The shared library target is `nrgljubljana_c`; most solver implementation is in headers. Shared numerical changes must support both `double` and `std::complex<double>` instantiations.
