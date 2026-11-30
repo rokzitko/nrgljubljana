@@ -50,8 +50,10 @@ template <typename S> int check_symmetry_traits() {
   int checked = 0;
   for (const auto &t : symmetry_traits) {
     Params P;
+    P.symtype = std::string(t.name);
+    P.set_channels_and_combs(t.chmin);
     try {
-      auto sym = get<S>(std::string(t.name), P);
+      auto sym = get<S>(P.symtype.value(), P);
       EXPECT_TRUE(t.compiled) << t.name;
       EXPECT_EQ(sym->isfield(), t.field) << t.name;
       EXPECT_EQ(sym->uses_pairing(), t.pairing) << t.name;
@@ -80,6 +82,17 @@ TEST(mk_sym, QJ_requires_three_channels) {
     Params P;
     EXPECT_THROW(set_symmetry<double>(P, "QJ", channels), std::invalid_argument) << channels;
   }
+}
+#endif
+
+#ifdef NRG_SYM_MORE
+TEST(mk_sym, symplectic_rank_required) {
+  for (const auto *name : {"SP2KSU2", "SP2KSZ"})
+    for (const size_t channels : {0, 6}) {
+      Params P;
+      P.channels = channels;
+      EXPECT_THROW(get<double>(name, P), std::invalid_argument) << name << " " << channels;
+    }
 }
 #endif
 
@@ -124,13 +137,8 @@ template <typename S> int check_substeps_support() {
     EXPECT_EQ(t.substeps, std::find(with_substeps.begin(), with_substeps.end(), std::string(t.name)) != with_substeps.end()) << t.name;
   int checked = 0;
   for (const auto &t : symmetry_traits) {
+    if (!t.compiled || (t.complex_only && !std::is_same_v<S, std::complex<double>>)) continue;
     const std::string name(t.name);
-    {
-      Params P;
-      try {
-        static_cast<void>(get<S>(name, P));
-      } catch (const std::runtime_error &) { continue; } // not compiled in
-    }
     const bool supported = std::find(with_substeps.begin(), with_substeps.end(), name) != with_substeps.end();
     Params P;
     P.substeps = true;

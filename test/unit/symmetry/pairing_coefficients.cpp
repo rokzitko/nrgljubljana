@@ -9,6 +9,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 
 #include <coef.hpp>
 #include <mk_sym.hpp>
@@ -32,12 +33,12 @@ template <typename S> void read_table(set_of_coef_tables<S> &table, const std::s
 // Run validate_pairing_coefficients for symmetry type 'name' with the given delta and kappa tables.
 // Returns false if the symmetry type is not compiled in.
 template <typename S> bool validate(const std::string &name, const std::string &delta, const std::string &kappa) {
+  const auto *traits = find_symmetry_traits(name);
+  if (!traits || !traits->compiled || (traits->complex_only && !std::is_same_v<S, std::complex<double>>)) return false;
   Params P;
   P.symtype = name;
-  std::shared_ptr<Symmetry<S>> Sym;
-  try {
-    Sym = get<S>(name, P);
-  } catch (const std::runtime_error &) { return false; }
+  P.set_channels_and_combs(traits->chmin);
+  const auto Sym = get<S>(name, P);
   Coef<S> coef(P);
   read_table(coef.delta, delta);
   read_table(coef.kappa, kappa);
@@ -48,14 +49,15 @@ template <typename S> bool validate(const std::string &name, const std::string &
 template <typename S> int check_hooks() {
   int checked = 0;
   for (const auto &t : symmetry_traits) {
+    if (!t.compiled || (t.complex_only && !std::is_same_v<S, std::complex<double>>)) continue;
     const std::string name(t.name);
     Params P;
-    try {
-      const auto Sym = get<S>(name, P);
-      EXPECT_EQ(Sym->uses_pairing(), pairing_types.contains(name)) << name;
-      EXPECT_EQ(Sym->uses_anomalous_hopping(), anomalous_types.contains(name)) << name;
-      ++checked;
-    } catch (const std::runtime_error &) {} // not compiled in
+    P.symtype = name;
+    P.set_channels_and_combs(t.chmin);
+    const auto Sym = get<S>(name, P);
+    EXPECT_EQ(Sym->uses_pairing(), pairing_types.contains(name)) << name;
+    EXPECT_EQ(Sym->uses_anomalous_hopping(), anomalous_types.contains(name)) << name;
+    ++checked;
   }
   return checked;
 }

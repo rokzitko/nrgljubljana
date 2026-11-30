@@ -57,12 +57,13 @@ install(DIRECTORY ${PROJECT_SOURCE_DIR}/share/workflow/templates/
   DESTINATION ${CMAKE_INSTALL_DATADIR}/nrgljubljana/workflow/templates COMPONENT workflow)
 
 if(NRGLJUBLJANA_BUILD_TESTS_ENABLED)
+  set(workflow_test_env "${TEST_BUILD_ENV}" "OMP_NUM_THREADS=1" "MKL_NUM_THREADS=1")
   add_executable(workflow_matrix tests/matrix.cc)
   target_link_libraries(workflow_matrix PRIVATE nrgljubljana::workflow nrgljubljana::numerics Eigen3::Eigen project_warnings
     $<$<BOOL:${ASAN}>:asan> $<$<BOOL:${UBSAN}>:ubsan>)
   add_test(NAME solver_workflow_matrix COMMAND workflow_matrix
     ${PROJECT_SOURCE_DIR}/share/workflow/templates/two-orbital-qs ${CMAKE_CURRENT_BINARY_DIR}/matrix-test)
-  set_tests_properties(solver_workflow_matrix PROPERTIES TIMEOUT 180 ENVIRONMENT "OMP_NUM_THREADS=1;MKL_NUM_THREADS=1")
+  set_tests_properties(solver_workflow_matrix PROPERTIES TIMEOUT 180 ENVIRONMENT "${workflow_test_env}")
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
   enable_testing()
   # Exercise production routing/discretization without linking or running the solver.
@@ -94,7 +95,7 @@ if(NRGLJUBLJANA_BUILD_TESTS_ENABLED)
     --driver $<TARGET_FILE:workflow_contract> --tools ${PROJECT_BINARY_DIR}/tools
     --template ${PROJECT_SOURCE_DIR}/test/mixchain+nrgrun/templates/QS
     --temporary-parent ${CMAKE_CURRENT_BINARY_DIR})
-  set_tests_properties(solver_workflow_contract PROPERTIES TIMEOUT 180 ENVIRONMENT "OMP_NUM_THREADS=1;MKL_NUM_THREADS=1")
+  set_tests_properties(solver_workflow_contract PROPERTIES TIMEOUT 180 ENVIRONMENT "${workflow_test_env}")
   add_test(NAME solver_workflow_comparator COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_contract.py)
 
   # discretize_hybridization against the chain.dat files of the mixchain executable
@@ -104,7 +105,7 @@ if(NRGLJUBLJANA_BUILD_TESTS_ENABLED)
     $<$<BOOL:${ASAN}>:asan> $<$<BOOL:${UBSAN}>:ubsan>)
   add_test(NAME solver_workflow_chain COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/chain_test ${PROJECT_SOURCE_DIR}
     ${PROJECT_BINARY_DIR}/tools ${CMAKE_CURRENT_BINARY_DIR}/chain $<TARGET_FILE:workflow_chain>)
-  set_tests_properties(solver_workflow_chain PROPERTIES TIMEOUT 300 ENVIRONMENT "OMP_NUM_THREADS=1;MKL_NUM_THREADS=1")
+  set_tests_properties(solver_workflow_chain PROPERTIES TIMEOUT 300 ENVIRONMENT "${workflow_test_env}")
 
   # discretize_hybridization against adapt --integral followed by nrgchain, for one channel
   add_executable(workflow_vs_nrgchain tests/vs_nrgchain.cc)
@@ -113,7 +114,7 @@ if(NRGLJUBLJANA_BUILD_TESTS_ENABLED)
     $<$<BOOL:${ASAN}>:asan> $<$<BOOL:${UBSAN}>:ubsan>)
   add_test(NAME solver_workflow_vs_nrgchain COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/vs_nrgchain_test ${PROJECT_BINARY_DIR}/tools
     ${CMAKE_CURRENT_BINARY_DIR}/vs_nrgchain $<TARGET_FILE:workflow_vs_nrgchain>)
-  set_tests_properties(solver_workflow_vs_nrgchain PROPERTIES TIMEOUT 300 ENVIRONMENT "OMP_NUM_THREADS=1;MKL_NUM_THREADS=1")
+  set_tests_properties(solver_workflow_vs_nrgchain PROPERTIES TIMEOUT 300 ENVIRONMENT "${workflow_test_env}")
 
   # instantiate with supplied coefficients against the instantiate that computes them
   add_executable(workflow_instantiate_chain tests/instantiate_chain.cc)
@@ -123,7 +124,7 @@ if(NRGLJUBLJANA_BUILD_TESTS_ENABLED)
   add_test(NAME solver_workflow_instantiate_chain COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/instantiate_chain_test
     ${PROJECT_SOURCE_DIR}/test/mixchain+nrgrun/templates/QS ${CMAKE_CURRENT_BINARY_DIR}/instantiate_chain
     $<TARGET_FILE:workflow_instantiate_chain>)
-  set_tests_properties(solver_workflow_instantiate_chain PROPERTIES TIMEOUT 300 ENVIRONMENT "OMP_NUM_THREADS=1;MKL_NUM_THREADS=1")
+  set_tests_properties(solver_workflow_instantiate_chain PROPERTIES TIMEOUT 300 ENVIRONMENT "${workflow_test_env}")
 
   # the SIAM by both routes, from discretization to solve, through the workflow library only
   add_executable(workflow_routes tests/routes.cc)
@@ -132,7 +133,7 @@ if(NRGLJUBLJANA_BUILD_TESTS_ENABLED)
     $<$<BOOL:${ASAN}>:asan> $<$<BOOL:${UBSAN}>:ubsan>)
   add_test(NAME solver_workflow_routes COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/routes_test
     ${PROJECT_SOURCE_DIR}/test/mixchain+nrgrun/templates/QS ${CMAKE_CURRENT_BINARY_DIR}/routes $<TARGET_FILE:workflow_routes>)
-  set_tests_properties(solver_workflow_routes PROPERTIES TIMEOUT 600 ENVIRONMENT "OMP_NUM_THREADS=1;MKL_NUM_THREADS=1")
+  set_tests_properties(solver_workflow_routes PROPERTIES TIMEOUT 600 ENVIRONMENT "${workflow_test_env}")
 
   # the readers of solver_output.hpp on the stored outputs of the regression tests
   add_executable(workflow_output tests/output.cc)
@@ -148,12 +149,12 @@ if(NRGLJUBLJANA_BUILD_TESTS_ENABLED)
     $<$<BOOL:${ASAN}>:asan> $<$<BOOL:${UBSAN}>:ubsan>)
   add_test(NAME solver_workflow_solve COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/solve_test ${PROJECT_SOURCE_DIR}
     ${CMAKE_CURRENT_BINARY_DIR}/solve $<TARGET_FILE:workflow_solve_mpi>)
-  set_tests_properties(solver_workflow_solve PROPERTIES TIMEOUT 120 ENVIRONMENT "OMP_NUM_THREADS=1;MKL_NUM_THREADS=1")
+  set_tests_properties(solver_workflow_solve PROPERTIES TIMEOUT 120 ENVIRONMENT "${workflow_test_env}")
   if(NRG_MPI)
     add_test(NAME solver_workflow_solve_np2 COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/solve_test ${PROJECT_SOURCE_DIR}
       ${CMAKE_CURRENT_BINARY_DIR}/solve_np2 ${MPIEXEC_EXECUTABLE} ${MPIEXEC_PREFLAGS} ${MPIEXEC_NUMPROC_FLAG} 2
       $<TARGET_FILE:workflow_solve_mpi> ${MPIEXEC_POSTFLAGS})
     set_tests_properties(solver_workflow_solve_np2 PROPERTIES TIMEOUT 120 PROCESSORS 2
-      ENVIRONMENT "OMP_NUM_THREADS=1;MKL_NUM_THREADS=1")
+      ENVIRONMENT "${workflow_test_env}")
   endif()
 endif()
