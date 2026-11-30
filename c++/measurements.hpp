@@ -199,10 +199,10 @@ template<scalar S, typename MF>
 void calc_Z(const Step &step, Stats<S> &stats, const DiagInfo<S> &diag, MF mult, const Params &P) {
   stats.Zft = grand_canonical_Z(step.scT(), diag, mult);
   nrglog('Z', "Z_ft=" << stats.Zft);
-  if (std::string(P.specgt) != "" || std::string(P.speci1t) != "" || std::string(P.speci2t) != "")
-    stats.Zgt = grand_canonical_Z(1.0/P.gtp, diag, mult); // exp(-x*gtp)
-  if (std::string(P.specchit) != "")
-    stats.Zchit = grand_canonical_Z(1.0/P.chitp, diag, mult); // exp(-x*chitp)
+  if (P.transport_requested())
+    stats.Zgt = grand_canonical_Z(1.0/P.gtp, diag, mult);
+  if (P.susceptibility_requested())
+    stats.Zchit = grand_canonical_Z(1.0/P.chitp, diag, mult);
 }
 
 template<scalar S>

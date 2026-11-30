@@ -8,6 +8,11 @@ $$
 K(z)=\frac{1}{\pi}\operatorname{PV}\int_a^b\frac{S(E)}{E-z}\,dE.
 $$
 
+For a real NRG spectral density $\rho=-\operatorname{Im}G^R/\pi$, supply
+$S=-\pi\rho$ to obtain $\operatorname{Re}G^R$. Equivalently, multiply the
+transform of $\rho$ by $-\pi$. Use the frequency and density columns of
+the broadened text output.
+
 ## Usage
 
 ```text

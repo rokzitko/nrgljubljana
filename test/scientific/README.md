@@ -128,6 +128,31 @@ ctest --test-dir build -R '^scientific_spin1_kondo($|_cross_k[1-5]$)' \
   --output-on-failure --no-tests=error
 ```
 
+## Two-Site Tensor Spectra
+
+The `scientific_qst_tensor_spectrum` and
+`scientific_qj_tensor_spectrum` cases require `SYM_ALL`. They use an
+untruncated, flat, three-channel bath with two sites. The oracle treats it
+as three identical spinful dimers and derives the hopping from the analytic
+`Z` chain at `z=1`. For hopping $t$ it checks the following integrated
+weights, allowing for the split between adjacent logarithmic bins.
+
+- `QST` measures the orbital $T_z$ on the first site, with weights
+  $\pm\tanh[t/(2T)]$ at frequencies $\pm 2t$. This includes both spin
+  components.
+- `QJ` measures the spectral function of a normalized $j=3/2$ fermion
+  component on the first site, with weight $1/2$ at each of $\pm t$.
+
+The `data` inputs in `fixtures/tensor_spectra` were generated with
+Mathematica and are sufficient for the license-free tests. The
+`_generated` variants run the same checks with fresh initializer output
+in a scratch directory, using the checked-in model and QST basis files.
+
+```sh
+ctest --test-dir build -R '^scientific_(qst|qj)_tensor_spectrum($|_generated$)' \
+  --output-on-failure --no-tests=error
+```
+
 ## Reference Boundary
 
 | File | Responsibility |

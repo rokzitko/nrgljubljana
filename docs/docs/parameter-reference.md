@@ -110,14 +110,21 @@ uses them again.
 | `perturb` | Mathematica expression | empty | Expression added to the Hamiltonian after its normal check; this executes without a leading `!`. |
 | `ops` | string list | empty | Operators to encode in `data`; names are sorted by `nrginit`. |
 | `U` | number | `0.1` | Common model interaction. `[extra] U` takes precedence. |
-| `Gamma` | number | `0.1` | Common hybridization strength. `[extra] Gamma` takes precedence. |
-| `delta` | number | `0` | Common level-energy parameter. `[extra] delta` takes precedence. |
+| `Gamma` | number | `0.1` | Scalar hybridization width $\Gamma=\pi\rho_{\rm bath}V^*V$ for a flat band. `[extra] Gamma` takes precedence. |
+| `delta` | number | `0` | Particle-hole asymmetry in the standard Anderson model, $\epsilon_d+U/2$. `[extra] delta` takes precedence. |
 | `t` | number | `0` | Common hopping parameter. `[extra] t` takes precedence. |
 | `spinless` | boolean | `false` | Use the spinless initializer basis where supported. |
 | `checkHc` | boolean | `true` | Check the Hamiltonian before `perturb` is added; it does not validate the final perturbation. |
 | `mmadebug` | integer | `1` | Mathematica-side diagnostic verbosity. |
 | `readdir` | path | `.` | First directory searched for saved basis, Hamiltonian, and operator expressions; `..` is a fallback. |
 | `writedir` | path | empty | Prefix for saved Mathematica expressions; it does not relocate `data` or `mmalog`. |
+
+In the standard SIAM the impurity term is
+$\delta n_d+U(n_d-1)^2/2$. Thus `delta=0` is the particle-hole-symmetric
+level and $\epsilon_d=\delta-U/2$ in the $\epsilon_d n_d+U n_{d\uparrow}n_{d\downarrow}$ convention.
+The constant energy offset matters for absolute energies. The `EPS` and
+`MAGFIELDEPS` variants take `eps` directly. `MAGFIELD` and `MAGFIELDEPS`
+add $+B S_z$, so a positive `B` lowers the spin-down level.
 
 See [Symmetry capabilities](choosing-symmetry.md#capabilities) for built-in
 symmetry names and their build sets.
@@ -188,8 +195,8 @@ hybridization amplitudes when the normalized bath chains coincide.
 | `boundary` | number | `0` | Normalized gap edge `b`, finite and in `[0,1)` when `hardgap=true`; physical gap magnitude is `bandrescale*b`. Inactive when `hardgap=false`. |
 | `discretization` | string | `Z` | `Y`, `C`, or `Z`; only the first uppercase character is used. |
 | `polarized` | boolean | `false` | Generate spin-dependent coefficients; supported by `QSZ`, `U1`, `SPU1`, `QSZ4`, `SPZ4`, `P`, `PP`, and `NONE`. |
-| `pol2x2` | boolean | `false` | Generate a full spin-space `2x2` Wilson chain; supported with `U1`. |
-| `rungs` | boolean | `false` | Include channel-mixing terms for supported two-channel `QS` and `QSZ` calculations. With `polarized=true` (`QSZ`), the rung coefficients `xiR`, `zetaR` are spin-resolved like `xi`, `zeta`: coefficient sets 1 and 2 for spin up, 3 and 4 for spin down. |
+| `pol2x2` | boolean | `false` | Generate a full spin-space `2x2` Wilson chain for `U1` with `substeps=false`. Leave `polarized=false` for this initializer mode. |
+| `rungs` | boolean | `false` | Include channel mixing for two-channel `QS` or `QSZ` with `substeps=false`. For polarized `QSZ`, coefficient sets 1 and 2 of `xiR` and `zetaR` are spin up and sets 3 and 4 are spin down. |
 | `Ninit` | non-negative integer | `0` | Highest Wilson orbital included in the initial Hamiltonian. |
 | `Nmax` | positive integer | required unless derived | Requested chain length. It is mutually exclusive with an explicit `Tmin`. |
 | `Tmin` | number | unset | Derive `Nmax` from the lowest retained energy scale; must be finite and positive. |
@@ -212,8 +219,29 @@ Recognized `tri` values are `old`, `rkpw`, `cpp`, `none`, `manual`,
 coefficient files in the working directory. `none` intentionally emits no
 coefficient table and is only useful for an external hand-off; its direct
 `data` output is not runnable by the normal runtime.
+In the legacy `SPU1` initializer path with `tri=manual_nambu` and
+`rungs=true`, `zetaR` supplies the on-site pairing table. For explicit pairing
+tables use `tri=manual_nambu_new` with `scdelta` and `sckappa` files.
+
+**Mixing table order.** With `pol2x2=true`, the coefficient blocks are up-up,
+down-down, up-down, down-up, with all channels within each block. For
+$\xi_{n,\sigma\sigma'}$ the first spin labels the creation operator on
+the previous site, $f^\dagger_{n\sigma}f_{n+1,\sigma'}$. Supply a Hermitian
+on-site $\zeta$ so the two spin-mixing elements are complex conjugates.
+For `rungs` in `QS` or `QSZ`, `xiR` is likewise indexed by the previous
+site's channel. The on-site mixing uses the first channel's `zetaR` for
+each spin block, with the reverse element fixed by Hermiticity.
+
 Automatic `Nmax` derivation stops with an error if the requested scale would
 require a value greater than `998`.
+
+For the standard flat band with half-width $D$ (`bandrescale`) and
+nonnegative `Gamma`, the hopping from the impurity to the first normalized
+Wilson site is $V_0=\sqrt{2D\Gamma A_\Lambda/\pi}$.
+$A_\Lambda=(1+\Lambda^{-1})\ln(\Lambda)/[2(1-\Lambda^{-1})]$ for Yoshida
+discretization (`Y`) and $1$ for `C` and `Z`. Use the width $\Gamma$ in
+`param` and the hopping $V_0$ when writing this matrix element yourself.
+[Native bath normalization](solver-workflow.md#discretization-from-gamma-in-memory)
 
 The [native workflow](solver-workflow.md) helper `resolve_chain_length` parses
 scalar inputs as decimal tokens in the classic locale. Finite nonzero subnormal
@@ -431,8 +459,8 @@ An empty string default means that the feature or list is disabled.
 | `z` | number | `1.0` | Logarithmic-mesh twist. |
 | `bandrescale` | number | `1.0` | Band and energy rescaling factor. |
 | `polarized` | boolean | `false` | Use spin-dependent Wilson coefficients. |
-| `pol2x2` | boolean | `false` | Use the full `2x2` spin structure. |
-| `rungs` | boolean | `false` | Use channel-mixing Wilson-chain terms. |
+| `pol2x2` | boolean | `false` | Use the full `2x2` spin structure for `U1` with `substeps=false`. |
+| `rungs` | boolean | `false` | Enable channel mixing for two-channel `QS` or `QSZ` with `substeps=false`. Also accepted for legacy `SPU1` input with `tri=manual_nambu`. |
 | `tri` | string | `old` | Coefficient source; exact `cpp` selects C++ tridiagonalization. |
 | `tridiag_method` | string | `lanczos` | C++ scalar backend for `tri=cpp`: `lanczos` or `rkpw`, case-sensitive; unknown names are always rejected. |
 | `preccpp` | non-negative integer | `2000` | GMP precision in bits for `tri=cpp` with `tridiag_method=lanczos`, where it must exceed `10`; parsed but unused by `rkpw`. |
@@ -449,8 +477,8 @@ An empty string default means that the feature or list is disabled.
 | `safeguardmax` | non-negative integer | `200` | Maximum extra states retained by `safeguard`. |
 | `fixeps` | number | `1e-15` | Threshold in current eigenspectrum units for correcting floating-point eigenvalue splitting. |
 | `floquet` | boolean | `false` | Interpret energies as Floquet quasi-energies; requires `[extra] Omega` and an operator named `m` in `data`. See [Floquet truncation](floquet-truncation.md). |
-| `T` | number | `0.001` | Physical temperature; must be positive. |
-| `betabar` | number | `1.0` | Effective inverse-temperature factor for shell thermodynamics. |
+| `T` | number | `0.001` | Physical temperature, finite and strictly positive. |
+| `betabar` | number | `1.0` | Inverse-temperature factor for shell thermodynamics, finite and strictly positive. |
 
 `Lambda`, `discretization`, and `z` reprise the discretization physics
 described under [Discretization and Wilson chain](#discretization-and-wilson-chain)
@@ -472,8 +500,9 @@ also `discard_trim`/`discard_immediately` under
 below.
 
 **Effective temperature for thermodynamics.** Thermodynamic averages at shell
-`N` are evaluated at `Teff = scale(N)/betabar`, where `scale(N)` is the
-current shell's energy unit; `Teff` is exactly the value printed in the `T`
+`N` are evaluated at `Teff = energyscale(N)/betabar` in both energy
+conventions. Here `energyscale(N)` is the physical Wilson scale of the
+current shell. `Teff` is the value printed in the `T`
 column of `td` (see [Output formats](output-formats.md)). `betabar` is
 discussed by Krishna-murthy, Wilkins & Wilson (1980a), p. 1009: the value
 `0.46` used there is closer to a single shell's own temperature, but it
@@ -488,15 +517,15 @@ why this project defaults to the more conservative `betabar=1.0`.
 | `specs` | string list | empty | Singlet correlator pairs. |
 | `specd` | string list | empty | Doublet spectral-function pairs. |
 | `spect` | string list | empty | Triplet response pairs. |
-| `specq` | string list | empty | Quadruplet spectral-function pairs. |
-| `specot` | string list | empty | Orbital-triplet response pairs. |
+| `specq` | string list | empty | Fermionic quadruplet spectral-function pairs in `QJ`, from custom `q` operator blocks. |
+| `specot` | string list | empty | Bosonic orbital-triplet response pairs in `QST`, from `mtOrbTripletOp` operator blocks. |
 | `doublet_transfer_mask` | boolean | `false` | Recalculate each doublet operator only for the quantum-number transfers present in its seed; supported by `QSTZ` and `QSZTZ`, ignored by other symmetry types. |
-| `specgt` | string list | empty | Operator pairs for temperature-dependent conductance. |
+| `specgt` | string list | empty | Operator pairs for the zeroth temperature-dependent transport moment used for conductance. |
 | `speci1t` | string list | empty | Operator pairs for first transport moments. |
 | `speci2t` | string list | empty | Operator pairs for second transport moments. |
-| `gtp` | number | `0.7` | Parameter `p` used for conductance and transport curves. |
+| `gtp` | number | `0.7` | Temperature factor for transport moments, finite and strictly positive when any of them is requested. |
 | `specchit` | string list | empty | Scalar or spin-triplet operator pairs for `k_B*T*chi(T)`, emitted with the `chit` prefix. |
-| `chitp` | number | `1.0` | Parameter `p` used for susceptibility. |
+| `chitp` | number | `1.0` | Temperature factor for susceptibility, finite and strictly positive after any ratio override when `specchit` is set. |
 | `chitp_ratio` | number | `-999` | If positive, overrides `chitp` with `chitp_ratio/betabar`. |
 | `finite` | boolean | `false` | Enable the finite-temperature Costi-Hewson-Zlatic algorithm. |
 | `dmnrg` | boolean | `false` | Enable DM-NRG real-frequency spectra. |
@@ -523,6 +552,10 @@ types that conserve $S_z$ but not total spin (for example `QSZ`, `SPU1`, and
 `QSZTZ`), doublet spectra exist only per spin: request
 `specd=A_d-A_d-u A_d-A_d-d`; `nrg` stops with an error for a name without
 the suffix. This applies to `specd`, `specgt`, `speci1t`, and `speci2t`.
+Check that the requested file was written in the current run. The solver
+matches pair names against the operator blocks in `data`, so a misspelled
+name or an operator of the wrong type can leave the requested output absent
+even after a successful run. [Output locations and lifecycle](output-formats.md#locations-and-lifecycle)
 
 **Optional QSTZ doublet optimization.** With `doublet_transfer_mask=true`,
 `QSTZ` skips the orbital transfers absent from a named doublet. The default
@@ -568,38 +601,36 @@ For explicit QSZTZ ladders, request the desired names in `ops` and use their
 same-name pairs in `spect` (or `specchit` for shell susceptibilities); see
 [transverse spin operators](nrginit-workflow.md#transverse-spin-operators).
 
-**`gtp`/`chitp`.** `specgt`/`speci1t`/`speci2t` and `specchit` are evaluated
-shell by shell at an absolute temperature `T_eff = gtp * scale(N)` (for
-`gt`/`i1t`/`i2t`) or `T_eff = chitp * scale(N)` (for `chit`) — note that,
-unlike `betabar`, these parameters *multiply* the shell scale rather than
-divide it. `gtp` and the linear-response conductance formula implemented by
-`gt`/`i1t`/`i2t` follow Yoshida, Seridonio & Oliveira (2009); the
-effective-temperature construction for `chit`/`chitp` follows the same
-shell-by-shell logic used for `T`/`betabar`
-above. `chitp_ratio` lets `chitp` track `betabar` directly instead of being
-tuned independently.
+**`gtp` and `chitp`.** In the default rescaled mode, the transport and CHIT
+response temperatures are `gtp * energyscale(N)` and
+`chitp * energyscale(N)`. Setting `chitp_ratio=1` then matches the
+temperature printed in `td`. With `absolute=true`, the response
+temperatures are fixed at `gtp` and the effective `chitp` for every
+shell, even while `td` follows the Wilson scale.
+[Temperature-dependent output](output-formats.md#temperature-dependent-dat)
 
 **`finite`/`dmnrg`/`cfs`/`fdm`.** These select among the available methods for
 computing finite-temperature dynamical (spectral, correlation) quantities,
 which differ in how the density matrix used to weight matrix elements is
 constructed:
 
-- `finite` — the original finite-temperature Lehmann-sum approach of Costi,
-  Hewson & Zlatic (1994), evaluated at a single shell's own effective
-  temperature.
+- `finite` — the finite-temperature Lehmann-sum approach of Costi,
+  Hewson & Zlatic (1994). Each shell uses its own kept-state partition
+  function evaluated at the fixed physical input temperature `T`. The
+  solver patches frequency ranges from the different shells.
 - `dmnrg` — density-matrix NRG (Hofstetter 2000), which propagates a reduced
   density matrix down the chain from the final shell so that spectra are
   evaluated at the physical temperature `T` rather than a shell-dependent one.
 - `cfs`/`cfsgt`/`cfsls` — the complete-Fock-space construction (Anders &
-  Schiller 2005, 2006; Peters, Pruschke & Anders 2006), which supplies the
-  complete basis of discarded states used by both DM-NRG and FDM-NRG.
+  Schiller 2005, 2006; Peters, Pruschke & Anders 2006), which sums
+  transitions in the complete basis of discarded states using the reduced
+  density matrices propagated from the last shell.
 - `fdm`/`fdmgt`/`fdmls`/`fdmexpv` — full-density-matrix NRG (Weichselbaum & von
   Delft 2007; Costi & Zlatic 2010; Zhang, Xie & Sun 2010), which builds the
   density matrix from the complete Fock space at a single, fixed physical
-  temperature `T` and thereby avoids both the overcounting and single-shell
-  approximations of the earlier approaches while rigorously conserving
-  spectral sum rules. `fdm_cutoff` discards shells whose Boltzmann weight is
-  negligible at that temperature.
+  temperature `T`. The complete-basis formulation conserves spectral sum
+  rules before output binning, trimming, and broadening. `fdm_cutoff` excludes
+  low-weight shells from the FDM thermodynamic energy moments.
 
 See [Output formats](output-formats.md) for how these methods differ in
 what they write to `td`/`tdfdm` and the `spec_*`/`corr_*` families.
@@ -609,7 +640,7 @@ what they write to `td`/`tdfdm` and the `spec_*`/`corr_*` families.
 | Parameter | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `broaden_max` | number | `10` | Largest positive frequency on the broadening mesh. |
-| `broaden_min` | number | `-99` | Smallest frequency; non-positive selects `broaden_min_ratio` times the final shell scale. |
+| `broaden_min` | number | `-99` | Lower cutoff in frequency magnitude; non-positive selects `broaden_min_ratio` times the final shell scale. |
 | `broaden_min_ratio` | number | `3.0` | Multiplier for the automatic `broaden_min`. |
 | `broaden_ratio` | number | `1.05` | Ratio of consecutive geometric mesh points; must be finite and greater than `1`. |
 | `alpha` | number | `0.3` | Width of logarithmic-Gaussian broadening; must be positive when used. |
@@ -620,25 +651,33 @@ what they write to `td`/`tdfdm` and the `spec_*`/`corr_*` families.
 | `substeps` | boolean | `false` | Enable interleaved diagonalization for supported `QS`, `QSZ`, `SPSU2`, `SPU1`, `QSZ4`, `SPZ4`, `P`, `NONE`, or `U1` calculations. |
 | `strategy` | string | `kept` | Recalculate `kept` states or `all` states; CFS/FDM can force `all`. |
 | `Ninit` | non-negative integer | `0` | Highest Wilson site included in the seed problem; must be below `Nmax` from `data`. |
-| `reim` | boolean | `false` | Include imaginary spectral weights in output files. |
+| `reim` | boolean | `false` | Add an imaginary column for real-frequency and temperature-dependent spectra. Matsubara text always includes both components. |
 | `clip_tol_imag` | number | `1e-10` | Non-negative relative tolerance for clipping imaginary values in text output. |
 
 `substeps` is implemented for `QS`, `QSZ`, `SPSU2`, `SPU1`, `QSZ4`, `SPZ4`, `P`, `NONE`, and `U1`,
 including spin-polarized chains (`polarized=true`) for all but `QS` and `SPSU2`; other symmetry
 types are rejected when the symmetry is initialized from `data`. With many channels,
 interleaved diagonalization adds the four states of one site at a time instead of
-4^K states per step. It is not supported together with `rungs` or `pol2x2`, or with
-custom chain structures; such combinations abort when interleaved recalculation is
-selected.
+4^K states per step. Channel mixing (`rungs` in `QS` or `QSZ`) and spin mixing
+(`pol2x2` in `U1`) require `substeps=false`. The solver checks this combination
+when it reads the symmetry and channel count from `data`.
 
-**Broadening kernel.** The raw NRG output is a set of weighted delta peaks at
-discrete, `Lambda`-dependent energies. `alpha` and `omega0` parametrize the
-smooth kernel — logarithmic-Gaussian at higher frequencies, crossing over to
-an ordinary Gaussian of width `omega0` near zero frequency — used by
-Weichselbaum & von Delft (2007) to broaden this discrete spectrum into a
-continuous curve while conserving spectral sum rules. `alpha` sets the
-logarithmic-Gaussian width; the discretization parameter `Lambda` itself
-limits how small `alpha` can usefully be. Too small an `alpha` leaves
+**Broadening kernel.** For a delta peak at $\epsilon$, the log-Gaussian
+on the same-sign half-axis has prefactor $1/(\alpha|\omega|\sqrt{\pi})$
+and exponent $-[\ln(|\omega/\epsilon|)/\alpha-\alpha/4]^2$.
+The ordinary Gaussian is
+$\exp[-((\omega-\epsilon)/\omega_0)^2]/(\omega_0\sqrt{\pi})$,
+with standard deviation $\omega_0/\sqrt{2}$. The solver weights the
+log-Gaussian by $h(\omega)=\exp[-(\ln(|\omega|/\omega_0)/\alpha)^2]$
+for $0<|\omega|<\omega_0$, with $h(0)=0$ and $h(\omega)=1$ for
+$|\omega|\ge\omega_0$. The ordinary Gaussian gets weight $1-h(\omega)$.
+Using the **output frequency** in this blend can change a peak's area.
+The peak-frequency crossover in the paper, available in
+`broaden -n`, preserves area on the full axis for the unshifted kernel.
+[Weichselbaum & von Delft, Eq. (14)](https://arxiv.org/pdf/cond-mat/0607497)
+
+The discretization parameter `Lambda` limits how small `alpha` can
+usefully be. Too small an `alpha` leaves
 discretization oscillations and individual delta peaks visible; too large an
 `alpha` over-broadens genuine spectral features (such as the Kondo
 resonance). Žitko (2011) gives a quantitative procedure, based on varying
@@ -671,7 +710,7 @@ above.
 | `linstep` | number | `0` | Linear bin width near a nonzero accumulation point. |
 | `discard_trim` | number | `1e-16` | Relative final peak-trimming threshold. |
 | `discard_immediately` | number | `1e-16` | Relative on-the-fly peak-trimming threshold. |
-| `goodE` | number | `2.0` | Non-FDM patching window: a shell-scale multiplier normally, or a direct unscaled window with `absolute=true`. |
+| `goodE` | number | `2.0` | Lower edge of the FT/DM-NRG patching window as a shell-scale multiplier, or directly in bandwidth units with `absolute=true`. |
 | `NN1` | boolean | `false` | Use N/N+1 rather than N/N+2 patching. |
 | `NN2even` | boolean | `true` | Use even iterations for N/N+2 patching. |
 | `NN2avg` | boolean | `false` | Average even and odd N/N+2 results. |
@@ -688,16 +727,23 @@ minimum padding widths, not fixed field boundaries; parse output as
 whitespace-separated text.
 
 **Accumulation and linear mesh.** `accumulation` shifts the logarithmic
-binning mesh's accumulation point away from `omega=0`; combined with a
-nonzero `linstep`, a linear mesh is used instead in the shifted window. This
-is intended for resolving sharp sub-gap features — such as Andreev or Shiba
-bound-state peaks in superconducting calculations — that a purely
-logarithmic mesh centered on zero would otherwise under-resolve (Hecht,
-Weichselbaum, von Delft & Bulla 2008).
+binning mesh's accumulation point away from `omega=0`. A positive
+`linstep` adds a linear mesh inside the shifted window. This
+is intended for resolving sharp sub-gap features, such as Andreev or Shiba
+bound-state peaks in superconducting calculations (Hecht, Weichselbaum,
+von Delft & Bulla 2008).
+
+**Check the bin range for narrow or zero-frequency features.** The standard
+grid rounds its endpoints out to whole decades. Weights below `emin`,
+including exact zero, go to the innermost bin on the appropriate side
+(the positive side for zero). High-energy weights beyond the grid go to its
+outermost bin. With `accumulation>0`, weights outside the constructed grid
+are discarded. Its smallest representative energy is strictly positive, so
+this also discards exact zero.
 
 **Peak trimming.** `discard_trim` and `discard_immediately` clip spectral
-bins whose weight falls below a threshold set relative to the bin width or
-peak energy, respectively. Because spectral density is weight *per interval*,
+bins whose weight magnitude falls below a threshold set relative to the bin
+width or peak energy, respectively. Because spectral density is weight *per interval*,
 overly aggressive trimming can shift the zeroth moment reported in the spectral
 summary (see [Output formats](output-formats.md)). The discretization and
 truncation error analysis of Žitko (2011) is the relevant reference for choosing
@@ -706,10 +752,13 @@ these thresholds together with `keep` and `alpha`.
 **Patching.** `goodE`, `NN1`, `NN2even`, `NN2avg`, and `NNtanh` control how
 spectral contributions from consecutive NRG shells are stitched ("patched")
 together into one continuous curve, since each shell only resolves energies
-near its own scale reliably; see Bulla, Costi & Pruschke (2008), Sec. IV, for
-the general patching/broadening procedure. `NN1` (N/N+1 patching) uses a
-narrower, `Lambda`-times smaller patching window around each shell boundary
-than the default N/N+2 scheme, which can be preferable at larger `Lambda`.
+near its own scale reliably. The selected bins lie strictly between
+`goodE * scale` and `goodE * scale * r^2` in frequency magnitude. Here
+`r=Lambda` for one channel with `NN1=false` and `r=sqrt(Lambda)` otherwise.
+In rescaled mode `scale` is the shell energy unit. **With `absolute=true`,
+every shell uses the same window** because `scale=1`. Inspect the window
+before comparing patched spectra across these modes. See Bulla, Costi &
+Pruschke (2008), Sec. IV, for the general patching and broadening procedure.
 
 With the default `resume=false`, `nrg` does not hash `param` or `data`, scan
 files for provenance, look for a prior chain, or generate random checkpoint

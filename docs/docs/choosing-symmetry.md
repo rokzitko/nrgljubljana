@@ -74,9 +74,10 @@ The superconducting types do not conserve charge; their pairing term is describe
   `SPU1LR`, `SPZ4`, and `SPSU2LR`.
 - **Spin-resolved spectra:** doublet spectra are computed per spin and requested as `specd=A-A-u A-A-d`.
 - **Build:** types outside the basic set require `-DSYM_MORE=ON` or `-DSYM_ALL=ON`.
-- **Channel mixing:** `rungs=true` is supported by `QS` and `QSZ` (two channels); the full $2\times 2$ spin structure
-  of the chain (`pol2x2=true`) only by `U1`.
+- **Mixing options** require `substeps=false`. Use `rungs=true` for channel
+  mixing with two-channel `QS` or `QSZ`, or `pol2x2=true` for spin mixing
+  with `U1`. [Legacy pairing input and coefficient tables](parameter-reference.md#discretization-and-wilson-chain)
 
 The build sets and runtime capabilities are defined in `c++/symmetries.def`. `set_symmetry()` checks the
-channel count, `substeps`, and `polarized` before the calculation starts. `QST`, `QSTZ`, `QSZTZ`, and
+channel count and chain options before the calculation starts. `QST`, `QSTZ`, `QSZTZ`, and
 `QJ` require matching normalized bath chains across all three orbitals. See [Model and initialization](parameter-reference.md#model-and-initialization).

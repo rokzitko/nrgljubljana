@@ -68,6 +68,23 @@ if(SYM_ALL)
         --work-root "${CMAKE_CURRENT_BINARY_DIR}/runs/$<CONFIG>/${test_name}")
     list(APPEND scientific_tests ${test_name})
   endforeach()
+
+  foreach(symmetry IN ITEMS QST QJ)
+    string(TOLOWER "${symmetry}" symmetry_tag)
+    set(test_name "scientific_${symmetry_tag}_tensor_spectrum")
+    set(tensor_command "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/validate_tensor_spectra.py"
+      --nrg $<TARGET_FILE:nrg> --symmetry ${symmetry})
+    add_test(NAME ${test_name} COMMAND ${tensor_command}
+      --work-root "${CMAKE_CURRENT_BINARY_DIR}/runs/$<CONFIG>/${test_name}")
+    list(APPEND scientific_tests ${test_name})
+    if(Mathematica_FOUND)
+      add_test(NAME ${test_name}_generated COMMAND ${tensor_command}
+        --kernel "${Mathematica_KERNEL_EXECUTABLE}"
+        --work-root "${CMAKE_CURRENT_BINARY_DIR}/runs/$<CONFIG>/${test_name}_generated")
+      set_tests_properties(${test_name}_generated PROPERTIES
+        LABELS "scientific;chain-generation" TIMEOUT 300 PROCESSORS 1 ENVIRONMENT "${SCIENTIFIC_TEST_ENV}")
+    endif()
+  endforeach()
 endif()
 
 set_tests_properties(${scientific_tests} PROPERTIES

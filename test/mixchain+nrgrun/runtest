@@ -27,6 +27,7 @@ cp "$test_dir/param" .
 cp "$test_dir/param-mixchain" .
 sh "$test_dir/make_input.sh"
 
+"$source_dir/test/clean-physical-output.pl"
 mixchain param-mixchain
 perl "$shared_dir/stage_${symmetry}.pl"
 

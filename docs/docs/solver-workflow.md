@@ -151,6 +151,16 @@ call runs under the workflow guard without a calculation directory; a
 working directory, which is not changed. The test `solver_workflow_chain`
 compares the result exactly with `chain.dat` from `mixchain --Nz 2`.
 
+**Check the normalization of the supplied bath.** The matrix returned as
+`V` satisfies $V V^\dagger=\int\Gamma(\epsilon)d\epsilon$ in the units of
+the input. If you supply $\Gamma=-\operatorname{Im}\Delta^R=\pi\rho$
+(the scalar width convention), the physical seed hopping for a model that
+takes hoppings directly is $V/\sqrt{\pi}$. If you instead supply a
+spectral-weight density $\rho$, the returned `V` is already the physical
+seed hopping. Account for the same factor only once when a template converts
+the integrated width to a hopping.
+[`mixchain` normalization](https://github.com/rokzitko/nrgljubljana/tree/master/tools/mixchain#input)
+
 `diagonal_coefficients` turns a chain whose channels do not couple into
 `ChainCoefficients`: per channel k, `theta` = V_kk^2, `xi` = T_n(k,k) and `zeta` =
 E_n(k,k), the coefficients `nrgchain` computes and the initializer reads. Every

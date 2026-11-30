@@ -166,8 +166,7 @@ inline void validate_symplectic_options(const Params &P) {
     throw std::invalid_argument("Symplectic symmetry requires the site-zero seed and an unpolarized, channel-symmetric chain (tri=old)");
   if (P.dm || P.floquet || !P.project.value().empty() || P.checksumrules ||
       !P.ops.value().empty() || !P.specs.value().empty() || !P.specd.value().empty() || !P.spect.value().empty() ||
-      !P.specq.value().empty() || !P.specot.value().empty() || !P.specchit.value().empty() ||
-      !P.specgt.value().empty() || !P.speci1t.value().empty() || !P.speci2t.value().empty())
+      !P.specq.value().empty() || !P.specot.value().empty() || P.susceptibility_requested() || P.transport_requested())
     throw std::invalid_argument("Symplectic symmetry supports energy flows and shell thermodynamics. Disable density-matrix, projection, Floquet and custom operator requests.");
 }
 

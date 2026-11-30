@@ -213,6 +213,19 @@ broaden=false
 Use same-name pairs: the first operator in an autocorrelator is adjointed
 by the solver. See the [signed-weight convention](output-formats.md#qsztz-transverse-spin).
 
+## QST Orbital-Triplet Operators
+
+Define the vector components used by `mtOrbTripletOp` with
+`orbmomentz`, `orbmomentplus`, and `orbmomentminus`. The initializer uses
+$O_0=O_z$ and $O_{\pm 1}=\mp O_\pm/\sqrt{2}$. The supplied operator
+`orbsigma_F` uses these callbacks on `F`. Set `ops=orbsigma_F` and
+`specot=orbsigma_F-orbsigma_F` to obtain its one-component bosonic response.
+
+For a reused `data` file, check the name in the solver's `Reading <||...||>`
+line. Older orbital-triplet blocks included an extra leading `t` in the
+stored name. Regenerate `data` to use the name from `ops` directly.
+[Orbital-triplet output](output-formats.md#qst-orbital-triplets)
+
 ## QJ Basis
 
 `QJbasis.m` constructs the highest-weight states of the total angular momentum
@@ -231,14 +244,17 @@ fermionic orbitals. It rejects `READBASIS` and auxiliary spin, orbital, phonon, 
 Floquet kets. The runtime requires matching normalized bath chains across the three
 channels. `test/c++sym_conventions/conv_orbital_3ch_QJ` is a bath-only example.
 
-The initializer exports the two reduced bath tensors. Impurity doublets and quadruplets
-require custom input.
+The initializer exports the two reduced bath tensors. Additional doublets and
+quadruplets require custom operator blocks. The two-site bath regression shows
+how to write a $j=3/2$ tensor using `ireducTableQJ` and a `q` block, then request
+its spectrum with `specq=A_q-A_q`.
+[`QJ` quadruplet example](https://github.com/rokzitko/nrgljubljana/blob/master/test/scientific/fixtures/tensor_spectra/qj/modeloperators.m)
 
 ## Bundled SNEG
 
-`nrginit/sneg.m` is synchronized with the standalone SNEG 2.1.1 source,
-including matrix-valued hopping and its regression fixes. Both copies also
-filter exact, inexact and complex scalar zero records in the fast
+`nrginit/sneg.m` bundles SNEG 2.2.0, including matrix-valued hopping
+and its regression fixes. It filters exact, inexact and complex scalar
+zero records in the fast
 matrix-construction path. Nonzero matrix coefficients, however small, are
 not clipped. Numerical composite operators no longer need rationalization
 merely to avoid `First[0.]`/`ReplacePart` errors; retaining exact coefficients

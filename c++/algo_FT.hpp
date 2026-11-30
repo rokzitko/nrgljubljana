@@ -19,6 +19,21 @@ namespace NRG {
 
 using namespace std::complex_literals;
 
+namespace detail {
+
+// Transport and static response use the same kept-state matrix elements, with different thermal weights.
+template<scalar S, typename Matrix, typename StatFactor>
+weight_traits<S> sum_kept_response(const Eigen<S> &ket, const Eigen<S> &bra, const Matrix &op1, const Matrix &op2,
+                                 const StatFactor &stat_factor) {
+  weight_traits<S> value{};
+  for (const auto j : bra.kept())
+    for (const auto i : ket.kept())
+      value += conj_me(op1(j, i)) * op2(j, i) * stat_factor(bra.values.abs_zero(j), ket.values.abs_zero(i));
+  return value;
+}
+
+} // namespace detail
+
 template<scalar S, typename Matrix = Matrix_traits<S>, typename t_coef = coef_traits<S>, typename t_eigen = eigen_traits<S>>
 class Algo_FT : public Algo<S> {
  private:
@@ -118,7 +133,7 @@ class Algo_GT : public Algo<S> {
      my_assert(gt == gf_type::fermionic);
      static_assert(n ==0 || n == 1 || n == 2);
    }
-   void begin(const Step &) override { ct = std::make_unique<CT>(P); }
+   void begin(const Step &) override { ct = std::make_unique<CT>(); }
    void calc(const Step &step, const Eigen<S> &diagIp, const Eigen<S> &diagI1, const Matrix &op1, const Matrix &op2, 
              t_coef factor, const Invar &, const Invar &, const DensMatElements<S> &, const Stats<S> &stats) override 
    {
@@ -126,16 +141,7 @@ class Algo_GT : public Algo<S> {
      const auto stat_factor = [beta = 1.0/temperature, Z = stats.Zgt](const auto E1, const auto Ep) {
        return beta / (std::exp(+beta*E1) + std::exp(+beta*Ep)) * std::pow(E1 - Ep, n)/Z; // n is template parameter
      };
-     const auto term = [&diagI1, &diagIp, &op1, &op2, &stat_factor](const auto r1, const auto rp) {
-       const auto E1 = diagI1.values.abs_zero(r1);
-       const auto Ep = diagIp.values.abs_zero(rp);
-       return conj_me(op1(r1, rp)) * op2(r1, rp) * stat_factor(E1,Ep);
-     };
-     weight_traits<S> value{};
-     for (const auto r1: diagI1.kept())
-       for (const auto rp: diagIp.kept())
-         value += term(r1, rp); 
-     ct->add(temperature, factor * value);
+     ct->add(temperature, factor * detail::sum_kept_response(diagIp, diagI1, op1, op2, stat_factor));
    }
     void end([[maybe_unused]] const Step &) override {
       td.merge(*ct.get());
@@ -160,7 +166,7 @@ class Algo_CHIT : public Algo<S> {
      Algo<S>(P), td(name, algoname, spec_fn(name, prefix, algoname), P) {
      my_assert(gt == gf_type::bosonic);
    }
-   void begin(const Step &) override { ct = std::make_unique<CT>(P); }
+   void begin(const Step &) override { ct = std::make_unique<CT>(); }
    void calc(const Step &step, const Eigen<S> &diagIp, const Eigen<S> &diagI1, const Matrix &op1, const Matrix &op2,
              t_coef factor, const Invar &, const Invar &, const DensMatElements<S> &, const Stats<S> &stats) override
    {
@@ -168,16 +174,7 @@ class Algo_CHIT : public Algo<S> {
      const auto stat_factor = [temperature, Z = stats.Zchit](const auto E1, const auto Ep) {
        return chit_weight(E1, Ep, 1.0/temperature)/Z;
      };
-     const auto term = [&diagI1, &diagIp, &op1, &op2, &stat_factor](const auto r1, const auto rp) {
-       const auto E1 = diagI1.values.abs_zero(r1);
-       const auto Ep = diagIp.values.abs_zero(rp);
-       return conj_me(op1(r1, rp)) * op2(r1, rp) * stat_factor(E1,Ep);
-     };
-     weight_traits<S> value{};
-     for (const auto r1: diagI1.kept())
-       for (const auto rp: diagIp.kept())
-         value += term(r1, rp);
-     ct->add(temperature, factor * value);
+     ct->add(temperature, factor * detail::sum_kept_response(diagIp, diagI1, op1, op2, stat_factor));
    }
     void end([[maybe_unused]] const Step &) override {
       td.merge(*ct.get());

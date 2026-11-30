@@ -62,8 +62,10 @@ bcsgap1=!0.05
 bcsgap2=!0.05*Exp[I*Pi/2]
 ```
 
-A uniform phase of all gaps is a gauge choice and does not change any observable. The phase difference between
-channels is physical: two channels with $\Delta_2 = \Delta_1 e^{i\varphi}$ describe a quantum dot in a Josephson
+A common phase rotation of all pairing amplitudes leaves gauge-invariant observables unchanged.
+Anomalous Green functions and the complex induced pair amplitude carry the gauge phase, so align the
+gauge before comparing their real and imaginary parts. The phase difference between channels is
+physical. Two channels with $\Delta_2 = \Delta_1 e^{i\varphi}$ describe a quantum dot in a Josephson
 junction with phase difference $\varphi$. A minimal model for this setup (`model=model.m`):
 
 ```mathematica
@@ -79,10 +81,25 @@ channel-dependent gaps for `SPSU2`, `SPU1`, `SPZ4`, `P`, `NONE`, and `PP` agains
 
 ## Energy-Dependent Pairing
 
-For pairing amplitudes that vary along the chain, provide the coefficient tables yourself with `tri=manual_nambu`
-or `tri=manual_nambu_new` (see the [`tri` parameter](parameter-reference.md)). The anomalous hopping $\kappa$
-(pairing between neighbouring sites) is supported by `SPSU2`, `SPU1`, `SPU1LR`, `SPZ4`, and `SPSU2LR`;
-the other types reject nonzero $\kappa$.
+For pairing amplitudes that vary along the chain, provide the coefficient
+tables yourself. The `manual_nambu_new` initializer reads explicit
+`scdelta` and `sckappa` files for `SPSU2`, `SPU1`, and `SPZ4`.
+The older `manual_nambu` path uses zero anomalous hopping and has separate
+on-site pairing input rules.
+[Discretization and Wilson chain](parameter-reference.md#discretization-and-wilson-chain)
+
+For a real coefficient $\kappa_{n\alpha}$ the link term on channel $\alpha$ is
+
+$$
+\kappa_{n\alpha}
+\left(f^\dagger_{n\alpha\uparrow} f^\dagger_{n+1,\alpha\downarrow}
+- f^\dagger_{n\alpha\downarrow} f^\dagger_{n+1,\alpha\uparrow}\right)
++\text{H.c.}
+$$
+
+The two creation terms have opposite signs and the coefficient multiplies
+their full difference, without a $1/\sqrt{2}$ factor. The solver accepts
+nonzero $\kappa$ with `SPSU2`, `SPU1`, `SPU1LR`, `SPZ4`, and `SPSU2LR`.
 
 ## Operators
 
@@ -92,3 +109,11 @@ the other types reject nonzero $\kappa$.
   the impurity, i.e. the induced pairing on the dot;
 - `pair_f`, `Ix_f`, `Iy_f`, `Iz_f`: the same for the first site of the chain;
 - `A_d`: the impurity spectral function; spin-resolved (`-u`, `-d`) for `SPU1`, `SPZ4`, and `SPU1LR`.
+
+**Check the Nambu convention before comparing anomalous spectra.** In the
+creation branch `Ac_d` represents $-d_\downarrow$ for a spin-up excitation
+and $+d_\uparrow$ for a spin-down excitation. The solver conjugates the
+first operator in each pair, so the order `Ac_d-A_d` or `A_d-Ac_d` sets
+which matrix element is conjugated. Translate this sign and operator order
+when comparing to a different Nambu basis.
+[Operator order and spectral sign](output-formats.md#operator-order-and-spectral-sign)

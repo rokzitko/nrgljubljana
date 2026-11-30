@@ -41,7 +41,7 @@ class Step {
    }
    [[nodiscard]] auto Teff() const noexcept { return energyscale()/P.betabar; }  // effective temperature for thermodynamic calculations
    [[nodiscard]] auto TD_factor() const noexcept { return P.betabar / unscale(); }
-   [[nodiscard]] auto scT() const noexcept { return scale()/P.T; } // scT = scale*P.T, scaled physical temperature that appears in the exponents in spectral function calculations (Boltzmann weights)
+   [[nodiscard]] auto scT() const noexcept { return scale()/P.T; } // Physical inverse temperature in the units of the eigensystem.
    [[nodiscard]] std::pair<size_t, size_t> NM() const noexcept {
      const size_t N = ndxN / P.channels;
      const size_t M = ndxN - N*P.channels; // M ranges 0..channels-1

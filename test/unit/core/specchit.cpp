@@ -1,7 +1,9 @@
+#include <array>
 #include <cmath>
 #include <complex>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -33,8 +35,7 @@ Invar spin_sector(const int ss, const int orbital_t = 0) {
   return Invar(qns);
 }
 
-void check_chit_output(const std::string &name, const std::vector<std::pair<double, double>> &expected) {
-  const auto filename = "chit_CHIT_dens_" + name + ".dat";
+void check_response_output(const std::string &filename, const std::vector<std::pair<double, double>> &expected) {
   SCOPED_TRACE(filename);
   std::ifstream input(filename);
   for (const auto &[temperature, value] : expected) {
@@ -48,6 +49,10 @@ void check_chit_output(const std::string &name, const std::vector<std::pair<doub
   EXPECT_FALSE(input >> extra);
   input.close();
   EXPECT_TRUE(std::filesystem::remove(filename)); // no stale output between symmetry cases
+}
+
+void check_chit_output(const std::string &name, const std::vector<std::pair<double, double>> &expected) {
+  check_response_output("chit_CHIT_dens_" + name + ".dat", expected);
 }
 
 TYPED_TEST(SpecChit, DispatchAndCurieNormalization) { // NOLINT
@@ -167,6 +172,60 @@ TYPED_TEST(SpecChit, NonconservedLocalSpinLehmann) { // NOLINT
     }
     spectra.sl.save();
     check_chit_output("spin-spin", expected);
+  }
+}
+
+TYPED_TEST(SpecChit, TransportMomentsOfOneFermionLevel) { // NOLINT
+  using S = TypeParam;
+  const std::array filenames{"gt_GT_dens_A-A.dat", "i1t_I1T_dens_A-A.dat", "i2t_I2T_dens_A-A.dat"};
+  for (const bool absolute : {false, true}) for (const double energy : {-0.43, 0.43}) {
+    SCOPED_TRACE(absolute);
+    SCOPED_TRACE(energy);
+    Params P;
+    P.absolute = absolute;
+    P.gtp = 0.63;
+    P.specgt = "A-A";
+    P.speci1t = "A-A";
+    P.speci2t = "A-A";
+    P.reim = true;
+    P.prec_xy = 17;
+    Step step(P);
+    Stats<S> stats(P, {}, 0.0);
+    const Invar sector;
+    const DensMatElements<S> rho;
+    auto op = zero_matrix<S>(2);
+    const int bra = energy > 0.0 ? 1 : 0;
+    S phase{1.0};
+    if constexpr (is_complex<S>::value) phase = std::polar(1.0, 0.61);
+    op(bra, 1 - bra) = phase;
+    const std::array<std::unique_ptr<Algo<S>>, 3> moments{
+      std::make_unique<Algo_GT<S, 0>>("A-A", "gt", gf_type::fermionic, P),
+      std::make_unique<Algo_GT<S, 1>>("A-A", "i1t", gf_type::fermionic, P),
+      std::make_unique<Algo_GT<S, 2>>("A-A", "i2t", gf_type::fermionic, P)
+    };
+    std::array<std::vector<std::pair<double, double>>, 3> expected;
+    for (const int iteration : {3, 1}) {
+      step.set(iteration);
+      DiagInfo<S> diag;
+      diag[sector] = NRG::Eigen<S>(std::vector<double>{0.0, std::abs(energy) / step.scale()}, step.scale());
+      const auto &eig = diag.at(sector);
+      calc_Z(step, stats, diag, [](const Invar &) { return 1; }, P);
+      const double temperature = absolute ? P.gtp.value() : P.gtp * step.energyscale();
+      const auto cosh = std::cosh(energy / (2.0 * temperature));
+      // A unit-weight delta contributes -f'(energy) * energy^n, with no pi or conductance prefactor.
+      double value = 1.0 / (4.0 * temperature * cosh * cosh);
+      for (size_t n = 0; n < moments.size(); ++n) {
+        moments[n]->begin(step);
+        moments[n]->calc(step, eig, eig, op, op, 1.0, sector, sector, rho, stats);
+        moments[n]->end(step);
+        expected[n].emplace_back(temperature, value);
+        value *= energy;
+      }
+    }
+    for (size_t n = 0; n < moments.size(); ++n) {
+      moments[n]->save();
+      check_response_output(filenames[n], expected[n]);
+    }
   }
 }
 

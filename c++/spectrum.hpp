@@ -26,10 +26,9 @@ namespace NRG {
 template<scalar S, typename t_weight = weight_traits<S>>
 class ChainBinning {
  private:
-   const Params &P;
    Bins<S> spos, sneg;
  public:
-   explicit ChainBinning(const Params &P_) : P(P_), spos(P_), sneg(P_) {}
+   explicit ChainBinning(const Params &P) : spos(P), sneg(P) {}
    void add(const double energy, const t_weight weight) {
      if (energy >= 0.0)
        spos.add(energy, weight);
@@ -58,10 +57,9 @@ class ChainBinning {
 template<scalar S, typename t_weight = weight_traits<S>>
 class ChainMatsubara {
  private:
-   const Params &P;
    Matsubara<S> m;
  public:
-   explicit ChainMatsubara(const Params &P_, const gf_type gt) : P(P_), m(P_.mats, gt, P_.T){};
+   explicit ChainMatsubara(const Params &P, const gf_type gt) : m(P.mats, gt, P.T) {}
    [[nodiscard]] auto frequency(const size_t n) const { return m.frequency(n); }
    void add(const size_t n, const t_weight w) { m.add(n, w); }
    template<scalar U> friend class GFMatsubara;
@@ -70,11 +68,17 @@ class ChainMatsubara {
 template<scalar S, typename t_weight = weight_traits<S>>
 class ChainTempDependence {
  private:
-   const Params &P;
-   Temp<S> v;
+   Spikes<S> values;
  public:
-   explicit ChainTempDependence(const Params &P_) : P(P_), v(P_) {}
-   void add(const double T, const t_weight value) { v.add_value(T, value); }
+   void add(const double temperature, const t_weight value) {
+     for (auto &[T, weight] : values) {
+       if (T == temperature) {
+         weight += value;
+         return;
+       }
+     }
+     values.emplace_back(temperature, value);
+   }
    template<scalar U> friend class TempDependence;
 };
 
@@ -164,8 +168,7 @@ void SpectrumRealFreq<S>::weight_report(const double imag_tolerance) {
   std::cout << "f=" << fmt(f) << " b=" << fmt(b) << std::endl;
 }
 
-// Save binary raw (binned) spectral function. If using complex numbers and P.reim==true, we save triplets
-// (energy,real part,imag part).
+// With reim=true, all records contain (energy, real weight, imaginary weight), including for a real-scalar run.
 template<scalar S>
 void SpectrumRealFreq<S>::savebins() {
   const auto fn = filename + ".bin";
@@ -271,7 +274,7 @@ class TempDependence {
    TempDependence(const std::string &name_, const std::string &algoname_, const std::string &filename_, const Params &P_) :
      name(name_), algoname(algoname_), filename(filename_),  P(P_) {}
    void merge(const ChainTempDependence<S> &ctd) {
-     std::copy(ctd.v.cbegin(), ctd.v.cend(), std::back_inserter(results));
+     std::copy(ctd.values.cbegin(), ctd.values.cend(), std::back_inserter(results));
    }
    void save() {
      color_print(P.pretty_out, fmt::emphasis::bold, "Temperature dependence: {} {} -> {}\n", name, algoname, filename);

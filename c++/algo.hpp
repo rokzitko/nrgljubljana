@@ -51,8 +51,8 @@ class BaseSpectrum {
    CheckFnc cf;
    BaseSpectrum(const MatrixElements<S> &op1_, const MatrixElements<S> &op2_, const int spin_, spAlgo algo_, FactorFnc ff_, CheckFnc cf_) :
      op1(op1_), op2(op2_), spin(spin_), algo(algo_), ff(ff_), cf(cf_) {}
-   // Calculate (finite temperature) spectral function 1/Pi Im << op1^\dag(t) op2(0) >>. Required spin direction is
-   // determined by 'SPIN'. For SPIN=0 both spin direction are equivalent. For QSZ, we need to differentiate the two.
+   // The first operator in the correlator is adjointed. For a real spectral density, A = -Im G^R / pi.
+   // spin selects the resolved component, with 0 used for spin-independent or spin-reduced operators.
     void calc(const Step &step, const DiagInfo<S> &diag,
               const DensMatElements<S> &rho, const DensMatElements<S> &rhoFDM, const Stats<S> &stats, const Symmetry<S> &Sym, const Params &P) {
       algo->begin(step);

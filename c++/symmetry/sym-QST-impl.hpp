@@ -106,7 +106,7 @@ class SymmetryQST : public Symmetry<SC> {
   double dynamic_orb_susceptibility_factor(const Invar &Ip, const Invar &I1) const override {
     check_diff(Ip, I1, "Q", 0);
     check_diff(Ip, I1, "SS", 0);
-    return su2_triplet_factor(2 * Ip.get("T") + 1, 2 * I1.get("T") + 1);
+    return Ip.get("SS") * su2_triplet_factor(2 * Ip.get("T") + 1, 2 * I1.get("T") + 1);
   }
 
   // Creation operator is a spin-doublet, angular-momentum-triplet !

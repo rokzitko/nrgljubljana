@@ -28,7 +28,7 @@ namespace NRG {
 // bins[i].first is the energy of the representative point (it is NOT an interval boundary!). Thus bins[i].second
 // represents the spectral weight at energy bins[i].first. This implies that when the spectral weight is collected
 // [see function add()], the weight of a delta peak with energy between two consecutive representative points is
-// divided between the two points proportionally with respect to the energies of the points. This also implies that
+// divided between the two points in grid coordinates (log energy on the standard grid). This also implies that
 // during broadening, we may consider "bins" as delta peaks, rather than as interval representations (true bins). In
 // other words, what we are doing here is coarse graining rather than binning!
 
@@ -53,9 +53,6 @@ class Bins {
 
  public:
    Spikes<S> bins; // Note: Spikes is vector of (t_eigen,t_weight) pairs  // XXX: make private
-   operator const Spikes<S> &() const { return bins; }
-   operator Spikes<S> &() { return bins; }
-   // auto & get() { return bins; }
    explicit Bins(const Params &P_) : P(P_) { loggrid(); } // default: logarithmic grid
    // Position of an energy on the grid: the weight goes to bins[index] (kind single), or is divided between
    // bins[index] and bins[index+1] in proportions 1-rem and rem (kind split), or is discarded. The grid depends only
@@ -77,7 +74,6 @@ class Bins {
 
 template<scalar S>
 void Bins<S>::setlimits() {
-  // NOTE: this will silently discard spectral peaks far outside the conduction band!!
   emax = (P.emax > 0 ? P.emax : P.SCALE(0) * std::pow(base, max_bin_shift));
   emin = (P.emin > 0 ? P.emin : P.last_step_scale() / std::pow(base, min_bin_shift));
   if (!std::isfinite(emin) || !std::isfinite(emax) || emin <= 0.0 || emax <= 0.0 || emin >= emax)
@@ -193,24 +189,6 @@ void Bins<S>::trim() {
   bins.push_back(orig.back());
   if (discarded_weight_abs > discarded_weight_warn_limit) std::cout << "WARNING: we are probably discarding too much weight!" << std::endl;
 }
-
-template<scalar S, typename t_weight = weight_traits<S>>
-class Temp : public Spikes<S> {
- private:
-   const Params &P;
- public:
-   explicit Temp(const Params &P_) : P(P_) {}
-   void add_value(const double energy, const t_weight &weight) {
-     for (auto & [e, w] : *this) {
-       if (e == energy) {
-         w += weight;
-         return;
-       }
-     }
-     // or else
-     this->emplace_back(energy, weight);
-   }
-};
 
 } // namespace
 

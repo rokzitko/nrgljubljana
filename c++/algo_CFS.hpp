@@ -71,15 +71,14 @@ class Algo_CFSgt : virtual public Algo<S> {
   private:
     inline static const std::string algoname = "CFSgt";
     SpectrumRealFreq<S> spec;
-    const int sign; // 1 for bosons, -1 for fermions
     const bool should_save;
  protected:
    using CB = ChainBinning<S>;
    std::unique_ptr<CB> cb;
   public:
     using Algo<S>::P;
-    Algo_CFSgt(const std::string &name, const std::string &prefix, const gf_type gt, const Params &P, const bool save = true)
-      : Algo<S>(P), spec(name, algoname, spec_fn(name, prefix, algoname, save), P), sign(gf_sign(gt)), should_save(save) {}
+    Algo_CFSgt(const std::string &name, const std::string &prefix, const gf_type, const Params &P, const bool save = true)
+      : Algo<S>(P), spec(name, algoname, spec_fn(name, prefix, algoname, save), P), should_save(save) {}
    void begin(const Step &) override { cb = std::make_unique<CB>(P); }
    void calc(const Step &step, const Eigen<S> &diagIp, const Eigen<S> &diagI1, const Matrix &op1, const Matrix &op2,
              t_coef factor, [[maybe_unused]] const Invar &Ip, [[maybe_unused]] const Invar &I1, const DensMatElements<S> &rho, const Stats<S> &stats) override

@@ -88,14 +88,11 @@ The fields have these conventions:
 | `F` | `F/(k_B*T)`, equal to `-ln(Z)`. |
 | `S` | Entropy in units of `k_B`. |
 
-`H` in `<E>`/`<E^2>` is the rescaled shell-`N` Wilson-chain Hamiltonian, not
-an absolute energy: `beta` is with respect to the row's own `T`
-(`= energyscale(N)/betabar`), so `<E>` and `<E^2>` are not directly
-comparable in absolute terms across rows/shells without first undoing that
-rescaling (`dumpenergiesunscaled`/`dumpabsenergies` control the analogous
-convention for the diagnostic energy dumps below). `C`, `F`, and `S`, by
-contrast, are already the physical dimensionless thermodynamic quantities at
-that row's `T` and can be compared and plotted directly across shells.
+The energy zero for `<E>`, `<E^2>`, and `F` is the ground state of that
+shell. To recover the mean excitation energy in bandwidth units, multiply
+`<E>` by the row's temperature. Multiply `<E^2>` by its square to recover
+the second moment. Use the ground-state offset as well when comparing
+absolute energies. `C` and `S` are invariant to the choice of energy zero.
 
 Symmetry fields are inserted immediately after `T` in this order:
 
@@ -137,14 +134,14 @@ units) requires supplying `g` and `mu_B` externally; see Krishna-murthy,
 Wilkins & Wilson (1980), the paper that introduced the shell-averaged
 susceptibility calculation these moments implement (full citation under
 [References](parameter-reference.md#references) in the parameter reference).
-As a cross-check, for a conserved quantum number (a good symmetry label,
-e.g. `Sz` for `QS`/`QSZ`), the static susceptibility equals the
-inverse-temperature-weighted variance of the operator, `chi = beta*<Sz^2>`;
-since `chit = chi/beta` by definition (see
-[Temperature-dependent `.dat`](#temperature-dependent-dat) below), `chit`
-evaluated for that same operator pair (e.g. `specchit=Sz-Sz`) and `<Sz^2>`
-from this table are two independently computed routes to the same quantity
-and should agree within the run's discretization and truncation accuracy.
+For conserved total $S_z$, the connected susceptibility obeys
+$T\chi_{zz}=\langle S_z^2\rangle-\langle S_z\rangle^2$ with $k_B=1$.
+Subtract the squared mean from `<Sz^2>` in a field. Raw CHIT for the same
+conserved total-spin component gives $\langle S_z^2\rangle$ when both traces
+use the same temperature and states. With rescaled energies,
+`chitp_ratio=1` aligns the temperature with `td`; CHIT uses the kept states,
+whereas `td` can include states above the truncation threshold.
+[Temperature-dependent output](#temperature-dependent-dat)
 
 With the default `calc0=true`, the first row describes the seed problem and is
 followed by the iterative-shell rows. Do not infer a shell index from the line
@@ -241,7 +238,7 @@ automation.
 | `spin` | Triplet response. |
 | `orbspin` | Orbital-triplet response. |
 | `specq` | Quadruplet spectral function. |
-| `gt` | Temperature-dependent conductance. |
+| `gt` | Zeroth temperature-dependent transport moment used for conductance. |
 | `i1t` | First temperature-dependent transport moment. |
 | `i2t` | Second temperature-dependent transport moment. |
 | `chit` | Temperature-weighted susceptibility `k_B*T*chi(T)`. |
@@ -249,6 +246,45 @@ automation.
 Current algorithm identifiers include `FT`, `FTmats`, `DMNRG`, `DMNRGmats`,
 `CFS`, `CFSgt`, `CFSls`, `FDM`, `FDMgt`, `FDMls`, `FDMmats`, `GT`, `I1T`,
 `I2T`, and `CHIT`.
+
+### Operator Order And Spectral Sign
+
+For a request `A-B`, the first operator is conjugated. With the retarded
+Fourier convention $e^{+i\omega t}$, the bracket is
+$A^\dagger(t)B(0)-sB(0)A^\dagger(t)$. If $B$ acts on the ket $i$ to reach state $j$,
+the transition frequency is $\Delta_{ji}=E_j-E_i$ and the matrix-element
+product is $W_{ij}=\langle j|A|i\rangle^*\langle j|B|i\rangle$. For an
+equilibrium Lehmann sum the weight at $\Delta_{ji}$ is
+$(p_i-s p_j)W_{ij}$, where $p_i$ is the Boltzmann probability of state $i$ and
+$s=+1$ for the bosonic commutator or $s=-1$ for the fermionic anticommutator.
+In reduced bases the solver supplies the symmetry factors that implement this
+trace. The spectral algorithms approximate the trace differently.
+
+**Check which operator acts on the ket.** A single level with energy
+$\epsilon$ has a peak at $+\epsilon$ for a creation-operator autocorrelator.
+An annihilation-operator autocorrelator gives the peak at $-\epsilon$.
+The `CFSls` and `FDMls` files already include the factor $-s$. Use the sum of
+the same-method greater and signed lesser weights to combine the two parts.
+Separate trimming of the outputs can affect the sum.
+
+The operator family selects the bracket. Singlet, spin-triplet, and
+orbital-triplet requests use the commutator. Doublet and quadruplet requests
+use the anticommutator. For example, the legacy `sA_d_u` and `sA_d_d` entries
+are annihilation operators registered as singlets. Use the doublet family
+for the usual fermionic impurity Green function.
+
+The retarded Green function uses $-i\theta(t)$ times the expectation value
+of that bracket. Its spectral representation is
+
+$$
+G_{AB}(z)=\int \frac{\rho_{AB}(\epsilon)}{z-\epsilon}\,d\epsilon.
+$$
+
+For real $\rho_{AB}$ this gives
+$\rho_{AB}(\omega)=-\operatorname{Im}G^R_{AB}(\omega)/\pi$.
+A mixed pair can have complex $\rho_{AB}$. The third real-frequency column
+then gives $\operatorname{Im}\rho_{AB}$, and both parts of $\rho_{AB}$
+enter $G^R_{AB}$ through the transform. [Spectral postprocessing tools](tools.md#spectral-conventions)
 
 ### QSZTZ transverse spin
 
@@ -258,6 +294,13 @@ the ket. This is the `S-,S+` commutator spectrum: summing its **signed bin
 weights** gives `-2<SzLoc>` in the complete-basis limit. `SmLoc-SmLoc`
 gives `+2<SzLoc>`. In a spin-rotation-invariant ensemble each transverse
 spectrum is twice the one-component longitudinal spectrum, not equal to it.
+
+### QST Orbital Triplets
+
+The `orbspin` response is a single Cartesian orbital component when the
+operator is defined with the usual spherical components of a vector in
+`mtOrbTripletOp`. The trace includes the spectator spin multiplicity
+$2S+1$. [Generating orbital-triplet operators](nrginit-workflow.md#qst-orbital-triplet-operators)
 
 ### Broadened Real-Frequency `.dat`
 
@@ -276,8 +319,10 @@ omega real_density imag_density
 Frequencies are in bandwidth units. Negative mesh points are written first in
 increasing numerical order, followed by positive mesh points in increasing
 order. The logarithmic mesh has no zero-frequency row. `prec_xy` controls
-significant digits. These columns are broadened densities or response values;
-the unbroadened integrated bin weights are stored only in `.bin` output.
+significant digits. Integrate the density over frequency to obtain its
+weight. For a sum-rule check use the signed `.bin` weights or `sum` in
+standard output. The built-in crossover and finite text mesh can change the
+area of the broadened curve. [Broadening kernel](parameter-reference.md#broadening-and-execution-control)
 
 ### Matsubara `.dat`
 
@@ -287,8 +332,15 @@ Matsubara files are headerless and always contain three columns:
 omega_n real imag
 ```
 
-Frequencies are ascending. Fermionic frequencies are `(2*n+1)*pi*T`; bosonic
-frequencies are `2*n*pi*T`. The operator type selects the applicable sequence.
+The last two columns are $\operatorname{Re}G(i\omega_n)$ and
+$\operatorname{Im}G(i\omega_n)$, independently of `reim`. The index runs from
+`0` through `mats-1`. Fermionic frequencies are `(2*n+1)*pi*T` and bosonic
+frequencies are `2*n*pi*T`, using the physical input `T`. Only the bosonic
+sequence starts at zero. The degenerate bosonic transitions can contribute
+to that row even when their commutator spectral weight vanishes. In the same
+equilibrium trace $G(i\omega_0)=-\chi_{\mathrm{unconnected}}$, with this
+Green function convention. Match the temperature and ensemble before
+comparing with CHIT.
 
 ### Temperature-Dependent `.dat`
 
@@ -301,9 +353,19 @@ T value
 
 With `reim=true`, an imaginary-value column is appended.
 
-For the `chit` prefix, `value` is `k_B*T*chi(T)` (`chi/beta`), not `chi(T)`.
-Recovering `chi(T)` therefore requires division by `k_B*T` in the units used by
-the calculation.
+The temperature is `gtp * Step::scale()` for the three transport moments and
+`chitp * Step::scale()` for CHIT, with the effective value of `chitp` after any
+ratio override. **With `absolute=true`, each shell uses the same temperature
+for these curves** because `Step::scale()` is 1. Multiple rows can therefore
+have identical temperatures, while `td` still reports a temperature sweep.
+Use rescaled energies for shell-temperature response curves.
+
+For the `chit` prefix, divide the reported `k_B*T*chi(T)` by `k_B*T` to
+recover the static susceptibility. With $\beta=1/(k_B T)$, each transition
+contributes $W_{ij}(p_i-p_j)/(\beta\Delta_{ji})$ to the reported value. The
+degenerate limit is $W_{ij}p_i$. To obtain the connected response, subtract
+$\langle A^\dagger\rangle\langle B\rangle$ from the reported value using
+means evaluated in the same ensemble and at the same temperature.
 
 `specchit` accepts scalar/global-scalar pairs and spin-triplet pairs. With the
 usual `mtTripletOp` normalization under spin SU(2), a triplet autocorrelator
@@ -311,22 +373,29 @@ reports one Cartesian component, for example `T*chi_zz`, not the sum over
 three spin directions. A free spin gives `T*chi=S*(S+1)/3` (no magnetic-moment
 prefactors). Local-spin CHIT includes off-diagonal transitions, so it is not
 generally the equal-time moment `<S_local^2>/3`. These are shell-temperature
-curves even when an FDM calculation is also requested. Scalar CHIT does not
-subtract disconnected means automatically.
+curves even when an FDM calculation is also requested.
 
 For `QST`, the spin-response trace includes the spectator orbital
 multiplicity `2*T_orb+1`, matching the partition function. This applies to
 both triplet CHIT and dynamical spin spectra; no extra orbital factor should
 be applied in postprocessing.
 
-`gt`, `i1t`, and `i2t` implement the linear-response conductance and
-transport-moment formula of Yoshida, Seridonio & Oliveira (2009), Eq. (8)
-(full citation in the [parameter reference](parameter-reference.md#references));
-`value` inherits whatever units convention the tunneling/hybridization matrix
-elements in `data` use, so whether `gt=1` corresponds to the unitary
-conductance limit `2e^2/h` depends on how those matrix elements (and hence
-`Gamma`) were normalized when the model was constructed — it is not asserted
-by the output format itself.
+The three transport files report $L_n$ for $n=0,1,2$, respectively. Their
+kept-state sum, with $Z=\sum_i e^{-\beta E_i}$, is
+
+$$
+L_n(T)=\sum_{ij} W_{ij}
+\frac{\beta\,(E_j-E_i)^n}{Z\,[e^{\beta E_i}+e^{\beta E_j}]}.
+$$
+
+The energies in the moment are in bandwidth units, so an isolated line below
+zero contributes a negative first moment for positive $W_{ij}$. The solver
+uses the operator normalization from `data`, with the appropriate symmetry
+factor. **To convert `gt` to conductance, supply the physical prefactor for
+your model and spin normalization.** For the flat-band, symmetric single-level
+case with a per-spin density, Eq. (8) uses $(2e^2/h)\,\pi\Gamma_w\,L_0$
+with the hybridization width $\Gamma_w$ in that equation.
+[Yoshida, Seridonio & Oliveira, Eq. (8)](https://arxiv.org/pdf/0906.4289)
 
 In every text format with an imaginary column, `clip_tol_imag` replaces the
 imaginary value with zero when `|imag| <= |real| * clip_tol_imag`. Consequently,
@@ -342,12 +411,12 @@ With `savebins=true`, each record consists of native host `double` values:
 omega, real_weight
 ```
 
-With `reim=true`, each record contains three doubles. Positive bins are written
-first from low to high frequency, followed by negative bins from near zero
-toward more-negative frequency. The file has no magic bytes, version, record
-count, scalar declaration, or byte-order declaration. It is an
-implementation-dependent same-platform artifact, not a portable interchange
-format.
+With `reim=true`, each record is `omega, real_weight, imag_weight`, even for
+a real-scalar run. The weights are integrated, signed delta weights. Sum
+them directly for the total, with no frequency-spacing factor. Positive bins
+are written first from low to high frequency, followed by negative bins from
+near zero toward more-negative frequency. Use the producing run's `reim`
+setting and native byte order when reading the headerless file.
 
 ## Diagnostic Text Files
 
@@ -612,17 +681,14 @@ Floquet calculations print the ranking criterion shift as `Clw`. With `log=4`,
 they also report the first state's raw energy, corrected energy, and shifted
 ranking criterion in each subspace, followed by `scale`, `shift`, and `T_shift`.
 
-**Sum-rule self-checks.** Every computed spectral function prints a summary
-line to standard output with its total positive weight (`pos=`), negative
-weight (`neg=`), overall weight `sum=pos+neg`, and the first four moments
-(`mu1`-`mu4`) of the unbroadened binned data. For a single-particle spectral
-function normalized to the standard convention `A(omega) = -Im G^R(omega)/pi`,
-`sum` is the zeroth-moment sum rule and should converge to `1` (up to
-discretization and truncation error, see Žitko 2011 under
-[References](parameter-reference.md#references)); a `sum` far from the
-expected sum rule for the operator in question is a strong, immediate sign of
-a truncation, normalization, or model-setup problem, and is worth checking
-before trusting a broadened spectrum. With `checksumrules=true`, `nrg`
+**Sum-rule self-checks.** Each saved real-frequency spectrum prints the
+**signed sums on the positive and negative frequency sides** (`pos=` and
+`neg=`), their total `sum=pos+neg`, and the first four moments
+(`mu1`–`mu4`) of the unbroadened bins after trimming. For a normalized
+single-fermion autocorrelator the full anticommutator sum rule is 1.
+For other pairs, use the corresponding commutator or anticommutator
+expectation value and the operator normalization. Check that value against
+`sum` before interpreting a broadened curve. With `checksumrules=true`, `nrg`
 additionally prints `norm[name]=...` for doublet and quadruplet operators and
 `norm[f,channel,index]=...` for Wilson-chain operators during the forward NRG
 sweep. For symmetries that resolve spin in a field, the doublet and Wilson-chain

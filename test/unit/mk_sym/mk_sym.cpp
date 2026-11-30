@@ -129,6 +129,41 @@ TEST(mk_sym, polarized_support) {
   EXPECT_THROW(set_symmetry<double>(P2, "QS", 1), std::invalid_argument);
 }
 
+TEST(mk_sym, channel_mixing_support) {
+  Params P;
+  P.rungs = true;
+  EXPECT_THROW(set_symmetry<double>(P, "ISO", 2), std::invalid_argument);
+  for (const auto *name : {"QS", "QSZ"}) {
+    P.substeps = false;
+    EXPECT_THROW(set_symmetry<double>(P, name, 1), std::invalid_argument);
+    EXPECT_NO_THROW(set_symmetry<double>(P, name, 2));
+    P.substeps = true;
+    EXPECT_THROW(set_symmetry<double>(P, name, 2), std::invalid_argument);
+  }
+}
+
+#ifdef NRG_SYM_MORE
+TEST(mk_sym, legacy_rungs_as_pairing_input) {
+  Params P;
+  P.rungs = true;
+  P.tri = "manual_nambu";
+  P.polarized = true;
+  EXPECT_NO_THROW(set_symmetry<double>(P, "SPU1", 1));
+}
+#endif
+
+TEST(mk_sym, spin_mixing_support) {
+  Params P;
+  P.pol2x2 = true;
+  EXPECT_THROW(set_symmetry<double>(P, "QSZ", 1), std::invalid_argument);
+  P.substeps = true;
+  EXPECT_THROW(set_symmetry<double>(P, "U1", 1), std::invalid_argument);
+#ifdef NRG_SYM_ALL
+  P.substeps = false;
+  EXPECT_NO_THROW(set_symmetry<double>(P, "U1", 1));
+#endif
+}
+
 // With substeps=true, P.combs counts the states of a single channel. Only the symmetry types that implement
 // recalc_irreduc_substeps() are accepted.
 template <typename S> int check_substeps_support() {

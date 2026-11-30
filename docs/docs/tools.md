@@ -116,6 +116,29 @@ These tools operate on tabulated spectral or response data after the main `nrg` 
 - resample onto a new grid
 - compute moments or summaries of spectral weight
 
+### Spectral Conventions
+
+- `broaden` takes the [integrated weights in `.bin` files](output-formats.md#unbroadened-bin).
+  The default expects two doubles per record. For files written with
+  `reim=true`, select the real or imaginary weight with `-2` or `-3`,
+  respectively. Either flag makes the reader expect three doubles per record.
+  Double-check the record width before trusting the result. The default
+  crossover matches the solver. Use `-n` for the unshifted, area-preserving
+  peak-frequency crossover.
+- `kk` returns $K[S](\omega)=\pi^{-1}\operatorname{PV}\int
+  S(\epsilon)/(\epsilon-\omega)\,d\epsilon$ on the input grid. **To recover
+  $\operatorname{Re}G^R$ from a real NRG density $\rho=-\operatorname{Im}G^R/\pi$,
+  use $S=-\pi\rho$ as the second input column.** Equivalently, multiply
+  the output of `kk` on $\rho$ by $-\pi$. In either case supply two columns
+  on a symmetric frequency grid.
+- `hilb -G -d DOSFILE` evaluates
+  $H_n(z)=\int \epsilon^n\rho(\epsilon)/(z-\epsilon)\,d\epsilon$ and returns
+  both components. The default `n=0` is the Green function transform. Use
+  $\operatorname{Im}z>0$ for a retarded Green function. In the DMFT
+  self-energy file mode without `-G`, **both** components written to the
+  output files are divided by $-\pi$. Include `-G` to obtain the Green
+  function components in that mode.
+
 ### Shared Structural Traits
 
 - heavy use of tabulated text-file parsing

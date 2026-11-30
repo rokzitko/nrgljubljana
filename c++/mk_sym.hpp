@@ -55,6 +55,15 @@ inline void check_symmetry_support(const Params &P, const std::string &sym_strin
                                             channels));
   if (P.polarized && !traits->polarized)
     throw std::invalid_argument("polarized=true is not supported for symmetry type " + sym_string);
+  if (P.rungs) {
+    const bool channel_mixing = (sym_string == "QS" || sym_string == "QSZ") && channels == 2 && !P.substeps;
+    // The legacy SPU1 initializer copies zetaR into the on-site pairing table.
+    const bool legacy_pairing = sym_string == "SPU1" && P.tri == "manual_nambu";
+    if (!channel_mixing && !legacy_pairing)
+      throw std::invalid_argument("rungs=true requires QS or QSZ with two channels and substeps=false, or SPU1 with tri=manual_nambu.");
+  }
+  if (P.pol2x2 && (sym_string != "U1" || P.substeps))
+    throw std::invalid_argument("pol2x2=true requires U1 and substeps=false.");
 }
 
 // Called immediately after parsing the information about the number of channels from the data file. This ensures

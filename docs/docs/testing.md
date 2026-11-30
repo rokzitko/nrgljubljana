@@ -30,6 +30,30 @@ retaining the same committed seed; they do not test matched-backend seed
 generation. Separate `chain-preparation` cases regenerate `data` before running
 the solver and require Mathematica.
 
+### Solver Coverage And Limits
+
+With both symmetry build sets enabled, 30 symmetry types have prepared
+solver regressions. The two symplectic types (`SP2KSU2` and `SP2KSZ`) add
+end-to-end runs in the opt-in scientific suite, including cross-symmetry
+comparisons for ranks 1 through 5. These runs check the energy flow and
+shell thermodynamics supported by those types.
+
+| Area | What the tests check |
+| --- | --- |
+| Hamiltonians | The convention suite compares thermodynamics, expectation values and spectra across symmetry types. It includes complex pairing, nonzero anomalous hopping, polarized and channel-mixing chains, and interleaved steps. The `mixchain_u1_rotation` test checks the sign of spin mixing through a rotated observable. |
+| Physics settings | Prepared cases exercise changes to `Lambda`, `z`, `bandrescale`, `T`, `betabar`, truncation, projection, patching, binning, and broadening. The independent SIAM tests check both rescaled and absolute energies. Checkpoint regressions compare resumed and uninterrupted physical outputs. |
+| Response files | Strict references cover the FT, DM-NRG, CFS and FDM families, including Matsubara and signed greater/lesser files. The kept-state tests check CHIT and the three transport moments analytically. The scientific tensor tests check `orbspin` and `specq` signed bin weights on a two-site chain. |
+| Tables and diagnostics | Strict comparisons cover `td`, `custom`, `tdfdm`, `customfdm`, `annotated.dat`, `energies.nrg`, `absolute_energies.dat`, `report.nrg`, and `subspaces.dat`. The state-vector validator also checks dimensions, energies and orthonormality. |
+| Binary and HDF5 | Native `.bin` record widths, order and signed values have direct unit checks for both solver scalar types. Selected executable cases validate real bin files and the readability and finiteness of `raw.h5` and `raw-dm.h5`. |
+
+Coverage is sampled per feature. `NNtanh`, `keepall`, and the shifted bin
+grid have focused unit checks. Nondefault `fdm_cutoff` values that actually
+exclude populated shells lack an independent numerical oracle. The HDF5
+regressions check readability and finite datasets, with thinner coverage of
+the exact contents selected by flags such as `h5ops`. The default suite runs
+historical reference cases, while independent exact results exercise a
+smaller set of model and parameter combinations.
+
 ## Tool Tests
 
 `test/tools/` contains standalone tool coverage. These tests are useful when changing parsing, I/O, or command-line behavior in `tools/`.
@@ -143,12 +167,12 @@ golden references.
 
 ## Scientific Validation
 
-`TEST_SCIENTIFIC=ON` adds Python/NumPy ED checks. The 12 prepared-data NRG
-comparisons and Python unit tests are license-free consumers, not generation
-coverage. With Mathematica and `SYM_ALL`, three additional fixture-generation
-tests per enabled backend run all four temperature/mode checks against the same
-independent ED oracle. They use fresh candidates and `--check`, leaving
-committed data and historical provenance unchanged.
+`TEST_SCIENTIFIC=ON` adds independent checks, including 12 SIAM prepared-data
+runs against exact diagonalization. With Mathematica and `SYM_ALL`, three
+additional SIAM fixture-generation tests per enabled backend run the four
+temperature and energy-mode checks against the same oracle using fresh
+candidates. The QST and QJ tensor tests also have independently regenerated
+variants when Mathematica is available.
 
 ```sh
 # License-free scientific coverage, even if regeneration tests are registered:

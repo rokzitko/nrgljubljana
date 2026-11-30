@@ -20,6 +20,7 @@
 #include <utility>
 #include <list>
 #include <string>
+#include <string_view>
 #include <stdexcept>
 #include <cmath>
 #include <algorithm>
@@ -643,6 +644,10 @@ class Params {
   bool keep_all_states_in_last_step() const noexcept { return lastall || (cfs_or_fdm_flags() && !lastalloverride); }
   bool need_rho() const noexcept { return cfs_flags() || dmnrg_flags(); }
   bool need_rhoFDM() const noexcept { return fdm_flags(); }
+  [[nodiscard]] bool transport_requested() const noexcept {
+    return specgt != "" || speci1t != "" || speci2t != "";
+  }
+  [[nodiscard]] bool susceptibility_requested() const noexcept { return specchit != ""; }
   // Matrix-multiplication backend; validate() restricts mult to blas or cuda
   [[nodiscard]] MultBackend mult_backend() const noexcept { return mult == "cuda" ? MultBackend::cuda : MultBackend::blas; }
   // Threads for parallel_tasks(); the CUDA recalculation backend is used from one thread
@@ -740,7 +745,15 @@ class Params {
       if (!std::isfinite(floquet_omega_value.value()) || floquet_omega_value.value() <= 0.0)
         throw std::invalid_argument(fmt::format("Floquet Omega must be a finite positive number, got [{}].", omega->second));
     }
-    if (T <= 0.0) throw std::invalid_argument("T must be greater than 0.");
+    const auto require_positive = [](const double value, const std::string_view name) {
+      if (!std::isfinite(value) || value <= 0.0)
+        throw std::invalid_argument(fmt::format("{} must be finite and greater than 0.", name));
+    };
+    require_positive(T, "T");
+    require_positive(betabar, "betabar");
+    if (transport_requested()) require_positive(gtp, "gtp");
+    if (chitp_ratio > 0.0) chitp = chitp_ratio / betabar;
+    if (susceptibility_requested()) require_positive(chitp, "Effective chitp");
     if (!std::isfinite(fdm_cutoff.value()) || fdm_cutoff < 0.0)
       throw std::invalid_argument("fdm_cutoff must be finite and non-negative.");
     if (!std::isfinite(clip_tol_imag.value()) || clip_tol_imag < 0.0)
@@ -767,7 +780,6 @@ class Params {
     discretization = std::string(discretization, 0, 1);
     if (discretization != "Y"s && discretization != "C"s && discretization != "Z"s)
       throw std::invalid_argument(fmt::format("Unsupported discretization scheme: {}", discretization.value()));
-    if (chitp_ratio > 0.0) chitp = chitp_ratio / betabar;
   }
 
   // This validation step must be called after the data file has been read and parsed

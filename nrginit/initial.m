@@ -1729,7 +1729,7 @@ mtQSZTZLadderOps[plus_String, minus_String, raising_] := Module[{},
   Join[mtOp[plus, raising, "t", qsztzLadderTable[#, 2] &],
        mtOp[minus, conj[raising], "t", qsztzLadderTable[#, -2] &]]
 ];
-mtOrbTripletOp[opname_String, opinput_] :=    mtOp[opname, opinput, "ot", ireducorbsigmaTable];
+mtOrbTripletOp[opname_String, opinput_] :=    mtOp[opname, opinput, "o",  ireducorbsigmaTable];
 
 (* QSTZ/QSZTZ doublet callback (creation, deltaTz, spin) for an impurity orbital, e.g. d[] or a[1]. The callback
    selects the orbital transfer equal to the orbital charge Tz of the orbital, which is taken from qstzImpurityCharges

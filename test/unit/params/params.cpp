@@ -255,18 +255,44 @@ TEST(params, validate_rejects_invalid_nmax) {
   EXPECT_NO_THROW(P.validate_after_data_file());
 }
 
-TEST(params, validate_rejects_non_positive_temperature) {
+TEST(params, validate_requires_finite_positive_temperature) {
   Params P;
-  P.Nmax = 2;
-
-  P.T = 0.0;
-  EXPECT_THROW(P.validate(), std::invalid_argument);
-
-  P.T = -1.0;
-  EXPECT_THROW(P.validate(), std::invalid_argument);
+  for (const double invalid : {0.0, -1.0, std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
+    P.T = invalid;
+    EXPECT_THROW(P.validate(), std::invalid_argument);
+  }
 
   P.T = 1e-3;
   EXPECT_NO_THROW(P.validate());
+  for (const double invalid : {0.0, -1.0, std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
+    P.betabar = invalid;
+    EXPECT_THROW(P.validate(), std::invalid_argument);
+  }
+}
+
+TEST(params, validate_checks_only_requested_response_temperatures) {
+  const auto invalid = std::numeric_limits<double>::quiet_NaN();
+  for (auto request : {&Params::specgt, &Params::speci1t, &Params::speci2t}) {
+    Params P;
+    P.*request = "A-A";
+    for (const double value : {0.0, -1.0, std::numeric_limits<double>::infinity(), invalid}) {
+      P.gtp = value;
+      EXPECT_THROW(P.validate(), std::invalid_argument);
+    }
+  }
+  Params P;
+  P.gtp = invalid;
+  P.chitp = 0.0;
+  EXPECT_NO_THROW(P.validate());
+  P.specchit = "S-S";
+  for (const double value : {0.0, -1.0, std::numeric_limits<double>::infinity(), invalid}) {
+    P.chitp = value;
+    EXPECT_THROW(P.validate(), std::invalid_argument);
+  }
+  P.betabar = 2.0;
+  P.chitp_ratio = 1.0;
+  EXPECT_NO_THROW(P.validate());
+  EXPECT_DOUBLE_EQ(P.chitp, 0.5);
 }
 
 TEST(params, validate_rejects_invalid_thresholds) {

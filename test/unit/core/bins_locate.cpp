@@ -1,6 +1,9 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <complex>
+#include <filesystem>
+#include <fstream>
 #include <vector>
 
 #include <core.hpp>
@@ -79,6 +82,42 @@ TEST(Bins, SlotSharedBetweenBinnings) {
     EXPECT_EQ(a.total_weight(), c.total_weight());
     EXPECT_EQ(b.total_weight(), d.total_weight());
   }
+}
+
+template<scalar S>
+void check_binary_records(const std::complex<double> weight) {
+  Params P;
+  P.savebins = true;
+  P.broaden = false;
+  P.emin = 0.1;
+  P.emax = 1.0;
+  P.bins = 1;
+  const Workdir dir{std::filesystem::temp_directory_path().string()};
+  const auto file = std::filesystem::path(dir.get()) / "spectrum";
+  for (const bool reim : {false, true}) {
+    SCOPED_TRACE(reim);
+    P.reim = reim;
+    ChainBinning<S> peaks(P);
+    peaks.add(1.0, weight);
+    peaks.add(-1.0, -weight);
+    SpectrumRealFreq<S> spectrum("A-B", "FDM", file.string(), P);
+    spectrum.mergeCFS(peaks);
+    spectrum.save();
+    std::vector<double> expected{1.0, weight.real()};
+    if (reim) expected.push_back(weight.imag());
+    expected.insert(expected.end(), {-1.0, -weight.real()});
+    if (reim) expected.push_back(-weight.imag());
+    std::ifstream input(file.string() + ".bin", std::ios::binary);
+    std::vector<double> actual(expected.size());
+    ASSERT_TRUE(input.read(reinterpret_cast<char *>(actual.data()), actual.size() * sizeof(double)));
+    EXPECT_EQ(actual, expected);
+    EXPECT_EQ(input.peek(), std::char_traits<char>::eof());
+  }
+}
+
+TEST(Bins, NativeRecordsWithAndWithoutImaginaryWeights) {
+  check_binary_records<double>(1.25);
+  check_binary_records<std::complex<double>>({1.25, -0.5});
 }
 
 } // namespace

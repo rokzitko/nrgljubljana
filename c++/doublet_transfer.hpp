@@ -81,7 +81,7 @@ Masks seed_masks(const CustomOp<S> &doublets, const Params &P,
   if (!P.doublet_transfer_mask) return masks;
   // These consumers observe the block structure; even a zero block can create a GT/I1T/I2T row.
   const bool dense = P.h5ops || P.checksumrules || P.logletter('f') || P.logletter('r') || P.logletter('R') ||
-                     P.specgt != "" || P.speci1t != "" || P.speci2t != "";
+                     P.transport_requested();
   for (const auto &[name, seed] : doublets)
     if (const auto mask = infer(name, seed); mask && !dense) masks.emplace(name, *mask);
   return masks;
