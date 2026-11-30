@@ -112,6 +112,7 @@ void check_binary_records(const std::complex<double> weight) {
     ASSERT_TRUE(input.read(reinterpret_cast<char *>(actual.data()), actual.size() * sizeof(double)));
     EXPECT_EQ(actual, expected);
     EXPECT_EQ(input.peek(), std::char_traits<char>::eof());
+    EXPECT_FALSE(std::filesystem::exists(file.string() + ".h5"));
   }
 }
 

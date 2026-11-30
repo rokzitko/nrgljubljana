@@ -1,6 +1,7 @@
 file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/generated/common)
 configure_file(common/version.hpp.in generated/common/version.hpp @ONLY)
 
+set(NRGLJUBLJANA_NUMERICS_ENABLE_HDF5 ON)
 add_subdirectory(numerics)
 if(NRGLJUBLJANA_NUMERICS_BUILD_TESTS)
   enable_testing()

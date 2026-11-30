@@ -2,6 +2,7 @@
 #include <nrgljubljana/solver_output.hpp>
 
 #include "../common/parallel.hpp"
+#include "spectrum_names.hpp"
 
 #include <Eigen/LU>
 #include <gsl/gsl_integration.h>
@@ -83,9 +84,16 @@ void thermal_convolution(NRG::Numerics::Table &density, double width, std::size_
 void broaden_pair(FdmMatrix &dst, std::size_t stride, std::size_t offset, const FdmResult &result,
                   const std::vector<std::string> &directories, const NRG::Numerics::BroadeningOptions &options,
                   const std::string &kind, const std::string &first, const std::string &second) {
-  const auto name = spectrum_file_name(kind, first + "-" + second, "FDM") + ".bin";
+  const auto name = spectrum_file_name(kind, first + "-" + second, "FDM");
   std::vector<std::string> paths;
-  for (const auto &directory : directories) paths.push_back((fs::path(directory) / name).string());
+  for (const auto &directory : directories) {
+    auto path = fs::path(directory) / (name + spectrum_file_extension());
+    if (!fs::exists(path)) {
+      const auto alternate = fs::path(directory) / (name + (write_ordinary_spectra_as_hdf5 ? ".bin" : ".h5"));
+      if (fs::exists(alternate)) path = alternate;
+    }
+    paths.push_back(path.string());
+  }
   auto primary = options;
   primary.final_derfd_gamma.reset();
   auto density = NRG::Numerics::broaden_files(paths, result.omega, primary);

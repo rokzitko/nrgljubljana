@@ -12,6 +12,7 @@ my %EXACT_OUTPUT = map { $_ => 1 } qw(
     annotated.dat
     custom
     customfdm
+    dhdz-states.dat
     energies.nrg
     raw-dm.h5
     raw.h5
@@ -24,7 +25,7 @@ my %EXACT_OUTPUT = map { $_ => 1 } qw(
 
 sub is_spectral_output {
     my ($name) = @_;
-    return $name =~ m{\A(?:chit|corr|gt|i1t|i2t|orbspin|spec|specq|spin)_[^/\\]+\.(?:bin|dat)\z};
+    return $name =~ m{\A(?:chit|corr|gt|i1t|i2t|orbspin|spec|specq|spin)_[^/\\]+\.(?:bin|dat|h5)\z};
 }
 
 sub is_physical_output {

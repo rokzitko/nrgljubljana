@@ -12,6 +12,7 @@ nav:
     - Native solver workflow: solver-workflow.md
     - Parallelism: parallelism.md
   - How-To:
+    - Adaptive spectral broadening: adaptive-broadening.md
     - Superconducting baths: howto-superconducting.md
     - Magnetic anisotropy: howto-anisotropy.md
     - Multi-channel problems: howto-multichannel.md

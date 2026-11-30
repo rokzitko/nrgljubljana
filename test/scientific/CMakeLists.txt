@@ -39,6 +39,27 @@ add_test(NAME scientific_unit
     -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_*.py")
 set(scientific_tests scientific_unit)
 
+if(Mathematica_FOUND)
+  set(adaptive_validation ${PROJECT_SOURCE_DIR}/broadening/validation)
+  add_test(NAME scientific_adaptive_derivatives
+    COMMAND "${Python3_EXECUTABLE}" -B "${adaptive_validation}/check_solver.py"
+      --nrg $<TARGET_FILE:nrg> --nrginit "${PROJECT_SOURCE_DIR}/nrginit/nrginit" --kernel "${Mathematica_KERNEL_EXECUTABLE}"
+      --instantiate $<TARGET_FILE:instantiate> --broaden $<TARGET_FILE:broaden> --binavg $<TARGET_FILE:binavg>
+      --mats $<TARGET_FILE:mats> --bw $<TARGET_FILE:bw> --specmoments $<TARGET_FILE:specmoments>
+      --work-root "${CMAKE_CURRENT_BINARY_DIR}/runs/$<CONFIG>/adaptive-derivatives")
+  add_test(NAME scientific_adaptive_resonant_level
+    COMMAND "${Python3_EXECUTABLE}" -B "${adaptive_validation}/check_physics.py"
+      --nrg $<TARGET_FILE:nrg> --nrginit "${PROJECT_SOURCE_DIR}/nrginit/nrginit" --broaden $<TARGET_FILE:broaden>
+      --work-root "${CMAKE_CURRENT_BINARY_DIR}/runs/$<CONFIG>/adaptive-resonant-level")
+  add_test(NAME scientific_adaptive_siam_calibration
+    COMMAND "${Python3_EXECUTABLE}" -B "${adaptive_validation}/check_calibration.py"
+      --nrg $<TARGET_FILE:nrg> --nrginit "${PROJECT_SOURCE_DIR}/nrginit/nrginit" --kernel "${Mathematica_KERNEL_EXECUTABLE}"
+      --work-root "${CMAKE_CURRENT_BINARY_DIR}/runs/$<CONFIG>/adaptive-siam-calibration")
+  set_tests_properties(scientific_adaptive_derivatives scientific_adaptive_resonant_level scientific_adaptive_siam_calibration PROPERTIES
+    LABELS "scientific;adaptive-broadening" TIMEOUT 1000 PROCESSORS 1
+    ENVIRONMENT "${SCIENTIFIC_TEST_ENV};NRG_MATH_KERNEL=${Mathematica_KERNEL_EXECUTABLE}")
+endif()
+
 foreach(fixture IN ITEMS siam_qsz siam_qs siam_u0_qsz)
   foreach(temperature IN ITEMS 0.05 0.2)
     string(REPLACE "." "" temperature_tag "${temperature}")

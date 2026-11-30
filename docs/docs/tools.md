@@ -118,10 +118,15 @@ These tools operate on tabulated spectral or response data after the main `nrg` 
 
 ### Spectral Conventions
 
-- `broaden` takes the [integrated weights in `.bin` files](output-formats.md#unbroadened-bin).
-  The default expects two doubles per record. For files written with
+- For [native `.bin` files](output-formats.md#unbroadened-bin), `broaden`
+  uses fixed-width broadening and expects two doubles per record by default. For files written with
   `reim=true`, select the real or imaginary weight with `-2` or `-3`,
   respectively. Either flag makes the reader expect three doubles per record.
+- For [HDF5 spectra](output-formats.md#unbroadened-hdf5-spectra), `broaden`
+  selects adaptive broadening from the file flag. Use `--fixed-width`
+  to broaden the ordinary bins from the same runs.
+- `binavg` averages ordinary weights from either format and writes native
+  binary pairs.
   Double-check the record width before trusting the result. The default
   crossover matches the solver. Use `-n` for the unshifted, area-preserving
   peak-frequency crossover.

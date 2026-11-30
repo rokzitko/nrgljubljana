@@ -34,7 +34,7 @@ struct EnergyLevel {
 // dumpgroups=false (one level per line, no degeneracy) is refused.
 std::vector<std::vector<EnergyLevel>> read_energy_flow(const std::string &text);
 
-// The file of a spectrum without its extension (.dat broadened, .bin the bins with savebins=true), as the solver
+// The file of a spectrum without its extension (.dat broadened, .bin or .h5 for the bins), as the solver
 // names it: list is the parameter that requests it (specd, specs, spect, specot, specq, specgt, speci1t, speci2t,
 // specchit), correlator is "op1-op2", algorithm is FT, DMNRG, CFS, FDM, FDMmats, ..., and spin is +1 or -1 for the
 // spectra of a doublet list (specd, specgt, speci1t, speci2t) under a symmetry type with a field (TemplateInfo::field),

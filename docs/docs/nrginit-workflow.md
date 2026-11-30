@@ -1,5 +1,37 @@
 # nrginit Workflow
 
+## Prepare adaptive spectra
+
+Set `adaptive_broadening=true` in `[param]` before preparing each numbered
+z directory. For a directly generated scalar chain, `nrginit` or
+scalar-template `instantiate` writes `dhdz.in` beside `data`. The derivative
+step defaults to `0.0001` and can be changed with `adaptive_dz`. The
+initializer keeps the seed basis, chain length, and star grid size fixed
+across the two nearby z evaluations. It uses a centered difference where
+both shifts fit in \(0<z\leq1\) and a second-order inward difference near
+either endpoint. For `tri=cpp`, `nrginit` stores the neighboring star tables
+for the solver's selected tridiagonalizer.
+
+A prepared calculation may supply `dhdz.in` directly using the following
+whitespace-delimited records.
+
+1. `NRGLJUBLJANA-DHDZ 1`.
+2. The unsigned decimal 64-bit FNV-1a fingerprint of the exact `data` bytes,
+   followed by `z Lambda bandrescale symtype channels Nmax`.
+3. `seed <sector_count>` and then each seed sector's invariant quantum
+   numbers, dimension, and full Hermitian derivative matrix in the `data`
+   eigenbasis. Write every element as `real imag` in row-major order.
+4. `chain` and the `d(xi)/dz` tables followed by the `d(zeta)/dz` tables, one of
+   each per channel, or `stars z1 z2` for deferred reconstruction. Each
+   coefficient table starts with its last index and then includes the
+   coefficients from index 0. The two star snapshots use the order
+   `ep, em, u0p, u0m` from the `data` file. Use physical energy units for the
+   seed and chain derivatives.
+
+Keep `data`, `param`, and `dhdz.in` together. The solver checks the data
+fingerprint and chain metadata before iteration. [Adaptive broadening guide](adaptive-broadening.md)
+
+
 The `nrginit/` part of the repository is the Mathematica-side initialization layer that prepares the seed input for the C++ runtime.
 
 The native `instantiate --spin1-kondo` workflow prepares the site-zero Hamiltonian,
@@ -60,6 +92,7 @@ artifacts are:
 | Artifact | Purpose |
 | --- | --- |
 | `data` | Generated seed input consumed by `nrg`. |
+| `dhdz.in` | Seed and chain derivatives for an adaptive run. |
 | `mmalog` | Mathematica messages, progress, generated expressions, and timings. |
 | `data.in` | Template form generated instead of `data` by template options. |
 

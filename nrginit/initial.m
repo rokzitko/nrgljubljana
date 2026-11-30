@@ -32,7 +32,7 @@ VERSION = "2026.11";
 
 (* Logging of Mathematica output: this is useful for bug hunting *)
 If[!ValueQ[mmalog],
-  mmalog = OpenWrite["mmalog"];
+  mmalog = OpenWrite[If[AssociationQ[NRGAdaptiveProbe], NRGAdaptiveProbe["output"] <> ".log", "mmalog"]];
   AppendTo[$Output, mmalog];
   AppendTo[$Messages, mmalog]; (* Important! *)
 ];
@@ -2029,14 +2029,12 @@ software package. The beginning block of this function is the right place
 to perform various extra tweaks, log parameters and other debugging info,
 check if parameters make any sense, etc. *)
 
-maketable[]:=Module[{t},
+prepareSeedHamiltonian[] := Module[{},
   (* Clipping the seed or appended chain/star tables invalidates RKPW's
      representability checks, including deferred cpp/none reconstruction. *)
   If[RKPW && (option["CHOP"] || option["EPSCLIP"]),
     MyError["rkpw serialization is incompatible with CHOP/EPSCLIP; remove these options to preserve physical seed, chain and star coefficients."];
   ];
-  timestart["maketable"];
-
   perturbhamiltonian[];
   inittheta0ch[];
   If[!option["GENERATE_TEMPLATE"],
@@ -2045,6 +2043,11 @@ maketable[]:=Module[{t},
       checkgammasym[];
     ];
   ];
+];
+
+maketable[]:=Module[{t},
+  timestart["maketable"];
+  prepareSeedHamiltonian[];
 
   (* Perform all diagonalisations *)
   calcgsenergy[];
@@ -2159,5 +2162,5 @@ makedata[filename_]:=Module[{suffix, fn, tabelca},
       "(" <> ToString[CForm[x]] <> "," <> ToString[CForm[y]] <> ")";
     tabelca[[3]] = "# COMPLEX";
   ];
-  MyPrint[exportTableFast[fn, tabelca]];
+  If[TrueQ[NRGAdaptive] && suffix == "", adaptivePublish[fn, tabelca], MyPrint[exportTableFast[fn, tabelca]]];
 ];

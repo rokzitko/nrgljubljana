@@ -18,6 +18,17 @@ target_include_directories(nrgljubljana_numerics PUBLIC
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_link_libraries(nrgljubljana_numerics PRIVATE
   GSL::gsl GSL::gslcblas Threads::Threads $<BUILD_INTERFACE:Boost::headers>)
+option(NRGLJUBLJANA_NUMERICS_ENABLE_HDF5 "Read HDF5 spectrum files" OFF)
+if(NRGLJUBLJANA_NUMERICS_ENABLE_HDF5)
+  if(NOT TARGET HDF5::HDF5 OR NOT TARGET hdf5::hdf5_hl)
+    if(NOT CMAKE_C_COMPILER_LOADED)
+      enable_language(C)
+    endif()
+    find_package(HDF5 MODULE REQUIRED COMPONENTS C HL)
+  endif()
+  target_compile_definitions(nrgljubljana_numerics PRIVATE NRG_NUMERICS_HDF5)
+  target_link_libraries(nrgljubljana_numerics PRIVATE hdf5::hdf5_hl HDF5::HDF5)
+endif()
 # Finite checks and the compensated/exact fallback kernels require strict FP.
 target_compile_options(nrgljubljana_numerics PRIVATE
   $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-fno-fast-math;-ffp-contract=off>

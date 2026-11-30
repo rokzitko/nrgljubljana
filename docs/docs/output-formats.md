@@ -45,7 +45,9 @@ after the requested phases return.
 | `tdfdm` | An FDM workflow computes `rhoFDM` | Fixed-temperature FDM thermodynamics. |
 | `customfdm` | `fdmexpv=true` | FDM expectation values. |
 | `*_dens_*.dat` | A requested spectrum or response is saved | Real-frequency, Matsubara, or temperature-dependent text table. |
-| `*_dens_*.bin` | `savebins=true` for a real-frequency spectrum | Unversioned native binary bins. |
+| `*_dens_*.bin` | `savebins=true` for a real-frequency spectrum without z sensitivities | Native binary spectral weights. |
+| `*_dens_*.h5` | `savebins=true` for a real-frequency spectrum with z sensitivities | Versioned HDF5 spectral weights and z sensitivities. |
+| `dhdz-states.dat` | `adaptive_broadening=true` | Physical energy slopes for the seed and solver shells. |
 | `annotated.dat` | `dumpannotated>0` | RG-flow diagnostic. |
 | `energies.nrg` | `dumpenergies=true` | Eigenspectrum diagnostic. |
 | `states.nrg` | `dumpstates=true` | Energy/vector diagnostic. |
@@ -320,7 +322,7 @@ Frequencies are in bandwidth units. Negative mesh points are written first in
 increasing numerical order, followed by positive mesh points in increasing
 order. The logarithmic mesh has no zero-frequency row. `prec_xy` controls
 significant digits. Integrate the density over frequency to obtain its
-weight. For a sum-rule check use the signed `.bin` weights or `sum` in
+weight. For a sum-rule check use the signed bin weights or `sum` in
 standard output. The built-in crossover and finite text mesh can change the
 area of the broadened curve. [Broadening kernel](parameter-reference.md#broadening-and-execution-control)
 
@@ -400,28 +402,63 @@ with the hybridization width $\Gamma_w$ in that equation.
 In every text format with an imaginary column, `clip_tol_imag` replaces the
 imaginary value with zero when `|imag| <= |real| * clip_tol_imag`. Consequently,
 a nonzero imaginary value is not clipped when the real part is zero. This is an
-output-only operation; it does not alter internal values or unbroadened binary
+output-only operation; it does not alter internal values or unbroadened
 weights.
 
 ### Unbroadened `.bin`
 
-With `savebins=true`, each record consists of native host `double` values:
+With `savebins=true`, `nrg` saves real-frequency spectra without z sensitivities
+as native `.bin` files. Each record contains two native `double` values,
+`omega, real_weight`. With `reim=true`, every record also contains
+`imag_weight`, including for real-scalar runs. Positive bins are written
+first from low to high frequency, followed by negative bins from near zero
+toward more-negative frequencies. Use the producing run's `reim` setting and
+native byte order when reading the headerless file. Sum the signed weights
+directly to obtain the total integrated weight.
 
-```text
-omega, real_weight
-```
+### Unbroadened HDF5 spectra
 
-With `reim=true`, each record is `omega, real_weight, imag_weight`, even for
-a real-scalar run. The weights are integrated, signed delta weights. Sum
-them directly for the total, with no frequency-spacing factor. Positive bins
-are written first from low to high frequency, followed by negative bins from
-near zero toward more-negative frequency. Use the producing run's `reim`
-setting and native byte order when reading the headerless file.
+Real-frequency spectra with z sensitivities use the same stem and an `.h5`
+extension. Each file contains the datasets below.
+
+| Dataset | Layout |
+| --- | --- |
+| `/spectrum_version` | One integer, currently 1. |
+| `/spectrum` | The spectrum basename without the extension. |
+| `/adaptive` | One integer, 1 when adaptive data is present and 0 otherwise. |
+| `/imaginary` | One integer, 1 when `reim=true` and 0 otherwise. |
+| `/averaged_runs` | One integer, 1 for an individual solver run. |
+| `/run` | `[z, Lambda, T, bandrescale]` for individual solver runs. |
+| `/bins` | Rows of `omega, real_weight`, with an additional `imag_weight` column when `/imaginary=1`. |
+| `/sensitivity/bins` | Adaptive rows of `omega, sensitivity, real_weight` with the same optional imaginary component. |
+| `/sensitivity/elastic` | Adaptive weight at exactly zero frequency, with real and optional imaginary components. |
+
+The weights are signed, integrated delta weights in both views. Sum them
+directly, with no frequency-spacing factor. The ordinary view stores positive
+bins from low to high frequency, then negative bins from near zero toward
+more-negative frequencies. With adaptive data, nonzero-frequency rows are
+sorted by frequency and then sensitivity. `discard_trim` applies to the
+ordinary bins. The sensitivity rows each retain their own kernel width.
+Exact-zero weight is included in
+the ordinary lowest positive bin and kept separately in the adaptive view.
+The standalone `broaden` tool writes this elastic weight to
+`spec.elastic.dat` in log-only mode.
+
+Use `h5dump -d /bins <spectrum>.h5` to inspect the ordinary bins.
 
 ## Diagnostic Text Files
 
 Diagnostic layouts are useful for inspection but are not stable interchange
 formats.
+
+### `dhdz-states.dat`
+
+Adaptive runs write one row per computed state with columns `shell`,
+`sector`, `state`, and `dE_dz`. Shell 0 is the seed. Later shells are numbered
+by the index of the added Wilson site. The sector label is quoted and its
+quantum numbers are joined with underscores. The state index starts at zero
+within each sector. The last column is the physical `<state|dH/dz|state>` in
+the ground-state energy convention of the unshifted Hamiltonian.
 
 ### `annotated.dat`
 
@@ -510,7 +547,7 @@ from their text, without I/O: `read_step_table` for `td`, `custom`, `tdfdm` and
 `read_energy_flow` for `annotated.dat` written with `dumpgroups=true` (the
 default). `spectrum_file_name(list, correlator, algorithm, spin)` gives the
 file of a spectrum as the solver names it (see the filename grammar above),
-without `.dat` or `.bin`. The test `solver_workflow_output` reads every stored
+without the `.dat`, `.bin`, or `.h5` extension. The test `solver_workflow_output` reads every stored
 output of the regression tests with them.
 
 ## HDF5 Output

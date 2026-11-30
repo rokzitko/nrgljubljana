@@ -103,6 +103,7 @@ private:
   Stats<S> stats;
   ThermoStore<S> store;
   BackiterStore store_all;
+  std::unique_ptr<ZDerivative<S>> z_derivative;
   MemTime mt; // memory and timing statistics
 
   void preflight_resume_checkpoints() {
@@ -174,12 +175,14 @@ private:
       docalc0(step, operators, diag, stats, output, oprecalc, *Sym, mt, P);
 
     // Main iteration loop.
-    diag = nrg_loop(step, operators, coef, stats, std::move(diag), output, store, store_all, oprecalc, *Sym, eng.get(), mt, P);
+    diag = nrg_loop(step, operators, coef, stats, std::move(diag), output, store, store_all, oprecalc, *Sym, eng.get(), mt, P,
+                    z_derivative.get());
 
     // Per-phase finalization.
     color_print(P.pretty_out, fmt::emphasis::bold | fg(fmt::color::red), FMT_STRING("\nTotal energy: {:.18}\n"), stats.total_energy);
     stats.GS_energy = stats.total_energy;
     if (step.nrg()) {
+      if (z_derivative) z_derivative->save();
       store.shift_abs_energies(stats.GS_energy);
       if (P.dumpabsenergies) store.dump_all_absolute_energies();
       if (P.dumpsubspaces) store.dump_subspaces();
@@ -200,6 +203,7 @@ public:
     P("param", "param", std::move(workdir), embedded), eng(_eng), input(P, "data"), Sym(input.Sym),
     stats(P, Sym->get_td_fields(), input.GS_energy), store(P.Ninit, P.Nlen), store_all(P.Ninit, P.Nlen)
   {
+    if (P.adaptive_broadening) z_derivative = std::make_unique<ZDerivative<S>>(P, input);
     P.initialize_checkpointing();
     preflight_resume_checkpoints();
     auto operators_seed = std::move(input.operators);

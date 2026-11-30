@@ -479,7 +479,7 @@ tdfdm
 ```
 
 It also recognizes case-sensitive spectral basenames with one of these
-prefixes and a `.bin` or `.dat` suffix:
+prefixes and a `.bin`, `.h5`, or `.dat` suffix:
 
 ```text
 chit_ corr_ gt_ i1t_ i2t_ orbspin_ spec_ specq_ spin_
@@ -509,8 +509,9 @@ VALIDATOR FILENAME
 Example:
 
 ```text
-# Native real spectral records
-binary-real spec_FDM_dens_d-d.bin
+# Native real spectral records and adaptive HDF5 spectral records
+binary-real spec_FT_dens_d-d.bin
+hdf5 spec_FDM_dens_d-d.h5
 
 # HDF5 density-matrix output
 hdf5 raw.h5

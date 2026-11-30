@@ -8,6 +8,9 @@
 #include <stdexcept>
 
 #include "../../broaden/broadening_core.hpp"
+#ifdef NRG_NUMERICS_HDF5
+#include "../../../c++/spectrum_file.hpp"
+#endif
 
 namespace NRG::Numerics {
 namespace {
@@ -32,6 +35,15 @@ SpectrumBins load_spectrum_bins(const std::string &filename, const SpectrumLayou
     case SpectrumLayout::complex_imaginary: columns = 3; component = 2; break;
     default: throw std::invalid_argument("Unknown spectrum layout.");
   }
+#ifdef NRG_NUMERICS_HDF5
+  if (SpectrumFile::is_hdf5_path(filename)) {
+    const auto buffer = SpectrumFile::ordinary_columns(filename, columns, component);
+    SpectrumBins result;
+    result.reserve(buffer.size() / columns);
+    for (std::size_t i = 0; i < buffer.size(); i += columns) result.push_back({buffer[i], buffer[i + component]});
+    return result;
+  }
+#endif
   // Some filesystems allow seeking to offset zero on a directory.
   std::error_code error;
   if (std::filesystem::is_directory(filename, error))

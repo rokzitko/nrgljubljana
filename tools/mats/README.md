@@ -64,7 +64,9 @@ Lowercase `-o` controls the single-file input layout; uppercase `-O` controls th
 
 ## Input Format
 
-Input files are headerless binary files containing native C++ `double` values.
+HDF5 spectra supply ordinary frequencies and weights through the `/bins` dataset.
+
+Native `.bin` files contain C++ `double` values in the producing run's byte order.
 
 Without `-2` or `-3`, every record contains two values:
 
@@ -117,7 +119,7 @@ Evaluate 100 bosonic points and choose the output filename:
 mats -o -b -O susceptibility-mats.dat corr.bin 1 0.1 100
 ```
 
-Average four spectra from `1/spec.bin` through `4/spec.bin`:
+Average four spectra from `1/spec.bin` through `4/spec.bin`.
 
 ```sh
 mats spec.bin 4 0.1 100

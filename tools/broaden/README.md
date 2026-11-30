@@ -20,7 +20,7 @@ The positional arguments are:
 
 | Argument | Meaning |
 | --- | --- |
-| `name` | Name of the binary file containing raw delta-peak energies and weights. |
+| `name` | Basename of the `.bin` or `.h5` file containing raw delta-peak energies and weights. |
 | `Nz` | Number of spectra to average. Must be at least one. |
 | `alpha` | Positive width of the logarithmic broadening kernel. It is also the width of the primary Gaussian selected by `-g`. |
 | `T` | Positive temperature. It sets the crossover and optional final-convolution scales. |
@@ -43,24 +43,20 @@ output frequency and broadened value. Option `-c` additionally writes
 
 ## Input format
 
-The input is a native binary sequence of `double` values. By default, each
-record contains
+`nrg` writes native `.bin` files when saving ordinary spectra. Each record
+contains `frequency weight`, or `frequency real_weight imaginary_weight`
+with `reim=true`. For triples select the component with `-2` or `-3`.
 
-```text
-frequency weight
-```
+Adaptive spectra use `.h5`. The `/bins` dataset contains ordinary frequencies
+and integrated weights, and the file supplies the column layout. Use `-3`
+to select imaginary weights when present, and `-2` to select the real component
+explicitly.
 
-This is the format written by the main executable when `savebins=true` and
-`reim=false`, including the default output of a complex calculation. When the
-main executable writes a spectrum with `reim=true`, each record contains
-
-```text
-frequency real_weight imaginary_weight
-```
-
-Use `-2` to broaden `real_weight` or `-3` to broaden `imaginary_weight` from
-this three-double format. Binary files are architecture-native and contain no
-header or byte-order marker.
+The `/adaptive` flag selects z-derivative broadening. In this mode `alpha` is
+the multiplier in the width `alpha * sensitivity / Nz`. A finite-temperature
+pass uses `-x` or `-f`. Log-only broadening reports exact-zero weight in
+`spec.elastic.dat`. Use `--fixed-width` to read the ordinary bins from the
+same files. [Adaptive broadening guide](../../docs/docs/adaptive-broadening.md)
 
 ## Broadening definition
 
@@ -309,10 +305,11 @@ normalization guarantee in that case.
 | `-j N` or `--jobs N` | Use `N` workers for independent output frequencies. `N` must be positive. |
 | `-m min` | Set the smallest geometric mesh scale. Default: `1e-7`. |
 | `-M max` | Set the largest mesh frequency. Default: `2.0`. |
-| `-r ratio` | Set the ratio between geometric mesh scales. Must exceed one. Default: `1.01`. |
+| `-r ratio` | Set the ratio between geometric mesh scales. Must exceed one. The fixed-width default is `1.01`. Adaptive broadening uses a finer ratio when needed to resolve the narrowest kernel. |
 | `-o` | For `Nz=1`, read `name` directly instead of `1/name`. |
-| `-2` | Read three-double records and broaden the second column. |
-| `-3` | Read three-double records and broaden the third column. |
+| `-2` | Broaden real weights. For `.bin` inputs, read three-double records and use the second column. |
+| `-3` | Broaden imaginary weights from HDF5 or the third column of `.bin` records. |
+| `--fixed-width` | Read ordinary bins from HDF5 and use the conventional kernel. |
 | `-n` | Use the peak-frequency, normalization-conserving hybrid kernel. |
 | `-s` | Print raw spectral sums weighted by fermionic and bosonic thermal factors. |
 | `-c` | Write the cumulative raw spectral weight to `cumulative.dat`. |
@@ -381,7 +378,7 @@ Use the normalization-conserving kernel:
 broaden -n -o spec.bin 1 0.3 0.01 1
 ```
 
-Average eight files named `1/spec.bin` through `8/spec.bin`:
+Average eight files named `1/spec.bin` through `8/spec.bin`.
 
 ```sh
 broaden -n spec.bin 8 0.2 0.01 0.5
@@ -409,13 +406,15 @@ can differ from the raw weight for several independent reasons:
 - Gaussian weight can cross zero or extend beyond the mesh boundaries.
 - A nonzero accumulation point changes the logarithmic coordinates and mesh domain.
 - A loaded mesh may be too coarse or too narrow to resolve a kernel.
-- The final convolution passes use discrete quadrature, retain the endpoints, and do not divide by the sampled kernel area.
+- Fixed-width final convolution uses discrete quadrature and retains the endpoints.
+- Adaptive log-only output reports any elastic weight separately.
 - Filtering options intentionally remove raw spectral weight.
 
-Custom meshes must be ordered by increasing frequency for integration and final
-convolution. They should not contain exactly zero because the implemented
-log-Gaussian expression contains $1/|\omega|$; the generated geometric mesh
-never includes zero.
+Custom meshes must be ordered by increasing frequency for integration and
+final convolution. Keep zero out of a fixed-width hybrid mesh. Adaptive
+meshes accept zero and the default two-sided adaptive mesh includes it. At
+zero, the log-only continuum is zero and the linear pass evaluates the
+convolved continuum and elastic contribution.
 
 Verbose mode evaluates several individual kernels on the selected mesh and
 prints their trapezoidal areas. These are diagnostics only; the output is never

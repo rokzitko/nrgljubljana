@@ -28,6 +28,7 @@
 #include <common/version.hpp>
 
 #include "../common/diagnostics.hpp"
+#include "spectrum_file.hpp"
 
 using namespace std;
 
@@ -157,6 +158,12 @@ void load(int i) {
     filename = name;
   } else {
     filename = tostring(i) + "/" + name;
+  }
+  if (NRG::SpectrumFile::is_hdf5_path(filename)) {
+    buffers[i] = NRG::SpectrumFile::ordinary_columns(filename, 1 + nrcol, col);
+    if (!std::in_range<int>(buffers[i].size())) throw std::length_error("Spectrum is too large: " + filename);
+    sizes[i] = static_cast<int>(buffers[i].size()) / (1 + nrcol);
+    return;
   }
   ifstream f(filename.c_str(), ios::in | ios::binary);
   if (!f.good() || f.eof() || !f.is_open()) {

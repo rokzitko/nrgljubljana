@@ -46,6 +46,7 @@
 #include "seed_eigenvectors.hpp"
 #include "nrgchain.hpp"
 #include "workflow.hpp"
+#include "z_stencil.hpp"
 
 namespace {
 
@@ -391,6 +392,12 @@ struct SeedData {
   std::vector<SeedSubspace> subspaces;
   std::map<NRG::Invar, size_t> dimensions;
   std::map<NRG::Invar, NRG::Matrix_traits<double>> eigenvectors;
+  std::map<NRG::Invar, NRG::Matrix_traits<double>> derivatives;
+};
+
+struct SeedDerivativeEvaluators {
+  NRG::ZStencil stencil;
+  NRG::Spawn::MatrixEvaluator first, second;
 };
 
 struct MatrixElementData {
@@ -831,7 +838,7 @@ void write_matrix(std::ostream &out, const NRG::Matrix_traits<double> &matrix) {
 
 SeedData read_seed_data(DataTemplateReader &data_in, const size_t subspaces, NRG::Spawn::MatrixEvaluator &evaluator,
                         const std::filesystem::path &template_dir, const bool write_legacy_outputs,
-                        const std::filesystem::path &output_dir = ".") {
+                        const std::filesystem::path &output_dir = ".", SeedDerivativeEvaluators *derivatives = nullptr) {
   SeedData seed;
 
   for (size_t subspace = 0; subspace < subspaces; ++subspace) {
@@ -851,7 +858,8 @@ SeedData read_seed_data(DataTemplateReader &data_in, const size_t subspaces, NRG
     diag_stream >> keyword >> matrix_file;
     if (keyword != "DIAG" || matrix_file.empty()) throw std::runtime_error("Expected DIAG line for " + qn_name + ".");
 
-    auto matrix = evaluator.evaluate_matrix(read_text_file(resolve_template_file(template_dir, matrix_file)), matrix_file);
+    const auto recipe = read_text_file(resolve_template_file(template_dir, matrix_file));
+    auto matrix = evaluator.evaluate_matrix(recipe, matrix_file);
     if (matrix.rows() != static_cast<Eigen::Index>(expected_size) || matrix.cols() != static_cast<Eigen::Index>(expected_size))
       throw std::runtime_error("Matrix dimension mismatch for " + qn_name + ".");
 
@@ -860,8 +868,21 @@ SeedData read_seed_data(DataTemplateReader &data_in, const size_t subspaces, NRG
       save_text_matrix(output_dir / "ham", matrix);
     }
 
+    NRG::Matrix_traits<double> physical_derivative;
+    if (derivatives) {
+      const auto first = derivatives->first.evaluate_matrix(recipe, matrix_file);
+      const auto second = derivatives->second.evaluate_matrix(recipe, matrix_file);
+      if (first.rows() != matrix.rows() || first.cols() != matrix.cols() || second.rows() != matrix.rows() || second.cols() != matrix.cols())
+        throw std::invalid_argument("Neighboring twists changed the seed dimensions.");
+      const auto &stencil = derivatives->stencil;
+      physical_derivative = stencil.weight_first * (first - matrix) + stencil.weight_second * (second - matrix);
+    }
     auto raw = NRG::diagonalise_dsyev(matrix);
     NRG::Spawn::canonicalize_seed_eigenvectors(raw.vec);
+    if (derivatives) {
+      const NRG::Matrix_traits<double> rotated = raw.vec * physical_derivative * raw.vec.transpose();
+      seed.derivatives.emplace(qn, (rotated + rotated.transpose()) * 0.5);
+    }
     for (auto &value : raw.val) value *= seed.factor;
     if (!raw.val.empty()) seed.smallest = std::min(seed.smallest, raw.val.front());
 
@@ -1045,6 +1066,32 @@ NRG::Spawn::MatrixEvaluator make_matrix_evaluator(const ParamSections &sections,
   context.wilson = wilson;
   context.mixing = mixing;
   return NRG::Spawn::MatrixEvaluator(std::move(context));
+}
+
+void write_derivative_input(const std::filesystem::path &path, const std::filesystem::path &data, const NRG::Params &params,
+                            const SeedData &seed, size_t nmax, const NRG::ZStencil &stencil,
+                            const NRG::Tools::NrgChain::WilsonData &base, const NRG::Tools::NrgChain::WilsonData &first,
+                            const NRG::Tools::NrgChain::WilsonData &second) {
+  std::ostringstream out;
+  out << std::setprecision(17) << "NRGLJUBLJANA-DHDZ 1\n" << NRG::checkpoint_file_fingerprint(data.string()) << ' '
+      << params.z.value() << ' ' << params.Lambda.value() << ' ' << params.bandrescale.value() << ' ' << params.symtype.value()
+      << ' ' << params.channels << ' ' << nmax << "\nseed " << seed.derivatives.size() << '\n';
+  for (const auto &[sector, matrix] : seed.derivatives) {
+    out << sector << ' ' << matrix.rows() << '\n';
+    for (Eigen::Index i = 0; i < matrix.rows(); ++i)
+      for (Eigen::Index j = 0; j < matrix.cols(); ++j) out << matrix(i,j) << " 0\n";
+  }
+  out << "chain\n";
+  using Channel = NRG::Tools::NrgChain::WilsonChannel;
+  for (const auto table : {&Channel::xi, &Channel::zeta})
+    for (size_t ch = 0; ch < base.channels.size(); ++ch) {
+      out << nmax << '\n';
+      const auto &a = base.channels.at(ch).*table;
+      const auto &b = first.channels.at(ch).*table;
+      const auto &c = second.channels.at(ch).*table;
+      for (size_t n = 0; n <= nmax; ++n) out << stencil.derivative(a.at(n), b.at(n), c.at(n)) << '\n';
+    }
+  write_text_file_checked(path, out.str());
 }
 
 class ScopedCoutRedirect {
@@ -1239,6 +1286,8 @@ double run_full_instantiation(const Options &options, const std::optional<unsign
   auto params = make_instantiate_params(options.param_filename, staging_dir);
   const auto *mixing = supplied ? supplied->mixing : nullptr;
   const auto coefficient_channels = supplied ? supplied->data.channels.size() : 1;
+  if (params->adaptive_broadening && (supplied || !nrgchain || nrgchain->configuration.tables_load || params->tri == "cpp"))
+    throw std::invalid_argument("Adaptive instantiate requires directly generated scalar chains. Use nrginit for tri=cpp or supply dhdz.in.");
   if (resolved_nmax) {
     if (params->symtype.value() != "QS" || params->polarized || params->pol2x2 || params->substeps || params->floquet)
       throw std::invalid_argument("Workflow instantiate supports only real, unpolarized QS templates without pol2x2, "
@@ -1274,6 +1323,22 @@ double run_full_instantiation(const Options &options, const std::optional<unsign
   if (polarized) throw std::runtime_error("Spin-polarized coefficient tables are not supported in this instantiate slice.");
 
   auto evaluator = make_matrix_evaluator(sections, wilson, mixing);
+  NRG::Tools::NrgChain::WilsonData first_chain, second_chain;
+  std::optional<SeedDerivativeEvaluators> seed_derivatives;
+  if (params->adaptive_broadening) {
+    const auto stencil = NRG::ZStencil::choose(params->z, params->adaptive_dz);
+    const auto at_twist = [&](double z, const char *subdir) {
+      auto parameters = nrgchain->parameters;
+      parameters["z"] = fmt::format("{:.17g}", z);
+      const auto target = staging_dir / subdir;
+      std::filesystem::create_directory(target);
+      return NRG::Tools::NrgChain::calculate_from_params(parameters, nrgchain->configuration.mode, target);
+    };
+    first_chain = at_twist(stencil.first, "first_twist");
+    second_chain = at_twist(stencil.second, "second_twist");
+    seed_derivatives.emplace(SeedDerivativeEvaluators{stencil, make_matrix_evaluator(sections, first_chain),
+                                                       make_matrix_evaluator(sections, second_chain)});
+  }
 
   std::ostringstream data_buffer;
 
@@ -1285,7 +1350,8 @@ double run_full_instantiation(const Options &options, const std::optional<unsign
   initialize_template_symmetry(*params, header);
   data_buffer << header.channels << ' ' << nmax << ' ' << header.subspaces << '\n';
 
-  const auto seed = read_seed_data(data_in, header.subspaces, evaluator, template_dir, options.generate_temporaries, staging_dir);
+  const auto seed = read_seed_data(data_in, header.subspaces, evaluator, template_dir, options.generate_temporaries, staging_dir,
+                                   seed_derivatives ? &*seed_derivatives : nullptr);
   write_seed_energy_block(data_buffer, seed);
   const auto tail = process_template_tail(data_in, data_buffer, seed, evaluator, template_dir, params->channels * params->perchannel);
   if (tail.ground_energy != seed.ground_energy) throw std::runtime_error("Internal ground-energy mismatch while instantiating data.");
@@ -1297,6 +1363,11 @@ double run_full_instantiation(const Options &options, const std::optional<unsign
 
   const auto staged_data = staging_dir / "data";
   write_text_file_checked(staged_data, data_text);
+  if (seed_derivatives) {
+    const auto staged_derivative = staging_dir / "dhdz.in";
+    write_derivative_input(staged_derivative, staged_data, *params, seed, nmax, seed_derivatives->stencil, wilson, first_chain, second_chain);
+    publish_file(staged_derivative, data_destination.parent_path() / "dhdz.in");
+  }
   if (options.generate_temporaries) {
     register_full_legacy_artifacts(legacy_artifacts, staging_dir, seed);
     for (const auto &[destination, staged] : legacy_artifacts) publish_file(staged, destination);

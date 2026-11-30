@@ -149,6 +149,11 @@ If[DISCNMAX < 0,
   DISCNMAX = Nmax;
 ];
 
+If[AssociationQ[NRGAdaptiveProbe],
+  Nmax = NRGAdaptiveProbe["Nmax"];
+  DISCNMAX = NRGAdaptiveProbe["nrxi"];
+];
+
 MyPrint["DISCNMAX=", DISCNMAX];
 If[DISCNMAX < 0 || DISCNMAX >= 999, MyError["Error"] ];
 
@@ -157,6 +162,7 @@ If[DISCNMAX < 0 || DISCNMAX >= 999, MyError["Error"] ];
    be computed! *)
 mMAX = Max[{80, 2 DISCNMAX}]; (* **** WAS: DISCNMAX + 40 **** *)
 If[paramexists["mMAX"], mMAX = ToExpression @ param["mMAX"]];
+If[AssociationQ[NRGAdaptiveProbe], mMAX = NRGAdaptiveProbe["mMAX"]];
 MyVPrint[2,"mMAX=", mMAX];
 If[mMAX <= 0 || mMAX >= 999, MyError["Error."]];
 

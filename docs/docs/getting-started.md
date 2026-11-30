@@ -342,3 +342,17 @@ It is normal for `nrg` to report initializer-only keys such as `model`, `U`,
 `Gamma`, `band`, and `Nmax` under `Unused settings`. Review the list because a
 misspelled runtime key appears in the same place. The complete ownership and
 syntax rules are in the [parameter reference](parameter-reference.md).
+
+## Combining spectra from several z runs
+
+Set `savebins=true` to write unbroadened `.bin` spectra for fixed-width broadening. Put
+the individual runs in directories named `1` through `Nz` and pass the
+spectrum basename, number of runs, broadening parameter, and temperature to
+`broaden`. For example, `broaden spec_FDM_dens_A_d-A_d.bin 4 0.25 0.001`.
+This command can combine `.bin` files written before and after an upgrade.
+
+To compute z derivatives for adaptive broadening, set
+`adaptive_broadening=true` before running `nrginit` or `instantiate`.
+`savebins` then defaults to true, and spectra with z sensitivities use the
+same basename with an `.h5` extension. Follow the
+[adaptive broadening guide](adaptive-broadening.md) for complete examples.

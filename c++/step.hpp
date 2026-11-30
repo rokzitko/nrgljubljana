@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cstddef>
 #include <string>
+#include <map>
+#include <vector>
 #include <utility>
 #include "params.hpp"
 #include "numerics.hpp"
@@ -12,6 +14,8 @@
 #include <fmt/format.h>
 
 namespace NRG {
+
+using ShellEnergySlopes = std::map<Invar, std::vector<double>>;
 
 using std::string_literals::operator""s;
 
@@ -22,7 +26,10 @@ class Step {
    size_t ndxN = 0; // "index N", iteration step, used as an array index, ndxN >= 0
    const Params &P; // reference to parameters (beta, T)
    RUNTYPE runtype; // NRG vs. DM-NRG run
+   const ShellEnergySlopes *energy_slopes_ = nullptr;
  public:
+   void set_energy_slopes(const ShellEnergySlopes *slopes) noexcept { energy_slopes_ = slopes; }
+   [[nodiscard]] const ShellEnergySlopes *energy_slopes() const noexcept { return energy_slopes_; }
    void set(const int newN) noexcept {
      trueN = newN;
      ndxN = std::max(newN, 0);

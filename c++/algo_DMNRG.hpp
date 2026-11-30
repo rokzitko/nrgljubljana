@@ -31,40 +31,42 @@ class Algo_DMNRG : public Algo<S> {
  public:
    using Algo<S>::P;
    Algo_DMNRG(const std::string &name, const std::string &prefix, const gf_type gt, const Params &P) :
-     Algo<S>(P), spec(name, algoname, spec_fn(name, prefix, algoname), P), sign(gf_sign(gt)) {}
-   void begin(const Step &) override { cb = std::make_unique<CB>(P); }
+     Algo<S>(P), spec(name, algoname, spec_fn(name, prefix, algoname), P, true), sign(gf_sign(gt)) {}
+   void begin(const Step &step) override { cb = std::make_unique<CB>(P, step.energy_slopes() != nullptr); }
     void calc(const Step &step, const Eigen<S> &diagIp, const Eigen<S> &diagI1, const Matrix &op1, const Matrix &op2,
               t_coef factor, const Invar &Ip, const Invar &I1, const DensMatElements<S> &rho, [[maybe_unused]] const Stats<S> &stats) override
     {
-      const auto Emin = step.scale() * P.getEmin();
-      const auto Emax = step.scale() * P.getEmax();
-      const auto &rhoNIp = rho.at(Ip);
-      const auto &rhoNI1 = rho.at(I1);
-      const auto nrIpKept = diagIp.getnrkept();
-      const auto nrI1Kept = diagI1.getnrkept();
-      if (nrIpKept == 0 || nrI1Kept == 0) return;
+      with_transition_slots<S>(step, Ip, I1, [&](auto locate) {
+        const auto Emin = step.scale() * P.getEmin();
+        const auto Emax = step.scale() * P.getEmax();
+        const auto &rhoNIp = rho.at(Ip);
+        const auto &rhoNI1 = rho.at(I1);
+        const auto nrIpKept = diagIp.getnrkept();
+        const auto nrI1Kept = diagI1.getnrkept();
+        if (nrIpKept == 0 || nrI1Kept == 0) return;
 
-      const auto op2_kept = submatrix_const(op2, {0, nrI1Kept}, {0, nrIpKept});
-      const auto op1_kept = submatrix_const(op1, {0, nrI1Kept}, {0, nrIpKept});
-      const auto rhoNIp_kept = submatrix_const(rhoNIp, {0, nrIpKept}, {0, nrIpKept});
-      const auto rhoNI1_kept = submatrix_const(rhoNI1, {0, nrI1Kept}, {0, nrI1Kept});
-      Matrix sumA(nrI1Kept, nrIpKept);
-      gemm_rowmajor<S>(S(1), op2_kept, GemmTranspose::none, rhoNIp_kept, GemmTranspose::transpose, S(0), sumA);
-      Matrix op1_conj(nrI1Kept, nrIpKept);
-      for (const auto i : range0(nrI1Kept))
-        for (const auto j : range0(nrIpKept))
-          op1_conj(i, j) = conj_me(op1_kept(i, j));
-      Matrix sumB(nrI1Kept, nrIpKept);
-      gemm_nn<S>(S(1), rhoNI1_kept, op1_conj, S(0), sumB);
+        const auto op2_kept = submatrix_const(op2, {0, nrI1Kept}, {0, nrIpKept});
+        const auto op1_kept = submatrix_const(op1, {0, nrI1Kept}, {0, nrIpKept});
+        const auto rhoNIp_kept = submatrix_const(rhoNIp, {0, nrIpKept}, {0, nrIpKept});
+        const auto rhoNI1_kept = submatrix_const(rhoNI1, {0, nrI1Kept}, {0, nrI1Kept});
+        Matrix sumA(nrI1Kept, nrIpKept);
+        gemm_rowmajor<S>(S(1), op2_kept, GemmTranspose::none, rhoNIp_kept, GemmTranspose::transpose, S(0), sumA);
+        Matrix op1_conj(nrI1Kept, nrIpKept);
+        for (const auto i : range0(nrI1Kept))
+          for (const auto j : range0(nrIpKept))
+            op1_conj(i, j) = conj_me(op1_kept(i, j));
+        Matrix sumB(nrI1Kept, nrIpKept);
+        gemm_nn<S>(S(1), rhoNI1_kept, op1_conj, S(0), sumB);
 
-      for (const auto rj: diagI1.kept())
-        for (const auto rm: diagIp.kept()) {
-          const auto energy = diagI1.values.abs_zero(rj) - diagIp.values.abs_zero(rm);
-          if (std::abs(energy) < Emin || std::abs(energy) > Emax) continue;
-          const auto weightA = sumA(rj, rm) * conj_me(op1_kept(rj, rm));
-          const auto weightB = sumB(rj, rm) * op2_kept(rj, rm);
-          cb->add(std::make_pair(energy, weightA + (-sign) * weightB), factor);
-        }
+        for (const auto rj: diagI1.kept())
+          for (const auto rm: diagIp.kept()) {
+            const auto energy = diagI1.values.abs_zero(rj) - diagIp.values.abs_zero(rm);
+            if (std::abs(energy) < Emin || std::abs(energy) > Emax) continue;
+            const auto weightA = sumA(rj, rm) * conj_me(op1_kept(rj, rm));
+            const auto weightB = sumB(rj, rm) * op2_kept(rj, rm);
+            cb->add(locate(*cb, energy, rm, rj), weightA + (-sign) * weightB, factor);
+          }
+      });
     }
     void end([[maybe_unused]] const Step &step) override {
       spec.mergeNN2(*cb.get(), step);

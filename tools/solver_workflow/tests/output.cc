@@ -79,7 +79,8 @@ void stored_outputs(const fs::path &tests) {
           const auto flow = read_energy_flow(text);
           check(flow.size() == empty_lines(text), where + ": one step per empty line");
           flows++;
-        } else if (const auto dens = name.find("_dens_"); dens != std::string::npos && (name.ends_with(".dat") || name.ends_with(".bin"))) {
+        } else if (const auto dens = name.find("_dens_");
+                   dens != std::string::npos && (name.ends_with(".dat") || name.ends_with(".bin") || name.ends_with(".h5"))) {
           // <prefix>_<algorithm>_dens_<correlator>[-u|-d].<extension>
           const auto head      = name.substr(0, dens);
           const auto underline = head.find('_');

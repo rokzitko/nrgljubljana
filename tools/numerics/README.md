@@ -109,7 +109,9 @@ Nonfinite numerical outputs are rejected. The library does not print, exit,
 read environment worker settings, launch subprocesses, parse CLI arguments, or
 change the working directory. **`load_spectrum_bins` and `broaden_files` are the
 explicit exceptions to the no-file-I/O contract:** they only read the named
-binary inputs. All other entry points, including `broaden`, work in memory.
+spectral inputs. The full build accepts versioned HDF5 ordinary bins and native
+binary inputs. Enable HDF5 reads in a standalone build with
+`-DNRGLJUBLJANA_NUMERICS_ENABLE_HDF5=ON`. All other entry points, including `broaden`, work in memory.
 
 GSL operations use the shared `NRG::Tools::GslErrorHandlerGuard`, which restores
 the previous process-global handler on success and exceptions, including the

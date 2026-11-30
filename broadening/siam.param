@@ -1,0 +1,25 @@
+[param]
+model=SIAM
+variant=MAGFIELDEPS
+symtype=QSZ
+band=flat
+discretization=Z
+tri=rkpw
+Lambda=2.5
+z=1
+T=1e-5
+Tmin_ratio=0.01
+keep=256
+bins=2000
+ops=A_d n_d
+specd=A_d-A_d-u A_d-A_d-d
+fdm=true
+fdmexpv=true
+broaden=false
+adaptive_broadening=true
+
+[extra]
+eps=-0.079
+Gamma=0.0052
+U=0.1
+B=0

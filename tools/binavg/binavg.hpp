@@ -21,6 +21,8 @@
 #include <unistd.h> // getopt
 
 #include "../common/diagnostics.hpp"
+#include "spectrum_file.hpp"
+#include "spectrum_names.hpp"
 
 namespace NRG::BinAvg {
 
@@ -106,8 +108,8 @@ class BinAvg {
       report.value("input_columns", 1 + nrcol);
       report.value("weight_column", col + 1);
       report.value("averaging_mode", "equal_weight_1_over_Nz");
-      report.value("output_file", one ? "spec.bin" : name);
-      report.value("output_mode", "native_binary_pairs");
+      report.value("output_file", output_filename());
+      report.value("output_mode", write_ordinary_spectra_as_hdf5 ? "hdf5" : "native_binary_pairs");
       report.write(std::cerr);
     }
    
@@ -115,6 +117,12 @@ class BinAvg {
    void load(const int i) {
      // i-th z-value defines the name of the directory where the results of the NRG calculation are contained.
      std::string filename = one && Nz == 1 ? name : tostring(i) + "/" + name;
+     if (SpectrumFile::is_hdf5_path(filename)) {
+       buffers[i] = SpectrumFile::ordinary_columns(filename, 1 + nrcol, col);
+       if (!std::in_range<int>(buffers[i].size())) throw std::length_error("Spectrum is too large: " + filename);
+       sizes[i] = static_cast<int>(buffers[i].size()) / (1 + nrcol);
+       return;
+     }
      std::ifstream f(filename.c_str(), std::ios::in | std::ios::binary);
      if (!f.good() || f.eof() || !f.is_open()) {
        std::cerr << "Error opening file " << filename << std::endl;
@@ -190,25 +198,44 @@ class BinAvg {
      assert(vfreq.size() == nr_spec && vspec.size() == nr_spec);
    }
 
-   // Save a map of (double,double) pairs to a BINARY file.
-   void save_binary(const std::string filename, const vec &x, const vec &y, const int SAVE_PREC = 18) {
-      if (verbose) { std::cerr << "Saving " << filename << std::endl; }
-     std::ofstream F(filename.c_str(), std::ios::out | std::ios::binary);
-     if (!F) {
+   [[nodiscard]] std::string output_filename() const {
+     if (one) return std::string("spec") + spectrum_file_extension();
+     if (write_ordinary_spectra_as_hdf5 || SpectrumFile::is_hdf5_path(name))
+       return std::filesystem::path(name).replace_extension(spectrum_file_extension()).string();
+     return name;
+   }
+
+   void save_native_bins(const std::string &filename) const {
+     std::ofstream out(filename, std::ios::out | std::ios::binary);
+     if (!out) {
        std::cerr << "Failed to open " << filename << " for writing." << std::endl;
        std::exit(1);
      }
-     F << std::setprecision(SAVE_PREC);
-     assert(x.size() == y.size());
-     unsigned int nr = x.size();
-     for (unsigned int i = 0; i < nr; i++) {
-       const double vx = x[i];
-       F.write((char *)&vx, sizeof(double));
-       const double vy = y[i];
-       F.write((char *)&vy, sizeof(double));
+     for (size_t i = 0; i < vfreq.size(); ++i) {
+       out.write(reinterpret_cast<const char *>(&vfreq[i]), sizeof(double));
+       out.write(reinterpret_cast<const char *>(&vspec[i]), sizeof(double));
      }
    }
-   
+
+   void save_hdf5_bins(const std::string &filename) const {
+     SpectrumFile::Spectrum spectrum;
+     spectrum.name = std::filesystem::path(filename).stem().string();
+     spectrum.averaged_runs = Nz;
+     spectrum.bins.reserve(2 * vfreq.size());
+     for (size_t i = 0; i < vfreq.size(); ++i) {
+       spectrum.bins.push_back(vfreq[i]);
+       spectrum.bins.push_back(vspec[i]);
+     }
+     SpectrumFile::write(filename, spectrum);
+   }
+
+   void save() const {
+     const auto filename = output_filename();
+     if (verbose) std::cerr << "Saving " << filename << std::endl;
+     if constexpr (write_ordinary_spectra_as_hdf5) save_hdf5_bins(filename);
+     else save_native_bins(filename);
+   }
+
  public:
     BinAvg(int argc, char *argv[]) {
       cmd_line(argc, argv);
@@ -217,7 +244,7 @@ class BinAvg {
    void calc() {
      read_files();
      merge();
-     save_binary(one ? "spec.bin" : name, vfreq, vspec);
+     save();
    }
 };
 

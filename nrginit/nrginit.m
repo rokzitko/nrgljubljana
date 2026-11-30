@@ -54,8 +54,26 @@ If[parse["param"] == $Failed,
 ];
 PARSED=True;
 
+NRGAdaptive = paramdefaultbool["adaptive_broadening", False];
+If[NRGAdaptive && !paramdefaultbool["savebins", True],
+  Print["adaptive_broadening=true requires savebins=true; omit savebins to use the adaptive default."];
+  Exit[1];
+];
+If[AssociationQ[NRGAdaptiveProbe],
+  data["param"]["z"] = "! " <> ToString[NRGAdaptiveProbe["z"], InputForm];
+  If[!paramexists["z"], AppendTo[listkeywords["param"], "z"]];
+];
+
 Get["initial.m", Path->PACKAGEPATH];
 
-makedata["data"];
+If[NRGAdaptive && Check[Get[FileNameJoin[{NRGDIR, "adaptive.m"}]], $Failed] === $Failed,
+  Print["Cannot load the adaptive initializer."]; Exit[1];
+];
+If[AssociationQ[NRGAdaptiveProbe],
+  prepareSeedHamiltonian[];
+  Put[adaptiveSnapshot[], NRGAdaptiveProbe["output"]];
+  Exit[0],
+  makedata["data"]
+];
 
 Print["Success!"];

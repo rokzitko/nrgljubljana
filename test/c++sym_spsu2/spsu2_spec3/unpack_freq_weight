@@ -1,18 +1,26 @@
 #!/usr/bin/env perl
 
-$fn = shift;
-if (!defined $fn) { $fn = "spec_FDM_dens_A_f-A_f.bin"; }
+use strict;
+use warnings;
+use File::Temp qw(tempfile);
 
-open (F, "<$fn") or die;
-binmode F;
-
-$d = '';
+my $fn = shift // "spec_FDM_dens_A_f-A_f.bin";
+my $input;
+if ($fn =~ /\.h5\z/) {
+    ($input, my $tmp) = tempfile(UNLINK => 1);
+    open my $dump, '-|', 'h5dump', '-d', '/bins', '-b', 'NATIVE', '-o', $tmp, $fn or die "h5dump: $!";
+    1 while <$dump>;
+    close $dump or die "Cannot read /bins from $fn";
+    seek $input, 0, 0 or die "$tmp: $!";
+} else {
+    open $input, '<', $fn or die "$fn: $!";
+}
+binmode $input;
 
 while (1) {
-    my $success = read F, $d, 16, length($d);
-    die $! if not defined $success;
-    last if not $success;
-    @x = unpack("d*", $d);
-    print "@x\n";
-    $d= '';
+    my $n = read $input, my $row, 16;
+    die "$fn: $!" unless defined $n;
+    last if $n == 0;
+    die "Incomplete spectrum row in $fn" unless $n == 16;
+    print join(' ', unpack('d*', $row)), "\n";
 }

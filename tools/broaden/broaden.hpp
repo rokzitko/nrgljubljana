@@ -38,6 +38,7 @@
 #include <range/v3/all.hpp>
 
 #include "broadening_core.hpp"
+#include "adaptive.hpp"
 #include "misc.hpp"
 #include "basicio.hpp"
 
@@ -179,6 +180,9 @@ class Broaden {
     bool omega0_ratio_defaulted = false;
    double accumulation = 0.0;     // accumpulation point for the mesh
    bool one            = false;   // For Nz=1, no subdir.
+    bool fixed_width    = false;
+    bool ratio_given    = false;
+    std::optional<AdaptiveSpectrum> adaptive;
    bool normalization  = false;   // What cross-over function to use?
    double filterlow    = 0.0;     // filter all input data points with |omega|<filterlow
    double filterhigh   = DBL_MAX; // filter all input data points with |omega|>filterhigh
@@ -227,6 +231,7 @@ class Broaden {
      F << " -2 -- use the 2nd column for weight values (complex spectra)" << std::endl;
      F << " -3 -- use the 3rd column for weight values (complex spectra)" << std::endl;
      F << " -n -- normalization-conserving broadening kernel" << std::endl;
+      F << " --fixed-width -- use ordinary bins from an adaptive HDF5 spectrum" << std::endl;
      F << " -s -- compute weighted integrals for testing sum-rules" << std::endl;
      F << " -c -- compute cumulative spectrum" << std::endl;
      F << " -g -- Gaussian broadening (width alpha)" << std::endl;
@@ -262,6 +267,7 @@ class Broaden {
      }
      static const option long_options[] = {
        {"jobs", required_argument, nullptr, 'j'},
+       {"fixed-width", no_argument, nullptr, 256},
        {nullptr, 0, nullptr, 0}
      };
      std::optional<size_t> requested_jobs;
@@ -275,6 +281,7 @@ class Broaden {
          verbose = true;
          break;
        case 'j': requested_jobs = NRG::Tools::parse_positive_size(optarg, "Worker count"); break;
+       case 256: fixed_width = true; break;
         case 'm':
           broaden_min = atof(optarg);
           break;
@@ -283,6 +290,7 @@ class Broaden {
           break;
         case 'r':
           broaden_ratio = atof(optarg);
+          ratio_given = true;
           break;
        case 'o': one = true; break;
        case '2':
@@ -352,6 +360,7 @@ class Broaden {
      }
 
     auto kernel_mode_name() const {
+      if (adaptive) return "adaptive_log_gaussian";
       return gaussian ? "gaussian" : normalization ? "hybrid_peak_frequency" : "hybrid_output_frequency";
     }
 
@@ -360,6 +369,8 @@ class Broaden {
         mesh = load_mesh(mesh_filename, verbose);
       } else {
         mesh = make_mesh(broaden_min, broaden_max, broaden_ratio, accumulation, meshpositive, meshnegative);
+        if (adaptive && meshpositive && meshnegative)
+          mesh.insert(std::lower_bound(mesh.begin(), mesh.end(), 0.0), 0.0);
       }
       if (mesh.empty()) throw std::runtime_error("Output mesh is empty.");
     }
@@ -461,8 +472,23 @@ class Broaden {
    // Load all the input data.
    void read_files() {
      buffers.resize(Nz+1);
+     const bool hdf5 = SpectrumFile::is_hdf5_path(name);
      for (auto i = 1; i <= Nz; i++) {
-       buffers[i] = load(one && Nz == 1 ? name : tostring(i) + "/" + name, nrcol, verbose);
+       const auto path = one && Nz == 1 ? name : tostring(i) + "/" + name;
+       if (hdf5) {
+         auto input = SpectrumFile::read(path, !fixed_width);
+         const bool use_adaptive = input.adaptive && !fixed_width;
+         if (i == 1 && use_adaptive) adaptive.emplace();
+         if (use_adaptive != adaptive.has_value())
+           throw std::invalid_argument("Mixed adaptive and ordinary spectra. Use --fixed-width to use ordinary bins in all runs.");
+         if (adaptive) {
+           adaptive->add(input, path, col);
+           continue;
+         }
+         buffers[i] = SpectrumFile::ordinary_columns(std::move(input), path, 1 + nrcol, col);
+       } else {
+         buffers[i] = load(path, nrcol, verbose);
+       }
        if (verbose) check_buffer_normalisation(buffers[i], col);
      }
    }
@@ -569,18 +595,49 @@ class Broaden {
       std::cout << "broaden - finite-temperature broadening tool" << std::endl;
       cmd_line(argc, argv);
     }
+
+   void prepare_adaptive() {
+     if (gaussian || accumulation != 0.0 || !omega0_ratio_defaulted || (finalgaussian && finalderfd))
+       throw std::invalid_argument("Adaptive broadening uses a logarithmic kernel and at most one of -x or -f, without omega0_ratio or -a.");
+     adaptive->prepare(alpha, T, filterlow, filterhigh, keeppositive, keepnegative, vfreq, vspec);
+     nr_spec = vfreq.size();
+     if (!ratio_given && mesh_filename.empty()) broaden_ratio = adaptive->mesh_ratio();
+   }
+
+   void evaluate_adaptive() {
+     for (size_t i = 0; i < mesh.size(); ++i)
+       if (!std::isfinite(mesh[i]) || (i != 0 && !(mesh[i] > mesh[i-1])))
+         throw std::invalid_argument("Adaptive broadening mesh must be finite and strictly increasing.");
+     const std::string elastic_filename = "spec.elastic.dat";
+     if (finalgaussian || finalderfd) {
+       const auto sigma = (finalgaussian ? ggamma : dgamma) * T;
+       a = adaptive->convolve(mesh, sigma, finalgaussian, jobs);
+       std::filesystem::remove(elastic_filename);
+     } else {
+       a = adaptive->evaluate(mesh, jobs);
+       save(elastic_filename, vec{0.0}, vec{adaptive->elastic_weight()}, verbose);
+     }
+     for (const auto value : a)
+       if (!std::isfinite(value)) throw std::overflow_error("Nonfinite adaptive broadened density.");
+   }
     void calc() {
       read_files();
-      merge();
-      filter();
+      if (adaptive) prepare_adaptive();
+      else {
+        merge();
+        filter();
+      }
       if (sumrules) integrals_for_sumrules();
       resolve_mesh();
       actual_workers = std::min(jobs, mesh.size());
       if (verbose) report_configuration();
-      if (verbose) check_normalizations(mesh);
-      a = broaden(mesh);
-     if (finalgaussian) convolve(mesh, a, ggamma * T, jobs, gaussian_kernel);
-     if (finalderfd) convolve(mesh, a, dgamma * T, jobs, derfd_kernel);
+      if (adaptive) evaluate_adaptive();
+      else {
+        if (verbose) check_normalizations(mesh);
+        a = broaden(mesh);
+        if (finalgaussian) convolve(mesh, a, ggamma * T, jobs, gaussian_kernel);
+        if (finalderfd) convolve(mesh, a, dgamma * T, jobs, derfd_kernel);
+      }
      std::cout << "Estimated weight (trapezoidal rule)=" << trapez(mesh, a) << std::endl;
      save(output_filename, mesh, a, verbose);
      if (cumulative) {

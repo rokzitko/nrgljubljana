@@ -552,10 +552,14 @@ STATES
 
     write_file("$strict_actual/custom", "1\n");
     write_file("$strict_actual/raw.h5", "not really hdf5\n");
+    write_file("$strict_actual/spec_FDM_dens_x-x.h5", "stale spectrum\n");
+    write_file("$strict_actual/dhdz-states.dat", "stale energy slopes\n");
     ($status) = run_command($strict_actual, $^X, $clean);
     is($status, 0, 'physical output cleanup succeeds');
     ok(!-e "$strict_actual/td" && !-e "$strict_actual/custom" && !-e "$strict_actual/raw.h5" && !-e "$strict_actual/DONE",
        'physical outputs and completion marker are removed');
+    ok(!-e "$strict_actual/spec_FDM_dens_x-x.h5" && !-e "$strict_actual/dhdz-states.dat",
+       'adaptive diagnostics and HDF5 spectra are removed');
     is(read_file("$strict_actual/data"), "1\n", 'generated input is preserved by cleanup');
     is(read_file("$strict_actual/param"), "control\n", 'parameter file is preserved by cleanup');
 

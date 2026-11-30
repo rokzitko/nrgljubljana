@@ -124,7 +124,10 @@ void run(const fs::path &model, const fs::path &path, bool dense, double bandres
   std::vector<double> mesh{-1.0, -0.6, -0.2, -0.05, 0.05, 0.2, 0.6, 1.0};
   const NRG::Numerics::BroadeningOptions broadening{.alpha = 0.2, .temperature = 0.12,
       .final_gaussian_gamma = std::nullopt, .final_derfd_gamma = std::nullopt};
+  const auto stale = path / (spectrum_file_name("specd", "A_d1-A_d1", "FDM") + ".h5");
+  check(bool(std::ofstream(stale) << "stale spectrum\n"), "could not stage competing spectrum");
   const auto fdm = collect_fdm({path.string()}, operators, mesh, broadening);
+  fs::remove(stale);
   for (const auto value : fdm.self_energy) close(value, 0., 1e-14, "U=0 matrix self-energy");
 
   auto thermal = broadening;

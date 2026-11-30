@@ -57,7 +57,7 @@ inline auto to_lower(std::string value) {
 inline constexpr std::uint64_t checkpoint_fingerprint_offset_basis = 14695981039346656037ULL;
 inline constexpr std::uint64_t checkpoint_fingerprint_prime = 1099511628211ULL;
 
-// Only input files are fingerprinted, and only for resumable runs.
+// FNV-1a fingerprint of an input file, used by checkpoints and derivative data.
 inline std::uint64_t checkpoint_file_fingerprint(const std::string &filename) {
   auto fingerprint = checkpoint_fingerprint_offset_basis;
   auto input = safe_open_for_reading(filename, true);
@@ -125,6 +125,7 @@ class param : public parambase {
    // This line enables to access parameters using an object as a rvalue
    [[nodiscard]] inline operator const T &() const noexcept { return data; }
    [[nodiscard]] inline T value() const noexcept { return data; }
+   [[nodiscard]] bool supplied() const noexcept { return !is_default; }
    void set_str(const std::string &new_value) override { // used in parser
      data       = from_string<T>(new_value);
      is_default = false;
@@ -413,6 +414,8 @@ class Params {
   // ********************
   // Binning & broadening
 
+  param<bool> adaptive_broadening{"adaptive_broadening", "Track z derivatives for adaptive spectral broadening", "false", all};
+  param<double> adaptive_dz{"adaptive_dz", "Initializer step for differentiating in z", "0.0001", all};
   param<bool> savebins{"savebins", "Save binned (unbroadened) data", "false", all}; // N
   param<bool> broaden{"broaden", "Enable broadening of spectra", "true", all};      // N
 
@@ -679,6 +682,10 @@ class Params {
     if (!resume) return;
     checkpoint_param_fingerprint = checkpoint_file_fingerprint(param_filename);
     checkpoint_data_fingerprint = checkpoint_file_fingerprint(data_filename);
+    if (adaptive_broadening) {
+      checkpoint_data_fingerprint ^= checkpoint_file_fingerprint("dhdz.in");
+      checkpoint_data_fingerprint *= checkpoint_fingerprint_prime;
+    }
     checkpoint_generations.assign(Nmax, boost::uuids::uuid{});
   }
 
@@ -732,6 +739,15 @@ class Params {
   [[nodiscard]] bool remove_consumed_files() const noexcept { return removefiles && !resume; }
 
   void validate() {
+    if (adaptive_broadening) {
+      if (savebins.supplied() && !savebins)
+        throw std::invalid_argument("adaptive_broadening=true requires savebins=true; omit savebins to use the adaptive default.");
+      savebins = true;
+      if (!std::isfinite(z.value()) || z <= 0.0 || z > 1.0)
+        throw std::invalid_argument("Adaptive broadening requires 0 < z <= 1.");
+      if (Ninit != size_t(0) || substeps || polarized || pol2x2 || rungs || floquet || accumulation != 0.0)
+        throw std::invalid_argument("Adaptive broadening requires a site-zero seed, normal scalar Wilson chains, and accumulation=0.");
+    }
     floquet_omega_value.reset();
     floquet_mode_bounds_value.reset();
     if (floquet) {

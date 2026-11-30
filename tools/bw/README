@@ -47,7 +47,7 @@ Positional arguments:
 
 | Argument | Meaning |
 | --- | --- |
-| `name` | Basename of the `name_dens_z*.bin` unbroadened spectral files produced by `nrg` (`savebins=true`). |
+| `name` | Basename of the unbroadened spectral files produced by `nrg` with `savebins=true`. Accepts `.bin` weights and the ordinary bins from `.h5`. |
 | `b0` | Asymptotic broadening width used away from sharp features; must be positive. |
 | `Nz` | Number of `z` values to combine (`z`-averaging), 1 or more. |
 
@@ -67,7 +67,7 @@ Options:
 | `-s` | Save intermediate `a(omega)` and `b(omega)` from every iteration, not just the last. |
 | `-S` | Save additional intermediate quantities (integrated spectral weight, etc.). |
 | `-d DYN_MESH` | If positive, dynamically refine the frequency mesh near sharp features rather than using a fixed geometric mesh. |
-| `-o` | Single-`z` mode: read `name_dens.bin` directly with no per-`z` subdirectory. |
+| `-o` | In single-`z` mode, read `name` directly from the current directory. |
 
 ## Notes
 

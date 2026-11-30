@@ -48,6 +48,7 @@
 #include "diag_serial.hpp"
 #include "h5.hpp"
 #include "io.hpp"
+#include "z_derivative.hpp"
 
 #include <fmt/format.h>
 #include <fmt/color.h>
@@ -368,13 +369,15 @@ void after_diag(const Step &step, Operators<S> &operators, Stats<S> &stats, Diag
 // Perform one iteration step
 template<scalar S>
 auto iterate(const Step &step, Operators<S> &operators, const Coef<S> &coef, Stats<S> &stats, const DiagInfo<S> &diagprev,
-             Output<S> &output, ThermoStore<S> &store, BackiterStore &store_all, Oprecalc<S> &oprecalc, const Symmetry<S> &Sym, DiagEngine<S> *eng, MemTime &mt, Params &P) {
+             Output<S> &output, ThermoStore<S> &store, BackiterStore &store_all, Oprecalc<S> &oprecalc, const Symmetry<S> &Sym,
+             DiagEngine<S> *eng, MemTime &mt, Params &P, ZDerivative<S> *z_derivative = nullptr) {
   SubspaceStructure substruct{diagprev, Sym};
   TaskList tasklist{substruct, !P.silent}; // verbose = !P.silent
   if (P.h5raw && (P.h5all || (P.h5last && step.last())) && P.h5struct)
     substruct.h5save(*output.h5raw, std::to_string(step.ndx()+1) + "/structure");
   std::optional<DiagInfo<S>> all_values; // all eigenvalues, with partial diagonalisation
   auto diag = do_diag(step, operators, coef, stats, diagprev, output, tasklist, substruct, oprecalc, Sym, eng, mt, P, all_values);
+  if (z_derivative && step.nrg()) z_derivative->propagate(step, operators.opch, substruct, Sym, diag);
   after_diag(step, operators, stats, diag, output, substruct, store, store_all, oprecalc, Sym, mt, P, all_values ? &*all_values : nullptr);
   operators.trim_matrices(diag);
   diag.clear_eigenvectors();
@@ -397,9 +400,12 @@ void docalc0(Step &step, const Operators<S> &operators, const DiagInfo<S> &diag0
 
 template<scalar S>
 auto nrg_loop(Step &step, Operators<S> &operators, const Coef<S> &coef, Stats<S> &stats, DiagInfo<S> diag,
-              Output<S> &output, ThermoStore<S> &store, BackiterStore &store_all, Oprecalc<S> &oprecalc, const Symmetry<S> &Sym, DiagEngine<S> *eng, MemTime &mt, Params &P) {
-  for (step.init(); !step.end(); step.next())
-    diag = iterate(step, operators, coef, stats, diag, output, store, store_all, oprecalc, Sym, eng, mt, P);
+              Output<S> &output, ThermoStore<S> &store, BackiterStore &store_all, Oprecalc<S> &oprecalc, const Symmetry<S> &Sym,
+              DiagEngine<S> *eng, MemTime &mt, Params &P, ZDerivative<S> *z_derivative = nullptr) {
+  for (step.init(); !step.end(); step.next()) {
+    if (z_derivative && step.dmnrg()) step.set_energy_slopes(&z_derivative->slopes(step.ndx()));
+    diag = iterate(step, operators, coef, stats, diag, output, store, store_all, oprecalc, Sym, eng, mt, P, z_derivative);
+  }
   if (step.nrg() && !P.silent) Sym.report_coefficients();
   step.set(step.lastndx());
   return diag;

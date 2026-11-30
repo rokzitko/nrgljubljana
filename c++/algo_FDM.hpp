@@ -66,34 +66,36 @@ class Algo_FDMls : virtual public Algo<S> {
   public:
      using Algo<S>::P;
     Algo_FDMls(const std::string &name, const std::string &prefix, const gf_type gt, const Params &P, const bool save = true)
-      : Algo<S>(P), spec(name, algoname, spec_fn(name, prefix, algoname, save), P), sign(gf_sign(gt)), should_save(save) {}
-   void begin(const Step &) override { cb = std::make_unique<CB>(P); }
+      : Algo<S>(P), spec(name, algoname, spec_fn(name, prefix, algoname, save), P, save), sign(gf_sign(gt)), should_save(save) {}
+   void begin(const Step &step) override { cb = std::make_unique<CB>(P, step.energy_slopes() != nullptr); }
    void calc(const Step &step, const Eigen<S> &diagIi, const Eigen<S> &diagIj, const Matrix &op1, const Matrix &op2,
-             t_coef factor, const Invar &, const Invar &Ij, const DensMatElements<S> &rhoFDM,
+             t_coef factor, const Invar &Ii, const Invar &Ij, const DensMatElements<S> &rhoFDM,
              const Stats<S> &stats) override
     {
-      const auto wnf     = stats.wnfactor[step.ndx()];
-      const auto T       = P.T.value();
-      const auto rho_op2 = detail::fdm_rho_times_op(rhoFDM, Ij, op2, diagIj, diagIi);
-      const auto ki = diagIi.Krange().size();
-      const auto absGi   = diagIi.values.all_abs_G() | ranges::to_vector;
-      const auto absGj   = diagIj.values.all_abs_G() | ranges::to_vector;
-      const auto boltzGj = absGj | ranges::views::transform([T](const auto E) { return std::exp(-E / T); }) | ranges::to_vector;
-      const auto add_exp_weight = [this, &absGi, &absGj, &boltzGj, &op1, &op2, factor, weight_scale = (-sign) * wnf](const auto i, const auto j) {
-        cb->add(std::make_pair(absGj[j] - absGi[i], conj_me(op1(j, i)) * op2(j, i) * weight_scale * boltzGj[j]), factor);
-      };
-      const auto add_rho_weight = [this, &absGi, &absGj, &op1, &rho_op2, factor, ki, sign_ = sign](const auto i, const auto j) {
-        cb->add(std::make_pair(absGj[j] - absGi[i], conj_me(op1(j, i)) * rho_op2(j, i - ki) * (-sign_)), factor);
-      };
-      for (const auto j : diagIj.Drange())
-        for (const auto i : diagIi.Drange())
-          add_exp_weight(i, j);
-      for (const auto j : diagIj.Krange())
-        for (const auto i : diagIi.Drange())
-          add_rho_weight(i, j);
-      for (const auto j : diagIj.Drange())
-        for (const auto i : diagIi.Krange())
-          add_exp_weight(i, j);
+      with_transition_slots<S>(step, Ii, Ij, [&](auto locate) {
+        const auto wnf     = stats.wnfactor[step.ndx()];
+        const auto T       = P.T.value();
+        const auto rho_op2 = detail::fdm_rho_times_op(rhoFDM, Ij, op2, diagIj, diagIi);
+        const auto ki = diagIi.Krange().size();
+        const auto absGi   = diagIi.values.all_abs_G() | ranges::to_vector;
+        const auto absGj   = diagIj.values.all_abs_G() | ranges::to_vector;
+        const auto boltzGj = absGj | ranges::views::transform([T](const auto E) { return std::exp(-E / T); }) | ranges::to_vector;
+        const auto add_exp_weight = [this, &locate, &absGi, &absGj, &boltzGj, &op1, &op2, factor, weight_scale = (-sign) * wnf](const auto i, const auto j) {
+          cb->add(locate(*cb, absGj[j] - absGi[i], i, j), conj_me(op1(j, i)) * op2(j, i) * weight_scale * boltzGj[j], factor);
+        };
+        const auto add_rho_weight = [this, &locate, &absGi, &absGj, &op1, &rho_op2, factor, ki, sign_ = sign](const auto i, const auto j) {
+          cb->add(locate(*cb, absGj[j] - absGi[i], i, j), conj_me(op1(j, i)) * rho_op2(j, i - ki) * (-sign_), factor);
+        };
+        for (const auto j : diagIj.Drange())
+          for (const auto i : diagIi.Drange())
+            add_exp_weight(i, j);
+        for (const auto j : diagIj.Krange())
+          for (const auto i : diagIi.Drange())
+            add_rho_weight(i, j);
+        for (const auto j : diagIj.Drange())
+          for (const auto i : diagIi.Krange())
+            add_exp_weight(i, j);
+      });
     }
     void end([[maybe_unused]] const Step &step) override {
       spec.mergeCFS(*cb.get());
@@ -115,34 +117,36 @@ class Algo_FDMgt : virtual public Algo<S> {
   public:
     using Algo<S>::P;
     Algo_FDMgt(const std::string &name, const std::string &prefix, const gf_type, const Params &P, const bool save = true)
-      : Algo<S>(P), spec(name, algoname, spec_fn(name, prefix, algoname, save), P), should_save(save) {}
-   void begin(const Step &) override { cb = std::make_unique<CB>(P); }
+      : Algo<S>(P), spec(name, algoname, spec_fn(name, prefix, algoname, save), P, save), should_save(save) {}
+   void begin(const Step &step) override { cb = std::make_unique<CB>(P, step.energy_slopes() != nullptr); }
    void calc(const Step &step, const Eigen<S> &diagIi, const Eigen<S> &diagIj, const Matrix &op1, const Matrix &op2,
-             t_coef factor, const Invar &Ii, const Invar &, const DensMatElements<S> &rhoFDM,
+             t_coef factor, const Invar &Ii, const Invar &Ij, const DensMatElements<S> &rhoFDM,
              const Stats<S> &stats) override
     {
-      const auto wnf     = stats.wnfactor[step.ndx()];
-      const auto T       = P.T.value();
-      const auto op2_rho = detail::fdm_op_times_rho(op2, rhoFDM, Ii, diagIj, diagIi);
-      const auto kj = diagIj.Krange().size();
-      const auto absGi   = diagIi.values.all_abs_G() | ranges::to_vector;
-      const auto absGj   = diagIj.values.all_abs_G() | ranges::to_vector;
-      const auto boltzGi = absGi | ranges::views::transform([T](const auto E) { return std::exp(-E / T); }) | ranges::to_vector;
-      const auto add_exp_weight = [this, &absGi, &absGj, &boltzGi, &op1, &op2, factor, wnf](const auto i, const auto j) {
-        cb->add(std::make_pair(absGj[j] - absGi[i], conj_me(op1(j, i)) * op2(j, i) * wnf * boltzGi[i]), factor);
-      };
-      const auto add_rho_weight = [this, &absGi, &absGj, &op1, &op2_rho, factor, kj](const auto i, const auto j) {
-        cb->add(std::make_pair(absGj[j] - absGi[i], conj_me(op1(j, i)) * op2_rho(j - kj, i)), factor);
-      };
-      for (const auto j : diagIj.Drange())
-        for (const auto i : diagIi.Drange())
-          add_exp_weight(i, j);
-      for (const auto j : diagIj.Krange())
-        for (const auto i : diagIi.Drange())
-          add_exp_weight(i, j);
-      for (const auto j : diagIj.Drange())
-        for (const auto i : diagIi.Krange())
-          add_rho_weight(i, j);
+      with_transition_slots<S>(step, Ii, Ij, [&](auto locate) {
+        const auto wnf     = stats.wnfactor[step.ndx()];
+        const auto T       = P.T.value();
+        const auto op2_rho = detail::fdm_op_times_rho(op2, rhoFDM, Ii, diagIj, diagIi);
+        const auto kj = diagIj.Krange().size();
+        const auto absGi   = diagIi.values.all_abs_G() | ranges::to_vector;
+        const auto absGj   = diagIj.values.all_abs_G() | ranges::to_vector;
+        const auto boltzGi = absGi | ranges::views::transform([T](const auto E) { return std::exp(-E / T); }) | ranges::to_vector;
+        const auto add_exp_weight = [this, &locate, &absGi, &absGj, &boltzGi, &op1, &op2, factor, wnf](const auto i, const auto j) {
+          cb->add(locate(*cb, absGj[j] - absGi[i], i, j), conj_me(op1(j, i)) * op2(j, i) * wnf * boltzGi[i], factor);
+        };
+        const auto add_rho_weight = [this, &locate, &absGi, &absGj, &op1, &op2_rho, factor, kj](const auto i, const auto j) {
+          cb->add(locate(*cb, absGj[j] - absGi[i], i, j), conj_me(op1(j, i)) * op2_rho(j - kj, i), factor);
+        };
+        for (const auto j : diagIj.Drange())
+          for (const auto i : diagIi.Drange())
+            add_exp_weight(i, j);
+        for (const auto j : diagIj.Krange())
+          for (const auto i : diagIi.Drange())
+            add_exp_weight(i, j);
+        for (const auto j : diagIj.Drange())
+          for (const auto i : diagIi.Krange())
+            add_rho_weight(i, j);
+      });
     }
     void end([[maybe_unused]] const Step &step) override {
       spec.mergeCFS(*cb.get());
@@ -161,7 +165,7 @@ class Algo_FDM : public Algo_FDMls<S>, public Algo_FDMgt<S> {
   public:
     using Algo<S>::P;
     Algo_FDM(const std::string &name, const std::string &prefix, const gf_type gt, const Params &P) :
-      Algo<S>(P), Algo_FDMls<S>(name, prefix, gt, P, false), Algo_FDMgt<S>(name, prefix, gt, P, false), spec_tot(name, algoname2, spec_fn(name, prefix, algoname2), P), sign(gf_sign(gt)) {}
+      Algo<S>(P), Algo_FDMls<S>(name, prefix, gt, P, false), Algo_FDMgt<S>(name, prefix, gt, P, false), spec_tot(name, algoname2, spec_fn(name, prefix, algoname2), P, true), sign(gf_sign(gt)) {}
     void begin(const Step &step) override {
       Algo_FDMgt<S>::begin(step);
       Algo_FDMls<S>::begin(step);
@@ -170,51 +174,53 @@ class Algo_FDM : public Algo_FDMls<S>, public Algo_FDMgt<S> {
               t_coef factor, const Invar &Ip, const Invar &I1, const DensMatElements<S> &rho,
               const Stats<S> &stats) override
     {
-      auto &gt_cb = *Algo_FDMgt<S>::cb;
-      auto &ls_cb = *Algo_FDMls<S>::cb;
-      const auto wnf     = stats.wnfactor[step.ndx()];
-      const auto T       = P.T.value();
-      const auto rho_op2 = detail::fdm_rho_times_op(rho, I1, op2, diagI1, diagIp);
-      const auto op2_rho = detail::fdm_op_times_rho(op2, rho, Ip, diagI1, diagIp);
-      const auto ki = diagIp.Krange().size(), kj = diagI1.Krange().size();
-      const auto absGi   = diagIp.values.all_abs_G() | ranges::to_vector;
-      const auto absGj   = diagI1.values.all_abs_G() | ranges::to_vector;
-      const auto boltzGi = absGi | ranges::views::transform([T](const auto E) { return std::exp(-E / T); }) | ranges::to_vector;
-      const auto boltzGj = absGj | ranges::views::transform([T](const auto E) { return std::exp(-E / T); }) | ranges::to_vector;
+      with_transition_slots<S>(step, Ip, I1, [&](auto locate) {
+        auto &gt_cb = *Algo_FDMgt<S>::cb;
+        auto &ls_cb = *Algo_FDMls<S>::cb;
+        const auto wnf     = stats.wnfactor[step.ndx()];
+        const auto T       = P.T.value();
+        const auto rho_op2 = detail::fdm_rho_times_op(rho, I1, op2, diagI1, diagIp);
+        const auto op2_rho = detail::fdm_op_times_rho(op2, rho, Ip, diagI1, diagIp);
+        const auto ki = diagIp.Krange().size(), kj = diagI1.Krange().size();
+        const auto absGi   = diagIp.values.all_abs_G() | ranges::to_vector;
+        const auto absGj   = diagI1.values.all_abs_G() | ranges::to_vector;
+        const auto boltzGi = absGi | ranges::views::transform([T](const auto E) { return std::exp(-E / T); }) | ranges::to_vector;
+        const auto boltzGj = absGj | ranges::views::transform([T](const auto E) { return std::exp(-E / T); }) | ranges::to_vector;
 
-      // Each transition contributes to the greater and to the lesser function at the same energy: the bins are
-      // located once for both (the two ChainBinning objects have the same grid).
-      using t_weight = weight_traits<S>;
-      const auto add_exp_weight = [&gt_cb, &ls_cb, &absGi, &absGj, &boltzGi, &boltzGj, &op1, &op2, factor, wnf, sign_ = sign](const auto i, const auto j) {
-        const auto slot = gt_cb.locate(absGj[j] - absGi[i]);
-        const auto op1ji = conj_me(op1(j, i));
-        const auto op2ji = op2(j, i);
-        gt_cb.add(slot, t_weight(op1ji * op2ji * wnf * boltzGi[i]), factor);
-        ls_cb.add(slot, t_weight(op1ji * op2ji * (-sign_) * wnf * boltzGj[j]), factor);
-      };
-
-      const auto di = diagIp.Drange(), dj = diagI1.Drange();
-      if (!fdm_zero_dd_block(di, dj, boltzGi, boltzGj, absGi, absGj, op1, op2, T, wnf, factor)) {
-        for (const auto j : dj)
-          for (const auto i : di)
-            add_exp_weight(i, j);
-      }
-      for (const auto j : diagI1.Krange())
-        for (const auto i : diagIp.Drange()) {
-          const auto slot = gt_cb.locate(absGj[j] - absGi[i]);
+        // Each transition contributes to the greater and to the lesser function at the same energy: the bins are
+        // located once for both (the two ChainBinning objects have the same grid).
+        using t_weight = weight_traits<S>;
+        const auto add_exp_weight = [&gt_cb, &ls_cb, &locate, &absGi, &absGj, &boltzGi, &boltzGj, &op1, &op2, factor, wnf, sign_ = sign](const auto i, const auto j) {
+          const auto slot = locate(gt_cb, absGj[j] - absGi[i], i, j);
           const auto op1ji = conj_me(op1(j, i));
           const auto op2ji = op2(j, i);
           gt_cb.add(slot, t_weight(op1ji * op2ji * wnf * boltzGi[i]), factor);
-          ls_cb.add(slot, t_weight(op1ji * rho_op2(j, i - ki) * (-sign)), factor);
+          ls_cb.add(slot, t_weight(op1ji * op2ji * (-sign_) * wnf * boltzGj[j]), factor);
+        };
+
+        const auto di = diagIp.Drange(), dj = diagI1.Drange();
+        if (!fdm_zero_dd_block(di, dj, boltzGi, boltzGj, absGi, absGj, op1, op2, T, wnf, factor)) {
+          for (const auto j : dj)
+            for (const auto i : di)
+              add_exp_weight(i, j);
         }
-      for (const auto j : diagI1.Drange())
-        for (const auto i : diagIp.Krange()) {
-          const auto slot = gt_cb.locate(absGj[j] - absGi[i]);
-          const auto op1ji = conj_me(op1(j, i));
-          const auto op2ji = op2(j, i);
-          gt_cb.add(slot, t_weight(op1ji * op2_rho(j - kj, i)), factor);
-          ls_cb.add(slot, t_weight(op1ji * op2ji * (-sign) * wnf * boltzGj[j]), factor);
-        }
+        for (const auto j : diagI1.Krange())
+          for (const auto i : diagIp.Drange()) {
+            const auto slot = locate(gt_cb, absGj[j] - absGi[i], i, j);
+            const auto op1ji = conj_me(op1(j, i));
+            const auto op2ji = op2(j, i);
+            gt_cb.add(slot, t_weight(op1ji * op2ji * wnf * boltzGi[i]), factor);
+            ls_cb.add(slot, t_weight(op1ji * rho_op2(j, i - ki) * (-sign)), factor);
+          }
+        for (const auto j : diagI1.Drange())
+          for (const auto i : diagIp.Krange()) {
+            const auto slot = locate(gt_cb, absGj[j] - absGi[i], i, j);
+            const auto op1ji = conj_me(op1(j, i));
+            const auto op2ji = op2(j, i);
+            gt_cb.add(slot, t_weight(op1ji * op2_rho(j - kj, i)), factor);
+            ls_cb.add(slot, t_weight(op1ji * op2ji * (-sign) * wnf * boltzGj[j]), factor);
+          }
+      });
     }
     void end([[maybe_unused]] const Step &step) override {
       spec_tot.mergeCFS(*Algo_FDMgt<S>::cb.get());

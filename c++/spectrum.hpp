@@ -13,9 +13,14 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include <memory>
+#include <unordered_map>
+#include <boost/functional/hash.hpp>
 #include "traits.hpp"
 #include "params.hpp"
 #include "bins.hpp"
+#include "spectrum_file.hpp"
+#include "spectrum_names.hpp"
 #include "matsubara.hpp"
 #include "io.hpp" // {fmt}, color_print
 
@@ -23,12 +28,29 @@
 
 namespace NRG {
 
+inline constexpr double sensitivity_spacing = 0.01;
+
+template<typename Weight>
+struct AdaptiveBins {
+  using Key = std::pair<double, unsigned>;
+  std::unordered_map<Key, Weight, boost::hash<Key>> cells;
+  Weight elastic{};
+};
+
 template<scalar S, typename t_weight = weight_traits<S>>
 class ChainBinning {
  private:
    Bins<S> spos, sneg;
+   std::unique_ptr<AdaptiveBins<t_weight>> adaptive;
+   double sensitivity_cap = 0.0, discard_immediately = 0.0;
  public:
-   explicit ChainBinning(const Params &P) : spos(P), sneg(P) {}
+   explicit ChainBinning(const Params &P, bool with_slopes = false) : spos(P), sneg(P) {
+     if (with_slopes) {
+       adaptive = std::make_unique<AdaptiveBins<t_weight>>();
+       sensitivity_cap = std::max(sensitivity_spacing, 8.0 * std::log(P.Lambda));
+       discard_immediately = P.discard_immediately;
+     }
+   }
    void add(const double energy, const t_weight weight) {
      if (energy >= 0.0)
        spos.add(energy, weight);
@@ -50,9 +72,52 @@ class ChainBinning {
    void add(const Slot &slot, const t_weight weight, const t_weight factor) {
      (slot.positive ? spos : sneg).add(slot.bin, factor * weight);
    }
+   struct AdaptiveSlot {
+     Slot ordinary;
+     unsigned sensitivity;
+   };
+   [[nodiscard]] AdaptiveSlot locate(double energy, double slope) const {
+     if (energy == 0.0) return {locate(energy), 0};
+     const double s = std::min(std::abs(slope / energy), sensitivity_cap);
+     return {locate(energy), static_cast<unsigned>(std::max(1.0, std::round(s / sensitivity_spacing)))};
+   }
+   void add(const AdaptiveSlot &slot, const t_weight weight, const t_weight factor) {
+     const auto &location = slot.ordinary;
+     auto &bins = location.positive ? spos : sneg;
+     const auto w = factor * weight;
+     bins.add(location.bin, w);
+     const auto &b = location.bin;
+     using Kind = typename Bins<S>::Slot::Kind;
+     if (w == t_weight{} || std::abs(w) < discard_immediately * b.energy || b.kind == Kind::discard) return;
+     if (slot.sensitivity == 0) {
+       adaptive->elastic += w;
+       return;
+     }
+     const auto sign = location.positive ? 1.0 : -1.0;
+     const auto put = [&](size_t index, t_weight part) {
+       if (part != t_weight{}) adaptive->cells[{sign * bins.bins[index].first, slot.sensitivity}] += part;
+     };
+     if (b.kind == Kind::single) put(b.index, w);
+     else {
+       put(b.index, (1.0 - b.rem) * w);
+       put(b.index + 1, b.rem * w);
+     }
+   }
    auto total_weight() const { return spos.total_weight() + sneg.total_weight(); }
    template<scalar U> friend class SpectrumRealFreq;
 };
+
+// Dispatch once per pair of operator blocks, outside their transition loops.
+template<scalar S, typename F>
+void with_transition_slots(const Step &step, const Invar &initial, const Invar &final, F calculate) {
+  if (const auto *slopes = step.energy_slopes()) {
+    calculate([&a = slopes->at(initial), &b = slopes->at(final)](const ChainBinning<S> &bins, double omega, size_t i, size_t j) {
+      return bins.locate(omega, b[j] - a[i]);
+    });
+  } else {
+    calculate([](const ChainBinning<S> &bins, double omega, size_t, size_t) { return bins.locate(omega); });
+  }
+}
 
 template<scalar S, typename t_weight = weight_traits<S>>
 class ChainMatsubara {
@@ -89,6 +154,8 @@ class SpectrumRealFreq {
    const std::string name, algoname, filename; // e.g. "A_d-A_d", "FT", "spec_A_d-A_d_dens_FT.dat"
    const Params &P;
    Bins<S> fspos, fsneg; // Full spectral information, separately for positive and negative frequencies
+   std::unique_ptr<AdaptiveBins<weight_traits<S>>> adaptive;
+   void merge_adaptive_NN2(const AdaptiveBins<weight_traits<S>> &shell, const Step &step);
    void mergeNN2half(Bins<S> &fullspec, const Bins<S> &cs, const Step &step);
    void weight_report(const double imag_tolerance = 1e-10);
    void trim() {
@@ -96,18 +163,28 @@ class SpectrumRealFreq {
      fsneg.trim();
    }
    void savebins();
+   void save_native_bins(const std::string &fn);
+   void save_hdf5_bins(const std::string &fn);
    void continuous();
  public:
-   SpectrumRealFreq(const std::string &name_, const std::string &algoname_, const std::string &filename_, const Params &P_) :
-     name(name_), algoname(algoname_), filename(filename_), P(P_), fspos(P_), fsneg(P_) {}
+   SpectrumRealFreq(const std::string &name_, const std::string &algoname_, const std::string &filename_, const Params &P_,
+                    bool with_slopes = false) :
+     name(name_), algoname(algoname_), filename(filename_), P(P_), fspos(P_), fsneg(P_) {
+     if (with_slopes && P.adaptive_broadening) adaptive = std::make_unique<AdaptiveBins<weight_traits<S>>>();
+   }
    void mergeCFS(const ChainBinning<S> &cs) {
      fspos.merge(cs.spos); // Collect delta peaks
      fsneg.merge(cs.sneg);
+     if (cs.adaptive) {
+       adaptive->elastic += cs.adaptive->elastic;
+       for (const auto &[key, weight] : cs.adaptive->cells) adaptive->cells[key] += weight;
+     }
    }
    void mergeNN2(const ChainBinning<S> &cs, const Step &step) {
      if (!step.N_for_merging()) return;
      mergeNN2half(fspos, cs.spos, step); // Spectrum merging using the N/N+n patching.
      mergeNN2half(fsneg, cs.sneg, step);
+     if (cs.adaptive) merge_adaptive_NN2(*cs.adaptive, step);
    }
    void save() {
      color_print(P.pretty_out, fmt::emphasis::bold, "Spectrum: {} {} -> ", name, algoname); // savebins() & continuous() append the filenames
@@ -131,6 +208,21 @@ inline double windowfunction(const double E, const double Emin, const double Ex,
   if (Emin < E && E <= Ex) return window((E - Emin) / (Ex - Emin));
   if (Ex < E && E < Emax) return 1.0 - window((E - Ex) / (Emax - Ex));
   my_assert_not_reached();
+}
+
+template<scalar S>
+void SpectrumRealFreq<S>::merge_adaptive_NN2(const AdaptiveBins<weight_traits<S>> &shell, const Step &step) {
+  const auto Emin = step.scale() * P.getEmin();
+  const auto Ex = step.scale() * P.getEx();
+  const auto Emax = step.scale() * P.getEmax();
+  const auto factor = P.NN2avg ? 0.5 : 1.0;
+  for (const auto &[key, weight] : shell.cells) {
+    const auto energy = std::abs(key.first);
+    if (Emin < energy && energy < Emax)
+      adaptive->cells[key] += factor * weight * windowfunction(energy, Emin, Ex, Emax, step, P);
+  }
+  if (Emin < 0.0 && 0.0 < Emax)
+    adaptive->elastic += factor * shell.elastic * windowfunction(0.0, Emin, Ex, Emax, step, P);
 }
 
 // Here we perform the actual merging of data using the N/N+2 scheme. Note that we use a windowfunction (see above)
@@ -168,29 +260,74 @@ void SpectrumRealFreq<S>::weight_report(const double imag_tolerance) {
   std::cout << "f=" << fmt(f) << " b=" << fmt(b) << std::endl;
 }
 
-// With reim=true, all records contain (energy, real weight, imaginary weight), including for a real-scalar run.
 template<scalar S>
 void SpectrumRealFreq<S>::savebins() {
-  const auto fn = filename + ".bin";
+  const auto fn = filename + spectrum_file_extension(adaptive != nullptr);
   std::cout << " " << fn;
-  std::ofstream Fbins = safe_open(fn, true); // true=binary!
-  for (const auto &[e, w] : fspos.bins) {
-    const auto [wr, wi] = reim(w);
-    my_assert(e > 0.0);
-    Fbins.write((char *)&e,  sizeof(double));
-    Fbins.write((char *)&wr, sizeof(double));
-    if (P.reim)
-      Fbins.write((char *)&wi, sizeof(double));
+  if (adaptive || write_ordinary_spectra_as_hdf5) save_hdf5_bins(fn);
+  else save_native_bins(fn);
+}
+
+// With reim=true, both scalar types write (energy, real weight, imaginary weight).
+template<scalar S>
+void SpectrumRealFreq<S>::save_native_bins(const std::string &fn) {
+  auto out = safe_open(fn, true);
+  const auto write = [&](double energy, const auto &weight) {
+    const auto [real, imag] = reim(weight);
+    out.write(reinterpret_cast<const char *>(&energy), sizeof(double));
+    out.write(reinterpret_cast<const char *>(&real), sizeof(double));
+    if (P.reim) out.write(reinterpret_cast<const char *>(&imag), sizeof(double));
+  };
+  for (const auto &[energy, weight] : fspos.bins) {
+    my_assert(energy > 0.0);
+    write(energy, weight);
   }
-  for (const auto &[abse, w] : fsneg.bins) {
-    const auto [wr, wi] = reim(w);
-    const auto e = -abse;
-    my_assert(e < 0.0); // attention!
-    Fbins.write((char *)&e,  sizeof(double));
-    Fbins.write((char *)&wr, sizeof(double));
-    if (P.reim)
-      Fbins.write((char *)&wi, sizeof(double));
+  for (const auto &[energy, weight] : fsneg.bins) {
+    my_assert(energy > 0.0);
+    write(-energy, weight);
   }
+}
+
+template<scalar S>
+void SpectrumRealFreq<S>::save_hdf5_bins(const std::string &fn) {
+  SpectrumFile::Spectrum spectrum;
+  spectrum.name = filename;
+  spectrum.run = SpectrumFile::Run{P.z, P.Lambda, P.T, P.bandrescale};
+  spectrum.imaginary = P.reim;
+  spectrum.bins.reserve((fspos.bins.size() + fsneg.bins.size()) * spectrum.columns());
+  const auto append = [&](const auto &bins, const double sign) {
+    for (const auto &[energy, weight] : bins) {
+      const auto [wr, wi] = reim(weight);
+      my_assert(energy > 0.0);
+      spectrum.bins.push_back(sign * energy);
+      spectrum.bins.push_back(wr);
+      if (P.reim) spectrum.bins.push_back(wi);
+    }
+  };
+  append(fspos.bins, 1.0);
+  append(fsneg.bins, -1.0);
+  if (adaptive) {
+    spectrum.adaptive = true;
+    const auto [wr, wi] = reim(adaptive->elastic);
+    spectrum.sensitivities.elastic = {wr, wi};
+    using Key = typename AdaptiveBins<weight_traits<S>>::Key;
+    std::vector<Key> keys;
+    keys.reserve(adaptive->cells.size());
+    for (const auto &[key, weight] : adaptive->cells)
+      if (weight.real() != 0.0 || (P.reim && weight.imag() != 0.0)) keys.push_back(key);
+    std::sort(keys.begin(), keys.end());
+    auto &records = spectrum.sensitivities.bins;
+    records.reserve(keys.size() * (spectrum.columns() + 1));
+    const auto cap = std::max(sensitivity_spacing, 8.0 * std::log(P.Lambda));
+    for (const auto &key : keys) {
+      const auto [real, imag] = reim(adaptive->cells.at(key));
+      records.push_back(key.first);
+      records.push_back(std::min(cap, key.second * sensitivity_spacing));
+      records.push_back(real);
+      if (P.reim) records.push_back(imag);
+    }
+  }
+  SpectrumFile::write(fn, spectrum);
 }
 
 // Energy mesh for spectral functions

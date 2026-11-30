@@ -22,7 +22,7 @@ if [ -z "$MATH" ]; then
     done
   fi
 fi
-$MATH -batchinput -batchoutput <<EOF
+NRG_INIT_KERNEL="$MATH" "$MATH" -batchinput -batchoutput <<EOF
 NRGDIR="${NRGDIR}";
 Get["${NRG_INITSCRIPT}"];
 EOF

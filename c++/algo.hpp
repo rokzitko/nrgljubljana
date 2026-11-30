@@ -75,7 +75,7 @@ template <scalar S> using speclist = std::list<BaseSpectrum<S>>;
 
 inline auto spec_fn(const std::string &name, const std::string &prefix, const std::string &algoname, const bool save = true) {
   if (save) fmt::print("Spectrum: {} {} {}\n", name, prefix, algoname); // Don't show if it's not going to be saved
-  return spectrum_file_stem(prefix, algoname, name); // no suffix (.dat vs. .bin)
+  return spectrum_file_stem(prefix, algoname, name);
 }
 
 } // namespace

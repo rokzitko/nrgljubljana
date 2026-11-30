@@ -44,7 +44,7 @@ shell thermodynamics supported by those types.
 | Physics settings | Prepared cases exercise changes to `Lambda`, `z`, `bandrescale`, `T`, `betabar`, truncation, projection, patching, binning, and broadening. The independent SIAM tests check both rescaled and absolute energies. Checkpoint regressions compare resumed and uninterrupted physical outputs. |
 | Response files | Strict references cover the FT, DM-NRG, CFS and FDM families, including Matsubara and signed greater/lesser files. The kept-state tests check CHIT and the three transport moments analytically. The scientific tensor tests check `orbspin` and `specq` signed bin weights on a two-site chain. |
 | Tables and diagnostics | Strict comparisons cover `td`, `custom`, `tdfdm`, `customfdm`, `annotated.dat`, `energies.nrg`, `absolute_energies.dat`, `report.nrg`, and `subspaces.dat`. The state-vector validator also checks dimensions, energies and orthonormality. |
-| Binary and HDF5 | Native `.bin` record widths, order and signed values have direct unit checks for both solver scalar types. Selected executable cases validate real bin files and the readability and finiteness of `raw.h5` and `raw-dm.h5`. |
+| Spectral bin files | Native `.bin` widths, bin order, and signed weights have direct checks for both solver scalar types. Adaptive tests check HDF5 metadata, sensitivity and elastic weights, and parity between the ordinary HDF5 bins and actual `.bin` output. |
 
 Coverage is sampled per feature. `NNtanh`, `keepall`, and the shifted bin
 grid have focused unit checks. Nondefault `fdm_cutoff` values that actually

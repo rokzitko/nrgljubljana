@@ -59,9 +59,12 @@ public:
   using t_ch = typename t_coef_vv::size_type;
   [[nodiscard]] auto nr_tabs() const { return tabs.size(); }
   // Read the tables of 'channels' channels for each of 'blocks' spin blocks
-  void read(std::istream &fdata, const t_ch channels, const t_ch blocks = 1) {
+  void resize(const t_ch channels, const t_ch blocks = 1) {
     nr_channels = channels;
     tabs.resize(channels * blocks);
+  }
+  void read(std::istream &fdata, const t_ch channels, const t_ch blocks = 1) {
+    resize(channels, blocks);
     for (auto &i : tabs) i.read_values(fdata);
   }
   // Table number of channel ch in spin block b
