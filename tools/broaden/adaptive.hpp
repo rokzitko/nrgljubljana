@@ -225,7 +225,7 @@ class AdaptiveSpectrum {
     constexpr std::array nodes{0.0694318442029737, 0.330009478207572, 0.669990521792428, 0.930568155797026};
     constexpr std::array coefficients{0.173927422568727, 0.326072577431273, 0.326072577431273, 0.173927422568727};
     std::vector<double> result(mesh.size());
-    Tools::for_each_index(mesh.size(), jobs, [&](size_t i) {
+    Tools::for_each_index(mesh.size(), jobs, [&, &source = source, &values = values](size_t i) {
       const auto x = mesh[i];
       double sum = elastic == 0.0 ? 0.0 : elastic * kernel(x, 0.0, sigma);
       const auto first = std::lower_bound(source.begin(), source.end(), x - cutoff * sigma) - source.begin();
