@@ -20,7 +20,7 @@ void add_quadratic(const Symmetry<S> &sym, const Params &P, const Shell &shell, 
   const auto spins = static_cast<std::size_t>(P.spin);
   const auto begin = active * spins;
   const auto count = P.substeps ? spins : P.channels * spins;
-  const auto apply = [&](Term term, std::size_t i, std::size_t j, Complex value, bool bond) {
+  const auto apply = [&, n = n, active = active](Term term, std::size_t i, std::size_t j, Complex value, bool bond) {
     if (value == Complex{}) return;
     const RowKey key{bond ? sector : std::array<int,3>{}, (n + 1) % 2, i, j, term};
     for (const auto &[bra, ket, channel, block, factor] : sym.matrix_shell_cache.rows(shell, P.symtype.value(), key)) {
