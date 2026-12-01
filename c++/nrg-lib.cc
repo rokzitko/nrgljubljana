@@ -20,10 +20,12 @@ namespace NRG {
 namespace {
 
 bool calculation_uses_complex() {
+  // Report a missing seed before reading the parameters for the optional sidecar.
+  const bool seed_complex = complex_data();
   const auto params = parser("param", "param");
   const auto file = params.find("chain_file");
   const bool matrix_complex = file != params.end() && !file->second.empty() && MatrixChain::read_header(file->second).complex;
-  return complex_data() || matrix_complex;
+  return seed_complex || matrix_complex;
 }
 
 } // namespace
