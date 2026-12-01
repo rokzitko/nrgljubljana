@@ -221,6 +221,7 @@ void report_star_configuration(const Configuration &configuration, const Command
   report.value("boundary", star.boundary);
   report.value("boundary_in_input_units", star.boundary * star.bandrescale);
   report.value("mesh_weight", star.adapt ? mesh_weight_name(star.mesh_weight) : std::string("inactive"));
+  if (star.adapt && star.adapt_fixed_below > 0.0) report.value("adapt_fixed_below", star.adapt_fixed_below);
   report.value("density_interpolation", NRG::Tools::interpolation_method_name(star.interpolation));
   report.value("branch_ordering", branch_ordering_name(star.branches.ordering));
   report.value("split_blocks", star.split_blocks ? std::string("true") : std::string("false"));

@@ -101,6 +101,22 @@ TEST(MixChainStar, flat_band_reproduces_the_analytic_star) { // NOLINT
   EXPECT_LT(star.diagnostics[0].max_interval_deviation, 1e-13);
 }
 
+TEST(MixChainStar, can_adapt_the_upper_mesh_and_keep_the_low_frequency_spacing) { // NOLINT
+  const auto input = make_input<double>([](double omega) { return scalar<double>(0.01 + std::exp(-12.0 * omega)); });
+  auto options = base_options();
+  auto fixed = NRG::MixChain::detail::make_mesh(input.pos, options);
+  options.adapt = true;
+  auto adaptive = NRG::MixChain::detail::make_mesh(input.pos, options);
+  options.adapt_fixed_below = 0.125;
+  auto adapted = NRG::MixChain::detail::make_mesh(input.pos, options);
+
+  EXPECT_TRUE(adapted.adaptive());
+  EXPECT_LT(adaptive.eps(3.0), adapted.eps(3.0));
+  EXPECT_LT(adapted.eps(3.0), fixed.eps(3.0));
+  for (double x : {6.0, 8.0, 12.0}) EXPECT_NEAR(adapted.eps(x), fixed.eps(x), 1e-14);
+  EXPECT_NEAR(build_star(input, options).theta(0, 0), build_star(input, base_options()).theta(0, 0), 1e-12);
+}
+
 TEST(MixChainStar, is_covariant_under_a_constant_rotation) { // NOLINT
   const auto densities = [](const double omega) { return diagonal<double>(0.5 + 0.1 * omega, 0.2 + 0.05 * omega); };
   // The rotated Gamma is a single block; the plain one is kept whole too, so that both go through the same path.

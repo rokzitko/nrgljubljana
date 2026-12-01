@@ -97,6 +97,7 @@ is the same.
 | `mMAX` | `2*Nmax` | star | Largest interval index; the star has `2*channels*(mMAX+1)` levels. |
 | `bandrescale` | `1` | star | Band rescaling. |
 | `adapt` | `false` | star | Adaptive mesh, see below. |
+| `adapt_fixed_below` | `0` | star | In adaptive mode, use constant mesh weights below this fraction of the band edge. Range `[0, 1)`. |
 | `mesh_weight` | `frobenius` | star | Weight function of the adaptive mesh: `frobenius` or `trace`. |
 | `hardgap`, `boundary` | `false`, `0` | star | Accumulation point of the mesh, as a fraction of the rescaled band edge. |
 | `density_interpolation` | `linear` | star | `linear` or `steffen`, as for `adapt` and `nrgchain`. |
@@ -152,6 +153,11 @@ $\epsilon\to(1-b)\,\epsilon+b$, with $b$ = `boundary`.
 The adaptive mesh gives every interval the same share of the cumulative weight. Where the weight function vanishes
 identically below some frequency, as it does inside a gap, $W_{\rm mesh}$ is flat there and the mesh accumulates at
 the edge of that region without `hardgap`.
+
+A positive `adapt_fixed_below=a` keeps the mesh weight constant at input nodes below `a`. The adaptive weight enters
+gradually over a window of width `min(a, 1-a)`. The windowed part is normalized so that linear interpolation recovers
+the fixed logarithmic spacing at low frequencies. The star levels still use the original hybridization density. `a=0`
+restores the fully adaptive grid.
 
 ### Branches
 

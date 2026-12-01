@@ -44,6 +44,9 @@ inline void read_star_configuration(const Params &P, const NRG::Tools::CquadOpti
   star.hardgap     = P.Pbool("hardgap", false);
   star.boundary    = P.P("boundary", 0.0);
   star.mesh_weight = mesh_weight_from_string(P.Pstr("mesh_weight", "frobenius"));
+  star.adapt_fixed_below = P.P("adapt_fixed_below", 0.0);
+  if (!(0.0 <= star.adapt_fixed_below && star.adapt_fixed_below < 1.0))
+    throw std::invalid_argument("adapt_fixed_below must be in [0, 1).");
   star.interpolation =
     NRG::Tools::parse_density_interpolation_method(P.Pstr("density_interpolation", "linear"));
   star.branches.ordering = branch_ordering_from_string(P.Pstr("branch_ordering", "tracked"));

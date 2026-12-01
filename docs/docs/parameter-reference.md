@@ -389,6 +389,11 @@ thermodynamic and spectral quantities — see [Parallelism](parallelism.md) for
 running a `z`-averaged batch. The `adapt` tool (see [Tools](tools.md))
 implements an alternative, self-adapting discretization mesh (Žitko 2009).
 
+When `mixchain` runs with `adapt=true`, `adapt_fixed_below` controls the low-frequency part of its mesh. It defaults
+to `0` for full adaptivity. A fraction in `(0, 1)` of the band edge uses constant mesh weights below that level and
+introduces adaptive weights above it. With linear interpolation this recovers the fixed logarithmic spacing for the
+lowest frequencies.
+
 ### Advanced Initializer Hooks
 
 These settings expose implementation and Mathematica extension points rather

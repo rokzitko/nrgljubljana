@@ -43,6 +43,7 @@ struct StarOptions {
   bool hardgap{false};
   double boundary{0.0};
   MeshWeight mesh_weight{MeshWeight::frobenius};
+  double adapt_fixed_below{0.0}; // Lower-frequency limit of adaptation, as a fraction of the band edge.
   NRG::Tools::InterpolationMethod interpolation{NRG::Tools::InterpolationMethod::linear};
   BranchOptions branches;
   NRG::Tools::CquadOptions cquad;
@@ -146,8 +147,33 @@ template<typename S> struct BlockStar {
 template<typename S> Mesh make_mesh(const GammaBranch<S> &branch, const StarOptions &options) {
   if (options.adapt) {
     auto weight = mesh_weight_table(branch, options.mesh_weight);
-    if (NRG::Tools::TabulatedDensity(weight, options.interpolation).integral(0.0, 1.0) > 0.0)
-      return Mesh(options.Lambda, options.hardgap, options.boundary, weight, options.interpolation);
+    const auto mean_weight = NRG::Tools::TabulatedDensity(weight, options.interpolation).integral(0.0, 1.0);
+    if (mean_weight > 0.0) {
+      if (options.adapt_fixed_below > 0.0) {
+        const auto start = options.adapt_fixed_below;
+        const auto width = std::min(start, 1.0 - start);
+        auto activation = weight;
+        auto active_weight = weight;
+        for (std::size_t i = 0; i < weight.size(); ++i) {
+          const auto a = std::clamp((weight[i].first - start) / width, 0.0, 1.0);
+          activation[i].second = a;
+          active_weight[i].second *= a;
+        }
+        const auto integral = [&](const auto &table) {
+          return NRG::Tools::TabulatedDensity(table, options.interpolation).integral(0.0, 1.0);
+        };
+        // Preserve the integral of the activation window so the constant low-frequency weight gives the fixed spacing.
+        const auto active = integral(active_weight);
+        if (active > 0.0) {
+          const auto normalized = integral(activation) / active;
+          for (std::size_t i = 0; i < weight.size(); ++i)
+            weight[i].second = 1.0 - activation[i].second + normalized * active_weight[i].second;
+          return Mesh(options.Lambda, options.hardgap, options.boundary, weight, options.interpolation);
+        }
+      } else {
+        return Mesh(options.Lambda, options.hardgap, options.boundary, weight, options.interpolation);
+      }
+    }
   }
   return Mesh(options.Lambda, options.hardgap, options.boundary);
 }
