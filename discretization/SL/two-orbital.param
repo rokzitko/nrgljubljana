@@ -1,0 +1,14 @@
+[param]
+discretization=Z
+bandrescale=1
+T=1e-5
+bins=2000
+emin=1e-10
+
+[mixchain]
+density_interpolation=linear
+
+[extra]
+bath=two-orbital
+eps=-0.024 0.034
+Gamma=0.005

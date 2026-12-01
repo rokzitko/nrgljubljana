@@ -104,8 +104,6 @@ Table broaden(const std::vector<SpectrumBins> &spectra, const std::vector<double
   for (std::size_t i = 0; i < mesh.size(); ++i) {
     if (!std::isfinite(mesh[i]) || (i != 0 && !(mesh[i - 1] < mesh[i])))
       throw std::invalid_argument("Broadening mesh must be finite and strictly increasing.");
-    if (!gaussian && mesh[i] == 0.0)
-      throw std::invalid_argument("Hybrid broadening requires nonzero destination frequencies.");
   }
 
   std::map<double, double> spectrum;

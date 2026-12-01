@@ -17,7 +17,7 @@ enum class CrossoverMode { output_frequency, peak_frequency };
 // Phys. Rev. Lett. 99, 076402 (2007), with gamma=alpha/4.
 inline double log_gaussian(const double output, const double peak, const double alpha) {
   if ((output < 0.0 && peak > 0.0) || (output > 0.0 && peak < 0.0)) return 0.0;
-  if (peak == 0.0) return 0.0;
+  if (peak == 0.0 || output == 0.0) return 0.0;
   const double gamma = alpha / 4.0;
   return std::exp(-std::pow(std::log(output / peak) / alpha - gamma, 2))
          / (alpha * std::abs(output) * sqrt_pi);
@@ -49,6 +49,7 @@ inline double gaussian(const double output, const double peak, const double widt
 
 inline double crossover(const double frequency, const double alpha, const double omega0) {
   const auto absolute_frequency = std::abs(frequency);
+  if (absolute_frequency == 0.0) return 0.0;
   return absolute_frequency > omega0
            ? 1.0
            : std::exp(-std::pow(std::log(absolute_frequency / omega0) / alpha, 2));

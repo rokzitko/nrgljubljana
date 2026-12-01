@@ -6,11 +6,10 @@ case, in which the channels mix. Each eigenvalue branch of $\Gamma(\omega)$ is d
 Hamiltonian, and plane rotations map the star onto a chain, in double precision. The discretization follows Liu et
 al. (2016).
 
-It works in two stages with a file between them: the star stage reads the components of $\Gamma$ and writes
-`star.dat`; the chain stage reads `star.dat` and writes `chain.dat`. The chain is written in its general matrix form,
-optionally also as one file per matrix element; renaming those into the coefficient sets of a particular symmetry
-type of `nrg` is left to whoever stages them, and `chain_gauge` provides the one representative that such a consumer
-cannot choose for itself.
+The star stage reads the components of $\Gamma$ and writes `star.dat`. The chain stage reads `star.dat` and writes
+`chain.dat`. With the normal polar gauge, `nrg` can read `chain.dat` directly through `chain_file` once the matching
+impurity and site-zero seed is in `data`. The [spinless examples](../../discretization/SL/README.md) demonstrate
+the full workflow for real and complex baths. Individual matrix-element files are also available for legacy workflows.
 
 ## Usage
 
@@ -214,8 +213,7 @@ and $H_{\rm bath}Q_n$ contained in the span of $Q_{n-1}$, $Q_n$ and $Q_{n+1}$.
 $E_n\to U_n^\dagger E_nU_n$ and $T_n\to U_{n+1}^\dagger T_nU_n$ describe the same bath. `chain_gauge` chooses the
 representative.
 
-`polar`, the default, is the one above: $V$ and every $T_n$ Hermitian positive semidefinite. Every element is written
-of the matrix is written. The files need to be properly renamed for futher use with NRG Ljubljana.
+`polar`, the default, writes every matrix element, with $V$ and every $T_n$ Hermitian positive semidefinite.
 
 `nambu` is for blocks of two channels read as particle and hole. A superconducting chain is stored in NRG Ljubljana
 as four numbers per site, $\xi = T(1,1)$, $\kappa = T(1,2)$, $\zeta = E(1,1)$ and $\Delta = E(1,2)$, and the rest is reconstructed

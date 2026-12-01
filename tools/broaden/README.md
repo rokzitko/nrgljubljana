@@ -90,7 +90,7 @@ L_\alpha(\omega,\epsilon)=
 \right].
 $$
 
-It is zero for opposite signs and when $\epsilon=0$. For a nonzero peak
+It is zero for opposite signs and when either frequency is zero. For a nonzero peak
 frequency, the shift
 $\gamma=\alpha/4$ makes the kernel symmetric under
 $\omega\leftrightarrow\epsilon$. On the full frequency axis,
@@ -411,10 +411,10 @@ can differ from the raw weight for several independent reasons:
 - Filtering options intentionally remove raw spectral weight.
 
 Custom meshes must be ordered by increasing frequency for integration and
-final convolution. Keep zero out of a fixed-width hybrid mesh. Adaptive
-meshes accept zero and the default two-sided adaptive mesh includes it. At
-zero, the log-only continuum is zero and the linear pass evaluates the
-convolved continuum and elastic contribution.
+final convolution. At zero, a fixed-width hybrid kernel receives only its
+Gaussian contribution. The default two-sided adaptive mesh also includes zero.
+In adaptive mode the log-only continuum vanishes there, and the linear pass
+evaluates the convolved continuum and elastic contribution.
 
 Verbose mode evaluates several individual kernels on the selected mesh and
 prints their trapezoidal areas. These are diagnostics only; the output is never

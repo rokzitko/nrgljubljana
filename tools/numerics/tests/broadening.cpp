@@ -21,7 +21,7 @@ namespace fs = std::filesystem;
 constexpr auto pi = std::numbers::pi;
 constexpr auto infinity = std::numeric_limits<double>::infinity();
 constexpr auto nan = std::numeric_limits<double>::quiet_NaN();
-const std::vector<double> mesh{-2.0, -0.7, -0.2, -0.04, 0.03, 0.1, 0.4, 1.1, 2.0};
+const std::vector<double> mesh{-2.0, -0.7, -0.2, -0.04, 0.0, 0.03, 0.1, 0.4, 1.1, 2.0};
 const std::vector<SpectrumBins> spectra{
   {{0.4, -0.7}, {-0.3, 0.2}, {0.02, -0.15}, {-0.3, 0.1}, {0.0, 0.05}},
   {{-0.8, -0.4}, {0.4, 0.2}, {0.1, 0.3}}, {}};
@@ -83,7 +83,8 @@ double kernel(const double output, const double peak, const BroadeningOptions &o
   }
   const auto omega0 = o.omega0_ratio * o.temperature;
   const auto frequency = std::abs(o.kernel == BroadeningKernel::hybrid_peak_frequency ? peak : output);
-  const auto h = frequency > omega0 ? 1.0 : std::exp(-std::pow(std::log(frequency / omega0) / o.alpha, 2));
+  auto h = 0.0;
+  if (frequency != 0.0) h = frequency > omega0 ? 1.0 : std::exp(-std::pow(std::log(frequency / omega0) / o.alpha, 2));
   return logarithmic * h + gauss(output, peak, omega0) * (1.0 - h);
 }
 
@@ -241,7 +242,7 @@ void validation() {
   const BroadeningOptions valid{.alpha = 0.4, .temperature = 0.2};
   rejects<std::invalid_argument>([&] { broaden({}, mesh, valid); });
   rejects<std::invalid_argument>([&] { broaden_files({}, mesh, valid); });
-  for (const auto &grid : {std::vector<double>{}, {0.0}, {-0.1, 0.0, 0.1}, {0.1, 0.1}, {0.2, 0.1}, {nan}, {infinity}})
+  for (const auto &grid : {std::vector<double>{}, {0.0, 0.0}, {0.1, 0.1}, {0.2, 0.1}, {nan}, {infinity}})
     rejects<std::invalid_argument>([&] { broaden(spectra, grid, valid); });
   for (const auto value : {nan, infinity, -infinity}) {
     rejects<std::invalid_argument>([&] { broaden({{{value, 1}}}, mesh, valid); });
@@ -336,7 +337,7 @@ void concurrency() {
         for (int repeat = 0; repeat < 12; ++repeat) {
           check(broaden(spectra, mesh, options).y == expected.y, "Repeated/threaded broadening changed arithmetic.");
           check(broaden_files(files, mesh, options).y == expected.y, "Concurrent file loading/broadening changed arithmetic.");
-          rejects<std::invalid_argument>([&] { broaden(spectra, {0.0}, options); });
+          rejects<std::invalid_argument>([&] { broaden(spectra, {0.0, 0.0}, options); });
         }
       }));
     }

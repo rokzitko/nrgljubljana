@@ -30,9 +30,27 @@ TEST(Broadening, base_kernels) { // NOLINT
 
   EXPECT_EQ(log_gaussian(-0.1, peak, alpha), 0.0);
   EXPECT_EQ(log_gaussian(0.1, 0.0, alpha), 0.0);
+  EXPECT_EQ(log_gaussian(0.0, peak, alpha), 0.0);
+  EXPECT_EQ(log_gaussian(0.0, -peak, alpha), 0.0);
+  EXPECT_EQ(crossover(0.0, alpha, omega0), 0.0);
   EXPECT_DOUBLE_EQ(gaussian(peak, peak, omega0), 1.0 / (omega0 * sqrt_pi));
   EXPECT_DOUBLE_EQ(crossover(omega0, alpha, omega0), 1.0);
   EXPECT_DOUBLE_EQ(crossover(2.0 * omega0, alpha, omega0), 1.0);
+}
+
+TEST(Broadening, hybrid_kernel_at_zero_frequency) { // NOLINT
+  using namespace NRG::Broadening;
+
+  constexpr double alpha = 0.3;
+  constexpr double omega0 = 0.1;
+  constexpr double peak = 0.08;
+
+  EXPECT_DOUBLE_EQ(hybrid_kernel(0.0, peak, alpha, omega0, CrossoverMode::output_frequency),
+                   gaussian(0.0, peak, omega0));
+  EXPECT_DOUBLE_EQ(hybrid_kernel(0.0, peak, alpha, omega0, CrossoverMode::peak_frequency),
+                   (1.0 - crossover(peak, alpha, omega0)) * gaussian(0.0, peak, omega0));
+  EXPECT_DOUBLE_EQ(hybrid_kernel(0.0, 0.0, alpha, omega0, CrossoverMode::peak_frequency),
+                   gaussian(0.0, 0.0, omega0));
 }
 
 TEST(Broadening, crossover_mode_selects_frequency) { // NOLINT

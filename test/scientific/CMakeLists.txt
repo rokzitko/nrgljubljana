@@ -139,6 +139,13 @@ if(SYM_ALL)
       --mpi "${MPIEXEC_EXECUTABLE}" ${MPIEXEC_PREFLAGS} ${MPIEXEC_NUMPROC_FLAG} 2)
   set_tests_properties(scientific_matrix_chain PROPERTIES
     LABELS scientific TIMEOUT 180 PROCESSORS 2 ENVIRONMENT "${SCIENTIFIC_TEST_ENV}")
+
+  add_test(NAME scientific_matrix_discretization_sl
+    COMMAND "${Python3_EXECUTABLE}" -B "${PROJECT_SOURCE_DIR}/discretization/SL/validation/check_chain.py"
+      --work-root "${CMAKE_CURRENT_BINARY_DIR}/runs/$<CONFIG>/matrix-discretization-sl")
+  set_tests_properties(scientific_matrix_discretization_sl PROPERTIES
+    LABELS "scientific;matrix-discretization" TIMEOUT 180 PROCESSORS 1
+    ENVIRONMENT "${SCIENTIFIC_TEST_ENV};MIXCHAIN=$<TARGET_FILE:mixchain>;NRG=$<TARGET_FILE:nrg>;BROADEN=$<TARGET_FILE:broaden>")
 endif()
 
 if(TEST_SCIENTIFIC AND Mathematica_FOUND AND SYM_ALL)

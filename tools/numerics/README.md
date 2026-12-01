@@ -192,9 +192,9 @@ setting. The CLI retains its existing options, defaults and reporting.
   coalescing, positive-weight clipping or total-weight normalization occurs.
 - The caller supplies a nonempty, finite, strictly increasing destination mesh,
   retained exactly in `Table::x`. One- and two-point meshes are allowed.
-  Hybrid kernels reject zero destination frequencies instead of producing a
-  log-Gaussian NaN; Gaussian broadening accepts zero. Zero-frequency input bins
-  are valid for every kernel.
+  Zero-frequency input bins and destination frequencies are valid for every
+  kernel. At a zero destination frequency, hybrid kernels use the Gaussian
+  term with the selected crossover weight.
 - `alpha`, `temperature`, `omega0_ratio`, and each supplied final gamma must be
   finite and positive, as must the products `omega0_ratio*temperature` and
   `gamma*temperature`. `accumulation` must be finite, `jobs >= 1`, and filters
