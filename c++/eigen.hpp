@@ -526,8 +526,8 @@ class DiagInfo : public std::map<Invar, Eigen<S>> {
        const auto I = read_one<Invar>(fdata);
        auto energies = read_std_vector<t_eigen>(fdata);
        if (!(P.data_has_rescaled_energies || P.absolute))
-         for (auto &x : energies) x /= P.SCALE(P.Ninit); // rescale to the suitable energy scale
-       (*this)[I] = Eigen<S>(energies, P.absolute ? 1.0 : P.SCALE(P.Ninit));
+         for (auto &x : energies) x /= P.SCALE(P.first_iteration()); // rescale to the suitable energy scale
+       (*this)[I] = Eigen<S>(energies, P.absolute ? 1.0 : P.SCALE(P.first_iteration()));
      }
      my_assert(this->size() == nsubs);
    }

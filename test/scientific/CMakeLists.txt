@@ -131,6 +131,16 @@ if(SYM_MORE)
   endforeach()
 endif()
 
+if(SYM_ALL)
+  add_test(NAME scientific_matrix_chain
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/validate_matrix_chain.py"
+      --nrg $<TARGET_FILE:nrg> --instantiate $<TARGET_FILE:instantiate>
+      --fixtures "${PROJECT_SOURCE_DIR}/test/c++sym_conventions"
+      --mpi "${MPIEXEC_EXECUTABLE}" ${MPIEXEC_PREFLAGS} ${MPIEXEC_NUMPROC_FLAG} 2)
+  set_tests_properties(scientific_matrix_chain PROPERTIES
+    LABELS scientific TIMEOUT 180 PROCESSORS 2 ENVIRONMENT "${SCIENTIFIC_TEST_ENV}")
+endif()
+
 if(TEST_SCIENTIFIC AND Mathematica_FOUND AND SYM_ALL)
   foreach(backend IN LISTS CHAIN_TEST_BACKENDS)
     foreach(fixture IN ITEMS siam_qsz siam_qs siam_u0_qsz)

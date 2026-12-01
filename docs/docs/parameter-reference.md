@@ -60,12 +60,10 @@ throw). `adapt`, including native workflow discretization, requires a regular
 parameter file; directories and other nonregular inputs are rejected. Symlinks
 to regular files remain supported.
 
-Settings such as `model`, `band`, `Nmax`, `Tmin`, `U`, and `Gamma` are read by
-`nrginit` but are not runtime parameters. When these keys are in `[param]`,
-`nrg` prints them under `Unused settings`; values in `[extra]` are instead
-printed under `Extra params`. The unused list is expected for documented
-initializer-only keys, but it is also where spelling mistakes appear, so review
-it on every run.
+Settings such as `model`, `band`, `U`, and `Gamma` are read by
+`nrginit`. The solver lists unused `[param]` keys under `Unused settings`
+and lists `[extra]` keys under `Extra params`. With `chain_file` set, the
+solver also reads `Nmax`, `Tmin`, and `Tmin_ratio` to select the run length.
 
 Several settings are read by both stages. Regenerate `data` after changing any
 of these generation-locked values:
@@ -74,8 +72,8 @@ of these generation-locked values:
 `pol2x2`, `rungs`, `tri`, `Ninit`, `floquet`, `ops`, and
 `data_has_rescaled_energies`.
 
-`Nmax` is intentionally different: `nrginit` stores the resulting chain length
-in `data`, and `nrg` obtains it from that file. When `Tmin_ratio` is used, `T`
+For legacy chain input, `nrginit` stores the resulting chain length in
+`data`, and `nrg` obtains it from that file. When `Tmin_ratio` is used, `T`
 and `Tmin_ratio` also determine that generated chain length.
 
 `tridiag_method` selects the C++ scalar backend and the initializer's seed
@@ -216,9 +214,8 @@ hybridization amplitudes when the normalized bath chains coincide.
 
 Recognized `tri` values are `old`, `rkpw`, `cpp`, `none`, `manual`,
 `manual_nambu`, and `manual_nambu_new`. Manual methods need
-coefficient files in the working directory. `none` intentionally emits no
-coefficient table and is only useful for an external hand-off; its direct
-`data` output is not runnable by the normal runtime.
+coefficient files in the working directory. `none` emits a seed without iterative coefficients. Supply those coefficients
+with [`chain_file`](matrix-wilson-chains.md) or an external preparation tool.
 In the legacy `SPU1` initializer path with `tri=manual_nambu` and
 `rungs=true`, `zetaR` supplies the on-site pairing table. For explicit pairing
 tables use `tri=manual_nambu_new` with `scdelta` and `sckappa` files.
@@ -461,6 +458,7 @@ An empty string default means that the feature or list is disabled.
 | `polarized` | boolean | `false` | Use spin-dependent Wilson coefficients. |
 | `pol2x2` | boolean | `false` | Use the full `2x2` spin structure for `U1` with `substeps=false`. |
 | `rungs` | boolean | `false` | Enable channel mixing for two-channel `QS` or `QSZ` with `substeps=false`. Also accepted for legacy `SPU1` input with `tri=manual_nambu`. |
+| `chain_file` | path | empty | Load the iterative Hamiltonian from a [matrix Wilson chain](matrix-wilson-chains.md). |
 | `tri` | string | `old` | Coefficient source; exact `cpp` selects C++ tridiagonalization. |
 | `tridiag_method` | string | `lanczos` | C++ scalar backend for `tri=cpp`: `lanczos` or `rkpw`, case-sensitive; unknown names are always rejected. |
 | `preccpp` | non-negative integer | `2000` | GMP precision in bits for `tri=cpp` with `tridiag_method=lanczos`, where it must exceed `10`; parsed but unused by `rkpw`. |

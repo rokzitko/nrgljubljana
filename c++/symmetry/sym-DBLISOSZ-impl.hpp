@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "../apply-matrix-chain.hpp"
 #include "table_terms.hpp"
 #include "su2-tables.hpp"
 
@@ -111,6 +112,7 @@ class SymmetryDBLISOSZ : public SymField<SC> {
 // Hopping between the previous sites and the added sites. The on-site energies vanish (particle-hole symmetry).
 template<typename SC>
 void SymmetryDBLISOSZ<SC>::make_matrix(Matrix &h, const Step &step, const SubspaceDimensions &qq, const Invar &I, const InvarVec &In, const Opch<SC> &opch, const Coef<SC> &coef) const {
+  if (coef.matrix_chain) return MatrixChain::add_quadratic(*this, P, *shells[parity(step)], twoJ(I), step, h, qq, In, opch, *coef.matrix_chain);
   const ShellTerms<SC> terms(*this, P, step, h, qq, In, opch, coef);
   const auto &c = coefficients(parity(step), twoJ(I));
   for (std::size_t ch = 0; ch < 2; ++ch)

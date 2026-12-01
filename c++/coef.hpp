@@ -6,9 +6,11 @@
 #include <vector>
 #include <fstream>
 #include <istream>
+#include <optional>
 #include <stdexcept>
 
 #include "traits.hpp"
+#include "matrix-chain.hpp"
 #include "params.hpp"
 #include "numerics.hpp" // read_vector
 
@@ -99,6 +101,8 @@ public:
 
   using t_ndx = typename set_of_coef_tables<S>::t_ndx;
   using t_ch  = typename set_of_coef_tables<S>::t_ch;
+
+  std::optional<MatrixChain::Chain> matrix_chain;
 
   set_of_coef_tables<S> xi;   // f^dag_N f_N+1 terms
   set_of_coef_tables<S> zeta; // f^dag_N f_N terms

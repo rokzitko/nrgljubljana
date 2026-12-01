@@ -280,7 +280,7 @@ bool already_computed(const std::string &prefix, const Params &P) {
     std::cout << "The unitary checkpoint chain was recomputed. Computing density matrices." << std::endl;
     return false;
   }
-  for (auto N = P.Nmax - 1; N > P.Ninit; N--) {
+  for (auto N = P.Nmax - 1; N > P.first_iteration(); N--) {
     const std::string fn = P.workdir->rhofn(N-1, prefix); // note the minus 1
     if (!DensMatElements<S>::compatible_file(N - 1, P, prefix)) {
       std::cout << fn << " not found or incompatible. Computing." << std::endl;
@@ -298,7 +298,7 @@ void calc_densitymatrix(DensMatElements<S> &rho, const BackiterStore &store_all,
   if (P.resume && already_computed<S>(filename, P)) return;
   if (P.checkrho) check_trace_rho(rho, Sym.multfnc()); // Must be 1.
   const auto section_timing = mt.time_it("DM");
-  for (size_t N = P.Nmax - 1; N > P.Ninit; N--) {
+  for (size_t N = P.Nmax - 1; N > P.first_iteration(); N--) {
     std::cout << "[DM] " << N << std::endl;
     DmnrgProfile profile("DM", N, P.logletter('Y'));
     auto timer = DmnrgProfile::now();
@@ -426,7 +426,7 @@ void calc_fulldensitymatrix(const Step &step, DensMatElements<S> &rhoFDM, const 
                             const Symmetry<S> &Sym, MemTime &mt, const Params &P, const std::string &filename = fn_rhoFDM) {
   if (P.resume && already_computed<S>(filename, P)) return;
   const auto section_timing = mt.time_it("FDM");
-  for (size_t N = P.Nmax - 1; N > P.Ninit; N--) {
+  for (size_t N = P.Nmax - 1; N > P.first_iteration(); N--) {
     std::cout << "[FDM] " << N << std::endl;
     DmnrgProfile profile("FDM", N, P.logletter('Y'));
     auto timer = DmnrgProfile::now();

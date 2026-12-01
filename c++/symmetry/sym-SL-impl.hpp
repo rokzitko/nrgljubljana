@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "../apply-matrix-chain.hpp"
 #include "abelian-common.hpp"
 
 namespace NRG {
@@ -49,6 +50,7 @@ class SymmetrySL : public Symmetry<SC> {
   }
 
   void make_matrix(Matrix &h, const Step &step, const SubspaceDimensions &qq, const Invar &, const InvarVec &In_, const Opch<SC> &opch, const Coef<SC> &coef) const override {
+     if (coef.matrix_chain) return MatrixChain::add_quadratic(*this, P, *shell, {}, step, h, qq, In_, opch, *coef.matrix_chain);
     using namespace AbelianShell;
     const auto N = step.N();
     for (std::size_t ch = 0; ch < shell->channels(); ++ch) {

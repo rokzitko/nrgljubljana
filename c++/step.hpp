@@ -34,7 +34,7 @@ class Step {
      trueN = newN;
      ndxN = std::max(newN, 0);
    }
-   void init() noexcept { set(int(P.Ninit)); }
+   void init() noexcept { set(int(P.first_iteration())); }
    Step(const Params &P_, const RUNTYPE runtype_ = RUNTYPE::NRG) noexcept : P(P_), runtype(runtype_) { init(); }
    void next() noexcept { trueN++; ndxN++; }
    [[nodiscard]] constexpr auto N() const noexcept { return ndxN; }
@@ -66,7 +66,7 @@ class Step {
      if (P.NN2avg) return true;
      return P.NN2even ? is_even(ndxN) : is_odd(ndxN);
    }
-   [[nodiscard]] size_t firstndx() const noexcept { return P.Ninit; }
+   [[nodiscard]] size_t firstndx() const noexcept { return P.first_iteration(); }
    [[nodiscard]] size_t lastndx() const noexcept { return P.Nmax-1; }
    // Return true if this is the first step of the NRG iteration
    [[nodiscard]] auto first() const noexcept { return ndxN == firstndx(); }

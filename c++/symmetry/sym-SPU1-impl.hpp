@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "../apply-matrix-chain.hpp"
 #include "abelian-common.hpp"
 
 namespace NRG {
@@ -89,6 +90,7 @@ class SymmetrySPU1 : public SymField<SC> {
 
   // With substeps, the shell has one channel, which is channel M of the problem.
   void make_matrix(Matrix &h, const Step &step, const SubspaceDimensions &qq, const Invar &, const InvarVec &In_, const Opch<SC> &opch, const Coef<SC> &coef) const override {
+     if (coef.matrix_chain) return MatrixChain::add_quadratic(*this, P, *shell, {}, step, h, qq, In_, opch, *coef.matrix_chain);
     using namespace AbelianShell;
     const auto [N, M] = P.substeps ? step.NM() : std::pair{step.N(), std::size_t{0}};
     for (std::size_t sch = 0; sch < shell->channels(); ++sch) {

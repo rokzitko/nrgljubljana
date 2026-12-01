@@ -1,6 +1,7 @@
 #ifndef NRG_SYMMETRY_SP2K_HPP
 #define NRG_SYMMETRY_SP2K_HPP
 
+#include "../apply-matrix-chain.hpp"
 #include "matrix.hpp"
 #include "recalc.hpp"
 #include "su2_shell.hpp"
@@ -83,7 +84,14 @@ class SymmetrySP2K : public Symmetry<SC> {
 
   void make_matrix(typename Symmetry<SC>::Matrix &h, const Step &step, const SubspaceDimensions &layout, const Invar &child,
                    const InvarVec &ancestors, const Opch<SC> &opch, const Coef<SC> &coef) const override {
-    const auto hopping = coef.xi(step.getnn(), 0);
+    const auto n = step.getnn();
+    const auto hopping = coef.matrix_chain ? MatrixChain::value_as<SC>(std::conj(coef.matrix_chain->hopping[n](0, 0))) : coef.xi(n, 0);
+    if (coef.matrix_chain && axial) {
+      const auto field = coef.matrix_chain->onsite[n+1](0, 0).real();
+      if (field != 0)
+        for (const auto i : range0(layout.combs()))
+          this->diag_offdiag_function(step, i+1, i+1, SC(field * site(layout.row(i).local).spin), h, layout);
+    }
     if (hopping == SC{}) return;
     const int parity = is_even(step.getnn()+1) ? 1 : -1;
     const auto w = weight(child);

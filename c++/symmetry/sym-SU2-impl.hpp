@@ -9,6 +9,7 @@
 #include <type_traits>
 #include <vector>
 
+#include "../apply-matrix-chain.hpp"
 #include "table_terms.hpp"
 #include "su2-tables.hpp"
 
@@ -104,6 +105,7 @@ class SymmetrySU2 : public Symmetry<SC> {
 // vanish (particle-hole symmetry).
 template<typename SC>
 void SymmetrySU2<SC>::make_matrix(Matrix &h, const Step &step, const SubspaceDimensions &qq, const Invar &I, const InvarVec &In, const Opch<SC> &opch, const Coef<SC> &coef) const {
+  if (coef.matrix_chain) return MatrixChain::add_quadratic(*this, P, *shells[parity(step)], {I.get("II") - 1}, step, h, qq, In, opch, *coef.matrix_chain);
   const ShellTerms<SC> terms(*this, P, step, h, qq, In, opch, coef);
   const auto &c = coefficients(parity(step), I.get("II") - 1);
   for (std::size_t ch = 0; ch < c.hop.size(); ++ch)

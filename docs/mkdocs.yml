@@ -16,6 +16,7 @@ nav:
     - Superconducting baths: howto-superconducting.md
     - Magnetic anisotropy: howto-anisotropy.md
     - Multi-channel problems: howto-multichannel.md
+    - Matrix Wilson chains: matrix-wilson-chains.md
   - Floquet NRG:
     - Formalism and conventions: floquet-formalism.md
     - Model construction with nrginit: floquet-nrginit.md

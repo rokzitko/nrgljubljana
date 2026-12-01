@@ -5,6 +5,7 @@
 #include <type_traits>
 #include <vector>
 
+#include "../apply-matrix-chain.hpp"
 #include "abelian-common.hpp"
 
 namespace NRG {
@@ -59,6 +60,7 @@ class SymmetryU1 : public Symmetry<SC> {
   // Non-polarized, polarized (spin-dependent coefficients), and full 2x2 spin structure (pol2x2) of the chain. With
   // substeps (not with pol2x2), the shell has one channel, which is channel M of the problem.
   void make_matrix(Matrix &h, const Step &step, const SubspaceDimensions &qq, const Invar &, const InvarVec &In_, const Opch<SC> &opch, const Coef<SC> &coef) const override {
+     if (coef.matrix_chain) return MatrixChain::add_quadratic(*this, P, *shell, {}, step, h, qq, In_, opch, *coef.matrix_chain);
     using namespace AbelianShell;
     const bool spin_dependent = P.polarized || P.pol2x2;
     if (P.substeps) my_assert(!P.pol2x2); // not implemented (polarized chains are supported)

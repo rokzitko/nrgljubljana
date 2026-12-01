@@ -594,6 +594,9 @@ and `fusion_copies` arrays aligned with `ancestors`.
 
 ### `data`
 
+The [matrix Wilson chain interface](matrix-wilson-chains.md) reads coefficients
+from a separate file and uses `data` for the seed and operators.
+
 `data` is whitespace-separated generated input. The current producer writes a
 `#!9` marker followed by symmetry, channel, chain, seed-eigenspectrum,
 operator, and coefficient blocks. Complex files encode values textually as

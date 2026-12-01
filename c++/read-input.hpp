@@ -28,6 +28,7 @@
 #include "doublet_transfer.hpp"
 #include "floquet.hpp"
 #include "coef.hpp"
+#include "chain-length.hpp"
 #include "tridiag.hpp"
 #include "mk_sym.hpp"
 #include "symplectic.hpp"
@@ -162,7 +163,8 @@ void validate_symplectic_chain(const Coef<S> &coef, const Params &P, const size_
 
 inline void validate_symplectic_options(const Params &P) {
   if (!is_symplectic(P.symtype.value())) return;
-  if (P.Ninit.value() != 0 || P.tri != "old" || P.rungs || P.pol2x2 || P.substeps || P.polarized)
+  if (P.Ninit.value() != 0 || P.substeps ||
+      (!P.matrix_chain_requested() && (P.tri != "old" || P.rungs || P.pol2x2 || P.polarized)))
     throw std::invalid_argument("Symplectic symmetry requires the site-zero seed and an unpolarized, channel-symmetric chain (tri=old)");
   if (P.dm || P.floquet || !P.project.value().empty() || P.checksumrules ||
       !P.ops.value().empty() || !P.specs.value().empty() || !P.specd.value().empty() || !P.spect.value().empty() ||
@@ -205,7 +207,8 @@ private:
     while (true) {
       const auto [ch, opname] = read_next_block(fdata);
       if (fdata.eof()) break;
-      if (is_symplectic(P.symtype.value()) && ch != '#' && ch != 'e' && ch != 'z' && ch != 'Z')
+      if (is_symplectic(P.symtype.value()) && ch != '#' && ch != 'e' && ch != 'z' && ch != 'Z' &&
+          (!P.matrix_chain_requested() || (ch != 'X' && ch != 'T')))
         throw std::invalid_argument(fmt::format("Unsupported block {} in symplectic data", ch));
       if (ch != '#' && !P.silent) std::cout << "Reading <||" << opname << "||> (" << ch << ")" << std::endl;
       switch (ch) {
@@ -242,7 +245,39 @@ private:
     }
   }
 
+  void load_matrix_chain(Params &P) {
+    const auto &filename = P.chain_file.value();
+    auto chain = MatrixChain::read(filename, P.symtype.value(), P.channels, P.spin, P.Ninit, P.substeps);
+    const auto &header = chain.header;
+    const auto equal = [](double a, double b) {
+      return std::isfinite(b) && std::abs(a-b) <= 1e-13 * std::max(std::abs(a), std::abs(b));
+    };
+    if (!equal(header.z, P.z) || !equal(header.lambda, P.Lambda) || !equal(header.band, P.bandrescale))
+      throw std::invalid_argument(filename + ": z, Lambda and bandrescale must match param.");
+    const auto last = resolve_wilson_chain_length(P.matrix_chain_length_parameters, header.last);
+    if (last > header.last)
+      throw std::invalid_argument(fmt::format("{}: requested final site {}, but the chain ends at {}.", filename, last, header.last));
+    if (last <= P.Ninit.value())
+      throw std::invalid_argument(filename + ": requested final site must be greater than Ninit.");
+    const auto steps = P.substeps ? P.channels : std::size_t{1};
+    if (!steps || last > (MAX_NDX-1) / steps)
+      throw std::invalid_argument(filename + ": matrix chain exceeds the supported number of iterations.");
+    if constexpr (!is_complex<S>::value) {
+      if (header.complex) throw std::invalid_argument(filename + ": complex matrix chain requires complex solver arithmetic.");
+    } else {
+      const auto eigensolver = P.diag.value();
+      if (eigensolver == "dsyev" || eigensolver == "dsyevd" || eigensolver == "dsyevr") P.diag = "zheev" + eigensolver.substr(5);
+      if (eigensolver == "cuda_dsyevd") P.diag = "cuda_zheevd";
+    }
+    P.Nmax = P.Nlen = last * steps;
+    coef.matrix_chain = std::move(chain);
+    P.validate_after_data_file();
+    if (!P.silent)
+      fmt::print("Reading Wilson coefficients from {} (last site {}). Legacy chain settings and tables in data are overridden.\n", filename, last);
+  }
+
   void finalize_coefficients(Params &P, const DataHeader &header) {
+    if (P.matrix_chain_requested()) return load_matrix_chain(P);
     if (std::string(P.tri) == "cpp") Tridiag<S>(coef, header.Nmax, P);
     validate_pairing_coefficients(coef, *Sym, P);
     validate_equal_bath_chains(coef, P);

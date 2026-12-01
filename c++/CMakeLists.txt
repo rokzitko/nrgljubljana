@@ -1,6 +1,6 @@
 # The symmetry types are listed in symmetries.def. Each one compiled in gets a factory source generated from
 # sym-instance.cc.in; SYM_MORE and SYM_ALL add the corresponding build sets to BASIC.
-set(sources nrg-lib.cc symplectic.cc spin1-kondo.cc)
+set(sources nrg-lib.cc chain-length.cc matrix-chain.cc quadratic-shell.cc symplectic.cc spin1-kondo.cc)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS symmetries.def sym-instance.cc.in)
 file(STRINGS symmetries.def symmetry_entries REGEX "^NRG_SYMMETRY\\(")
 foreach(entry ${symmetry_entries})

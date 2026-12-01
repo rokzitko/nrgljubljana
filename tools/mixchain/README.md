@@ -304,6 +304,12 @@ channels of the block its branch belongs to.
 
 ### `chain.dat`
 
+Set `chain_file=chain.dat` in the solver's `param` to load normal coefficients
+directly. Prepare `data` with the matching seed Hamiltonian, including `V`
+with the appropriate normalization. The
+[matrix Wilson chain guide](../../docs/docs/matrix-wilson-chains.md) documents
+mode ordering, validation, and the extension for physical pairing matrices.
+
 One row per matrix element. The second line is the header. With several blocks it is followed by the same
 `# blocks=` line as in `star.dat`; the next line holds the diagnostics of the whole chain.
 

@@ -17,6 +17,7 @@
 #include <ostream>
 #include <utility>
 
+#include "quadratic-shell.hpp"
 #include "operators.hpp"
 #include "params.hpp"
 #include "traits.hpp"
@@ -249,6 +250,8 @@ class Symmetry {
                            Matrix &h, const SubspaceDimensions &qq) const;
    void diag_offdiag_function(const Step &step, const size_t i, const size_t j, const t_coef factor,
                               Matrix &h, const SubspaceDimensions &qq) const;
+
+   MatrixChain::ShellCache matrix_shell_cache;
 
    virtual void make_matrix(Matrix &h, const Step &step, const SubspaceDimensions &qq, const Invar &I, const InvarVec &In,
                             const Opch<S> &opch, const Coef<S> &coef) const = 0;

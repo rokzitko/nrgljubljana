@@ -108,7 +108,7 @@ private:
 
   void preflight_resume_checkpoints() {
     if (!P.laststored) return;
-    for (size_t N = P.Ninit; N <= P.laststored.value(); N++)
+    for (size_t N = P.first_iteration(); N <= P.laststored.value(); N++)
       DiagInfo<S>().load(N, P, false, &P.checkpoint_generations.at(N));
   }
 
@@ -165,8 +165,8 @@ private:
     auto oprecalc = Oprecalc<S>(runtype, operators, Sym, mt, P);
     auto output = Output<S>(runtype, operators, stats, P);
     if (P.h5raw && P.h5all) {
-      diag.h5save(*output.h5raw, std::to_string(P.Ninit) + "/eigen/");
-      operators.h5save(*output.h5raw, std::to_string(P.Ninit));
+      diag.h5save(*output.h5raw, std::to_string(P.first_iteration()) + "/eigen/");
+      operators.h5save(*output.h5raw, std::to_string(P.first_iteration()));
     }
 
     // Pre-iteration TD calculation.
@@ -201,7 +201,7 @@ private:
 public:
   NRG_calculation(std::unique_ptr<Workdir> workdir, std::shared_ptr<DiagEngine<S>> _eng, const bool embedded) :
     P("param", "param", std::move(workdir), embedded), eng(_eng), input(P, "data"), Sym(input.Sym),
-    stats(P, Sym->get_td_fields(), input.GS_energy), store(P.Ninit, P.Nlen), store_all(P.Ninit, P.Nlen)
+    stats(P, Sym->get_td_fields(), input.GS_energy), store(P.first_iteration(), P.Nlen), store_all(P.first_iteration(), P.Nlen)
   {
     if (P.adaptive_broadening) z_derivative = std::make_unique<ZDerivative<S>>(P, input);
     P.initialize_checkpointing();

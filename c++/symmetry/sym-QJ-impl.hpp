@@ -6,6 +6,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "../apply-matrix-chain.hpp"
 #include "table_terms.hpp"
 #include "su2-tables.hpp"
 
@@ -142,6 +143,7 @@ class QJTerms : public ShellTerms<SC> {
 // on-site energies, with the coefficients of channel 0.
 template<typename SC>
 void SymmetryQJ<SC>::make_matrix(Matrix &h, const Step &step, const SubspaceDimensions &qq, const Invar &I, const InvarVec &In, const Opch<SC> &opch, const Coef<SC> &coef) const {
+  if (coef.matrix_chain) return MatrixChain::add_quadratic(*this, P, *shell, {I.get("JJ") - 1}, step, h, qq, In, opch, *coef.matrix_chain);
   const QJTerms<SC> terms(*this, P, step, h, qq, In, opch, coef);
   const auto &c = coefficients(I.get("JJ") - 1);
   for (std::size_t k = 0; k < 2; ++k)

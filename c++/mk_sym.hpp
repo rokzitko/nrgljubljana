@@ -53,6 +53,7 @@ inline void check_symmetry_support(const Params &P, const std::string &sym_strin
                                             : traits->chmin == traits->chmax ? fmt::format("{}", traits->chmin)
                                                                              : fmt::format("{} to {}", traits->chmin, traits->chmax),
                                             channels));
+  if (P.matrix_chain_requested()) return; // the legacy flags describe the seed file tables
   if (P.polarized && !traits->polarized)
     throw std::invalid_argument("polarized=true is not supported for symmetry type " + sym_string);
   if (P.rungs) {

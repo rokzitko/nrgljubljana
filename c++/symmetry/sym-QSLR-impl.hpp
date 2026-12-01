@@ -6,6 +6,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "../apply-matrix-chain.hpp"
 #include "table_terms.hpp"
 #include "su2-tables.hpp"
 
@@ -118,6 +119,7 @@ class SymmetryQSLR : public SymLR<SC> {
 // electrons of each channel; the on-site energies of the two channels are equal).
 template<typename SC>
 void SymmetryQSLR<SC>::make_matrix(Matrix &h, const Step &step, const SubspaceDimensions &qq, const Invar &I, const InvarVec &In, const Opch<SC> &opch, const Coef<SC> &coef) const {
+  if (coef.matrix_chain) return MatrixChain::add_quadratic(*this, P, *shell, twoJ(I), step, h, qq, In, opch, *coef.matrix_chain);
   const ShellTerms<SC> terms(*this, P, step, h, qq, In, opch, coef);
   const auto &c = coefficients(twoJ(I));
   for (std::size_t ch = 0; ch < 2; ++ch) {

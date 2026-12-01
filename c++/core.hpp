@@ -244,7 +244,7 @@ auto do_diag(const Step &step, Operators<S> &operators, const Coef<S> &coef, Sta
              Output<S> &output, const TaskList &tasklist, const SubspaceStructure &substruct, Oprecalc<S> &oprecalc,
              const Symmetry<S> &Sym, DiagEngine<S> *eng, MemTime &mt, const Params &P, std::optional<DiagInfo<S>> &all_values) {
   step.infostring();
-  Sym.show_coefficients(step, coef);
+  if (!coef.matrix_chain) Sym.show_coefficients(step, coef);
   auto DP = diag_params_for_step(step, P);
   all_values.reset();
   if (step.nrg() && DP.partial())
@@ -389,7 +389,7 @@ auto iterate(const Step &step, Operators<S> &operators, const Coef<S> &coef, Sta
 template<scalar S>
 void docalc0(Step &step, const Operators<S> &operators, const DiagInfo<S> &diag0, Stats<S> &stats, Output<S> &output,
              Oprecalc<S> &oprecalc, const Symmetry<S> &Sym, MemTime &mt, const Params &P) {
-  step.set(P.Ninit - 1); // in the usual case with Ninit=0, this will result in N=-1
+  step.set(int(P.first_iteration()) - 1); // in the usual case with Ninit=0, this will result in N=-1
   std::cout << std::endl << "Before NRG iteration";
   std::cout << " (N=" << step.N() << ")" << std::endl;
   perform_basic_measurements(step, diag0, Sym, stats, output, P);

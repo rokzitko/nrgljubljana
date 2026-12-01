@@ -17,6 +17,17 @@
 
 namespace NRG {
 
+namespace {
+
+bool calculation_uses_complex() {
+  const auto params = parser("param", "param");
+  const auto file = params.find("chain_file");
+  const bool matrix_complex = file != params.end() && !file->second.empty() && MatrixChain::read_header(file->second).complex;
+  return complex_data() || matrix_complex;
+}
+
+} // namespace
+
 void print_about_message() {
   fmt::print("NRG Ljubljana - (c) rok.zitko@ijs.si\n");
   fmt::print("Timestamp: {}\n",  __TIMESTAMP__);
@@ -39,7 +50,15 @@ void run_nrg_master_impl(boost::mpi::environment &mpienv, boost::mpi::communicat
 
 // Called from the NRG stand-alone executable (MPI version)
 void run_nrg_master(boost::mpi::environment &mpienv, boost::mpi::communicator &mpiw, std::unique_ptr<Workdir> workdir) {
-  if (complex_data())
+  int arithmetic = -1;
+  try {
+    arithmetic = calculation_uses_complex() ? 1 : 0;
+  } catch (...) {
+    boost::mpi::broadcast(mpiw, arithmetic, 0);
+    throw;
+  }
+  boost::mpi::broadcast(mpiw, arithmetic, 0);
+  if (arithmetic == 1)
     run_nrg_master_impl<std::complex<double>>(mpienv, mpiw, std::move(workdir));
   else
     run_nrg_master_impl<double>(mpienv, mpiw, std::move(workdir));
@@ -63,7 +82,7 @@ void run_nrg_master(const std::string &dir, const WorkdirMode mode) {
     throw std::runtime_error("NRG numerical runtime validation failed:\n" + diagnostics.str());
   auto workdir = set_workdir(dir, mode);
   clear_done_marker();
-  if (complex_data())
+  if (calculation_uses_complex())
     run_nrg_master_impl<std::complex<double>>(std::move(workdir));
   else
     run_nrg_master_impl<double>(std::move(workdir));
@@ -127,9 +146,11 @@ void run_nrg_slave_impl(boost::mpi::environment &mpienv, boost::mpi::communicato
 }
 
 void run_nrg_slave(boost::mpi::environment &mpienv, boost::mpi::communicator &mpiw) {
-  if (complex_data())
+  int arithmetic = -1;
+  boost::mpi::broadcast(mpiw, arithmetic, 0);
+  if (arithmetic == 1)
     run_nrg_slave_impl<std::complex<double>>(mpienv, mpiw);
-  else
+  else if (arithmetic == 0)
     run_nrg_slave_impl<double>(mpienv, mpiw);
 }
 

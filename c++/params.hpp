@@ -195,6 +195,8 @@ class Params {
 
   //! param<double> Tmin {"Tmin", "Lowest scale on the Wilson chain", "1e-4", all}; // S
 
+  param<std::string> chain_file{"chain_file", "Matrix Wilson chain input file", "", all};
+
   // If tri=cpp, we do the tridiagonalisation in the C++ part of the
   // code. In other cases, we make use of external tools or Mathematica.
   param<std::string> tri{"tri", "Tridiagonalisation approach", "old", all};               // N
@@ -676,12 +678,22 @@ class Params {
     return floquet_mode_bounds_value.value();
   }
 
+  std::map<std::string, std::string> matrix_chain_length_parameters;
+  [[nodiscard]] bool matrix_chain_requested() const { return !chain_file.value().empty(); }
+  [[nodiscard]] size_t first_iteration() const {
+    return matrix_chain_requested() && substeps ? Ninit.value() * channels : Ninit.value();
+  }
+
   // What is the last iteration completed in the previous NRG runs?
   void initialize_checkpointing(const std::string &param_filename = "param", const std::string &data_filename = "data") {
     init_laststored();
     if (!resume) return;
     checkpoint_param_fingerprint = checkpoint_file_fingerprint(param_filename);
     checkpoint_data_fingerprint = checkpoint_file_fingerprint(data_filename);
+    if (matrix_chain_requested()) {
+      checkpoint_data_fingerprint ^= checkpoint_file_fingerprint(chain_file.value());
+      checkpoint_data_fingerprint *= checkpoint_fingerprint_prime;
+    }
     if (adaptive_broadening) {
       checkpoint_data_fingerprint ^= checkpoint_file_fingerprint("dhdz.in");
       checkpoint_data_fingerprint *= checkpoint_fingerprint_prime;
@@ -698,7 +710,7 @@ class Params {
       throw std::invalid_argument("resume=true requires an exact persistent workdir; use --checkpoint-dir DIR");
 
     bool missing_checkpoint = false;
-    for (size_t N = Ninit; N < Nmax; N++) {
+    for (size_t N = first_iteration(); N < Nmax; N++) {
       const auto fn = workdir->unitaryfn(N);
       if (std::filesystem::exists(std::filesystem::symlink_status(fn))) {
         if (missing_checkpoint)
@@ -723,7 +735,7 @@ class Params {
   }
 
   [[nodiscard]] boost::uuids::uuid checkpoint_parent(size_t N) const {
-    if (N == Ninit) return {};
+    if (N == first_iteration()) return {};
     const auto id = checkpoint_generations.at(N - 1);
     if (id.is_nil()) throw std::logic_error("Missing predecessor generation for unitary checkpoint");
     return id;
@@ -739,6 +751,8 @@ class Params {
   [[nodiscard]] bool remove_consumed_files() const noexcept { return removefiles && !resume; }
 
   void validate() {
+    if (adaptive_broadening && matrix_chain_requested())
+      throw std::invalid_argument("adaptive_broadening requires legacy scalar derivatives; it is unavailable with chain_file.");
     if (adaptive_broadening) {
       if (savebins.supplied() && !savebins)
         throw std::invalid_argument("adaptive_broadening=true requires savebins=true; omit savebins to use the adaptive default.");
@@ -781,7 +795,7 @@ class Params {
       throw std::invalid_argument("Lambda must be finite and greater than 1.");
     if (tridiag_method != "lanczos"s && tridiag_method != "rkpw"s)
       throw std::invalid_argument("Unknown tridiag_method: " + tridiag_method.value() + "; expected lanczos or rkpw.");
-    if (tri == "cpp" && tridiag_method == "lanczos" && preccpp <= 10)
+    if (!matrix_chain_requested() && tri == "cpp" && tridiag_method == "lanczos" && preccpp <= 10)
       throw std::invalid_argument("preccpp must be greater than 10 for tridiag_method=lanczos.");
     if (diag == "dsyevr"s || diag == "zheevr"s) {
       if (!std::isfinite(diagratio.value()) || diagratio <= 0.0 || diagratio > 1.0)
@@ -801,7 +815,7 @@ class Params {
   // This validation step must be called after the data file has been read and parsed
   void validate_after_data_file() {
     if (Nmax == 0) throw std::invalid_argument("Nmax must be greater than 0.");
-    if (Nmax <= size_t(Ninit.value())) throw std::invalid_argument("Nmax must be greater than Ninit.");
+    if (Nmax <= first_iteration()) throw std::invalid_argument("Nmax must be greater than Ninit.");
   }
 
   void dump(std::ostream &F = std::cout) {
@@ -831,6 +845,12 @@ class Params {
     pretty_out = !is_stdout_redirected();
     if (filename != "") {
       auto parsed_params = parser(filename, block);
+      if (const auto path = parsed_params.find("chain_file"); path != parsed_params.end() && !path->second.empty()) {
+        for (const auto &key : {"Nmax", "Tmin", "Tmin_ratio", "T", "Lambda", "z", "bandrescale", "discretization"})
+          if (const auto entry = parsed_params.find(key); entry != parsed_params.end())
+            matrix_chain_length_parameters.emplace(*entry);
+        for (const auto &key : {"Nmax", "Tmin", "Tmin_ratio"}) parsed_params.erase(key);
+      }
       for (const auto &i : all) {
         const std::string keyword = i->getkeyword();
         if (parsed_params.count(keyword) == 1) {
@@ -838,7 +858,7 @@ class Params {
           parsed_params.erase(keyword);
         }
       }
-      if (tri == "cpp") {
+      if (!matrix_chain_requested() && tri == "cpp") {
         // Initializer-only corrections are not encoded in the exported star.
         // Inspect the raw settings too, so old data cannot silently lose them.
         static const std::regex literal_zero(R"([+-]?(0+(\.0*)?|\.0+)([eE][+-]?[0-9]+)?)");
@@ -924,7 +944,7 @@ class Params {
   double getEx()   const noexcept { return getE0() * getEfactor(); }   // The "peak" energy of the "window function" in the patching procedure.
   double getEmax() const noexcept { return getE0() * std::pow(getEfactor(),2); }
 
-  auto Nall() const noexcept { return boost::irange(size_t(Ninit), size_t(Nlen)); }
+  auto Nall() const { return boost::irange(first_iteration(), size_t(Nlen)); }
 };
 
 // Parameters of the diagonalisation of one NRG step. A partial diagonalisation (dsyevr, zheevr with diagratio < 1) is
