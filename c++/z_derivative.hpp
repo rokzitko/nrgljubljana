@@ -90,7 +90,8 @@ class ZDerivative {
   void read_seed(std::istream &in, const DiagInfo<S> &seed) {
     expect(in, "seed");
     if (read<size_t>(in, "seed sector count") != seed.size()) throw std::invalid_argument("dhdz.in: seed sector count mismatch");
-    auto &slopes = shells.front().slopes;
+    auto &seed_shell = shells.at(P.first_iteration());
+    auto &slopes = seed_shell.slopes;
     for (size_t i = 0; i < seed.size(); ++i) {
       const auto sector = read<Invar>(in, "seed sector");
       const auto dim = read<size_t>(in, "seed sector dimension");
@@ -112,7 +113,7 @@ class ZDerivative {
       for (size_t state = 0; state < dim; ++state) values.push_back(std::real(matrix(state,state)));
       kept.emplace(sector, std::move(matrix));
     }
-    center(shells.front(), 0.0, kept);
+    center(seed_shell, 0.0, kept);
   }
 
   static void center(Shell &shell, double inherited_offset, SectorMatrices &matrices) {
@@ -125,19 +126,42 @@ class ZDerivative {
 
  public:
   ZDerivative(const Params &params, const InputData<S> &input) : P(params), coefficients(P), shells(P.Nmax + 1) {
-    check_normal(input.coef);
     std::ifstream in("dhdz.in");
     if (!in) throw std::runtime_error("Adaptive broadening requires dhdz.in. Regenerate with nrginit or instantiate, or supply derivatives.");
     expect(in, "NRGLJUBLJANA-DHDZ");
-    expect(in, "1");
+    const auto &matrix = input.coef.matrix_chain;
+    expect(in, matrix ? "2" : "1");
     const auto fingerprint = read<uint64_t>(in, "data fingerprint");
+    if (matrix && read<uint64_t>(in, "matrix chain fingerprint") != checkpoint_file_fingerprint(P.chain_file.value()))
+      throw std::invalid_argument("dhdz.in: matrix derivative input does not match chain_file");
     const auto z = read<double>(in, "z"), lambda = read<double>(in, "Lambda"), band = read<double>(in, "bandrescale");
     expect(in, P.symtype.value());
-    const auto channels = read<size_t>(in, "channel count"), last = read<size_t>(in, "last chain index");
+    const auto channels = read<size_t>(in, "channel count");
+    const auto seed_site = matrix ? read<size_t>(in, "seed site") : 0;
+    const auto last = read<unsigned>(in, "last chain site");
     const auto equal = [](double a, double b) { return std::abs(a - b) <= 1e-13 * std::max(std::abs(a), std::abs(b)); };
     if (fingerprint != checkpoint_file_fingerprint("data") || !equal(z, P.z) || !equal(lambda, P.Lambda) ||
-        !equal(band, P.bandrescale) || channels != P.channels || last != P.Nmax)
+        !equal(band, P.bandrescale) || channels != P.channels || seed_site != P.Ninit.value())
       throw std::invalid_argument("dhdz.in: derivative input does not match data or the chain parameters");
+    if (matrix) {
+      const auto final_site = P.Nmax / (P.substeps ? P.channels : std::size_t{1});
+      if (last < final_site || last > matrix->header.last)
+        throw std::invalid_argument("dhdz.in: matrix derivative coverage does not match the requested chain length");
+      read_seed(in, input.diag);
+      expect(in, "matrix");
+      std::string remainder;
+      std::getline(in, remainder);
+      if (remainder.find_first_not_of(" \t\r") != std::string::npos)
+        throw std::invalid_argument("dhdz.in: unexpected data after matrix marker");
+      auto header = matrix->header;
+      header.last = last;
+      coefficients.matrix_chain = MatrixChain::read_derivative(in, header, P.symtype.value(), P.channels, P.spin,
+                                                               seed_site, P.substeps, is_complex<S>::value);
+      return;
+    }
+    if (last != P.Nmax)
+      throw std::invalid_argument("dhdz.in: derivative input does not match data or the chain parameters");
+    check_normal(input.coef);
     read_seed(in, input.diag);
     const auto mode = read<std::string>(in, "coefficient format");
     if (mode == "chain") {
@@ -197,7 +221,7 @@ class ZDerivative {
   void save() const {
     auto out = safe_open("dhdz-states.dat");
     out << "# shell sector state dE_dz\n" << std::setprecision(17);
-    for (size_t n = 0; n < shells.size(); ++n) {
+    for (size_t n = P.first_iteration(); n < shells.size(); ++n) {
       const auto &shell = shells[n];
       for (const auto &[sector, values] : shell.slopes)
         for (size_t i = 0; i < values.size(); ++i)

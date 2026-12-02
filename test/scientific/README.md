@@ -31,6 +31,10 @@ The suite requires Python >=3.10 and NumPy >=1.26,<3, in addition to the normal
 top-level build. Leaving it off adds no scientific-test Python or NumPy
 dependency to the default build.
 
+The `scientific_matrix_adaptive` test also requires `h5dump` in `PATH`
+to verify ordinary and sensitivity weights. It runs with `SYM_ALL` and uses
+the [spinless matrix baths](../../discretization/SL/README.md).
+
 From the repository root, create an environment outside the checkout, install
 the requirements, and configure the existing `build` tree with that exact
 interpreter:
@@ -42,7 +46,7 @@ python3 -m venv "$HOME/nrg-scientific-venv"
 cmake -S . -B build -DCMAKE_INSTALL_PREFIX="$HOME/nrgljubljana" \
   -DBuild_Tests=ON -DTEST_SCIENTIFIC=ON \
   -DPython3_EXECUTABLE="$HOME/nrg-scientific-venv/bin/python"
-cmake --build build --target nrg nrgchain instantiate --parallel
+cmake --build build --target nrg nrgchain instantiate mixchain broaden --parallel
 ctest --test-dir build -L '^scientific$' --output-on-failure --no-tests=error
 ```
 

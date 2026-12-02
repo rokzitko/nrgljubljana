@@ -4,7 +4,9 @@
 import argparse
 import json
 from pathlib import Path
+import subprocess
 import sys
+import tempfile
 
 import numpy as np
 
@@ -31,14 +33,28 @@ def pair(directory, settings, preset, i, j):
     return freq, value
 
 
+def read_dataset(path, dataset):
+    with tempfile.TemporaryDirectory() as work:
+        binary = Path(work) / "dataset"
+        subprocess.run(["h5dump", "-d", dataset, "-b", "NATIVE", "-o", str(binary), str(path)],
+                       check=True, stdout=subprocess.DEVNULL)
+        return np.fromfile(binary, dtype=np.float64)
+
+
 def weight_check(run, settings, i, j):
+    adaptive = settings.get("adaptive", False)
     for twist in range(1, settings["Nz"] + 1):
-        path = run / str(twist) / raw_spectrum(i, j)
-        bins = np.fromfile(path, dtype=np.float64).reshape(-1, 3)
+        path = run / str(twist) / raw_spectrum(i, j, adaptive)
+        bins = (read_dataset(path, "/bins") if adaptive else np.fromfile(path, dtype=np.float64)).reshape(-1, 3)
         if not len(bins) or not np.isfinite(bins).all():
             raise AssertionError(f"Invalid raw spectral bins in {path}")
         weight = bins[:, 1].sum() + 1j * bins[:, 2].sum()
         np.testing.assert_allclose(weight, float(i == j), atol=0.005, rtol=0, err_msg=str(path))
+        if adaptive:
+            joint = read_dataset(path, "/sensitivity/bins").reshape(-1, 4)
+            elastic = read_dataset(path, "/sensitivity/elastic")
+            np.testing.assert_allclose(joint[:, 2:].sum(axis=0) + elastic, bins[:, 1:].sum(axis=0),
+                                       atol=2e-12, rtol=2e-12, err_msg=str(path))
 
 
 def peak(freq, values):
@@ -56,15 +72,18 @@ def squared_norm(freq, values):
     return np.dot(np.diff(freq), (weight[:-1] + weight[1:]) / 2)
 
 
-def check_run(directory, preset):
+def check_run(directory, preset, adaptive=False):
     run = directory / preset
     settings = json.loads((run / "settings.json").read_text())
     band = settings["bandrescale"]
+    if adaptive and not settings.get("adaptive", False):
+        raise ValueError(f"{run} has no adaptive results")
+    suffix = f"{preset}_adaptive" if adaptive else preset
     spectra = {}
     errors = []
     for i, j in observable_pairs(len(settings["eps"])):
         weight_check(run, settings, i, j)
-        freq, nrg = pair(directory, settings, preset, i, j)
+        freq, nrg = pair(directory, settings, suffix, i, j)
         other_freq, exact = pair(directory, settings, "exact", i, j)
         np.testing.assert_array_equal(freq, other_freq)
         if np.count_nonzero(freq == 0) != 1:
@@ -74,19 +93,22 @@ def check_run(directory, preset):
         residual = sum(squared_norm(freq[side], nrg[side] - exact[side]) for side in windows)
         reference = sum(squared_norm(freq[side], exact[side]) for side in windows)
         error = np.sqrt(residual / reference)
-        if not error < 0.25:
+        if not adaptive and not error < 0.25:
             raise AssertionError(f"{directory} {preset} A{i}{j}: relative L2 error {error:.4g} exceeds 0.25")
         errors.append(error)
         spectra[i, j] = freq, nrg
-        print(f"{settings['model']} {preset} A{i}{j}: relative L2 error {error:.4f}")
+        area = np.dot(np.diff(freq), (nrg[1:] + nrg[:-1]) / 2)
+        print(f"{settings['model']} {suffix} A{i}{j}: relative L2 error {error:.4f}, plotted area {area:.5g}")
         if i == j:
             low = np.abs(freq) <= 5 * settings["T"]
             low_error = np.max(np.abs(nrg[low] - exact[low])) / np.max(exact[low])
-            if not low_error < 0.15:
+            if not adaptive and not low_error < 0.15:
                 raise AssertionError(f"{directory} {preset} A{i}{j}: low-frequency error {low_error:.4g} exceeds 0.15")
             pos, width = peak(freq[mask], nrg[mask])
             pos_exact, width_exact = peak(freq[mask], exact[mask])
             print(f"  peak {pos:.5g}, FWHM {width:.5g} (exact peak {pos_exact:.5g}, FWHM {width_exact:.5g})")
+            center = np.searchsorted(freq, 0)
+            print(f"  A(0) {nrg[center]:.5g} (exact {exact[center]:.5g})")
             print(f"  maximum deviation within five temperatures of zero {low_error:.3%} of the reference maximum")
     return settings, spectra, max(errors)
 
@@ -111,11 +133,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directories", type=Path, nargs="+")
     parser.add_argument("--preset", choices=("quick", "refined"), default="quick")
+    parser.add_argument("--adaptive", action="store_true", help="compare fixed and adaptive curves")
     args = parser.parse_args()
     runs = {}
+    adaptive_runs = {}
     for directory in args.directories:
         checked = check_run(directory, args.preset)
         runs[checked[0]["model"]] = checked
+        if args.adaptive:
+            adaptive_runs[checked[0]["model"]] = check_run(directory, args.preset, adaptive=True)
         if args.preset == "refined" and (directory / "quick" / "settings.json").is_file():
             _, _, quick_error = check_run(directory, "quick")
             if checked[2] >= quick_error:
@@ -123,6 +149,8 @@ def main():
             print(f"{directory.name}: maximum error improved from {quick_error:.4f} to {checked[2]:.4f}")
     if {"two-orbital", "constant-phase"} <= runs.keys():
         check_phase(runs["two-orbital"], runs["constant-phase"])
+        if args.adaptive:
+            check_phase(adaptive_runs["two-orbital"], adaptive_runs["constant-phase"])
 
 
 if __name__ == "__main__":

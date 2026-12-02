@@ -4,6 +4,7 @@
 // J.-G. Liu, D. Wang and Q.-H. Wang, PRB 93, 035102 (2016). See README.md.
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <complex>
@@ -22,6 +23,7 @@
 
 #include <common/version.hpp>
 
+#include "../../c++/z_stencil.hpp"
 #include "../common/diagnostics.hpp"
 #include "../common/gsl_config.hpp"
 #include "../common/tabulated_density.hpp"
@@ -65,6 +67,8 @@ void usage(std::ostream &F = std::cout) {
   F << " --gsl-error-policy fail|warn|ignore -- how to report integration failures" << std::endl;
   F << " --Nz N -- discretize for z = i/N, i = 1..N, into the directories 1/ .. N/; z in the parameter file is ignored"
     << std::endl;
+  F << " --adaptive-dz H -- write nearby polar chains into dz-1/ and dz-2/ for each twist (combined mode)"
+    << std::endl;
   F << " s -- discretize Gamma and write the star to star.dat" << std::endl;
   F << " l -- read the star from star.dat, tridiagonalize, and write the chain to chain.dat" << std::endl;
   F << " (no mode) -- both, one after the other" << std::endl;
@@ -76,6 +80,7 @@ struct CommandLineOptions {
   int verbosity              = 0;
   NRG::Tools::CquadOptions cquad;
   std::optional<unsigned int> Nz; // several values of z, each in its own directory
+  std::optional<double> adaptive_dz;
 };
 
 bool matches_value_option(const std::string &arg, const std::string &option) {
@@ -141,6 +146,12 @@ CommandLineOptions cmd_line(int argc, char *argv[]) {
       options.Nz = static_cast<unsigned int>(count);
       continue;
     }
+    if (matches_value_option(arg, "--adaptive-dz")) {
+      if (options.adaptive_dz) throw std::invalid_argument("--adaptive-dz specified more than once.");
+      options.adaptive_dz = NRG::Tools::parse_finite_double(
+        value_for_option(arg, "--adaptive-dz", i, argc, argv), "adaptive_dz");
+      continue;
+    }
     if (arg == "s" || arg == "l") {
       if (mode_set) throw std::invalid_argument("Mode specified more than once.\n" + std::string(usage_text));
       options.mode = arg == "s" ? Mode::Star : Mode::Chain;
@@ -159,6 +170,8 @@ CommandLineOptions cmd_line(int argc, char *argv[]) {
   else if (options.cquad.epsabs)
     NRG::Tools::validate_cquad_tolerances(*options.cquad.epsabs, 1.0);
   if (options.cquad.workspace_limit) NRG::Tools::validate_cquad_workspace_limit(*options.cquad.workspace_limit);
+  if (options.adaptive_dz && options.mode != Mode::Full)
+    throw std::invalid_argument("--adaptive-dz requires combined star-and-chain mode.");
 
   return options;
 }
@@ -185,6 +198,7 @@ void report_configuration(const Configuration &configuration, const CommandLineO
   report.value("parameter_file", command_line.param_filename);
   report.value("mode", mode_name(command_line.mode));
   if (command_line.Nz) report.value("Nz", *command_line.Nz);
+  if (command_line.adaptive_dz) report.value("adaptive_dz", *command_line.adaptive_dz);
   if (builds_star(command_line.mode)) report_star_configuration(configuration, command_line, report);
   if (builds_chain(command_line.mode)) {
     report.value("Nmax", configuration.chain.Nmax);
@@ -246,6 +260,12 @@ std::vector<Target> targets(const CommandLineOptions &command_line, const std::o
   return list;
 }
 
+auto stencil_targets(const Target &target, double dz) {
+  const auto stencil = NRG::ZStencil::choose(target.z.value(), dz);
+  return std::array{Target{stencil.first, target.directory / "dz-1"},
+                    Target{stencil.second, target.directory / "dz-2"}};
+}
+
 auto seconds_since(const std::chrono::steady_clock::time_point start) {
   return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
 }
@@ -295,7 +315,7 @@ void check_star_against_parameters(const Star<S> &star, const Params &P, const T
 
 // The chain is built from star.dat also in the default mode, right after the star stage has written it, so that the
 // default mode and 's' followed by 'l' produce the same chain by construction.
-template<typename S0> void run_chain(const Configuration &configuration, const Params &P, const Target &target) {
+template<typename S0> auto run_chain(const Configuration &configuration, const Params &P, const Target &target) {
   const auto start     = std::chrono::steady_clock::now();
   const auto star_file = target.file(star_default_filename);
   if (!target.directory.empty()) std::cout << "# --- z=" << *target.z << " in " << target.directory.string() << "/" << std::endl;
@@ -313,6 +333,12 @@ template<typename S0> void run_chain(const Configuration &configuration, const P
   }
   std::cout << "# chain written to " << chain_file << std::endl;
   std::cout << "# chain z=" << star.z << ": " << seconds_since(start) << " s" << std::endl;
+  std::vector<int> ranks;
+  for (const auto &block : chain.block_diagnostics) {
+    ranks.push_back(block.theta_rank);
+    ranks.insert(ranks.end(), block.hopping_ranks.begin(), block.hopping_ranks.begin() + chain.Nmax);
+  }
+  return ranks;
 }
 
 // Wall-clock time of one stage, for comparing the cost of the two.
@@ -326,23 +352,37 @@ void run(const CommandLineOptions &command_line) {
   const Params P(command_line.param_filename);
   const auto configuration =
     read_configuration(P, builds_star(command_line.mode), builds_chain(command_line.mode), command_line.cquad);
+  if (command_line.adaptive_dz && configuration.chain.gauge != ChainGauge::polar)
+    throw std::invalid_argument("--adaptive-dz requires chain_gauge=polar.");
+  const auto list = targets(command_line, builds_star(command_line.mode) ? std::optional{configuration.star.z} : std::nullopt);
   report_configuration(configuration, command_line);
 
   if (builds_star(command_line.mode))
     timed("star", [&] {
-      const auto list = targets(command_line, configuration.star.z);
+      auto stars = list;
+      if (command_line.adaptive_dz)
+        for (const auto &target : list) {
+          const auto neighbors = stencil_targets(target, *command_line.adaptive_dz);
+          stars.insert(stars.end(), neighbors.begin(), neighbors.end());
+        }
       if (gamma_is_complex(configuration.gamma))
-        run_star<std::complex<double>>(configuration, list);
+        run_star<std::complex<double>>(configuration, stars);
       else
-        run_star<double>(configuration, list);
+        run_star<double>(configuration, stars);
     });
   if (builds_chain(command_line.mode))
     timed("chain", [&] {
-      for (const auto &target : targets(command_line, std::nullopt)) {
+      const auto build_chain = [&](const Target &target) {
         if (star_is_complex(target.file(star_default_filename)))
-          run_chain<std::complex<double>>(configuration, P, target);
-        else
-          run_chain<double>(configuration, P, target);
+          return run_chain<std::complex<double>>(configuration, P, target);
+        return run_chain<double>(configuration, P, target);
+      };
+      for (const auto &target : list) {
+        const auto ranks = build_chain(target);
+        if (command_line.adaptive_dz)
+          for (const auto &neighbor : stencil_targets(target, *command_line.adaptive_dz))
+            if (ranks != build_chain(neighbor))
+              throw std::runtime_error(neighbor.file(chain_default_filename) + ": matrix chain rank changes across the z stencil.");
       }
     });
 }

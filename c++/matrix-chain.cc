@@ -188,17 +188,9 @@ struct Block {
   std::vector<bool> seen;
 };
 
-} // namespace
-
-Header read_header(const std::string &filename) {
-  auto input = safe_open_for_reading(filename);
-  return parse_header(input, filename);
-}
-
-Chain read(const std::string &filename, const std::string &symmetry, std::size_t channels, std::size_t spins,
-           std::size_t seed_site, bool substeps) {
-  auto input = safe_open_for_reading(filename);
-  const auto header = parse_header(input, filename);
+Chain read_blocks(std::istream &input, const std::string &filename, Header header, const std::string &symmetry,
+                  std::size_t channels, std::size_t spins, std::size_t seed_site, bool substeps, bool derivative,
+                  bool allow_complex) {
   const auto dim = header.modes;
   const auto modes = channels * spins;
   const auto last = header.last;
@@ -207,24 +199,34 @@ Chain read(const std::string &filename, const std::string &symmetry, std::size_t
 
   std::map<std::pair<char, unsigned>, Block> blocks;
   std::string line;
-  for (std::size_t line_no = 3; std::getline(input, line); ++line_no) {
+  const std::string_view kinds = derivative ? "ETDA" : (header.version == 2 ? "VETDA" : "VET");
+  for (std::size_t line_no = derivative ? 1 : 3; std::getline(input, line); ++line_no) {
     if (is_blank_or_comment_line(line)) continue;
     try {
       std::istringstream row(line);
       std::string kind, site, i, j, re, im, trailing;
       if (!(row >> kind >> site >> i >> j >> re) || (header.complex && !(row >> im)) || row >> trailing ||
-          kind.size() != 1 || std::string_view(header.version == 2 ? "VETDA" : "VET").find(kind[0]) == std::string_view::npos)
+          kind.size() != 1 || kinds.find(kind[0]) == std::string_view::npos)
         throw std::invalid_argument("invalid coefficient row");
       const auto n = from_string<unsigned>(site), a = from_string<unsigned>(i), b = from_string<unsigned>(j);
       if (n > last || (kind == "V" && n != 0) || a == 0 || a > dim || b == 0 || b > dim)
         throw std::invalid_argument("site or matrix index out of range");
       if ((kind == "D" || kind == "A") && dim != modes)
         throw std::invalid_argument("pairing requires explicit physical modes");
+      if (derivative) {
+        const bool onsite = kind == "E" || kind == "D";
+        const auto bond = onsite && n != 0 ? n - 1 : n;
+        if ((onsite && n == 0) || bond < seed_site || bond >= last)
+          throw std::invalid_argument("derivative block is outside the added sites");
+      }
       auto &block = blocks.try_emplace({kind[0], n}, dim).first->second;
       const auto index = std::size_t(a-1)*dim+b-1;
       if (block.seen[index]) throw std::invalid_argument("duplicate matrix entry");
       block.seen[index] = true;
-      block.values(a-1,b-1) = {number(re), header.complex ? number(im) : 0.};
+      const auto imaginary = header.complex ? number(im) : 0.;
+      if (!allow_complex && imaginary != 0.0)
+        throw std::invalid_argument("complex derivative requires complex solver arithmetic");
+      block.values(a-1,b-1) = {number(re), imaginary};
     } catch (const std::exception &error) {
       throw std::invalid_argument(fmt::format("{}:{}: {}", filename, line_no, error.what()));
     }
@@ -285,6 +287,27 @@ Chain read(const std::string &filename, const std::string &symmetry, std::size_t
   if (corrected)
     fmt::print("Matrix chain {}: projected {} coefficient blocks (largest relative correction {:.6g}).\n", filename, corrected, worst);
   return chain;
+}
+
+} // namespace
+
+Header read_header(const std::string &filename) {
+  auto input = safe_open_for_reading(filename);
+  return parse_header(input, filename);
+}
+
+Chain read(const std::string &filename, const std::string &symmetry, std::size_t channels, std::size_t spins,
+           std::size_t seed_site, bool substeps) {
+  auto input = safe_open_for_reading(filename);
+  const auto header = parse_header(input, filename);
+  return read_blocks(input, filename, header, symmetry, channels, spins, seed_site, substeps, false, true);
+}
+
+Chain read_derivative(std::istream &input, Header header, const std::string &symmetry, std::size_t channels,
+                      std::size_t spins, std::size_t seed_site, bool substeps, bool allow_complex) {
+  header.modes = channels * spins;
+  header.complex = true;
+  return read_blocks(input, "dhdz.in matrix section", header, symmetry, channels, spins, seed_site, substeps, true, allow_complex);
 }
 
 } // namespace NRG::MatrixChain

@@ -56,14 +56,75 @@ def read_chain(path):
     return chain
 
 
-def write_seed(path, chain, eps):
+def fingerprint(path):
+    value = 14695981039346656037
+    for byte in path.read_bytes():
+        value = ((value ^ byte) * 1099511628211) & ((1 << 64) - 1)
+    return value
+
+
+def one_body_seed(chain, eps):
+    coupling = chain.coupling
+    return np.block([[np.diag(eps), coupling], [coupling.conj().T, chain.blocks["E", 0]]])
+
+
+def write_derivatives(path, chain, neighbors, eps, vectors, sectors, row_index):
+    fields = ("channels", "Lambda", "bandrescale", "Nmax", "complex", "gauge")
+    if any(neighbor.header[key] != chain.header[key] for neighbor in neighbors for key in fields):
+        raise ValueError("Neighboring z chains must use the same basis and discretization settings")
+    z, z1, z2 = (float(item.header["z"]) for item in (chain, *neighbors))
+    a, b = z1 - z, z2 - z
+    if not (0 < z1 <= 1 and 0 < z2 <= 1 and a and b and a != b):
+        raise ValueError("Invalid z finite-difference stencil")
+    w1, w2 = (-b / a) / (a - b), (-a / b) / (b - a)
+
+    def differentiate(base, first, second):
+        return w1 * (first - base) + w2 * (second - base)
+
+    hprime = differentiate(*(one_body_seed(item, eps) for item in (chain, *neighbors)))
+    hprime = vectors.conj().T @ hprime @ vectors
+    hprime = (hprime + hprime.conj().T) / 2
+    modes = hprime.shape[0]
+    directory = path.parent
+    last = int(chain.header["Nmax"])
+
+    with (directory / "dhdz.in").open("w") as stream:
+        print("NRGLJUBLJANA-DHDZ 2", file=stream)
+        print(fingerprint(path), fingerprint(directory / "chain.dat"), chain.header["z"], chain.header["Lambda"],
+              chain.header["bandrescale"], "SL", chain.channels, 0, last, file=stream)
+        print("seed", len(sectors), file=stream)
+        for charge, sector in enumerate(sectors):
+            block = np.zeros((len(sector), len(sector)), dtype=hprime.dtype)
+            for col, (_, mask) in enumerate(sector):
+                for j in range(modes):
+                    if not mask & (1 << j):
+                        continue
+                    removed = mask ^ (1 << j)
+                    sign_j = (mask & ((1 << j) - 1)).bit_count()
+                    for i in range(modes):
+                        if removed & (1 << i):
+                            continue
+                        row = row_index[charge][removed | (1 << i)]
+                        parity = sign_j + (removed & ((1 << i) - 1)).bit_count()
+                        block[row, col] += (-1) ** parity * hprime[i, j]
+            print(charge, len(sector), file=stream)
+            for row in block:
+                print(" ".join(f"{value.real:.17g} {value.imag:.17g}" for value in row), file=stream)
+        print("matrix", file=stream)
+        for kind, sites in (("T", range(last)), ("E", range(1, last + 1))):
+            for site in sites:
+                block = differentiate(*(item.blocks[kind, site] for item in (chain, *neighbors)))
+                for i, j in np.ndindex(block.shape):
+                    value = block[i, j]
+                    print(kind, site, i + 1, j + 1, f"{value.real:.17g} {value.imag:.17g}", file=stream)
+
+
+def write_seed(path, chain, eps, neighbors=None):
     """Use Slater determinants of the site-zero one-body eigenmodes."""
     if chain.channels != len(eps):
         raise ValueError("The chain dimension must match the number of impurity levels")
     modes = 2 * chain.channels
-    coupling = chain.coupling
-    h0 = np.block([[np.diag(eps), coupling], [coupling.conj().T, chain.blocks["E", 0]]])
-    levels, vectors = np.linalg.eigh(h0)
+    levels, vectors = np.linalg.eigh(one_body_seed(chain, eps))
     sectors = [[] for _ in range(modes + 1)]
     for mask in range(1 << modes):
         energy = sum(levels[k] for k in range(modes) if mask & (1 << k))
@@ -106,3 +167,5 @@ def write_seed(path, chain, eps):
         print("e", f"{ground:.17g}", sep="\n", file=stream)
         for i in range(chain.channels):
             write_creation(stream, f"dd{i + 1}", i)
+    if neighbors is not None:
+        write_derivatives(path, chain, neighbors, eps, vectors, sectors, row_index)

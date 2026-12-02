@@ -146,6 +146,11 @@ if(SYM_ALL)
   set_tests_properties(scientific_matrix_discretization_sl PROPERTIES
     LABELS "scientific;matrix-discretization" TIMEOUT 180 PROCESSORS 1
     ENVIRONMENT "${SCIENTIFIC_TEST_ENV};MIXCHAIN=$<TARGET_FILE:mixchain>;NRG=$<TARGET_FILE:nrg>;BROADEN=$<TARGET_FILE:broaden>")
+  add_test(NAME scientific_matrix_adaptive
+    COMMAND "${Python3_EXECUTABLE}" -B "${PROJECT_SOURCE_DIR}/discretization/SL/validation/check_adaptive.py")
+  set_tests_properties(scientific_matrix_adaptive PROPERTIES
+    LABELS "scientific;matrix-discretization;adaptive-broadening" TIMEOUT 180 PROCESSORS 1
+    ENVIRONMENT "${SCIENTIFIC_TEST_ENV};MIXCHAIN=$<TARGET_FILE:mixchain>;NRG=$<TARGET_FILE:nrg>;BROADEN=$<TARGET_FILE:broaden>")
 endif()
 
 if(TEST_SCIENTIFIC AND Mathematica_FOUND AND SYM_ALL)

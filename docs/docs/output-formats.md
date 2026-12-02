@@ -47,7 +47,7 @@ after the requested phases return.
 | `*_dens_*.dat` | A requested spectrum or response is saved | Real-frequency, Matsubara, or temperature-dependent text table. |
 | `*_dens_*.bin` | `savebins=true` for a real-frequency spectrum without z sensitivities | Native binary spectral weights. |
 | `*_dens_*.h5` | `savebins=true` for a real-frequency spectrum with z sensitivities | Versioned HDF5 spectral weights and z sensitivities. |
-| `dhdz-states.dat` | `adaptive_broadening=true` | Physical energy slopes for the seed and solver shells. |
+| `dhdz-states.dat` | `adaptive_broadening=true` | Physical energy slopes for the seed and each iteration. Columns are iteration index, quoted sector, zero-based state index, and slope. The seed index is `Ninit` for full shells or `Ninit*channels` for matrix interleaving. |
 | `annotated.dat` | `dumpannotated>0` | RG-flow diagnostic. |
 | `energies.nrg` | `dumpenergies=true` | Eigenspectrum diagnostic. |
 | `states.nrg` | `dumpstates=true` | Energy/vector diagnostic. |

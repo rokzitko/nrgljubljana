@@ -76,7 +76,10 @@ With `substeps=true`, all matrices must also preserve the channel-by-channel
 schedule. Use full-shell iteration for interchannel terms. A matrix run
 with `Ninit>0` starts interleaving after the last complete shell in the seed.
 Ordinary spectral broadening and $z$-averaging work with sidecars.
-Derivative-based adaptive broadening uses legacy scalar chains.
+For derivative-based adaptive broadening, set `adaptive_broadening=true`
+and supply a version 2 [`dhdz.in` file](nrginit-workflow.md#matrix-chain-derivatives).
+This works with normal and paired matrices, for full shells and for chains
+compatible with interleaved iteration.
 
 ## Example with a normal `mixchain` file
 

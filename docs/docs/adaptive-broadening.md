@@ -10,11 +10,19 @@ such as a narrow impurity resonance. [Lee and Weichselbaum, Phys. Rev. B 94, 235
 ## Run a calculation
 
 Set `adaptive_broadening=true` and request a real-frequency FDM, CFS, or
-DMNRG spectrum. Prepare `data` and `dhdz.in` with `nrginit` or scalar-template
-`instantiate`, then run `nrg` in each directory `1` through `Nz`. Use one
+DMNRG spectrum. For a legacy scalar chain, prepare `data` and `dhdz.in`
+with `nrginit` or scalar-template `instantiate`. Run `nrg` in each
+directory `1` through `Nz`. Use one
 uniformly spaced twist cycle, for example \(z=i/N_z\). `savebins` defaults to
 true in adaptive runs. Set `broaden=false` to do all broadening in the final
 step. [Initializer details](nrginit-workflow.md#prepare-adaptive-spectra)
+
+For `chain_file`, prepare a version 2 `dhdz.in` for every twist. The
+matrix derivatives and the seed derivative must be in a consistent basis
+across the nearby twists. The spinless runner prepares these inputs with
+`mixchain` and compares fixed and adaptive curves using the same NRG bins.
+See the [input format](nrginit-workflow.md#matrix-chain-derivatives) and the
+[spinless examples](https://github.com/rokzitko/nrgljubljana/tree/master/discretization/SL).
 
 For a spin-resolved FDM spectrum with eight twists at \(T=10^{-5}\), run this
 from the directory containing the numbered runs.
@@ -41,6 +49,11 @@ bin and a sensitivity bin with \(s_{ij}=|E_j'-E_i'|/|\omega_{ij}|\).
 The cap is \(8\log\Lambda\), with at least the floor. Within an exactly
 degenerate symmetry sector the state expectations can depend on the chosen
 eigenbasis. The solver uses its ordinary eigenbasis. [Method and degeneracy discussion](https://arxiv.org/html/1609.01248)
+
+For finite-differenced matrix chains, compare results from `adaptive_dz` and
+half that step. Decreasing the step reduces stencil error and amplifies
+roundoff and uncertainty in the chain coefficients. Check the discretizer’s
+rank and star-sensitivity diagnostics if the derivatives change appreciably.
 
 ## Explore the numerical parameters
 

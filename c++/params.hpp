@@ -751,16 +751,16 @@ class Params {
   [[nodiscard]] bool remove_consumed_files() const noexcept { return removefiles && !resume; }
 
   void validate() {
-    if (adaptive_broadening && matrix_chain_requested())
-      throw std::invalid_argument("adaptive_broadening requires legacy scalar derivatives; it is unavailable with chain_file.");
     if (adaptive_broadening) {
       if (savebins.supplied() && !savebins)
         throw std::invalid_argument("adaptive_broadening=true requires savebins=true; omit savebins to use the adaptive default.");
       savebins = true;
       if (!std::isfinite(z.value()) || z <= 0.0 || z > 1.0)
         throw std::invalid_argument("Adaptive broadening requires 0 < z <= 1.");
-      if (Ninit != size_t(0) || substeps || polarized || pol2x2 || rungs || floquet || accumulation != 0.0)
-        throw std::invalid_argument("Adaptive broadening requires a site-zero seed, normal scalar Wilson chains, and accumulation=0.");
+      if (floquet || accumulation != 0.0)
+        throw std::invalid_argument("Adaptive broadening requires a static Hamiltonian and accumulation=0.");
+      if (!matrix_chain_requested() && (Ninit != size_t(0) || substeps || polarized || pol2x2 || rungs))
+        throw std::invalid_argument("Adaptive broadening with legacy coefficients requires a site-zero seed and normal scalar Wilson chains.");
     }
     floquet_omega_value.reset();
     floquet_mode_bounds_value.reset();

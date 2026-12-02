@@ -705,8 +705,8 @@ above.
 | `reportdiagonal` | non-negative integer | `0` | Emit this many states per sector to `report.nrg`. |
 | `reportdiagonallast` | boolean | `true` | Limit `report.nrg` to the final iteration. |
 | `savebins` | boolean | `false`, or `true` with adaptive broadening | Save unbroadened real-frequency spectra as native `.bin` files, or as `.h5` files for spectra with z sensitivities. An explicit `false` conflicts with `adaptive_broadening=true`. |
-| `adaptive_broadening` | boolean | `false` | Track physical z derivatives and save the sensitivity bins for real-frequency FDM, CFS, and DMNRG. Requires `dhdz.in` from the initializer or a matching prepared run. |
-| `adaptive_dz` | number | `0.0001` | Initializer finite-difference step in z. Must be in `(0, 0.25]` when the initializer generates derivatives. |
+| `adaptive_broadening` | boolean | `false` | Track physical z derivatives and save the sensitivity bins for real-frequency FDM, CFS, and DMNRG. Requires `dhdz.in` from the initializer or a matching prepared run. Use [version 2](nrginit-workflow.md#matrix-chain-derivatives) with `chain_file`. Requires a static Hamiltonian and `accumulation=0`. |
+| `adaptive_dz` | number | `0.0001` | Finite-difference step in z for derivative preparation. The scalar initializer and spinless matrix runner require `(0, 0.25]`. |
 | `broaden` | boolean | `true` | Save broadened real-frequency text spectra. |
 | `emin` | number | `-1.0` | Explicit lower binning limit; non-positive selects a chain-derived limit. |
 | `emax` | number | `-1.0` | Explicit upper binning limit; non-positive selects a chain-derived limit. |

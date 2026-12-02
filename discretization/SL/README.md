@@ -43,6 +43,34 @@ the runner refreshes completed curves from their saved spectral bins and preserv
 A successful repeat of a preset archives the earlier run before publishing the replacement.
 Executable overrides `MIXCHAIN`, `NRG`, and `BROADEN` take a command on `PATH` or a path to the executable.
 
+### Adaptive spectral broadening
+
+Add `--adaptive` to either preset to get fixed-width and adaptive curves from the same NRG run.
+
+~~~sh
+python3 -B discretization/SL/run.py three-orbital refined --adaptive --build-dir build
+xmgrace runs/three-orbital/three-orbital_A33_{exact,refined,refined_adaptive}.dat
+xmgrace runs/three-orbital/three-orbital_A12_im_{exact,refined,refined_adaptive}.dat
+~~~
+
+`mixchain` prepares two additional chains per twist, under `dz-1/` and `dz-2/`. The runner differences their
+coefficients in the polar gauge. The seed derivative includes both the site-zero matrix $E_0$ and the physical
+hybridization $V/\sqrt{\pi}$, rotated into the many-body eigenbasis of the base twist. Only the base twist is
+diagonalized by NRG. Use `adaptive_dz` in `[param]` or the `ADAPTIVE_DZ` override to change the step from its
+default of $10^{-4}$. Compare results at this step and half the step to check stability. Rank changes across the
+stencil stop preparation. The `mixchain.log` file records sensitivity diagnostics for each chain, including late
+sites whose coefficients are sensitive to roundoff in the star.
+
+For a transition $\omega_{ij}=E_j-E_i\ne 0$, the solver saves its weight and its sensitivity
+$s_{ij}=\lvert E'_j-E'_i\rvert/\lvert\omega_{ij}\rvert$ to a spectrum in `.h5` format.
+The adaptive logarithmic width is $\alpha_{\mathrm{ad}}s_{ij}/N_z$, with the solver's sensitivity floor and cap
+applied. We choose $\alpha_{\mathrm{ad}}=\alpha N_z/\log\Lambda$, so that a transition with
+$s_{ij}=\log\Lambda$ gets the fixed logarithmic width $\alpha$. Both plots include the Gaussian pass of width
+$2T$ and use the same plotting mesh as the exact reference. The adaptive pass also smooths any delta weight at
+exactly zero. For sharp features, check the curves by running `broaden` with a finer output mesh.
+See the [adaptive broadening guide](../../docs/docs/adaptive-broadening.md) and
+[matrix derivative format](../../docs/docs/nrginit-workflow.md#matrix-chain-derivatives).
+
 ## Hamiltonian and hybridization conventions
 
 Let $d$ be the column of $K$ spinless impurity annihilation operators and let $c_k$ annihilate a bath eigenmode of
@@ -288,18 +316,22 @@ Each Grace file has two plain numeric columns, frequency and spectral density.
 | `three-orbital_A33_exact.dat` | Exact continuum on orbital 3 |
 | `three-orbital_A33_quick.dat` | Broadened quick run on the same mesh |
 | `three-orbital_A33_refined.dat` | Broadened refined run on the same mesh |
+| `three-orbital_A33_refined_adaptive.dat` | Adaptive curve from the same refined run |
 | `three-orbital_A12_re_quick.dat` | Real part of the upper cross spectrum |
 | `three-orbital_A12_im_quick.dat` | Imaginary part of the upper cross spectrum |
 
 Every upper-triangle entry has a plot file or a real/imaginary pair. Diagonals and real-bath spectra use the
 unsuffixed component name `Aij`. Since $A_{ji}=A_{ij}^*$, the lower triangle has the same real part and the
 opposite imaginary part. The endings `_exact`, `_quick`, and `_refined` select the calculation.
+Add `_adaptive` to a preset suffix to select its adaptive curve.
 
 The `quick/` and `refined/` subdirectories hold the staged Gamma files, `param-mixchain`, `mesh.dat`, summary settings,
 and logs. Inside each, twist directory `i/` holds `star.dat`, `chain.dat`, `data`, `param`, `nrg.log`, `DONE`, and
 binary FDM bins. For example, `spec_FDM_dens_d1-d2.bin` contains native double triples
 $(\omega,\operatorname{Re}w_{12},\operatorname{Im}w_{12})$ from one twist. The bin values are integrated weights.
 A sum of the values gives the total weight, and the broadened plot gives density per unit frequency.
+Adaptive runs use `spec_FDM_dens_d1-d2.h5` with both ordinary and sensitivity bins. They also save
+`dhdz.in` and `dhdz-states.dat` in each twist directory.
 
 ## Custom tables and validation
 
@@ -320,9 +352,14 @@ thermal crossover and hard band edges. It checks the raw weight of every twist a
 $0.005$ and requires a relative $L^2$ error below $0.25$ per matrix entry. For diagonal entries up to $5T$ from zero,
 it checks the maximum pointwise deviation against $15\%$ of the exact maximum in that window. With the two phase-related models
 supplied together, it also checks the expected phase rotation.
+Pass `--adaptive` to report the adaptive errors alongside the fixed benchmarks. This check uses
+`h5dump` from HDF5 to verify that the sensitivity bins and the elastic component reproduce each ordinary
+spectral weight. The `scientific_matrix_adaptive` test also compares the state slopes with direct
+diagonalization of the short chains.
 
 ~~~sh
 python3 -B discretization/SL/validation/check_chain.py --build-dir build
 python3 -B discretization/SL/validation/check_spectra.py runs/two-orbital runs/constant-phase runs/three-orbital
 python3 -B discretization/SL/validation/check_spectra.py --preset refined runs/three-orbital
+python3 -B discretization/SL/validation/check_spectra.py --preset refined --adaptive runs/three-orbital
 ~~~

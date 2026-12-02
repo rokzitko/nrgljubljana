@@ -22,6 +22,13 @@ mixchain [options] [s|l] [parameter_file]
 - `l` runs the chain stage: it reads `star.dat` and writes `chain.dat`.
 - With neither, both stages run in turn. The chain is built from `star.dat` in this case too, so the default mode and `s` followed by `l` give the same chain.
 - `--Nz N` runs for $z_i = i/N$, $i = 1,\ldots,N$, with the files for $z_i$ in the directory `i/`. A `z` in the parameter file is then ignored. The star stage does everything that does not depend on $z$ once and shares it between the values of $z$; `l` reads `i/star.dat` and writes `i/chain.dat`, and checks that each star was built for $z_i$.
+- `--adaptive-dz H` also writes nearby stars and chains in `dz-1/` and `dz-2/` under each base twist.
+  Use the combined star-and-chain mode with the polar gauge and $0<H\leq 0.25$.
+  The two twists are $z-H$ and $z+H$ when both are in $(0,1]$, or two inward points
+  separated by $H$ near an endpoint. Their values are recorded in the chain headers.
+  A rank change in the impurity coupling or a used bond of any block fails preparation.
+  A seed builder uses the three chains to compute the seed and Wilson coefficients
+  for [matrix derivative input](../../docs/docs/nrginit-workflow.md#matrix-chain-derivatives).
 - `--epsabs VALUE`, `--epsrel VALUE`, `--workspace-limit N` and `--gsl-error-policy ignore|warn|fail` control the CQUAD integration of the representative energies, with the names, defaults and meaning they have for `adapt --integral`.
 - `-v` writes the resolved configuration to standard error.
 - `-vv` is accepted for uniformity with the other tools and currently reports the same as `-v`.

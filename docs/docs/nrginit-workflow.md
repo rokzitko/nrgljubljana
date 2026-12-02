@@ -31,6 +31,36 @@ whitespace-delimited records.
 Keep `data`, `param`, and `dhdz.in` together. The solver checks the data
 fingerprint and chain metadata before iteration. [Adaptive broadening guide](adaptive-broadening.md)
 
+### Matrix chain derivatives
+
+With `chain_file`, the solver reads the following version 2 layout.
+
+1. `NRGLJUBLJANA-DHDZ 2`.
+2. The unsigned decimal 64-bit FNV-1a fingerprints of the exact `data` and
+   `chain_file` bytes in that order, then
+   `z Lambda bandrescale symtype channels Ninit last_site`.
+   `channels` is the channel count in the seed. `Ninit` and `last_site`
+   are physical Wilson sites, including when `substeps=true`. Derivatives
+   must cover the requested cutoff, and `last_site` can extend up to the
+   final site supplied by `chain_file`.
+3. The `seed` section as in version 1. Each full Hermitian block includes all
+   z dependence of the Hamiltonian through site `Ninit`, expressed in the
+   ordered eigenbasis of `data` at the base twist.
+4. `matrix` on its own line, then `block n i j Re Im` rows for Wilson
+   coefficients differentiated with respect to z. Use the same indexing and
+   conjugation conventions as [`chain_file`](matrix-wilson-chains.md) and
+   always provide the full physical mode dimension. Write the real and
+   imaginary columns even for real matrices. Include every entry of `T`
+   for bonds `Ninit..last_site-1` and `E` for sites `Ninit+1..last_site`.
+   Optional `A` and `D` on those bonds and sites default to zero.
+
+Write both seed and chain derivatives in physical energy units. Use a smooth
+common gauge across z and the same symmetry and orbital order as the base
+calculation. For a manually supplied chain, align nearby Hamiltonians in that
+basis before differencing their coefficients. The solver checks symmetry,
+matrix structure, and interleaving compatibility. A real calculation requires
+zero imaginary derivatives. For a complex derivative of an otherwise real
+Hamiltonian, select complex arithmetic in the base input.
 
 The `nrginit/` part of the repository is the Mathematica-side initialization layer that prepares the seed input for the C++ runtime.
 

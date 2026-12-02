@@ -3,6 +3,7 @@
 
 #include <array>
 #include <complex>
+#include <iosfwd>
 #include <string>
 #include <vector>
 
@@ -28,6 +29,9 @@ struct Chain {
 [[nodiscard]] Header read_header(const std::string &filename);
 [[nodiscard]] Chain read(const std::string &filename, const std::string &symmetry, std::size_t channels, std::size_t spins,
                          std::size_t seed_site, bool substeps);
+[[nodiscard]] Chain read_derivative(std::istream &input, Header header, const std::string &symmetry,
+                                    std::size_t channels, std::size_t spins, std::size_t seed_site, bool substeps,
+                                    bool allow_complex);
 
 } // namespace NRG::MatrixChain
 

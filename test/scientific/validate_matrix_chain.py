@@ -5,6 +5,7 @@ import argparse
 from itertools import product
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -209,6 +210,109 @@ def interleaved_check(args, directory):
     print("Interleaving starts after the last complete shell of an extended seed")
 
 
+def write_proportional_derivative(work, sym, first, last, blocks, factor):
+    """Scale the entire Hamiltonian, including the prepared seed, with z."""
+    data = work / "data"
+
+    def fingerprint(path):
+        state = 14695981039346656037
+        for byte in path.read_bytes():
+            state = (state ^ byte) * 1099511628211 % 2**64
+        return state
+
+    lines = [line for line in data.read_text().splitlines() if line.strip() and not line.startswith("#")]
+    channels, _, count = map(int, lines[0].split())
+    ground = float(lines[lines.index("e") + 1])
+    with (work / "dhdz.in").open("w") as out:
+        print("NRGLJUBLJANA-DHDZ 2", file=out)
+        print(fingerprint(data), fingerprint(work / "chain.dat"), 1, 3, 1, sym, channels, first, last, file=out)
+        print("seed", count, file=out)
+        for index in range(1, 1 + 3 * count, 3):
+            sector, dim, energies = lines[index:index + 3]
+            print(sector, dim, file=out)
+            derivative = np.diag((np.fromstring(energies, sep=" ") + ground) * factor)
+            for row in derivative:
+                print(" ".join(f"{value:.17g} 0" for value in row), file=out)
+        print("matrix", file=out)
+        for (kind, site), block in blocks.items():
+            for i, j in np.ndindex(block.shape):
+                value = factor * block[i, j]
+                print(kind, site, i + 1, j + 1, f"{value.real:.17g} {value.imag:.17g}", file=out)
+
+
+def check_proportional_slopes(work, shell, energies, factor, spin_multiplets):
+    values = []
+    for row in (work / "dhdz-states.dat").read_text().splitlines()[1:]:
+        site, sector, _, slope = shlex.split(row)
+        if int(site) == shell:
+            multiplicity = int(sector.split("_")[-1]) if spin_multiplets else 1
+            values.extend([float(slope)] * multiplicity)
+    slopes = np.sort(values)
+    np.testing.assert_allclose(slopes, factor * energies, rtol=1e-8, atol=1e-9)
+
+
+def adaptive_matrix_checks(args, directory):
+    factor = 0.21
+    work = directory / "paired-adaptive"
+    work.mkdir()
+    shutil.copyfile(args.fixtures / "conv_doublet_1ch_NONE" / "data", work / "data")
+    onsite = np.array([[0.08, 0.03j], [-0.03j, -0.07]])
+    hopping = np.array([[0.29+0.07j, 0.04], [0.02j, 0.17]])
+    pair = 0.03+0.02j
+    blocks = {("E", 1): onsite, ("T", 0): hopping, ("D", 1): np.array([[0, pair], [-pair, 0]]),
+              ("A", 0): np.array([[0.03, -0.01j], [0., 0.02j]]),
+              ("E", 2): onsite/3, ("T", 1): hopping/3}
+    write_chain(work, 3, 2, blocks)
+    write_proportional_derivative(work, "NONE", 0, 2, blocks, factor)
+    param = ("[param]\nsymtype=NONE\nLambda=3\nNmax=1\nchain_file=chain.dat\n"
+             "fdm=true\nT=0.05\nspecd=A_d_1-A_d_1\nreim=true\n" + EXACT_PARAMETERS)
+    (work / "param").write_text(param + "adaptive_broadening=true\nresume=true\n")
+    command = [args.nrg, "--checkpoint-dir", "saved"]
+    energies = solve(work, command)
+    assert (work / "spec_FDM_dens_A_d_1-A_d_1.h5").is_file()
+    check_proportional_slopes(work, 1, energies, factor, False)
+    output = (work / "dhdz-states.dat").read_bytes()
+    solve(work, command, energies)
+    assert (work / "dhdz-states.dat").read_bytes() == output
+    derivative = (work / "dhdz.in").read_text()
+    (work / "dhdz.in").write_text(derivative + "\n")
+    solve(work, command, error="is incompatible with the current calculation")
+
+    (work / "param").write_text(param + "adaptive_broadening=true\n")
+    (work / "dhdz.in").write_text(derivative.replace("NRGLJUBLJANA-DHDZ 2", "NRGLJUBLJANA-DHDZ 1"))
+    solve(work, [args.nrg], error="dhdz.in: expected 2")
+    matrix_start = derivative.index("\nmatrix\n")
+    (work / "dhdz.in").write_text(derivative[:matrix_start] + "\nmatrix\n")
+    solve(work, [args.nrg], error="required T 0 or E 1 block is missing")
+    (work / "dhdz.in").write_text(derivative)
+    with (work / "chain.dat").open("a") as out:
+        print("# changed chain input", file=out)
+    solve(work, [args.nrg], error="derivative input does not match chain_file")
+
+    work = directory / "interleaved-adaptive"
+    work.mkdir()
+    shutil.copyfile(args.fixtures / "conv_substeps_2ch_QS" / "data", work / "data")
+    blocks = {("T", 1): np.diag([0.29, 0.26]), ("E", 2): np.diag([0.04, -0.08])}
+    write_chain(work, 3, 2, blocks, complex_values=False)
+    physical = {key: np.kron(block, np.eye(2)) for key, block in blocks.items()}
+    write_proportional_derivative(work, "QS", 1, 2, physical, factor)
+    param = ("[param]\nsymtype=QS\nLambda=3\nNinit=1\nNmax=2\nchain_file=chain.dat\n"
+             "fdm=true\nT=0.05\nspecs=n_d-n_d\n" + EXACT_PARAMETERS)
+    for interleaved in (False, True):
+        (work / "param").write_text(param + f"adaptive_broadening=true\nsubsteps={str(interleaved).lower()}\n")
+        energies = solve(work, [args.nrg])
+        first = 2 if interleaved else 1
+        assert int((work / "dhdz-states.dat").read_text().splitlines()[1].split()[0]) == first
+        check_proportional_slopes(work, 2 * first, energies, factor, True)
+        assert (work / "corr_FDM_dens_n_d-n_d.h5").is_file()
+    derivative = (work / "dhdz.in").read_text().splitlines()
+    row = derivative.index("matrix") + 1
+    derivative[row] = derivative[row].rsplit(" ", 1)[0] + " 0.1"
+    (work / "dhdz.in").write_text("\n".join(derivative) + "\n")
+    solve(work, [args.nrg], error="complex derivative requires complex solver arithmetic")
+    print("Paired, extended-seed and interleaved matrix derivatives, validation and checkpoint replay passed")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--nrg", required=True, type=Path)
@@ -227,6 +331,7 @@ def main():
         legacy_observables_check(args, directory)
         startup_checks(args, directory)
         interleaved_check(args, directory)
+        adaptive_matrix_checks(args, directory)
 
 
 if __name__ == "__main__":
