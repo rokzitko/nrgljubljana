@@ -1,12 +1,14 @@
+[extra]
+U=1.0
+delta=0.1
+
 [param]
 symtype=QS
 model=SIAM
 
-options=TEMPLATE
+options=GENERATE_TEMPLATE
 
-U=1.0
 Gamma=-999
-delta=0.1
 T=0.01
 
 discretization=Z

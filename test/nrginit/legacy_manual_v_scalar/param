@@ -1,0 +1,9 @@
+[param]
+symtype=U1
+model=model.m
+band=manual_V
+tri=manual
+U=0
+delta=0.23
+Nmax=1
+data_has_rescaled_energies=false

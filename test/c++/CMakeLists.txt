@@ -32,6 +32,36 @@ foreach(test ${simple_tests})
   list(APPEND registered_tests ${test})
 endforeach()
 
+foreach(test IN ITEMS dumpenergiesunscaled keepall_even keepall_odd h5ops)
+  set(work test_${test})
+  if(test STREQUAL "h5ops")
+    set(seed test0_minimal_Nmax1)
+    foreach(output IN ITEMS custom td)
+      configure_file(${seed}/ref/${output} ${work}/ref/${output} COPYONLY)
+    endforeach()
+    configure_file(test_h5ops/ref/.physical-outputs ${work}/ref/.physical-outputs COPYONLY)
+    set(reference ${CMAKE_CURRENT_BINARY_DIR}/${work}/ref)
+  else()
+    set(seed test0_minimal_Nmax3)
+    set(reference ${CMAKE_CURRENT_SOURCE_DIR}/${seed}/ref)
+  endif()
+  configure_file(${seed}/param ${work}/param COPYONLY)
+  configure_file(${seed}/data ${work}/data COPYONLY)
+  add_test(NAME ${work} COMMAND ${PERL_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/solver-options.pl ${test}
+           ${PROJECT_SOURCE_DIR} $<TARGET_FILE:nrg> ${reference}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/${work})
+  set_tests_properties(${work} PROPERTIES ENVIRONMENT "${TEST_BUILD_ENV}")
+endforeach()
+
+set(archive ${CMAKE_CURRENT_SOURCE_DIR}/test49_template1)
+file(GLOB archive_matrices RELATIVE ${archive} ${archive}/ham.SIAM..QS_* ${archive}/op.SIAM..QS.*)
+foreach(backend IN LISTS CHAIN_TEST_BACKENDS)
+  add_chain_test(test49_template1_archived ${backend} MODE tool SOURCE ${archive}
+    INPUTS param data.in Delta.dat FSOL.dat FSOLNEG.dat ${archive_matrices}
+    COMMAND bash ${PROJECT_SOURCE_DIR}/test/nrginit++/run ${PROJECT_SOURCE_DIR} ${PROJECT_BINARY_DIR}
+                 ${archive} $<TARGET_FILE:instantiate> cached-template-solve)
+endforeach()
+
 # Regenerate the inputs independently of the fixed-seed runtime tests above.
 if(Mathematica_FOUND)
   set(chain_prepare_tests
@@ -42,14 +72,6 @@ if(Mathematica_FOUND)
     set(inputs param Delta.dat prep)
     if(test MATCHES "^test(47|49|51|53)_")
       set(mode tool)
-    endif()
-    if(test MATCHES "^test(49|51|53)_")
-      list(APPEND inputs prepare.pl)
-    endif()
-    if(test STREQUAL "test53_template3")
-      # Imported only while generating symbolic templates, then discarded.
-      # prepare.pl and the solver use freshly reconstructed coefficients.
-      list(APPEND inputs xi.dat zeta.dat)
     endif()
     foreach(backend ${CHAIN_TEST_BACKENDS})
       add_chain_test(${test}_prepare ${backend} MODE ${mode} SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/${test}

@@ -9,7 +9,6 @@ nrginit16_ISO2
 nrginit17_QSZ
 nrginit18_ISOSZ
 nrginit19_SU2
-nrginit1_template
 nrginit21_SPSU2
 nrginit22_SPU1
 nrginit23_SL
@@ -43,6 +42,9 @@ nrginit45_Ninit=1
 nrginit45_Ninit=2
 nrginit46_extra
 nrginit47_GENERATE_TEMPLATE
+nrginit50_GENERATE_TEMPLATE
+nrginit51_GENERATE_TEMPLATE_ALL
+nrginit52_GENERATE_TEMPLATE_F
 nrginit100_SIDE
 nrginit101_SIDE_MAGFIELD
 nrginit102_ZERO

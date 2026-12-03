@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+initializer=$1
+shift
+work=$(mktemp -d "$PWD/retired-settings.XXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+cd "$work"
+
+reject() {
+  local setting=$1 guidance=$2
+  shift 2
+  printf '[param]\nsymtype=QS\nNmax=1\n%s\n' "$setting" > param
+  printf 'previous data\n' > data
+  printf 'previous template\n' > data.in
+  if "$initializer" "$@" > init.log 2>&1; then
+    printf 'Unexpectedly accepted %s\n' "$setting" >&2
+    exit 1
+  fi
+  if ! grep -F "$guidance" init.log; then
+    cat init.log
+    exit 1
+  fi
+  cmp data <(printf 'previous data\n')
+  cmp data.in <(printf 'previous template\n')
+}
+
+reject 'shift0=0' 'site-zero onsite energy in manual zeta tables' "$@"
+reject 'nrxi=-1' 'Wilson-chain length with Nmax or Tmin' "$@"
+reject 'band=adapt' 'Use band=asymode' "$@"
+reject $'options=GENERATE_TEMPLATE\tTEMPLATE' 'process data.in with instantiate' "$@"
+reject 'options=MPVCSLOW' 'Omit MPVCSLOW' "$@"

@@ -22,7 +22,7 @@ Block[{BAND = "asymode", DY = False, DC = False, DZ = True, COEFCHANNELS = 2, CH
   ], {ch, 2}, {table, {"FSOL.dat", "FSOLNEG.dat"}}];
   Do[
     loadWilson[{{"tri", fullTri}, {"tridiag_method", method}, {"hardgap", "false"},
-      {"mMAX", "80"}, {"nrxi", "4"}, {"bandrescale", ToString[width]}}];
+      {"mMAX", "80"}, {"Nmax", "4"}, {"bandrescale", ToString[width]}}];
     Do[
       check["asymmetric theta " <> ToString[{width, ch}],
         Abs[thetaCh[ch] - width (positive[[ch]] + negative[[ch]])] < 10^-20];
@@ -59,9 +59,6 @@ Do[
     Do[check["zero deferred correction " <> value, dispatch[{{"gap", value}}] === "ready"],
       {value, {"0", "-0", "+0.0", ".0", "0.", "0e-999", "00.00E+999"}}];
     check["absent deferred correction", dispatch[{}] === "ready"];
-    loadWilson[{{"tri", "cpp"}, {"tridiag_method", method}, {"bandrescale", "2"}, {"shift0", "0.125"}}];
-    check["seed-only shift0 " <> ToString[seed], Abs[zetatable[1][[1, 1]] - 1/4] < 10^-13];
-    If[seed > 0, check["shift0 does not affect later sites", Abs[zetatable[1][[2, 1]]] < 10^-13]];
   ], {seed, {0, 1}}];
 
 Block[{POLARIZED = True, SYMTYPE, CHANNELS = 1, COEFCHANNELS = 2},
@@ -74,8 +71,13 @@ Block[{POLARIZED = True, SYMTYPE, CHANNELS = 1, COEFCHANNELS = 2},
     {symmetry, {"SPU1", "P", "PP", "NONE"}}];
   SYMTYPE = "QSZ";
   check["inactive globalh is not rejected", dispatch[{{"globalh", "0.125"}}] === "ready"];
-  loadWilson[{{"tri", "cpp"}, {"tridiag_method", method}, {"globalB", "0.5"}, {"bandrescale", "2"}}];
-  check["globalB stays in seed", Abs[zetatable[1][[1, 1]] - 1/2] < 10^-13 && Abs[zetatable[2][[1, 1]] + 1/2] < 10^-13];
+  Do[
+    Block[{Ninit = seed},
+      loadWilson[{{"tri", "cpp"}, {"tridiag_method", method}, {"globalB", "0.5"}, {"bandrescale", "2"}}];
+      check["globalB stays at site zero of the seed prefix " <> ToString[seed],
+        close[Flatten[zetatable[1]], PadRight[{1/2}, seed + 1]] &&
+        close[Flatten[zetatable[2]], PadRight[{-1/2}, seed + 1]]];
+    ], {seed, {0, 1}}];
   Block[{BAND = "flat_with_bulk_field", DY = False, DZ = True},
     check["star-encoded bulkh is allowed", dispatch[{{"bulkh", "0.2"}}] === "ready"]];
 ];

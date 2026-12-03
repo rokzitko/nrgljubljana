@@ -343,6 +343,8 @@ calculation directory, then run `nrginit++`. See
 To initialize a QS or QSZ calculation from existing scalar Wilson
 coefficients, set `band=manual` and `tri=manual`. Place the `xi`, `zeta`,
 and `theta` tables in the calculation directory before running `nrginit++`.
+Set site-zero onsite energies in the first entry of the corresponding `zeta`
+tables. The initializer uses the chain length resolved from `Nmax` or `Tmin`.
 See [manual scalar chains](nrginit-workflow.md#manual-scalar-chains).
 
 The alternative `nrginit` launcher uses the command `math` by default. If

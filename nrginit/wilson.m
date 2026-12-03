@@ -93,10 +93,6 @@ setpr[expr_] := SetPrecision[expr, PREC];
 LAMBDA = setpr @ lambda;
 Z = setpr @ z;
 
-(* DISCNMAX: Number of the discretization intervals. If nrxi/DISCNMAX is
-negative, compute as many xi constants as there will be iterations. *)
-DISCNMAX = paramdefaultnum["nrxi", -1];
-
 If[paramexists["Nmax"] && paramexists["Tmin"],
   MyError["Specify either Nmax or Tmin, not both!"]; ];
 
@@ -145,13 +141,11 @@ If[Tmin > 0,
   MyPrint["Tmin=", Tmin, " ==> Nmax=", Nmax];
 ];
 
-If[DISCNMAX < 0,
-  DISCNMAX = Nmax;
-];
-
+(* Full reconstruction follows Nmax. An adaptive probe reuses the parent chain length. *)
+DISCNMAX = Nmax;
 If[AssociationQ[NRGAdaptiveProbe],
   Nmax = NRGAdaptiveProbe["Nmax"];
-  DISCNMAX = NRGAdaptiveProbe["nrxi"];
+  DISCNMAX = NRGAdaptiveProbe["DISCNMAX"];
 ];
 
 MyPrint["DISCNMAX=", DISCNMAX];
@@ -885,90 +879,6 @@ If[DZ,
    ]; (* Module *)
   ]; (* BAND == "asymode" *)
 
-  (* Adaptable mesh approach. FSOL.dat and GSOL.dat need to be generated using
-     an external tool. *)
-  If[BAND == "adapt",
-    Module[{lfn, l,
-            rho0, xmax, tab, rho, intrho,
-            gsol, gsolneg,
-            tabneg, rhoneg, intrhoneg,
-            zfaktor, fsol, fsolneg},
-
-      lfn = paramdefault["dos", "Delta.dat"];
-      l = MyImport[lfn];
-      If[!MatrixQ[l], MyError["Loading DOS failed: not a matrix. ", lfn]];
-      (* Rescaling [21 Sep 2016] *)
-      l = Map[{First[#]/bandrescale, bandrescale Last[#]}&, l]; (* YYY *)
-      (* Linear interpolation!! *)
-      rho0 = Interpolation[l, InterpolationOrder -> 1];
-      MyPrint["rho[0]=", rho0[0]];
-
-      xmax = N @ paramdefaultnum["xmax", 30];
-
-      tab = Select[l, Positive[ #[[1]] ]& ];
-      tab = setpr @ tab;
-      rho = Interpolation[tab, InterpolationOrder -> 1]; (* Linear interpolation!! *)
-      intrho[omega_] = Integrate[rho[omega], omega];
-
-      solpath = paramdefault["solpath", ".."];
-      gsol = MyImport[solpath <> "/GSOL.dat"];
-      gsol = setpr @ gsol;
-      gsol = Interpolation[gsol, InterpolationOrder -> 1];
-
-      eps[a_, 0] = 1;
-      eps[a_, m_] := gsol[Z+m+1] LAMBDA^(-Z-m+1);
-      df[a_, m_] := df[a, m] = setpr[ intrho[eps[a,m]] - intrho[eps[a,m+1]] ];
-
-      tabneg = Select[l, Negative[ #[[1]] ]& ];
-      tabneg[[All,1]] = -tabneg[[All,1]]; (* Change sign! *)
-      tabneg = setpr @ tabneg;
-      rhoneg = Interpolation[tabneg, InterpolationOrder -> 1]; (* Linear interpolation!! *)
-      intrhoneg[omega_] = Integrate[rhoneg[omega], omega];
-
-      MyPrint["pos=", intrho[0.1]];
-      MyPrint["neg=", intrhoneg[0.1]];
-
-      gsolneg = MyImport[solpath <> "/GSOLNEG.dat"];
-      gsolneg = setpr @ gsolneg;
-      gsolneg = Interpolation[gsolneg, InterpolationOrder -> 1];
-
-      epsminus[a_, 0] = 1;
-      epsminus[a_, m_] := gsolneg[Z+m+1] LAMBDA^(-Z-m+1);
-      dfminus[a_, m_] := dfminus[a, m] =
-        setpr[ intrhoneg[epsminus[a,m]] - intrhoneg[epsminus[a,m+1]] ];
-
-      thetaCh[a_] = setpr[Integrate[rho[x], {x, 0, 1}] + Integrate[rhoneg[x], {x, 0, 1}]];
-      MyPrint["theta=", thetaCh[1]];
-
-      theta0Ch[a_] = N @ thetaCh[a]; (* For DMFT only! *)
-
-      fsol = MyImport[solpath <> "/FSOL.dat"];
-      fsol = Interpolation[fsol, InterpolationOrder -> 1];
-
-      (* Perform an extrapolation to larger arguments x! *)
-      Eps[x_] := If[x <= xmax-1, fsol[x], fsol[xmax-1]] lambda^(2-x);
-
-      zfaktor = (1-lambda^-1)/Log[lambda];
-
-      (* Show results for error checking. *)
-      tab = Table[{j, Eps[j+z]/(zfaktor lambda^(2-j-z))}, {j, 1, xmax}];
-      Scan[MyPrint, tab];
-
-      fsolneg = MyImport[solpath <> "/FSOLNEG.dat"];
-      fsolneg = Interpolation[fsolneg, InterpolationOrder -> 1];
-
-      (* Perform an extrapolation to larger arguments x! *)
-      Epsneg[x_] := If[x <= xmax-1, fsolneg[x], fsolneg[xmax-1]] lambda^(2-x);
-
-      (* Show results for error checking. *)
-      tabneg = Table[{j, Epsneg[j+z]/(zfaktor lambda^(2-j-z))}, {j, 1, xmax}];
-      Scan[MyPrint, tabneg];
-    ];
-    de[a_, m_] := de[a, m] = setpr @ Eps[1+m+z];
-    deminus[a_, m_] := deminus[a, m] = setpr @ Epsneg[1+m+z];
-  ]; (* BAND == "adapt" *)
-
-
   (* See Hoeck and Schnack, Phys. Rev. B 87, 184408 (2014), Appendix A. *)
   (* See Eqs. (A12) and (A13). Added 15 Jun 2016. *)
 
@@ -1080,8 +990,7 @@ that zeta[a][0] = -Delta. This is multiplied by faktor to obtain
 obtain H=Himp + Sqrt[Gamma] hop - Delta (n-1). *)
 
 zeta[a_][n_] := dzeta[a][n] +
-  If[paramexists["gap"], - (-1)^n paramnum["gap"], 0] +
-  If[paramexists["shift0"] && n == 0, paramnum["shift0"], 0];
+  If[paramexists["gap"], - (-1)^n paramnum["gap"], 0];
 
 gapdefined = False;
 

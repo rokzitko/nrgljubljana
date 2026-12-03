@@ -67,6 +67,10 @@ inline bool is_spinless_symmetry(const std::string_view symtype) {
 }
 
 inline void validate_scope(const ParameterSection &settings, const Params &params) {
+  if (settings.contains("shift0"))
+    throw std::invalid_argument("param: shift0 has been removed. Set the site-zero onsite energy in manual zeta tables or in a local model.");
+  if (settings.contains("nrxi"))
+    throw std::invalid_argument("param: nrxi has been removed. Set the Wilson-chain length with Nmax or Tmin.");
   const auto &symtype = params.symtype.value();
   const auto base = without_mirror(symtype);
   const auto *traits = find_symmetry_traits(symtype);
@@ -171,8 +175,6 @@ inline void validate_scope(const ParameterSection &settings, const Params &param
   for (const auto &[key, value] : settings)
     if (key.starts_with("hook_") && !(params.floquet && key == "hook_basis")) require_setting(value.empty(), key, "omission");
   require_setting(parse_parameter_double(setting(settings, "gap", "0"), "gap") == 0.0, "gap", "0");
-  const auto shift = parse_parameter_double(setting(settings, "shift0", "0"), "shift0");
-  require_setting(shift == 0.0 || !isospin, "shift0", "a symmetry without isospin");
   if (!std::isfinite(params.bandrescale.value()) || params.bandrescale <= 0.0)
     throw std::invalid_argument("param: bandrescale must be finite and positive");
 }
@@ -254,16 +256,9 @@ inline double seed_scale(const Params &params) {
   return scale;
 }
 
-inline void shift_site_zero(auto &onsite, const ParameterSection &settings) {
-  const auto shift = parse_parameter_double(setting(settings, "shift0", "0"), "shift0");
-  if (shift != 0.0) onsite.front() += shift;
-}
-
 inline ParameterSection chain_parameters(const ParameterSection &settings, const Params &params, const unsigned nmax) {
   if (params.Ninit.value() != 0 && nmax <= params.Ninit.value())
     throw std::invalid_argument("param: resolved Nmax must be greater than Ninit");
-  const auto nrxi = parse_parameter_int(setting(settings, "nrxi", "-1"), "nrxi");
-  require_setting(nrxi < 0 || static_cast<unsigned>(nrxi) == nmax, "nrxi", "the default or Nmax");
   const auto mmax = parse_parameter_int(setting(settings, "mMAX", std::to_string(std::max(80U, 2 * nmax))), "mMAX");
   if (mmax < 1 || mmax > 998) throw std::invalid_argument("param: mMAX must be in [1, 998]");
 
@@ -271,7 +266,7 @@ inline ParameterSection chain_parameters(const ParameterSection &settings, const
   const auto method = prefix ? params.tridiag_method.value() : (params.tri.value() == "rkpw" ? "rkpw" : "lanczos");
   return {{"band", "flat"}, {"Nmax", std::to_string(prefix ? params.Ninit.value() : nmax)}, {"mMAX", std::to_string(mmax)},
           {"Lambda", setting(settings, "Lambda", "2.0")}, {"z", setting(settings, "z", "1.0")},
-          {"preccpp", setting(settings, "preccpp", "2000")}, {"tridiag_method", method}, {"shift0", setting(settings, "shift0", "0")}};
+          {"preccpp", setting(settings, "preccpp", "2000")}, {"tridiag_method", method}};
 }
 
 template <typename S>

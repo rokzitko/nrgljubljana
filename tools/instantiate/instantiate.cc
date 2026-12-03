@@ -694,7 +694,6 @@ NRG::Tools::NrgChain::WilsonData calculate_template_wilson(const NrgChainInvocat
                                                           const std::filesystem::path &directory) {
   if (invocation.manual_directory) {
     auto wilson = NRG::Tools::NrgChain::load_manual_chain(*invocation.manual_directory, 1, invocation.configuration.Nmax);
-    SIAM::shift_site_zero(wilson.channels.front().zeta, invocation.parameters);
     SIAM::scale_chain(wilson.channels.front(), invocation.configuration.bandrescale, false);
     return wilson;
   }
@@ -708,7 +707,6 @@ NRG::Tools::NrgChain::WilsonData calculate_template_wilson(const NrgChainInvocat
                                                            *invocation.flat_band_discretization);
   auto &channel = wilson.channels.at(0);
   std::ranges::fill(channel.zeta, 0.0);
-  SIAM::shift_site_zero(channel.zeta, invocation.parameters);
   SIAM::scale_chain(channel, invocation.configuration.bandrescale, false);
   write_values(directory / "xi.dat", channel.xi);
   write_values(directory / "zeta.dat", channel.zeta);

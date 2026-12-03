@@ -17,8 +17,8 @@ my ($full, $method) = $backend eq 'legacy' ? ('old', 'lanczos') : ('rkpw', 'rkpw
 sub generate {
     my ($mode, $width, $mmax, $extra) = @_;
     open my $out, '>', 'param' or die "param: $!";
-    print {$out} "[param]\nsymtype=QS\nmodel=CLEAN\nNinit=1\nNmax=3\nLambda=2\ndiscretization=Y\n",
-        "tri=$mode\ntridiag_method=$method\nbandrescale=$width\nshift0=0.125\nmMAX=$mmax\n$extra";
+    print {$out} "[param]\nsymtype=QSZ\nmodel=CLEAN\nNinit=1\nNmax=3\nLambda=2\ndiscretization=Y\n",
+        "tri=$mode\ntridiag_method=$method\nbandrescale=$width\npolarized=true\nglobalB=0.25\nmMAX=$mmax\n$extra";
     close $out or die "param: $!";
     return system($initializer);
 }
@@ -41,13 +41,14 @@ for my $mmax (80, 998) {
         my ($reference_energy) = $reference =~ /^e\n([^\n]+)/m;
         ok(defined($reference_energy) && $reference_energy != 0, "$label unit-width ground state is nonzero");
         same_ratio($energy, $reference_energy, $width, "$label preserves the physical ground-state energy");
-        my @chain = tables($data, 'z', 2);
+        my @chain = tables($data, 'z', 4);
         if ($mode eq 'none') {
             is(scalar(@chain), 0, "$label omits chain tables");
         } else {
-            my @reference_chain = tables($reference, 'z', 2);
-            same_ratio($chain[1][0], 0.125, $width, "$label applies shift0 before rescaling");
-            for my $index (0 .. 1) {
+            my @reference_chain = tables($reference, 'z', 4);
+            same_ratio($chain[2][0], 0.125, $width, "$label keeps the spin-up site-zero field");
+            same_ratio($chain[3][0], -0.125, $width, "$label keeps the spin-down site-zero field");
+            for my $index (0 .. 3) {
                 is(scalar(@{$chain[$index]}), scalar(@{$reference_chain[$index]}), "$label preserves table length");
                 for my $site (0 .. $#{$reference_chain[$index]}) {
                     same_ratio($chain[$index][$site], $reference_chain[$index][$site], $width, "$label table $index site $site");
@@ -55,8 +56,8 @@ for my $mmax (80, 998) {
             }
         }
         if ($mode eq 'cpp') {
-            my @star = tables($data, 'T', 4);
-            my @reference_star = tables($reference, 'T', 4);
+            my @star = tables($data, 'T', 8);
+            my @reference_star = tables($reference, 'T', 8);
             is_deeply(\@star, \@reference_star, "$label preserves normalized star tables");
             ok($star[0][-1] > 0, "$label keeps the last star pole nonzero");
         }

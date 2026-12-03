@@ -33,7 +33,7 @@ adaptivePublish[file_, table_] := Module[
     If[FileExistsQ[output], DeleteFile[output]];
     Export[recipe, "NRGDIR = " <> ToString[NRGDIR, InputForm] <> ";\n" <>
       "NRGAdaptiveProbe = " <> ToString[<|"z" -> zi, "Nmax" -> Nmax,
-        "nrxi" -> If[TRI == "cpp", TRUEDISCNMAX, DISCNMAX], "mMAX" -> mMAX, "output" -> output|>, InputForm] <> ";\n" <>
+        "DISCNMAX" -> If[TRI == "cpp", TRUEDISCNMAX, DISCNMAX], "mMAX" -> mMAX, "output" -> output|>, InputForm] <> ";\n" <>
       "Get[FileNameJoin[{NRGDIR, \"nrginit.m\"}]];\n", "Text"];
     process = RunProcess[{kernel, "-noprompt", "-script", recipe}];
     If[!AssociationQ[process] || process["ExitCode"] != 0 || !FileExistsQ[output],

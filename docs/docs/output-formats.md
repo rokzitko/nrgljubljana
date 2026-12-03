@@ -842,10 +842,10 @@ double-precision values, not just numerical underflow.
 
 ### `data.in` And Symbolic Artifacts
 
-Template options emit `data.in`, which can contain `DIAG` and external matrix
-placeholders. It must be processed by `instantiate` before use as `data`.
-The legacy `TEMPLATE` option writes the `ham_*` recipes referenced by `DIAG`.
-These and the optional `basis`, `op.*`, and `opf*` files contain unversioned
+The `GENERATE_TEMPLATE` option emits `data.in` and the Hamiltonian recipes
+referenced by its `DIAG` lines. Run `instantiate` to evaluate the recipes
+and external matrix placeholders and write `data`. In Mathematica templates,
+the recipes and optional `basis`, `op.*`, and `opf*` files contain unversioned
 Mathematica syntax whose ordering and expression form can vary with the
 kernel version.
 

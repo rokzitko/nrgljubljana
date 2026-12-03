@@ -41,7 +41,6 @@ double band_center(const ParameterSection &settings) {
 }
 
 void apply_onsite_parameters(auto &onsite, const ParameterSection &settings, const Params &params, const double spin_sign) {
-  SIAM::shift_site_zero(onsite, settings);
   if (!params.polarized) return;
   const auto &symtype = params.symtype.value();
   if (find_symmetry_traits(symtype)->pairing) {
@@ -210,6 +209,9 @@ void initialize() {
   const auto sections = read_parameter_sections(read_text("param"));
   if (!sections.contains("param")) throw std::invalid_argument("param: missing [param] section");
   const auto &settings = sections.at("param");
+  if (SIAM::setting(settings, "band") == "adapt")
+    throw std::invalid_argument("param: initializer band=adapt has been removed. Use band=asymode with fixed-mesh FSOL tables, "
+                                "or generate an adaptive chain with adapt and nrgchain and import it with band=manual and tri=manual.");
   const ParameterSection empty;
   const auto &extra = sections.contains("extra") ? sections.at("extra") : empty;
   const auto &dmft = sections.contains("dmft") ? sections.at("dmft") : empty;
@@ -220,6 +222,13 @@ void initialize() {
   const auto options = SIAM::setting(settings, "options");
   std::istringstream option_stream(options);
   const std::vector<std::string> tokens(std::istream_iterator<std::string>{option_stream}, std::istream_iterator<std::string>{});
+  for (const auto &token : tokens) {
+    const auto name = std::string_view(token).substr(0, token.find('='));
+    if (name == "TEMPLATE")
+      throw std::invalid_argument("param: options=TEMPLATE has been removed. Use options=GENERATE_TEMPLATE and process data.in with instantiate.");
+    if (name == "MPVCSLOW")
+      throw std::invalid_argument("param: options=MPVCSLOW has been removed. Omit MPVCSLOW to use the standard matrix construction.");
+  }
   const bool template_mode = std::ranges::find(tokens, "GENERATE_TEMPLATE") != tokens.end();
   bool complex_data = false;
   std::optional<int> floquet_cutoff;
@@ -244,8 +253,8 @@ void initialize() {
         if (Tools::parse_parameter_int(option.substr(equals + 1), option.substr(0, equals)) < 0)
           throw std::invalid_argument("param: phonon cutoffs must be nonnegative");
       } else
-        SIAM::require_setting(option == "PARAMPRE" || option == "SCHUR" || option == "MPVCSLOW", "options",
-                              "PARAMPRE, COMPLEX, SCHUR, MPVCSLOW, phonon cutoffs, or GENERATE_TEMPLATE alone");
+        SIAM::require_setting(option == "PARAMPRE" || option == "SCHUR", "options",
+                              "PARAMPRE, COMPLEX, SCHUR, phonon cutoffs, or GENERATE_TEMPLATE alone");
     }
     if (params.floquet && !floquet_cutoff) throw std::invalid_argument("param: floquet=true requires options=Ncut=value");
     SIAM::validate_scope(settings, params);

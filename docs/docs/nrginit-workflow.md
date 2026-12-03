@@ -162,10 +162,6 @@ the same units. The site-zero term is included in the seed with
 spin-up coefficient, and U1 adds `-globalB/2`. Both make the opposite
 shift for spin down.
 
-Set `shift0` to add a common site-zero onsite energy in units of
-`bandrescale`. The native initializer includes it in the seed and in any
-serialized site-zero coefficients, including the prefix for `tri=cpp`.
-
 For a tabulated hybridization use `band=asymode`, `polarized=false`,
 and `discretization=Z`. The two-column `dos` file (default
 `Delta.dat`) supplies energies and densities in physical units. Generate
@@ -675,8 +671,7 @@ For a flat band, the legacy symbols `gammaPolch1` through
 `Gamma3` entries in `[extra]`.
 
 The initializer accepts `COMPLEX` with `SCHUR` in legacy phase-model
-inputs and `MPVCSLOW` in legacy operator inputs. Its complex Hermitian
-diagonalization uses LAPACK.
+inputs. Its complex Hermitian diagonalization uses LAPACK.
 
 ### Native observables { #native-qs-observables }
 
@@ -889,8 +884,9 @@ artifacts are:
 | `mmalog` | Mathematica messages, progress, generated expressions, and timings. |
 | `data.in` | Template form generated instead of `data` by template options. |
 
-The legacy `TEMPLATE` option writes the `ham_*` recipes referenced in
-`data.in`. `WRITE` can also produce `basis`, `ham_*`, `op.*`, and `opf*`
+Set `options=GENERATE_TEMPLATE` to write the Hamiltonian recipes referenced
+in `data.in`. Run `instantiate --template-dir .` to evaluate the recipes and
+write numerical `data`. `WRITE` can also produce `basis`, `ham_*`, `op.*`, and `opf*`
 debugging dumps. `writedir` sets the output directory for these Mathematica
 expressions. `data`, `data.in`, and `mmalog` go in the calculation directory.
 
@@ -1127,9 +1123,8 @@ inactive correction or write a literal numeric zero; expressions such as
 `!1-1` are not part of this portable handoff. The runtime checks these settings
 too, so an old `data` file cannot silently bypass the restriction. Use full
 initializer reconstruction and regenerate `data` when those corrections are
-needed. Seed-only `shift0`/`globalB` and star-encoded `bulkh` remain supported;
-the external `tri=none` handoff is unchanged. Pairing-table restrictions below
-are separate from this onsite-correction rule.
+needed. The initializer can include site-zero `globalB` in the seed and
+encode `bulkh` in the star.
 
 ### Precision and support
 
@@ -1193,7 +1188,7 @@ initializer path for the supported constant-pairing cases.
 
 For RKPW only, `bandrescale` must be a finite positive machine real. The
 initializer also checks the final rescaled coefficient tables, including
-onsite adjustments from `gap`, `shift0`, and bulk fields. Nonfinite results
+onsite adjustments from `gap` and bulk fields. Nonfinite results
 or any nonzero coefficient rounded to zero are errors; representable
 subnormals and the exact terminal zero hopping are allowed. A very small
 positive bandwidth can therefore fail even when the unscaled reconstruction
@@ -1221,8 +1216,7 @@ as well as the deferred onsite-correction restrictions.
 ### Bounded hard gaps
 
 For a nonzero `hardgap`, the scalar initializer supports only
-`band=asymode`, `discretization=Z`, and `adapt=false`. Other band branches,
-including initializer `band=flat` and `band=adapt`, are rejected.
+`band=asymode`, `discretization=Z`, and `adapt=false`.
 With `hardgap=true`, `boundary=b` must be finite and in `[0,1)`; it is a
 normalized band coordinate, so the physical gap magnitude is `bandrescale*b`.
 This mesh setting is distinct from the onsite correction `gap`.
@@ -1267,9 +1261,8 @@ support limits.
 
 `tri` is an initializer setting. `tridiag_method` is also read by the
 initializer to select the `cpp`/`none` seed and by the runtime to select its
-reconstruction method. Treat these settings, along with `prec`, `Ninit`,
-`nrxi`, and discretization inputs, as generation-locked: changing them
-requires regenerating `data` before running the solver. See the
+reconstruction method. Regenerate `data` after changing those settings,
+`prec`, `Ninit`, the chain length, or the discretization inputs. See the
 [parameter reference](parameter-reference.md) for the ownership inventory.
 
 The focused Mathematica-only test needs no model generation or C++ build:

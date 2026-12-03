@@ -1,0 +1,8 @@
+[param]
+symtype=QSZ
+model=CLEAN
+hook_basis=hook_basis.m
+floquet=false
+Nmax=1
+prec=80
+data_has_rescaled_energies=false

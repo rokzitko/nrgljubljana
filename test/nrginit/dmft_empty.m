@@ -14,7 +14,7 @@ loadDMFT[density_, pairs_:{}] := Block[{BAND = "dmft", loadmodule},
     Get[FileNameJoin[{sourceDir, "nrginit", "dmft.m"}]];
   );
   loadWilson[Join[{{"tri", fullTri}, {"tridiag_method", method}, {"mMAX", "5"},
-    {"nrxi", If[backend == "rkpw", "3", "1"]}}, pairs]];
+    {"Nmax", If[backend == "rkpw", "3", "1"]}}, pairs]];
 ];
 
 (* Four nonempty shells, asymmetric in both energy and mass. All other shells
@@ -73,7 +73,7 @@ Do[
     {order, 0, 2 Length[onsite] - 1}];
   If[backend == "rkpw",
     check[label <> " finite support terminal hopping", Length[onsite] == 4 && Last[hopping] === 0. && Min[Most[hopping]] > 0];
-    expectError[label <> " support count", loadDMFT[density, {{"nrxi", "4"}}], "support is 4"],
+    expectError[label <> " support count", loadDMFT[density, {{"Nmax", "4"}}], "support is 4"],
     (* Legacy has no exact-support termination contract: request only a prefix. *)
     check[label <> " legacy short prefix", Length[onsite] == 2 && Min[hopping] > 0]
   ],

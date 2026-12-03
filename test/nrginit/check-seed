@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$1
+kernel=$2
+export NRG_SEED_CASE=$3
+initializer="$root/nrginit/nrginit"
+
+rm -f -- data data.in
+"$initializer" "$kernel"
+test -s data
+
+if [[ "$NRG_SEED_CASE" == legacy_hook_basis ]]; then
+  mkdir -p without-hook
+  sed '/^hook_basis=/d' param > without-hook/param
+  (
+    cd without-hook
+    rm -f -- data
+    "$initializer" "$kernel"
+    test -s data
+  )
+fi
+
+exec "$kernel" -noinit -noprompt -script "$root/test/nrginit/check-seed.m"

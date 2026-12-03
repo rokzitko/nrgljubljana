@@ -338,7 +338,6 @@ hybridization amplitudes when the normalized bath chains coincide.
 | `z` | number | `1.0` | Twist of the logarithmic mesh. |
 | `band` | string | `flat` | Band construction method. See the values below. |
 | `bandrescale` | number | `1` | Support and energy rescaling factor. |
-| `shift0` | number | `0` | Same onsite shift on Wilson site zero of each channel and spin, in units of `bandrescale`. Native generation requires a symmetry without isospin for nonzero shifts. |
 | `hardgap` | boolean | `false` | Enable the gap-edge mesh; a nonzero boundary is supported only for `band=asymode`, `adapt=false` in the scalar initializer. |
 | `boundary` | number | `0` | Normalized gap edge `b`, finite and in `[0,1)` when `hardgap=true`; physical gap magnitude is `bandrescale*b`. Inactive when `hardgap=false`. |
 | `discretization` | string | `Z` | `Y`, `C`, or `Z`; only the first uppercase character is used. |
@@ -354,11 +353,10 @@ hybridization amplitudes when the normalized bath chains coincide.
 | `prec` | integer | method-dependent | Mathematica decimal precision for discretization and legacy tridiagonalization; RKPW reconstruction always uses machine arithmetic. Defaults to `30` with RKPW. |
 | `tridiag_method` | string | `lanczos` | Scalar backend, `lanczos` or `rkpw`; used at runtime for `tri=cpp`, by `nrgchain`/`instantiate`, and for the initializer's `cpp`/`none` seed. |
 | `preccpp` | non-negative integer | `2000` | Legacy C++ Lanczos precision in GMP **bits**, not decimal digits; unused by `rkpw`. |
-| `nrxi` | integer | `-1` | Number of discretization intervals; a negative value follows `Nmax`, and the resolved value must be in `0..998`. |
-| `mMAX` | integer | derived | Maximum star-shell index, giving `mMAX+1` values per branch; normally `max(80, 2*nrxi)` and constrained to `1..998`. |
+| `mMAX` | integer | derived | Maximum star-shell index, giving `mMAX+1` values per branch. The initializer defaults to `max(80, 2*Nmax)` using the resolved chain length. The supported range is `1..998`. |
 | `dos` | path | `Delta.dat` | Tabulated density of states for methods that require one. |
 | `xmax` | number | `30` | Solver-table extent setting; a nonzero hard gap requires actual FSOL coverage through `z+mMAX+1`, regardless of this value. |
-| `solpath` | path | `..` | Directory containing `FSOL*` and `GSOL*` files. |
+| `solpath` | path | `..` | Directory containing the `FSOL*` files for `band=asymode`. |
 | `floquet` | boolean | `false` | Generate input for Floquet quasi-energies; runtime use also requires `[extra] Omega` and `ops=m`. See [Floquet model construction](floquet-nrginit.md). |
 | `data_has_rescaled_energies` | boolean | `true` | Compatibility switch for the seed-energy convention in `data`. |
 
@@ -436,11 +434,9 @@ them to machine zero. Use appropriate full initializer reconstruction
 (`tri=old` or supported `tri=rkpw`) and regenerate `data` for nonzero
 all-site corrections. This rule does not change `tri=none` external handoffs.
 
-`shift0` and active `globalB` terms affect only site zero and remain part of
-the already-generated seed. `bulkh` in `flat_with_bulk_field` changes the
-star itself and remains supported. These settings are not additional runtime
-onsite corrections. The new safety check does not promote `gap` or `globalh`
-to registered runtime parameters; they remain initializer-owned settings.
+An active `globalB` term affects only site zero. The initializer includes
+it in the seed. `bulkh` in `flat_with_bulk_field` changes the star itself.
+`gap` and `globalh` are initializer-owned settings.
 
 For standalone `nrgchain` and `instantiate` with a Mathematica template,
 set `tridiag_method=rkpw` to select RKPW. With a native SIAM template,
@@ -480,13 +476,13 @@ coefficients or scaling that turns a nonzero coefficient into zero; exact
 terminal zero hoppings remain valid.
 
 Built-in `band` branches include `flat`, `cosine`, `dmft`, `nambu`, `manual`,
-`manual_V`, `asymode`, `adapt`, and `flat_with_bulk_field`. A value ending in
+`manual_V`, `asymode`, and `flat_with_bulk_field`. A value ending in
 `.m` loads custom Mathematica code. Non-flat branches can require additional
-files and parameters such as `hardgap`, `boundary`, `gap`, `shift0`, `bcsgap`,
+files and parameters such as `hardgap`, `boundary`, `gap`, `bcsgap`,
 `bcsgap1`, `bcsgap2`, ..., `globalB`, `globalh`, or `bulkh`; consult the
 documentation supplied with that band implementation before using it.
 
-The `nambu` band branch is currently a placeholder. `asymode`, `adapt`, and
+The `nambu` band branch is currently a placeholder. `asymode` and
 `flat_with_bulk_field` require `discretization=Z`; the bulk-field branch also
 requires `polarized=true` and `SPU1`, `QSZ`, `SPZ4`, or `QSZ4`.
 For native QSZ bulk-field initialization, `bulkh` is the spin splitting
@@ -613,8 +609,8 @@ code.
 bundled initializer include:
 
 ```text
-PARAMPRE WRITE READBASIS READHAM READOPS EPSCLIP TEMPLATE
-LRTRICK COMPLEX MPVCSLOW GENERATE_TEMPLATE GENERATE_TEMPLATE_ALL
+PARAMPRE WRITE READBASIS READHAM READOPS EPSCLIP
+LRTRICK COMPLEX GENERATE_TEMPLATE GENERATE_TEMPLATE_ALL
 GENERATE_TEMPLATE_F LRSPIN NOGSSHIFT CHOP NOSCHUR
 ```
 
@@ -633,13 +629,14 @@ For native one-mode SPSU2 templates, `GENERATE_TEMPLATE Nph=value` fixes
 the oscillator cutoff. The remaining numerical model parameters are read
 when the bundle is instantiated.
 
-The legacy `TEMPLATE` option writes `data.in` and the Hamiltonian recipes
-referenced by its `DIAG` lines. `WRITE` adds standalone debugging dumps.
+With Mathematica, `GENERATE_TEMPLATE` writes `data.in` and the Hamiltonian
+recipes referenced by its `DIAG` lines. Add `GENERATE_TEMPLATE_ALL` to
+externalize operator matrices and `GENERATE_TEMPLATE_F` to externalize the
+irreducible boundary-fermion matrices. `WRITE` adds standalone debugging dumps.
 
 `nrginit++` accepts `PARAMPRE` as the sole option for direct `data`
 generation. The native initializer resolves model parameters before
 constructing the numerical Hamiltonian in that mode.
-It also accepts `MPVCSLOW` as a compatibility setting for archived inputs.
 
 Use `GENERATE_TEMPLATE` as the sole option for the built-in QS SIAM
 with an omitted `variant` or `variant=EPS`, `Ninit=0`, and `substeps=false`. Choose a

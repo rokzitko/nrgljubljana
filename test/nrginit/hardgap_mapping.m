@@ -4,7 +4,7 @@ If[!MemberQ[{"legacy", "rkpw"}, backend], Print["Missing explicit CHAIN_TEST_BAC
 method = If[backend == "legacy", "lanczos", "rkpw"];
 fullTri = If[backend == "legacy", "old", "rkpw"];
 settings = {{"tri", fullTri}, {"tridiag_method", method}, {"hardgap", "true"},
-  {"boundary", "0.25"}, {"mMAX", "4"}, {"nrxi", "4"}, {"xmax", "99"}};
+  {"boundary", "0.25"}, {"mMAX", "4"}, {"Nmax", "4"}, {"xmax", "99"}};
 flatE[x_] := 1/4 + 3/4 If[x < 2, 2-x+(1-2^(1-x))/Log[2], 2^(2-x)/(2 Log[2])];
 table = N[Table[{x, flatE[x]/2^(2-x)}, {x, 1, 11/2, 1/8}], 80];
 Block[{BAND = "asymode", DY = False, DC = False, DZ = True, z = 0.5,

@@ -11,6 +11,10 @@ add_test(NAME nrginit_cpp_custom_model
 set_tests_properties(nrginit_cpp_wolfram nrginit_cpp_custom_model PROPERTIES
                      ENVIRONMENT "${TEST_BUILD_ENV}" LABELS nrginit-cpp)
 
+add_test(NAME nrginit_cpp_retired_settings
+         COMMAND bash ${PROJECT_SOURCE_DIR}/test/nrginit/retired-settings $<TARGET_FILE:nrginit++>)
+set_tests_properties(nrginit_cpp_retired_settings PROPERTIES ENVIRONMENT "${TEST_BUILD_ENV}" LABELS nrginit-cpp)
+
 foreach(fixture IN ITEMS test47_nrgchain test49_template1 test51_template2 test53_template3)
   set(source ${PROJECT_SOURCE_DIR}/test/c++/${fixture})
   set(workdir ${CMAKE_CURRENT_BINARY_DIR}/nrginit_cpp_${fixture})
@@ -586,7 +590,7 @@ foreach(backend IN LISTS CHAIN_TEST_BACKENDS)
   add_chain_test(nrginit_cpp_nrginit43_discC_twist ${backend} MODE initializer SOURCE ${source} INPUTS param
     COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/campo-star $<TARGET_FILE:nrginit++>
     LABELS nrginit-cpp)
-  foreach(fixture IN ITEMS nrginit1_template nrginit2_generate_template nrginit47_GENERATE_TEMPLATE)
+  foreach(fixture IN ITEMS nrginit2_generate_template nrginit47_GENERATE_TEMPLATE)
     set(source ${PROJECT_SOURCE_DIR}/test/nrginit/${fixture})
     unset(physical_reference)
     if(NOT fixture STREQUAL "nrginit2_generate_template")

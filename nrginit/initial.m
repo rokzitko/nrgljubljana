@@ -91,6 +91,18 @@ If[!finiteRealNumberQ[lambda] || !TrueQ[lambda > 1],
 ];
 z              = N @ paramdefaultnum["z", 1.0];
 BAND           = paramdefault["band", "flat"];
+
+If[paramexists["shift0"],
+  MyError["shift0 has been removed. Set the site-zero onsite energy in manual zeta tables or in a local model."];
+];
+If[paramexists["nrxi"],
+  MyError["nrxi has been removed. Set the Wilson-chain length with Nmax or Tmin."];
+];
+If[BAND == "adapt",
+  MyError["Initializer band=adapt has been removed. Use band=asymode with fixed-mesh FSOL tables, ",
+    "or generate an adaptive chain with adapt and nrgchain and import it with band=manual and tri=manual."];
+];
+
 DEBUG          = paramdefaultnum["mmadebug", 1];
 bandrescale    = paramdefaultnum["bandrescale", 1];
 DISCRETIZATION = paramdefault["discretization", "Z"];
@@ -217,7 +229,18 @@ calcoplist[prefix_] := Module[{len, l, stringstrip},
 
 (* OPTIONS is a space delimited list of additional options that are
 defined in the parameters file. *)
-loptions = MyStringSplit[OPTIONS];
+loptions = StringSplit[OPTIONS];
+
+(* Match the complete option name, including for key=value options. *)
+locateoption[keyword_] := Map[# === keyword || StringStartsQ[#, keyword <> "="] &, loptions];
+option[keyword_] := MemberQ[locateoption[keyword], True];
+
+If[option["TEMPLATE"],
+  MyError["options=TEMPLATE has been removed. Use options=GENERATE_TEMPLATE and process data.in with instantiate."];
+];
+If[option["MPVCSLOW"],
+  MyError["options=MPVCSLOW has been removed. Omit MPVCSLOW to use the standard matrix construction."];
+];
 MyPrint["Options: ", loptions];
 
 If[FLOQUET,
@@ -227,24 +250,13 @@ If[FLOQUET,
   ];
 ];
 
-(* option[keyword] returns True if option 'keyword' is specified *)
-option[keyword_] := MemberQ[locateoption[keyword], True];
-
-(* Careful: locateoption[] is not fool-proof. This should better be done
-with regex searches, but this only appeared in Mathematica starting in
-version 5.1 *)
-
-locateoption[keyword_] := Map[StringPosition[#, keyword] != {} &, loptions];
-
 (* Options can have values: key=value *)
-optionvalue[keyword_] := Module[{loc, pos, pair},
-  loc = locateoption[keyword];
-  If[Count[loc, True] != 1,
+optionvalue[keyword_] := Module[{matches = Pick[loptions, locateoption[keyword], True], pair},
+  If[Length[matches] != 1,
     MyError["Error parsing keyword:", keyword];
   ];
-  pos = Position[loc, True] [[1,1]];
-  pair = loptions [[pos]];
-  If[StringLength[pair] <= StringLength[keyword],
+  pair = First[matches];
+  If[StringLength[pair] <= StringLength[keyword]+1,
     MyError["Keyword found, no value:", pair];
   ];
   StringDrop[pair, StringLength[keyword]+1] (* A string is returned! *)
@@ -264,12 +276,9 @@ READBASIS - read basis from a file
 READHAM - read the Hamiltonian matrices from files
 READOPS - read the operator matrices from files
 EPSCLIP - clip nonrepresentably small (in double type) floating points to zero
-TEMPLATE - create a template for the output file 'data' rather than an actual output file.
-           This is used to create the 'data' file on computers without Mathematica.
 LRTRICK - rewrite the basis states so that they are even viz. odd wrt parity
 COMPLEX - enforce the generation of a complex-numbers version of the data file
 NOSHUR - do not use the Shur decomposition to diagonalize matrices
-MPVCSLOW - set MPVCFAST=False
 GENERATE_TEMPLATE - generate a template file with no Wilson coefficients, to be used
      in the NRG Ljubljana <-> TRIQS interface
 GENERATE_TEMPLATE_ALL - include operators
@@ -598,7 +607,7 @@ Furthermore, the mapping from Invars to strings should be 1-1. *)
 
 Invar2String[inv_] := StringJoinSep[".", myToString /@ inv];
 
-MPVCFAST = If[option["MPVCSLOW"], False, True];
+MPVCFAST = True;
 
 (* Create a matrix representation of the operator 'op'. *)
 
@@ -662,7 +671,7 @@ ham[inv_] := Module[{fn, rep, HH},
     MyVPrint[3, "rep=", rep];
 
     (* Save the *generic* Hamiltonian matrix to a file *)
-    MyPut[rep, fn, option["TEMPLATE"] || option["GENERATE_TEMPLATE"]];
+    MyPut[rep, fn, option["GENERATE_TEMPLATE"]];
   ];
 
   (* If option PARAMPRE is specified, apply parameters now! *)
@@ -697,9 +706,9 @@ diagvc[inv_] := diagvc[inv] = Module[{hamil, dim, nr, val, vec, reslt},
   MyAssert[dim[[1]] == dim[[2]]];
   nr = dim[[1]];
 
-  If[option["TEMPLATE"] || option["GENERATE_TEMPLATE"], (* XXX: do we need TEMPLATE? *)
+  If[option["GENERATE_TEMPLATE"],
     (* Fake a result with correct structure using an identity matrix (standard eigenbasis). *)
-    (* Note: if only option WRITE is given, but not TEMPLATE/GENERATE_TEMPLATE,
+    (* Note: if WRITE is given without GENERATE_TEMPLATE,
        the generated matrices correspond to a specfic set of eigenvectors.
        In other words, when generating templates, be sure to use GENERATE_TEMPLATE,
        not WRITE. WRITE is only useful for debugging purposes. *)
@@ -1820,7 +1829,7 @@ makeenergies[] := Module[{i, inv, val, line},
   Flatten1 @ Table[
       inv = subspaces[[i]];
       val = First[diagvc[inv]];
-      If[option["TEMPLATE"] || option["GENERATE_TEMPLATE"],
+      If[option["GENERATE_TEMPLATE"],
         line = {"DIAG ", hamfn[inv]},
       (* else *)
         line = (val-GSenergy)/energiesscale
@@ -2153,7 +2162,7 @@ exportTableFast[file_, tab_] := Module[{s, text},
 
 (* Actually generate and write datafile *)
 makedata[filename_]:=Module[{suffix, fn, tabelca},
-  suffix = If[option["TEMPLATE"] || option["GENERATE_TEMPLATE"], ".in", ""];
+  suffix = If[option["GENERATE_TEMPLATE"], ".in", ""];
   fn = filename <> suffix;
   tabelca = maketable[];
   iscomplex = !FreeQ[tabelca, Complex[_,_]] || option["COMPLEX"];

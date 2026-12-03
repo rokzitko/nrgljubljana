@@ -55,6 +55,11 @@ initialization and solver comparison.
 The `test49_template1`, `test51_template2`, and `test53_template3`
 preparation pairs generate fresh coefficient tables and native `data.in`
 bundles before running `instantiate` and the solver.
+The Mathematica preparation pairs use `GENERATE_TEMPLATE` and
+`instantiate` with the original strict solver references. In the
+`test53_template3` pair, the symbolic bundle is generated before the
+bath tables. The `test49_template1_archived` pair also instantiates the
+checked-in bundle with its archived coefficient tail.
 The `test33_Delta` and `test34_bandrescale` variants preserve the
 signs in the saved star inputs through full and deferred reconstruction.
 The `nrginit-cpp-dmft` cases use the original Yoshida inputs with
@@ -174,8 +179,14 @@ The `test49_template1`, `test51_template2`, and `test53_template3` cases
 generate native `data.in` bundles, instantiate them with the archived
 tables, and compare the resulting seeds and solver outputs. They set
 `Gamma=-999` to use the physical hybridization weight from `theta.dat`.
-The legacy `nrginit1_template` test compares `data.in` and its referenced
-Hamiltonian recipes with `options=TEMPLATE`.
+The Mathematica `nrginit47_GENERATE_TEMPLATE` test compares `data.in` and
+the Hamiltonian recipes it references. Three SPSU2 template cases check
+the default layout and both external-matrix options.
+The Mathematica seed checks for `LRSPIN`, `hook_basis`, and `band=manual_V`
+verify exchange parity and singlet–triplet splitting, the sector dimensions
+after adding a spin, and the scalar and spin-mixing hybridization spectra.
+The `COMPLEXSDS` and `SDSCORRECT` tests compare each spin projection with
+an independent finite-cluster Hamiltonian.
 The `legacy_qsz2` pair regenerates the two-orbital `SU4` seed and
 checks both spin-resolved impurity spectra and the spin and occupation
 correlations.
@@ -300,6 +311,9 @@ With `TEST_LONG=ON`, the `supercurrent_SDS_0.3Pi` and
 pairing tables, and signed Josephson currents on both backends. The
 custom-model test checks `jc2` against the ground-energy derivative
 for a seed with different gaps in the two channels.
+The Mathematica `supercurrent_SDS_0.5Pi_prepare` pair also checks both
+backends. Its fixture applies the archived sign convention to the second
+pairing table after generating the seed.
 The `legacy_dblsu2_2` and `legacy_dblisosz2` pairs exercise `KONDO2CH`
 with separate channel isospins. A separate check verifies unequal
 exchange in the two channels. With `TEST_LONG=ON`, the native suite also
@@ -335,8 +349,8 @@ variants compare larger seed clusters with the existing data references.
 and deferred Wilson-chain reconstruction. The `nrginit47_GENERATE_TEMPLATE` variants
 reuse the legacy template fixture, check the bundle layout, and compare
 `instantiate` and `nrg` results before and after changing model and chain
-parameters. The same template checks cover `nrginit1_template` and
-`nrginit2_generate_template`, including the identity, impurity doublet,
+parameters. The `nrginit2_generate_template` variants also cover the
+identity, impurity doublet,
 and spin triplet. The seed and solver cases use the enabled Lanczos and RKPW test
 backends in separate build-tree directories.
 The tests are available with `NRGLJUBLJANA_ENABLE_MATHEMATICA=OFF`.
@@ -545,6 +559,11 @@ the QSZTZ indexed-orbital fixture compare seed energies, chain coefficients,
 and the Frobenius norm of each operator submatrix between degenerate
 eigenspaces. The norm is invariant under a change of basis within either
 eigenspace. The tests use the standard numeric comparison tolerances.
+
+The solver-option tests reuse prepared seeds. They check the shell scale in
+`energies.nrg` and `states.nrg`, the truncation cutoff for both `keepall`
+parities, and the final-shell `n_d` matrix in `raw.h5`. The HDF5 control
+keeps `h5raw=true` with `h5ops=false`.
 
 ## Text comparison
 

@@ -30,7 +30,7 @@ Block[{hookfile},
     de[_, _] = deminus[_, _] = 1.;
     du[_][0, m_] := If[m == 0, 1., 0.];
     dv[_][0, m_] := If[m == 0, nearAmplitude, 0.]);
-  loadWilson[{{"tri", "rkpw"}, {"nrxi", "0"}}];
+  loadWilson[{{"tri", "rkpw"}, {"Nmax", "0"}}];
   check["near-machine asymmetry is not thresholded",
     nearChain[[1, 1]] != 0. && Abs[nearChain[[1, 1]]] < 10^-14 && dzeta[1][0] === nearChain[[1, 1]]];
 ];
@@ -90,26 +90,31 @@ Do[expectError["invalid RKPW bandrescale " <> value,
   loadWilson[{{"tri", "rkpw"}, {"bandrescale", value}}], "bandrescale must be a finite positive machine real"],
   {value, {"0", "-1", "!Infinity", "!Indeterminate", "!I", "!10^400", "!10^-400"}}];
 expectError["scaled hopping underflow", loadWilson[{{"tri", "rkpw"}, {"bandrescale", "!2^-1074"}, {"gap", "1"}}], "final scaled coefficient"];
-expectError["cpp seed scaling checked", loadWilson[{{"tri", "cpp"}, {"tridiag_method", "rkpw"}, {"bandrescale", "!2^-1074"}, {"shift0", "1"}}], "final scaled coefficient"];
+Block[{POLARIZED = True, SYMTYPE = "QSZ", COEFCHANNELS = 2, isQSZ},
+  isQSZ[] := True;
+  expectError["cpp seed scaling checked",
+    loadWilson[{{"tri", "cpp"}, {"tridiag_method", "rkpw"}, {"bandrescale", "!2^-1074"}, {"globalB", "0.25"}}],
+    "final scaled coefficient"];
+];
 loadWilson[{{"tri", "rkpw"}, {"bandrescale", "!10^-310"}, {"gap", "1"}}];
 scaledTables = {Flatten[zetatable[1]], Flatten[xitable[1]]};
 rawTables = {Table[zeta[1][n], {n, 0, 4}], Table[xi[1][n], {n, 0, 4}]};
 check["representable subnormal output tables", And @@ (MachineNumberQ /@ Flatten[scaledTables]) &&
   Min[Flatten[xitable[1]]] > 0. && close[SetPrecision[scaledTables, Infinity]/SetPrecision[rkpwBandscale, Infinity], rawTables, 10^-12]];
-expectError["final onsite includes shift0", loadWilson[{{"tri", "rkpw"}, {"bandrescale", "!2^1023"}, {"shift0", "4"}}], "final scaled coefficient"];
 expectError["final onsite includes gap", loadWilson[{{"tri", "rkpw"}, {"bandrescale", "!2^1023"}, {"gap", "4"}}], "final scaled coefficient"];
-expectError["nonfinite onsite rejected", loadWilson[{{"tri", "rkpw"}, {"shift0", "!Infinity"}}], "final scaled coefficient"];
+expectError["nonfinite onsite rejected", loadWilson[{{"tri", "rkpw"}, {"gap", "!Infinity"}}], "final scaled coefficient"];
 Block[{POLARIZED = True, CHANNELS = 1, COEFCHANNELS = 2, isQSZ, isU1, isSPU1, isP, isPP, isNONE},
   isQSZ[] = isU1[] = isSPU1[] = isPP[] = isNONE[] = False; isP[] = True;
   expectError["final onsite includes globalh", loadWilson[{{"tri", "rkpw"}, {"bandrescale", "!2^1023"}, {"globalh", "8"}}], "final scaled coefficient"];
 ];
-(* A one-pole star has an exact terminal hopping and zero raw onsite. *)
-Block[{hookfile},
+(* A one-pole star has an exact terminal hopping and the pole as its onsite. *)
+Block[{hookfile, pole = 1},
   hookfile["hook_post_lanczosinit"] := (ClearAll[du, dv];
-    du[_][0, m_] := If[m == 0, 1, 0]; dv[_][0, _] = 0; de[_, 0] = 0);
-  loadWilson[{{"tri", "rkpw"}, {"nrxi", "0"}, {"bandrescale", "!2^-1074"}, {"shift0", "1"}}];
+    du[_][0, m_] := If[m == 0, 1, 0]; dv[_][0, _] = 0; de[_, 0] = pole);
+  loadWilson[{{"tri", "rkpw"}, {"Nmax", "0"}, {"bandrescale", "!2^-1074"}}];
   check["least subnormal onsite and exact terminal zero", SetPrecision[zetatable[1][[1, 1]], Infinity] == 2^-1074 && xitable[1] === {{0.}}];
-  expectError["physical onsite shift underflow", loadWilson[{{"tri", "rkpw"}, {"nrxi", "0"}, {"bandrescale", "!10^-310"}, {"shift0", "!10^-20"}}], "final scaled coefficient"];
+  pole = 10^-20;
+  expectError["physical onsite underflow", loadWilson[{{"tri", "rkpw"}, {"Nmax", "0"}, {"bandrescale", "!10^-310"}}], "final scaled coefficient"];
 ];
 (* Independent 100-digit vector Lanczos oracle, used only for small stars. *)
 reference[poles_, count_] := Module[{e, v, previous, residual, alpha, beta = 0, aa = {}, bb = {}, j},

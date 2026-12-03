@@ -32,7 +32,5 @@ dumpscaled=false
 grouptol=1e-6
 fixeps=1e-10
 
-options=MPVCSLOW
-
 diag=dsyevd
 

@@ -16,10 +16,10 @@ method = If[mode == "full", If[backend == "rkpw", "lanczos", "rkpw"],
 clipOption = If[exponent == 20, "CHOP", "EPSCLIP"];
 threshold = If[exponent == 20, 10^-12, 10^-300];
 parameterText = StringRiffle[{
-  "[param]", "symtype=QS", "model=CLEAN", "Ninit=1", "Nmax=3", "nrxi=3",
+  "[param]", "symtype=QSZ", "model=CLEAN", "Ninit=1", "Nmax=3",
   "discretization=Y", "Lambda=2", "prec=80", "mmadebug=0",
   "tri=" <> tri, "tridiag_method=" <> method,
-  "bandrescale=1e-" <> ToString[exponent], "shift0=0.125",
+  "bandrescale=1e-" <> ToString[exponent], "polarized=true", "globalB=0.25",
   "mMAX=" <> If[exponent == 20, "80", "998"]}, "\n"] <> "\n";
 Export["param", parameterText, "Text"];
 
@@ -45,7 +45,7 @@ readBlock[file_, marker_] := Module[{lines, start, tokens, count, arrays = {}},
     AppendTo[arrays, ToExpression[StringReplace[#, {"e" -> "*^", "E" -> "*^"}]] & /@
       Take[Rest[tokens], count]];
     tokens = Drop[tokens, count + 1],
-    {If[marker == "z", 2, 4]}];
+    {If[marker == "z", 4, 8]}];
   arrays
 ];
 sameNumbers[actual_, expected_] := Dimensions[actual] === Dimensions[expected] &&
@@ -53,11 +53,12 @@ sameNumbers[actual_, expected_] := Dimensions[actual] === Dimensions[expected] &
     #1 != 0 && Abs[SetPrecision[#1, 50]/SetPrecision[#2, 50] - 1] < 10^-14] &,
     {Flatten[actual], Flatten[expected]}];
 
-chain = {Flatten[xitable[1]], Flatten[zetatable[1]]};
-star = Flatten /@ {eptable[1], emtable[1], u0ptable[1], u0mtable[1]};
+chain = Flatten /@ {xitable[1], xitable[2], zetatable[1], zetatable[2]};
+star = Flatten /@ {eptable[1], eptable[2], emtable[1], emtable[2],
+  u0ptable[1], u0ptable[2], u0mtable[1], u0mtable[2]};
 check["tiny representable physical hopping", 0 < chain[[1, 1]] < threshold];
-check["tiny physical onsite shift", 0 < chain[[2, 1]] < threshold &&
-  Abs[SetPrecision[chain[[2, 1]], 50]/(10^-exponent/8) - 1] < 10^-14];
+check["tiny physical site-zero field", 0 < chain[[3, 1]] < threshold &&
+  sameNumbers[chain[[{3, 4}, 1]], {1, -1} 10^-exponent/8]];
 check["tiny representable star pole", 0 < star[[1, -1]] < threshold &&
   MachineNumberQ[N[star[[1, -1]]]] && N[star[[1, -1]]] != 0.];
 
@@ -98,7 +99,7 @@ If[backend == "rkpw",
   If[mode != "none",
     clippedChain = readBlock["clipped", "z"];
     check["legacy physical hopping clipped", clippedChain[[1, 1]] == 0];
-    check["legacy physical onsite clipped", clippedChain[[2, 1]] == 0]];
+    check["legacy physical onsite clipped", clippedChain[[{3, 4}, 1]] == {0, 0}]];
   If[mode == "cpp",
     clippedStar = readBlock["clipped", "T"];
     expectedStar = star /. value_Real /; Abs[value] < threshold -> 0;

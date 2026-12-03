@@ -504,7 +504,7 @@ TEST(params, deferred_chain_rejects_unrepresented_onsite_corrections) {
     for (const auto symmetry : {"QS", "QSZ", "U1", "SPU1LR"})
       EXPECT_NO_THROW(read(cpp + "symtype=" + symmetry + "\npolarized=true\nglobalh=0.125\n"));
     EXPECT_NO_THROW(read(cpp + "symtype=SPU1\npolarized=false\nglobalh=0.125\n"));
-    EXPECT_NO_THROW(read(cpp + "shift0=0.125\nglobalB=0.5\nbulkh=0.2\n"));
+    EXPECT_NO_THROW(read(cpp + "symtype=QSZ\npolarized=true\nglobalB=0.5\nbulkh=0.2\n"));
     for (const auto tri : {"old", "rkpw", "none", "manual"})
       EXPECT_NO_THROW(read("tri="s + tri + "\ntridiag_method=" + method + "\ngap=0.125\nsymtype=P\npolarized=true\nglobalh=0.25\n"));
   }

@@ -3,6 +3,14 @@
 This document records removals of deprecated or obsolete features, newest first.
 Dates use `YYYY-MM-DD` and identify when the feature was removed.
 
+## 2026-12-03 Initializer Settings
+
+- Removed `shift0`. Set the site-zero onsite energy in a manual `zeta` table or include the term in a local model. Regenerate the seed when changing this energy.
+- Removed `nrxi`. Set the chain length with `Nmax` or `Tmin` and use `mMAX` to control the number of star shells.
+- Removed initializer `band=adapt`. Use `band=asymode` with fixed-mesh `FSOL` tables, or run the standalone `adapt` and `nrgchain` tools to generate an adaptive chain and import it with `band=manual` and `tri=manual`.
+- Removed `options=TEMPLATE`. Generate symbolic bundles with `options=GENERATE_TEMPLATE` and evaluate them with `instantiate`. The reader also opens archived bundles.
+- Removed `options=MPVCSLOW`. Omit the token to use the standard matrix construction.
+
 ## 2026-11-29: SPSU2T, QSC3, And SPSU2C3 Symmetry Types
 
 - Removed the symmetry types `SPSU2T` (spin SU(2) x orbital SO(3), three channels, superconducting), `QSC3` (charge, spin SU(2), and C<sub>3</sub> rotations of three channels), and `SPSU2C3` (spin SU(2) and C<sub>3</sub> rotations, superconducting) from the solver and from `nrginit`, together with their Mathematica coefficient tables. `symtype=SPSU2T`, `QSC3`, or `SPSU2C3` is rejected as an unknown symmetry type by both.
