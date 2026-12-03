@@ -149,6 +149,83 @@ Value power(const Value &base, const Value &exponent, const Location &location) 
   return finite(std::pow(real(base, location), real(exponent, location)), location);
 }
 
+Complex chop_complex(const Complex value, const double tolerance) {
+  const auto component = [tolerance](const double x) { return std::abs(x) < tolerance ? 0.0 : x; };
+  return {component(value.real()), component(value.imag())};
+}
+
+Operator chop_operator(Operator op, const double tolerance) {
+  for (auto &term : op) term.coef = chop_complex(term.coef, tolerance);
+  std::erase_if(op, [](const auto &term) { return term.coef == Complex{}; });
+  return op;
+}
+
+std::optional<::Eigen::MatrixXcd> chop_matrix(const ::Eigen::MatrixXcd &matrix, const Complex scale, const double tolerance) {
+  bool changed = false;
+  ::Eigen::MatrixXcd result = matrix.unaryExpr([&](const Complex entry) {
+    const auto coefficient = scale * entry;
+    const auto rounded = chop_complex(coefficient, tolerance);
+    changed |= rounded != coefficient;
+    return rounded;
+  });
+  if (changed) return result;
+  return std::nullopt;
+}
+
+TensorOperator chop_operator(const TensorOperator &op, const double tolerance) {
+  TensorOperator result;
+  for (const auto &term : op) {
+    const auto inner = term.local[0].size() >= term.local[1].size() ? 0u : 1u;
+    const auto outer = 1u - inner;
+    const auto &matrix = term.local[inner];
+    const auto &factor = term.local[outer];
+    if (matrix.size() == 0) {
+      auto fermions = chop_operator(term.fermions, tolerance);
+      if (!fermions.empty()) result.push_back({std::move(fermions), {}});
+      continue;
+    }
+
+    // The cutoff applies to the product of the fermion coefficient and local matrix elements.
+    // Keep unaffected factors and split the affected entries of the smaller factor into matrix units.
+    const bool has_outer = factor.size() != 0;
+    const auto rows = has_outer ? factor.rows() : 1;
+    const auto columns = has_outer ? factor.cols() : 1;
+    Operator unmodified;
+    for (const auto &fermion : term.fermions) {
+      if (fermion.coef == Complex{}) continue;
+      auto remaining = factor;
+      bool changed = false;
+      for (const auto i : boost::irange(::Eigen::Index{0}, rows))
+        for (const auto j : boost::irange(::Eigen::Index{0}, columns)) {
+          const auto scale = has_outer ? fermion.coef * factor(i, j) : fermion.coef;
+          if (scale == Complex{}) continue;
+          auto chopped = chop_matrix(matrix, scale, tolerance);
+          if (!chopped) continue;
+          changed = true;
+          if (has_outer) remaining(i, j) = 0.0;
+          if (chopped->isZero(0.0)) continue;
+          TensorTerm kept{{{1.0, fermion.ops}}, {}};
+          kept.local[inner] = std::move(*chopped);
+          if (has_outer) {
+            kept.local[outer] = ::Eigen::MatrixXcd::Zero(rows, columns);
+            kept.local[outer](i, j) = 1.0;
+          }
+          result.push_back(std::move(kept));
+        }
+      if (!changed) {
+        unmodified.push_back(fermion);
+      } else if (has_outer && !remaining.isZero(0.0)) {
+        TensorTerm kept{{fermion}, {}};
+        kept.local[inner] = matrix;
+        kept.local[outer] = std::move(remaining);
+        result.push_back(std::move(kept));
+      }
+    }
+    if (!unmodified.empty()) result.push_back({std::move(unmodified), term.local});
+  }
+  return result;
+}
+
 } // namespace
 
 struct DelayedRule {
@@ -284,16 +361,10 @@ Evaluator::Evaluator() {
     if (args.empty() || args.size() > 2) location.fail("Chop expects an expression and optional tolerance");
     const auto tolerance = args.size() == 2 ? real(args[1], location) : 1e-10;
     if (tolerance < 0.0) location.fail("Chop requires a nonnegative tolerance");
-    const auto component = [tolerance](const double x) { return std::abs(x) < tolerance ? 0.0 : x; };
-    const auto chop_complex = [&](const Complex &z) { return Complex(component(z.real()), component(z.imag())); };
-    if (const auto *op = std::get_if<Operator>(&args[0])) {
-      auto result = *op;
-      for (auto &term : result) term.coef = chop_complex(term.coef);
-      std::erase_if(result, [](const auto &term) { return term.coef == Complex{}; });
-      return result;
-    }
+    if (const auto *op = std::get_if<Operator>(&args[0])) return chop_operator(*op, tolerance);
+    if (const auto *op = std::get_if<TensorOperator>(&args[0])) return chop_operator(*op, tolerance);
     if (std::holds_alternative<Exact>(args[0])) return args[0];
-    const auto result = chop_complex(complex(args[0], location));
+    const auto result = chop_complex(complex(args[0], location), tolerance);
     if (result == Complex{}) return Exact(0);
     return machine_number(result, location);
   });
@@ -329,9 +400,21 @@ void Evaluator::add_builtin(std::string name, Builtin builtin, const BuiltinArgu
   builtins.emplace(std::move(name), BuiltinDefinition{std::move(builtin), arguments});
 }
 
-const Value *Evaluator::lookup(const std::string_view name) const {
-  const auto value = values.find(name);
-  return value == values.end() ? nullptr : &value->second;
+bool Evaluator::has_value(const std::string_view name) const {
+  return values.contains(name);
+}
+
+std::optional<Value> Evaluator::lookup(const std::string_view name) {
+  return lookup(name, 0);
+}
+
+std::optional<Value> Evaluator::lookup(const std::string_view name, const std::size_t depth) {
+  const auto binding = values.find(name);
+  if (binding == values.end()) return std::nullopt;
+  if (const auto *value = std::get_if<Value>(&binding->second)) return *value;
+  // The body can replace its own definition while it is being evaluated.
+  const auto delayed = std::get<std::shared_ptr<const DelayedValue>>(binding->second);
+  return evaluate(delayed->body, delayed->locals, depth);
 }
 
 std::vector<Evaluator::Pattern> Evaluator::parse_patterns(const std::span<const Expression> arguments, const Bindings &locals,
@@ -378,7 +461,7 @@ void Evaluator::define(const Expression &left, DefinitionBody body, const Bindin
   const bool conditional = delayed && left.is_call("Condition", 2);
   const auto &signature = conditional ? left.parts[1] : left;
   if (signature.kind != Kind::call || signature.parts.front().kind != Kind::symbol)
-    left.location.fail(delayed ? "SetDelayed expects a function definition" : "Set expects a symbol or a literal function application");
+    left.location.fail(delayed ? "SetDelayed expects a symbol or a function definition" : "Set expects a symbol or a literal function application");
   const auto &name = signature.parts.front().text;
   if (builtins.contains(name)) left.location.fail("Cannot assign to built-in function " + name);
   Definition definition{parse_patterns(std::span(signature.parts).subspan(1), locals, depth), {}, std::move(body), 0};
@@ -419,7 +502,7 @@ Value Evaluator::evaluate(const Expression &expression, const Bindings &locals, 
   if (depth >= 128) location.fail("Wolfram evaluation recursion limit exceeded");
   if (expression.kind == Kind::symbol) {
     if (const auto it = locals.find(expression.text); it != locals.end()) return it->second;
-    if (const auto *value = lookup(expression.text)) return *value;
+    if (auto value = lookup(expression.text, depth + 1)) return std::move(*value);
     return Symbol{expression.text, location};
   }
   if (expression.kind == Kind::string) return expression.text;
@@ -443,13 +526,17 @@ Value Evaluator::evaluate(const Expression &expression, const Bindings &locals, 
   }
   if (name == "SetDelayed") {
     if (arguments.size() != 2) location.fail("SetDelayed expects two arguments");
-    define(arguments[0], arguments[1], locals, depth);
+    const auto &left = arguments[0];
+    if (left.kind == Kind::symbol && !locals.contains(left.text))
+      values.insert_or_assign(left.text, std::make_shared<const DelayedValue>(DelayedValue{arguments[1], locals}));
+    else
+      define(left, arguments[1], locals, depth);
     return {};
   }
   if (name == "ValueQ") {
     if (arguments.size() != 1 || arguments[0].kind != Kind::symbol) location.fail("ValueQ expects a symbol");
     const auto &symbol = arguments[0].text;
-    return locals.contains(symbol) || lookup(symbol) != nullptr;
+    return locals.contains(symbol) || has_value(symbol);
   }
   if (name == "Module" || name == "Modules") {
     if (arguments.size() != 2 || arguments[0].kind != Kind::call || arguments[0].parts.front().kind != Kind::symbol
@@ -660,11 +747,8 @@ Value Evaluator::apply(const std::string_view name, const Location &location, st
     }
     return replace(arguments[0], rules, depth + 1);
   }
-  if (const auto *value = lookup(name)) {
-    if (const auto *function = std::get_if<PureFunctionPtr>(value)) {
-      const auto callable = *function;
-      return evaluate_function(*callable, arguments, depth + 1);
-    }
+  if (const auto value = lookup(name, depth + 1)) {
+    if (const auto *function = std::get_if<PureFunctionPtr>(&*value)) return evaluate_function(**function, arguments, depth + 1);
   }
   if (const auto builtin = builtins.find(name); builtin != builtins.end()) {
     // Keep symbolic leaves in otherwise supported calls until parameter

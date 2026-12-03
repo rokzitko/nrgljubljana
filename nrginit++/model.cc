@@ -277,18 +277,19 @@ void add_spin_ket_builtins(WL::Evaluator &evaluator, ModelOrbitals &orbitals) {
   });
 }
 
-void resolve_spin_kets(const WL::Evaluator &evaluator, SeedLayout &layout, const std::string_view symtype, const WL::Location &location) {
+void resolve_spin_kets(WL::Evaluator &evaluator, SeedLayout &layout, const std::string_view symtype, const WL::Location &location) {
   constexpr std::array names{"MAKESPINKET", "MAKEORBKET"};
   std::array declarations{evaluator.lookup(names[0]), evaluator.lookup(names[1])};
-  if (const auto *list = std::get_if<WL::CallPtr>(declarations[0]); list && (*list)->head == "List") {
+  const auto *list = declarations[0] ? std::get_if<WL::CallPtr>(&*declarations[0]) : nullptr;
+  if (list && (*list)->head == "List") {
     const auto &spins = (*list)->arguments;
     if (spins.size() != 2 || declarations[1]) location.fail("MAKESPINKET accepts two spins or a single spin with optional MAKEORBKET");
-    declarations = {&spins[0], &spins[1]};
+    declarations = {spins[0], spins[1]};
     layout.second_spin_ket = true;
   }
   for (const auto i : range0(names.size())) {
     auto &spin = layout.local_spin[i];
-    if (const auto *value = declarations[i]) {
+    if (const auto &value = declarations[i]) {
       const auto declared = twice_spin(*value, location);
       if (spin && *spin != declared)
         location.fail(std::string(names[layout.second_spin_ket ? 0 : i]) + " must match the spin ket operators");
@@ -504,16 +505,16 @@ std::vector<std::size_t> lrchain_order(const WL::Value &value, const SeedLayout 
   return order;
 }
 
-void resolve_mirror_positions(const WL::Evaluator &evaluator, SeedLayout &layout, const WL::Location &location) {
-  if (const auto *rules = evaluator.lookup("lrextrarule")) {
-    const auto *list = std::get_if<WL::CallPtr>(rules);
+void resolve_mirror_positions(WL::Evaluator &evaluator, SeedLayout &layout, const WL::Location &location) {
+  if (const auto rules = evaluator.lookup("lrextrarule")) {
+    const auto *list = std::get_if<WL::CallPtr>(&*rules);
     if (!list || (*list)->head != "List" || !(*list)->arguments.empty()) location.fail("lrextrarule must be empty for orbital reflection");
   }
   if (layout.channels == 1) return; // The one-channel SPU1LR convention assigns parity +1 to every state.
 
   const auto count = layout.orbital_count();
   std::vector<std::size_t> order;
-  if (const auto *chain = evaluator.lookup("lrchain")) {
+  if (const auto chain = evaluator.lookup("lrchain")) {
     order = lrchain_order(*chain, layout, location);
   } else {
     for (const auto site : range0(layout.ninit + 1)) order.push_back(layout.wilson_orbital(0, layout.ninit - site));
@@ -531,11 +532,11 @@ void resolve_mirror_positions(const WL::Evaluator &evaluator, SeedLayout &layout
   }
 }
 
-void resolve_orbital_channels(const WL::Evaluator &evaluator, SeedLayout &layout, const WL::Location &location) {
+void resolve_orbital_channels(WL::Evaluator &evaluator, SeedLayout &layout, const WL::Location &location) {
   auto &channels = layout.orbital_channels;
   const auto count = layout.orbital_count();
   channels.resize(count);
-  if (const auto *chain = evaluator.lookup("lrchain")) {
+  if (const auto chain = evaluator.lookup("lrchain")) {
     const auto order = lrchain_order(*chain, layout, location);
     if (count % layout.channels != 0) location.fail("lrchain must have one equal-sized group per channel");
     for (const auto i : range0(count)) channels[order[i]] = i / (count / layout.channels);
@@ -548,13 +549,13 @@ void resolve_orbital_channels(const WL::Evaluator &evaluator, SeedLayout &layout
       if (channels[layout.wilson_orbital(channel, site)] != channel) location.fail("lrchain must keep each Wilson site in its channel");
 }
 
-void resolve_orbital_charges(const WL::Evaluator &evaluator, ModelOrbitals &orbitals, const std::string_view symtype, const WL::Location &location) {
+void resolve_orbital_charges(WL::Evaluator &evaluator, ModelOrbitals &orbitals, const std::string_view symtype, const WL::Location &location) {
   auto &layout = orbitals.layout;
   const auto name = symtype == "QSTZ" ? "qstzImpurityCharges" : "qsztzImpurityCharges";
   const auto count = layout.orbital_count();
   const auto wilson_count = layout.wilson_orbital_count();
-  if (const auto *basis = evaluator.lookup("impuritybasis")) {
-    const auto *list = std::get_if<WL::CallPtr>(basis);
+  if (const auto basis = evaluator.lookup("impuritybasis")) {
+    const auto *list = std::get_if<WL::CallPtr>(&*basis);
     if (!list || (*list)->head != "List" || (*list)->arguments.size() != layout.impurities)
       location.fail("impuritybasis must contain the declared impurity orbitals");
     for (const auto &entry : (*list)->arguments) {
@@ -563,8 +564,8 @@ void resolve_orbital_charges(const WL::Evaluator &evaluator, ModelOrbitals &orbi
       if (site >= count) layout.impurity_index = orbitals.indexed_impurities.at(site - count);
     }
   }
-  const auto *value = evaluator.lookup(name);
-  const auto *rules = value ? std::get_if<WL::CallPtr>(value) : nullptr;
+  const auto value = evaluator.lookup(name);
+  const auto *rules = value ? std::get_if<WL::CallPtr>(&*value) : nullptr;
   const auto error = std::string(name) + " must give one integer charge per impurity orbital";
   if (!rules || (*rules)->head != "List" || (*rules)->arguments.size() != layout.impurities) location.fail(error);
   auto &charges = layout.orbital_charges;
@@ -600,9 +601,9 @@ void resolve_isospin_signs(WL::Evaluator &evaluator, SeedLayout &layout, const s
 }
 
 void resolve_basis_rule(WL::Evaluator &evaluator, ModelOrbitals &orbitals, const std::string_view symtype, const WL::Location &location) {
-  const auto *value = evaluator.lookup("BASISRULE");
+  const auto value = evaluator.lookup("BASISRULE");
   if (!value) return;
-  const auto *source = std::get_if<std::string>(value);
+  const auto *source = std::get_if<std::string>(&*value);
   if (!source) location.fail("BASISRULE requires a string with projector1 on one impurity orbital");
   if (source->empty()) return;
   const auto rule = WL::parse("<BASISRULE>", *source);
@@ -1034,7 +1035,7 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
       // These legacy symbols use Gamma1, Gamma2 or Gamma3 directly with the flat-band weight.
       for (const auto i : range1(3)) {
         const auto channel = std::to_string(i);
-        if (const auto *width = evaluator.lookup("extraGamma" + channel)) {
+        if (const auto width = evaluator.lookup("extraGamma" + channel)) {
           const auto factor = (2.0 / std::numbers::pi_v<double> * correction) * WL::real(*width, {});
           evaluator.bind("gammaPolch" + channel, WL::machine_number(std::sqrt(WL::Complex(factor)), {}));
         }
@@ -1119,17 +1120,16 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
   const auto script = load_model(model);
   evaluator.evaluate(script);
   orbitals.layout.floquet_cutoff = floquet_cutoff;
-  const auto *hamiltonian = evaluator.lookup("H");
-  if (!hamiltonian) script.location.fail("Model must assign the Hamiltonian to H");
+  if (!evaluator.has_value("H")) script.location.fail("Model must assign the Hamiltonian to H");
   if (!chain_for) {
+    auto symbolic = evaluator.lookup("H");
     if (symtype == "SPSU2") {
-      const auto *modes = evaluator.lookup("MAKEPHONON");
+      const auto modes = evaluator.lookup("MAKEPHONON");
       if (!modes || !layout.phonon_cutoffs[0] || layout.phonon_cutoffs[1])
         script.location.fail("SPSU2 templates require a local phonon basis with one mode");
       static_cast<void>(checked_integer(*modes, 1, 1, script.location, "SPSU2 templates require MAKEPHONON=1"));
     }
-    const auto symbolic = *hamiltonian;
-    return {layout, symbolic, {}, prepare_observables(params.ops, orbitals, symtype, evaluator)};
+    return {layout, std::move(*symbolic), {}, prepare_observables(params.ops, orbitals, symtype, evaluator)};
   }
   auto resolved = evaluator.evaluate(WL::parse("<model parameters>", "H /. params"));
   resolve_spin_kets(evaluator, orbitals.layout, symtype, script.location);
@@ -1158,8 +1158,8 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
     SIAM::require_setting(traits.supports_channels(layout.channels), "symtype=" + symtype, "three conduction channels");
     SIAM::require_setting(layout.impurities == 0, "symtype=" + symtype, "zero fermionic impurity orbitals");
     if (symtype == "QJ") {
-      if (const auto *triplets = evaluator.lookup("qjImpurityTriplets")) {
-        const auto *list = std::get_if<WL::CallPtr>(triplets);
+      if (const auto triplets = evaluator.lookup("qjImpurityTriplets")) {
+        const auto *list = std::get_if<WL::CallPtr>(&*triplets);
         if (!list || (*list)->head != "List" || !(*list)->arguments.empty())
           script.location.fail("A bath-only QJ model requires empty qjImpurityTriplets");
       }
@@ -1168,24 +1168,24 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
   resolve_basis_rule(evaluator, orbitals, symtype, script.location);
   orbitals.layout.spin_up_only = symtype == "QS" && parse_bool(SIAM::setting(settings, "spinless", "false"));
   if (layout.spin_up_only && layout.has_spin_kets()) script.location.fail("A spin-up-only QS seed cannot include local spin kets");
-  if (const auto *modes = evaluator.lookup("MAKEPHONON")) {
+  if (const auto modes = evaluator.lookup("MAKEPHONON")) {
     const auto declared = checked_integer(*modes, 1, 2, script.location, "MAKEPHONON expects one or two phonon modes");
     const auto used = std::ranges::count_if(layout.phonon_cutoffs, [](const auto &cutoff) { return cutoff.has_value(); });
     if (declared != used) script.location.fail("Supply a cutoff for each declared phonon mode");
   } else if (layout.has_phonons()) {
     script.location.fail("Set MAKEPHONON to declare the phonon basis");
   }
-  if (const auto *make_floquet = evaluator.lookup("MAKEFLOQUET")) {
+  if (const auto make_floquet = evaluator.lookup("MAKEFLOQUET")) {
     static_cast<void>(checked_integer(*make_floquet, 1, 1, script.location, "MAKEFLOQUET expects one mode coordinate"));
     if (!floquet_cutoff) script.location.fail("MAKEFLOQUET requires floquet=true and an Ncut option");
     if (layout.phonon_cutoffs[1]) script.location.fail("Native Floquet seeds support one preceding phonon factor");
   } else if (floquet_cutoff) {
     script.location.fail("Set MAKEFLOQUET to declare the Floquet basis");
   }
-  if (const auto *make_tensor = evaluator.lookup("MAKEPHONONTENSOR")) {
+  if (const auto make_tensor = evaluator.lookup("MAKEPHONONTENSOR")) {
     if (!floquet_cutoff) script.location.fail("MAKEPHONONTENSOR requires a native Floquet basis");
     static_cast<void>(checked_integer(*make_tensor, 1, 1, script.location, "Native Floquet supports a single auxiliary phonon tensor factor"));
-    const auto *cutoff = evaluator.lookup("nph");
+    const auto cutoff = evaluator.lookup("nph");
     if (!cutoff) script.location.fail("Specify nph=0 with MAKEPHONONTENSOR");
     static_cast<void>(checked_integer(*cutoff, 0, 0, script.location, "Native Floquet requires zero cutoff in MAKEPHONONTENSOR"));
   }
@@ -1318,7 +1318,8 @@ std::vector<Observable> prepare_observables(const std::string &requested, ModelO
     names.erase("SZ");
     names.erase("SZ2");
   }
-  const auto *model = std::get_if<std::string>(evaluator.lookup("MODEL"));
+  const auto model_value = evaluator.lookup("MODEL");
+  const auto *model = model_value ? std::get_if<std::string>(&*model_value) : nullptr;
   if (symtype == "SPU1LR" && model && *model == "ONEKONDO2CH") {
     // The archived reflected seed omits the singlet spin components it requests.
     for (const auto name : {"S1X", "S1Z", "S1X2", "S1Y2", "S1Z2"}) names.erase(name);

@@ -736,12 +736,15 @@ operator primitives and orbital names.
 
 For direct seeds, a local model can assign `Himp`, `Hhyb`, and `Hpot` to
 specify the exported Hamiltonian parts. The initializer substitutes
-`[extra]` parameters into each part. `ValueQ[symbol]` tests whether a
-symbol has a bound value.
+`[extra]` parameters into each part. `name := expression` evaluates the
+expression each time the model or an observable reads the name.
+`ValueQ[symbol]` tests whether a symbol has an immediate or delayed value.
 Define the pure function `selfopd` to export the composite doublet
 `self_d` from a local model. Its arguments are the creation or
-annihilation flag and spin component. `Chop[operator]` removes small
-approximate coefficients, with a default tolerance of `1e-10`.
+annihilation flag and spin component. `Chop[operator]` removes small real
+and imaginary components of approximate coefficients, with a default
+tolerance of `1e-10`. For local tensors the cutoff applies after
+multiplying the fermion coefficient and local matrix elements.
 Local models can form commutators with `komutator[a, b]` and
 anticommutators with `antikomutator[a, b]`. In `modeloperators.m`,
 `mtDoubletOp[name, orbital, index]` or `mtDoubletOp[name, callback, index]`

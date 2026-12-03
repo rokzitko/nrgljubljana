@@ -3,6 +3,7 @@ use strict;
 use warnings;
 use File::Spec;
 use File::Temp qw(tempdir);
+use List::Util qw(max);
 use Test::More;
 
 my ($initializer, $fixture) = map { File::Spec->rel2abs($_) } @ARGV[0, 1];
@@ -454,6 +455,55 @@ subtest 'SNEG current in a complex observable' => sub {
     my ($current) = read_text('data') =~ /^sarchiveCurrent\n(.*?)(?=^z\n)/ms;
     like($current // '', qr/\(0,-1\)/, 'the observable contains a negative imaginary matrix element');
     like($current // '', qr/\(0,1\)/, 'the observable contains its adjoint matrix element');
+    unlink 'modeloperators.m' or die "unlink modeloperators.m: $!";
+};
+
+subtest 'Hubbard-Holstein self-energy observables' => sub {
+    my $phonon_params = $params =~ s/^ops=.*$/ops=SigmaHd SigmaHd-u SigmaHd-d/mr;
+    write_text('param', "$phonon_params\noptions=Nph=1\n[extra]\neps1=-0.25\nU1=0.5\nomega=0.75\ng=0.125\nn0=1\n");
+    write_text('custom.m', <<'MODEL');
+def1ch[1];
+nph = ToExpression @ optionvalue["Nph"];
+Hpot = U1 hubbard[d[]] + omega phononnumber[nph] + g nc[number[d[]]-n0, phononplus[nph] + phononminus[nph]];
+H1 = eps1 number[d[]] + Hpot;
+H := H0 + H1 + Hc;
+MAKEPHONON = 1;
+Hselfd = Hpot;
+selfopd = (Chop @ Expand @ komutator[Hselfd /. params, d[#1, #2]])&;
+SigmaHd = Expand @ antikomutator[selfopd[CR, #1], d[AN, #1]] /. params &;
+SigmaHdAvg := Expand @ (SigmaHd[UP] + SigmaHd[DO])/2;
+MODEL
+    write_text('modeloperators.m', <<'OPERATORS');
+mtSingletOp["SigmaHd", SigmaHdAvg];
+mtSingletOp["SigmaHd-u", SigmaHd[UP]];
+mtSingletOp["SigmaHd-d", SigmaHd[DO]];
+OPERATORS
+    is(run_init(), 0, 'a phonon commutator and a delayed observable produce a seed') or die read_text('init.log');
+    my $seed = read_text('data');
+    for my $observable (qw(SigmaHd SigmaHd-u SigmaHd-d)) {
+        like($seed, qr/^s\Q$observable\E$/m, "exports $observable");
+    }
+
+    write_text('modeloperators.m', <<'OPERATORS');
+displacement = extrag (phononplus[1] + phononminus[1]);
+mtSingletOp["SigmaHd", extraU1/2 number[d[]] + displacement];
+mtSingletOp["SigmaHd-u", extraU1 number[d[], DO] + displacement];
+mtSingletOp["SigmaHd-d", extraU1 number[d[], UP] + displacement];
+OPERATORS
+    is(run_init(), 0, 'the explicit self-energy operators produce a seed') or die read_text('init.log');
+    my $reference = read_text('data');
+    for my $observable (qw(SigmaHd SigmaHd-u SigmaHd-d)) {
+        my ($actual_block) = $seed =~ /^s\Q$observable\E\n(.*?)(?=^[sz])/ms;
+        my ($expected_block) = $reference =~ /^s\Q$observable\E\n(.*?)(?=^[sz])/ms;
+        my @actual = split ' ', $actual_block // '';
+        my @expected = split ' ', $expected_block // '';
+        if (@expected < 2 || @actual != @expected) {
+            fail("$observable has the expected matrix blocks");
+            next;
+        }
+        my $error = max map { abs($actual[$_] - $expected[$_]) } 0 .. $#expected;
+        cmp_ok($error, '<=', 1e-12, "$observable matches the density and displacement formula element by element");
+    }
     unlink 'modeloperators.m' or die "unlink modeloperators.m: $!";
 };
 

@@ -71,6 +71,48 @@ TEST(NrginitWolfram, ChopRemovesSmallApproximateComponents) {
   EXPECT_THROW(calculate("Chop[1, -1]"), std::runtime_error);
 }
 
+TEST(NrginitWolfram, ChopUsesTheScaledLocalMatrix) {
+  namespace AS = NRG::AbelianShell;
+  WL::Evaluator evaluator;
+  WL::TensorTerm term{AS::operator*(10.0, AS::cdag(0, AS::Spin::up)), {}};
+  term.local[1].resize(2, 2);
+  term.local[1] << WL::Complex(5e-11, 1e-12), WL::Complex(5e-13, 2e-12), WL::Complex(1.0, 2.0), 0.0;
+  evaluator.bind("op", WL::TensorOperator{std::move(term)});
+  const auto chopped = std::get<WL::TensorOperator>(evaluator.evaluate(WL::parse("test.m", "Chop[op]")));
+  ASSERT_EQ(chopped.size(), 1);
+  EXPECT_EQ(chopped[0].local[0].size(), 0);
+  const auto &matrix = chopped[0].local[1];
+  ASSERT_EQ(matrix.rows(), 2);
+  ASSERT_EQ(matrix.cols(), 2);
+  const auto coefficient = AS::matrix_element(1, chopped[0].fermions, 0);
+  EXPECT_DOUBLE_EQ((coefficient * matrix(0, 0)).real(), 5e-10);
+  EXPECT_EQ((coefficient * matrix(0, 0)).imag(), 0.0);
+  EXPECT_EQ(coefficient * matrix(0, 1), WL::Complex{});
+  EXPECT_EQ(coefficient * matrix(1, 0), WL::Complex(10.0, 20.0));
+}
+
+TEST(NrginitWolfram, ChopUsesProductsOfBothLocalFactors) {
+  using NRG::AbelianShell::matrix_element;
+  WL::Evaluator evaluator;
+  WL::TensorTerm term{NRG::AbelianShell::unity(), {}};
+  term.local[0].resize(2, 2);
+  term.local[0] << WL::Complex(0.15, 1.0), 0.0, 0.04, 0.0;
+  term.local[1].resize(2, 2);
+  term.local[1] << 1.0, 0.2, 0.005, 4.0;
+  evaluator.bind("op", WL::TensorOperator{std::move(term)});
+  const auto chopped = std::get<WL::TensorOperator>(evaluator.evaluate(WL::parse("test.m", "Chop[op, 0.1]")));
+  const auto entry = [&](const int i, const int j, const int k, const int l) {
+    WL::Complex value{};
+    for (const auto &part : chopped) value += matrix_element(0, part.fermions, 0) * part.local[0](i, j) * part.local[1](k, l);
+    return value;
+  };
+  EXPECT_EQ(entry(0, 0, 0, 0), WL::Complex(0.15, 1.0));
+  EXPECT_EQ(entry(0, 0, 0, 1), WL::Complex(0.0, 0.2));
+  EXPECT_EQ(entry(0, 0, 1, 0), WL::Complex{});
+  EXPECT_EQ(entry(1, 0, 0, 1), WL::Complex{});
+  EXPECT_EQ(entry(1, 0, 1, 1), WL::Complex(0.16, 0.0));
+}
+
 TEST(NrginitWolfram, DelayedRulesConditionsAndIntegerMatching) {
   WL::Evaluator evaluator;
   const auto evaluated = evaluator.evaluate(WL::parse("test.m", R"(
@@ -83,6 +125,31 @@ TEST(NrginitWolfram, DelayedRulesConditionsAndIntegerMatching) {
     old + f[0] + f[1+1] + f[2.0] + f[-2]
   )"));
   EXPECT_EQ(std::get<WL::Exact>(evaluated), 18);
+}
+
+TEST(NrginitWolfram, DelayedSymbolsReadCurrentValuesAndCanBeReassigned) {
+  WL::Evaluator evaluator;
+  const auto calculate = [&](const std::string &text) { return evaluator.evaluate(WL::parse("test.m", text)); };
+  EXPECT_EQ(std::get<WL::Exact>(calculate("x = 2; y := x + 1; earlier = y; x = 5; y - earlier")), 3);
+  EXPECT_EQ(std::get<WL::Exact>(*evaluator.lookup("y")), 6);
+  EXPECT_EQ(std::get<WL::Exact>(calculate("y = 7; x = 8; y")), 7);
+  EXPECT_EQ(std::get<WL::Exact>(calculate("y := x + 2; y")), 10);
+  EXPECT_TRUE(std::get<bool>(calculate("unread := Unsupported[]; ValueQ[unread]")));
+  EXPECT_THROW(calculate("unread"), std::runtime_error);
+  EXPECT_THROW(calculate("recursive := recursive; recursive"), std::runtime_error);
+}
+
+TEST(NrginitWolfram, DelayedSymbolsRetainLocalBindings) {
+  WL::Evaluator evaluator;
+  const auto calculate = [&](const std::string &text) { return evaluator.evaluate(WL::parse("test.m", text)); };
+  EXPECT_EQ(std::get<WL::Exact>(calculate(R"(
+    define[n_] := Module[{x = 2}, saved := n + x; x = 5];
+    define[3];
+    x = 20;
+    saved
+  )")), 8);
+  EXPECT_EQ(std::get<WL::Exact>(calculate("callback := (# + x)&; callback[4]")), 24);
+  EXPECT_EQ(std::get<WL::Exact>(calculate("cached := (cached = 11); cached + cached")), 22);
 }
 
 TEST(NrginitWolfram, ImmediateDefinitionsUseEvaluatedArgumentsAndValues) {

@@ -79,7 +79,8 @@ class Evaluator {
   Evaluator();
   void bind(std::string name, Value value);
   void add_builtin(std::string name, Builtin builtin, BuiltinArguments arguments = BuiltinArguments::concrete);
-  [[nodiscard]] const Value *lookup(std::string_view name) const;
+  [[nodiscard]] bool has_value(std::string_view name) const;
+  [[nodiscard]] std::optional<Value> lookup(std::string_view name);
   Value evaluate(const Expression &expression);
   Value evaluate_call(std::string_view name, const Location &location, std::vector<Value> arguments);
   Value evaluate_function(const PureFunction &function, Arguments arguments);
@@ -101,12 +102,17 @@ class Evaluator {
     int specificity = 0;
   };
   using Bindings = std::map<std::string, Value, std::less<>>;
+  struct DelayedValue {
+    Expression body;
+    Bindings locals;
+  };
+  using SymbolBinding = std::variant<Value, std::shared_ptr<const DelayedValue>>;
   struct BuiltinDefinition {
     Builtin invoke;
     BuiltinArguments arguments;
   };
 
-  Bindings values;
+  std::map<std::string, SymbolBinding, std::less<>> values;
   std::map<std::string, BuiltinDefinition, std::less<>> builtins;
   std::map<std::string, std::vector<std::shared_ptr<const Definition>>, std::less<>> definitions;
   std::size_t module_serial = 0;
@@ -114,6 +120,7 @@ class Evaluator {
   std::vector<Pattern> parse_patterns(std::span<const Expression> signature, const Bindings &locals, std::size_t depth);
   static bool match_arguments(std::span<const Pattern> patterns, Arguments arguments, Bindings &bindings);
   void define(const Expression &left, DefinitionBody body, const Bindings &locals, std::size_t depth);
+  std::optional<Value> lookup(std::string_view name, std::size_t depth);
   Value evaluate(const Expression &expression, const Bindings &locals, std::size_t depth);
   Value evaluate_function(const PureFunction &function, Arguments arguments, std::size_t depth);
   Value iterate(std::string_view operation, const Expression &term, std::span<const Expression> iterators,
