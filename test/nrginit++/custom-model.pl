@@ -421,6 +421,42 @@ subtest 'two impurity spins contribute to the projection' => sub {
     like($total // '', qr/^-1 -2 -1 -2\n-1\.5$/m, 'the total spin operator includes both impurity spins');
 };
 
+subtest 'SNEG spin matrices in the Hamiltonian and observables' => sub {
+    write_text('param', $qsz_params =~ s/^ops=.*$/ops=archiveLZ/mr);
+    write_text('custom.m', <<'MODEL');
+def1ch[0];
+MAKESPINKET = 1/2;
+MAKEORBKET = 1;
+orbital = VMV[spinket[1, {0,1}], su3g[3], spinbra[1, {0,1}]];
+H = H0 + nc[spinketbraZ[1/2], orbital];
+MODEL
+    write_text('modeloperators.m', 'mtSingletOp["archiveLZ", VMV[spinket[1,{0,1}], spinmatrixZ[1], spinbra[1,{0,1}]]];');
+    is(run_init(), 0, 'spin and orbital matrices produce a seed') or die read_text('init.log');
+    my $seed = read_text('data');
+    my ($ground) = $seed =~ /^e\n(\S+)$/m;
+    ok(defined($ground) && abs($ground + 0.5) < 1e-12, 'orbital exchange fixes the ground-state energy');
+    my ($orbital_z) = $seed =~ /^sarchiveLZ\n(.*?)(?=^z\n)/ms;
+    like($orbital_z // '', qr/^-1 2 -1 2\n0 0 0\n0 -1 0\n0 0 1$/m, 'empty-bath block has the orbital moments in energy order');
+
+    write_text('custom.m', "def1ch[0];\nMAKESPINKET = 1/2;\nH = H0 + spinketbraZ[1/2];\n");
+    isnt(run_init(), 0, 'an orbital observable requires a declared orbital factor');
+    like(read_text('init.log'), qr/modeloperators\.m:1:\d+: Declare MAKEORBKET/, 'reports the missing factor at the observable');
+    is(read_text('data'), $seed, 'rejected observable preserves the seed');
+    unlink 'modeloperators.m' or die "unlink modeloperators.m: $!";
+};
+
+subtest 'SNEG current in a complex observable' => sub {
+    my $current_params = $qsz_params =~ s/^ops=.*$/ops=archiveCurrent/mr;
+    write_text('param', "$current_params\noptions=COMPLEX\n");
+    write_text('custom.m', "def1ch[1];\nH = H0 + number[d[]]/5;\n");
+    write_text('modeloperators.m', 'mtSingletOp["archiveCurrent", current[f[0], d[], UP]];');
+    is(run_init(), 0, 'complex current produces a seed') or die read_text('init.log');
+    my ($current) = read_text('data') =~ /^sarchiveCurrent\n(.*?)(?=^z\n)/ms;
+    like($current // '', qr/\(0,-1\)/, 'the observable contains a negative imaginary matrix element');
+    like($current // '', qr/\(0,1\)/, 'the observable contains its adjoint matrix element');
+    unlink 'modeloperators.m' or die "unlink modeloperators.m: $!";
+};
+
 subtest 'side-coupled dot dimer and local field' => sub {
     my $side = $params =~ s/^model=custom\.m$/model=SIDE/mr;
     $side =~ s/^(U|Gamma|delta)=.*$/$1=0/mg;

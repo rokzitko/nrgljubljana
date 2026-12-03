@@ -5,10 +5,18 @@ target_link_libraries(nrginit_wolfram_test PRIVATE nrginit_wolfram nrgljubljana_
 nrgljubljana_apply_strict_floating_point(nrginit_wolfram_test)
 add_test(NAME nrginit_cpp_wolfram COMMAND nrginit_wolfram_test)
 
+add_executable(nrginit_sneg_primitives_test sneg-primitives.cpp)
+target_compile_features(nrginit_sneg_primitives_test PRIVATE cxx_std_20)
+target_include_directories(nrginit_sneg_primitives_test PRIVATE ${PROJECT_SOURCE_DIR}/nrginit++)
+target_link_libraries(nrginit_sneg_primitives_test PRIVATE nrginit_model nrginit_wolfram nrgljubljana_c gsl gtest_main project_warnings)
+target_sources(nrginit_sneg_primitives_test PRIVATE $<TARGET_OBJECTS:nrgchain_core>)
+nrgljubljana_apply_strict_floating_point(nrginit_sneg_primitives_test)
+add_test(NAME nrginit_cpp_sneg_primitives COMMAND nrginit_sneg_primitives_test)
+
 add_test(NAME nrginit_cpp_custom_model
          COMMAND ${PERL_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/custom-model.pl $<TARGET_FILE:nrginit++>
                  ${PROJECT_SOURCE_DIR}/test/nrginit/nrginit0_minimal/param $<BOOL:${SYM_ALL}>)
-set_tests_properties(nrginit_cpp_wolfram nrginit_cpp_custom_model PROPERTIES
+set_tests_properties(nrginit_cpp_wolfram nrginit_cpp_sneg_primitives nrginit_cpp_custom_model PROPERTIES
                      ENVIRONMENT "${TEST_BUILD_ENV}" LABELS nrginit-cpp)
 
 add_test(NAME nrginit_cpp_retired_settings

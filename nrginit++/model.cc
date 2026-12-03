@@ -140,6 +140,7 @@ std::vector<WL::Complex> pairing_coefficients(const ParameterSection &settings, 
 struct ModelOrbitals {
   SeedLayout layout;
   bool used = false;
+  bool spin_kets_resolved = false;
   std::vector<int> indexed_impurities{};
 
   std::size_t indexed_impurity(const int label) {
@@ -209,6 +210,16 @@ std::size_t spin_ket_position(const WL::Arguments args, const WL::Location &loca
   return orbital;
 }
 
+void use_spin_ket(ModelOrbitals &orbitals, const std::size_t position, const int two_j, const WL::Location &location) {
+  auto &stored = orbitals.layout.local_spin[position];
+  if (stored && *stored != two_j) location.fail("Inconsistent spin for the same ket position");
+  if (!stored && orbitals.spin_kets_resolved)
+    location.fail(position == 0 ? "Declare MAKESPINKET in the model for spin ket operators"
+                                : "Declare MAKEORBKET or two spins in MAKESPINKET in the model");
+  stored = two_j;
+  orbitals.used = true;
+}
+
 WL::Value matrix_list(const ::Eigen::MatrixXcd &matrix, const WL::Location &location) {
   std::vector<WL::Value> rows;
   for (const auto i : range0(matrix.rows())) {
@@ -220,6 +231,17 @@ WL::Value matrix_list(const ::Eigen::MatrixXcd &matrix, const WL::Location &loca
 }
 
 void add_spin_ket_builtins(WL::Evaluator &evaluator, ModelOrbitals &orbitals) {
+  using Kind = WL::SpinState::Kind;
+  for (const auto &[name, kind] : std::array{std::pair{"spinket", Kind::ket}, std::pair{"spinbra", Kind::bra}}) {
+    evaluator.add_builtin(name, [name = name, kind = kind](const WL::Location &location, const WL::Arguments args) {
+      if (args.empty() || args.size() > 2) location.fail(std::string(name) + " expects a spin and optional position");
+      const auto position = spin_ket_position(args, location);
+      const auto two_j = twice_spin(args[0], location);
+      std::vector<WL::Value> states;
+      for (const auto i : range0(two_j + 1)) states.emplace_back(WL::SpinState{kind, position, two_j, i});
+      return WL::make_call("List", location, std::move(states));
+    });
+  }
   constexpr std::array components{std::pair{"I", SpinComponent::identity}, std::pair{"X", SpinComponent::x}, std::pair{"Y", SpinComponent::y},
                                   std::pair{"Z", SpinComponent::z}, std::pair{"P", SpinComponent::raising}, std::pair{"M", SpinComponent::lowering}};
   for (const auto &[suffix, component] : components) {
@@ -232,15 +254,27 @@ void add_spin_ket_builtins(WL::Evaluator &evaluator, ModelOrbitals &orbitals) {
       if (args.size() != 1 && args.size() != 2) location.fail("spinketbra expects a spin and optional position");
       const auto position = spin_ket_position(args, location);
       const auto two_j = twice_spin(args[0], location);
-      auto &stored = orbitals.layout.local_spin[position];
-      if (stored && *stored != two_j) location.fail("Inconsistent spin for the same ket position");
-      stored = two_j;
-      orbitals.used = true;
+      use_spin_ket(orbitals, position, two_j, location);
       WL::TensorTerm term{AbelianShell::unity(), {}};
       term.local[position] = spin_matrix(two_j, component);
       return WL::TensorOperator{std::move(term)};
     });
   }
+  evaluator.add_builtin("spinketbraspinspin", [&orbitals](const WL::Location &location, const WL::Arguments args) -> WL::Value {
+    if (args.size() != 1) location.fail("spinketbraspinspin expects a list of two spins");
+    const auto spins = list_arguments(args[0], location);
+    if (spins.size() != 2) location.fail("spinketbraspinspin expects a list of two spins");
+    const auto first = twice_spin(spins[0], location);
+    const auto second = twice_spin(spins[1], location);
+    use_spin_ket(orbitals, 0, first, location);
+    use_spin_ket(orbitals, 1, second, location);
+    using AbelianShell::operator*;
+    const auto identity = AbelianShell::unity();
+    return WL::TensorOperator{
+        {identity, {spin_matrix(first, SpinComponent::z), spin_matrix(second, SpinComponent::z)}},
+        {0.5 * identity, {spin_matrix(first, SpinComponent::raising), spin_matrix(second, SpinComponent::lowering)}},
+        {0.5 * identity, {spin_matrix(first, SpinComponent::lowering), spin_matrix(second, SpinComponent::raising)}}};
+  });
 }
 
 void resolve_spin_kets(const WL::Evaluator &evaluator, SeedLayout &layout, const std::string_view symtype, const WL::Location &location) {
@@ -390,17 +424,52 @@ void evaluate_unit_basis_hook(const std::filesystem::path &path) {
   if (!matches(*evaluator.lookup("bvc"), occupation_basis)) script.location.fail("The hook must return bvc in the occupation-vector representation");
 }
 
-WL::Value vector_matrix_vector(const WL::Location &location, const WL::Arguments args) {
+WL::Value spin_vector_matrix_vector(ModelOrbitals &orbitals, const WL::Location &location, const WL::Arguments left,
+                                   const WL::Arguments matrix, const WL::Arguments right) {
+  using Kind = WL::SpinState::Kind;
+  if (left.empty() || right.empty()) location.fail("Spin VMV expects a vector of spin kets and a vector of spin bras");
+  const auto *first = std::get_if<WL::SpinState>(&left.front());
+  if (!first || first->kind != Kind::ket) location.fail("Spin VMV expects spin kets on the left");
+  const auto indices = [&](const WL::Arguments states, const Kind kind) {
+    std::vector<int> result;
+    for (const auto &state : states) {
+      const auto *entry = std::get_if<WL::SpinState>(&state);
+      if (!entry || entry->kind != kind) location.fail("Spin VMV expects spin kets on the left and spin bras on the right");
+      if (entry->position != first->position || entry->two_j != first->two_j)
+        location.fail("Spin VMV requires the same spin and position for its kets and bras");
+      result.push_back(entry->index);
+    }
+    return result;
+  };
+  const auto rows = indices(left, Kind::ket);
+  const auto columns = indices(right, Kind::bra);
+  const auto size = first->two_j + 1;
+  WL::TensorTerm term{AbelianShell::unity(), {}};
+  auto &local = term.local[first->position];
+  local = ::Eigen::MatrixXcd::Zero(size, size);
+  for (const auto i : range0(rows.size())) {
+    const auto row = list_arguments(matrix[i], location);
+    for (const auto j : range0(columns.size())) local(rows[i], columns[j]) += WL::complex(row[j], location);
+  }
+  use_spin_ket(orbitals, first->position, first->two_j, location);
+  return WL::TensorOperator{std::move(term)};
+}
+
+WL::Value vector_matrix_vector(ModelOrbitals &orbitals, const WL::Location &location, const WL::Arguments args) {
   using namespace AbelianShell;
   if (args.size() != 3) location.fail("VMV expects a vector, matrix and vector");
   const auto left = list_arguments(args[0], location);
   const auto matrix = list_arguments(args[1], location);
   const auto right = list_arguments(args[2], location);
   if (matrix.size() != left.size()) location.fail("VMV matrix row count must match the left vector");
+  for (const auto &row : matrix)
+    if (list_arguments(row, location).size() != right.size()) location.fail("VMV matrix column count must match the right vector");
+  const auto is_spin_state = [](const auto &entry) { return std::holds_alternative<WL::SpinState>(entry); };
+  if (std::ranges::any_of(left, is_spin_state) || std::ranges::any_of(right, is_spin_state))
+    return spin_vector_matrix_vector(orbitals, location, left, matrix, right);
   Operator result;
   for (const auto i : range0(left.size())) {
     const auto row = list_arguments(matrix[i], location);
-    if (row.size() != right.size()) location.fail("VMV matrix column count must match the right vector");
     for (const auto j : range0(right.size())) {
       const auto coefficient = WL::complex(row[j], location);
       if (coefficient != cmpl{})
@@ -702,7 +771,7 @@ WL::Evaluator make_model_evaluator(ModelOrbitals &orbitals, const std::string_vi
     return result;
   });
   evaluator.add_builtin("conj", [](const WL::Location &location, const WL::Arguments args) -> WL::Value {
-    if (args.size() != 1) location.fail("conj expects one number or operator");
+    if (args.size() != 1) location.fail("conj expects one number, operator or spin state");
     if (const auto *op = std::get_if<Operator>(&args[0])) return adjoint(*op);
     if (const auto *op = std::get_if<WL::TensorOperator>(&args[0])) {
       auto result = *op;
@@ -711,6 +780,12 @@ WL::Evaluator make_model_evaluator(ModelOrbitals &orbitals, const std::string_vi
         for (auto &factor : term.local)
           if (factor.size() != 0) factor.adjointInPlace();
       }
+      return result;
+    }
+    if (const auto *state = std::get_if<WL::SpinState>(&args[0])) {
+      auto result = *state;
+      using Kind = WL::SpinState::Kind;
+      result.kind = state->kind == Kind::ket ? Kind::bra : Kind::ket;
       return result;
     }
     if (const auto *z = std::get_if<WL::Complex>(&args[0])) return WL::machine_number(std::conj(*z), location);
@@ -752,7 +827,9 @@ WL::Evaluator make_model_evaluator(ModelOrbitals &orbitals, const std::string_vi
     });
   // Model parameters are resolved as numerical values.
   evaluator.add_builtin("snegrealconstants", [](const WL::Location &, const WL::Arguments) -> WL::Value { return {}; });
-  evaluator.add_builtin("VMV", vector_matrix_vector);
+  evaluator.add_builtin("VMV", [&orbitals](const WL::Location &location, const WL::Arguments args) {
+    return vector_matrix_vector(orbitals, location, args);
+  });
   add_spin_ket_builtins(evaluator, orbitals);
   add_phonon_builtins(evaluator, orbitals);
   const auto print = [](const WL::Location &, const WL::Arguments args) -> WL::Value {
@@ -1056,6 +1133,7 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
   }
   auto resolved = evaluator.evaluate(WL::parse("<model parameters>", "H /. params"));
   resolve_spin_kets(evaluator, orbitals.layout, symtype, script.location);
+  orbitals.spin_kets_resolved = true;
   if (SIAM::has_isospin(symtype)) resolve_isospin_signs(evaluator, orbitals.layout, symtype, script.location);
   if (superconducting) prepare_pairing();
   if (base != symtype) {

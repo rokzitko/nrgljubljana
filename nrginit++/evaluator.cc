@@ -47,6 +47,7 @@ bool same_literal(const Value &left, const Value &right) {
   if (const auto *machine = std::get_if<Complex>(&left)) return *machine == std::get<Complex>(right);
   if (const auto *text = std::get_if<std::string>(&left)) return *text == std::get<std::string>(right);
   if (const auto *orbital = std::get_if<Orbital>(&left)) return orbital->index == std::get<Orbital>(right).index;
+  if (const auto *spin = std::get_if<SpinState>(&left)) return *spin == std::get<SpinState>(right);
   if (const auto *boolean = std::get_if<bool>(&left)) return *boolean == std::get<bool>(right);
   if (const auto *symbol = std::get_if<Symbol>(&left)) return symbol->name == std::get<Symbol>(right).name;
   if (const auto *call = std::get_if<CallPtr>(&left)) {

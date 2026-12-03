@@ -2,6 +2,7 @@
 pow[op_, 0] := 1;
 pow[op_, 1] := op;
 pow[op_, i_Integer] /; i>1 := nc[pow[op, i-1], op];
+fastpow[op_, i_Integer] := pow[op, i];
 
 (* SNEG accepts bare impurity symbols for the total occupation. *)
 number[d] := orbitalNumber[d[]];
@@ -25,7 +26,10 @@ projectorDO[op_] := nc[number[op, DO], 1 - number[op, UP]];
 
 komutator[a_, b_] := nc[a, b] - nc[b, a];
 antikomutator[a_, b_] := nc[a, b] + nc[b, a];
-spinspin[a_, b_] := nc[spinz[a], spinz[b]] + (nc[spinplus[a], spinminus[b]] + nc[spinminus[a], spinplus[b]])/2;
+chargecharge[a_, b_] := nc[number[a], number[b]];
+spinspinz[a_, b_] := nc[spinz[a], spinz[b]];
+spinspinxy[a_, b_] := (nc[spinplus[a], spinminus[b]] + nc[spinminus[a], spinplus[b]])/2;
+spinspin[a_, b_] := spinspinz[a, b] + spinspinxy[a, b];
 projectedKondo[exchange_] := (
   BASISRULE = "projector1[d[]]";
   H1 = 0;
@@ -33,13 +37,27 @@ projectedKondo[exchange_] := (
 );
 spinKetExchange[spin_, pos_, site_] := nc[spinketbraZ[spin, pos], spinz[site]] +
   (nc[spinketbraP[spin, pos], spinminus[site]] + nc[spinketbraM[spin, pos], spinplus[site]])/2;
-spinKetDot[first_, second_] := nc[spinketbraZ[first, {1,0}], spinketbraZ[second, {0,1}]] +
-  (nc[spinketbraP[first, {1,0}], spinketbraM[second, {0,1}]] +
-   nc[spinketbraM[first, {1,0}], spinketbraP[second, {0,1}]])/2;
+spinKetDot[first_, second_] := spinketbraspinspin[{first, second}];
 
 hopphi[a_, b_, spin_, phi_] := Exp[I phi] nc[creation[a, spin], annihilation[b, spin]]
   + Exp[-I phi] nc[creation[b, spin], annihilation[a, spin]];
 hopphi[a_, b_, phi_] := hopphi[a, b, UP, phi] + hopphi[a, b, DO, phi];
+
+(* SNEG current flows from b to a. The order of the fermions in twohop fixes its sign. *)
+current[a_, b_, spin_] := I (nc[creation[b, spin], annihilation[a, spin]] - nc[creation[a, spin], annihilation[b, spin]]);
+current[a_, b_] := current[a, b, UP] + current[a, b, DO];
+twohop[a_, b_] := nc[creation[a, DO], creation[a, UP], annihilation[b, DO], annihilation[b, UP]]
+  + nc[creation[b, DO], creation[b, UP], annihilation[a, DO], annihilation[a, UP]];
+
+(* Gell-Mann matrices in the SNEG normalization. *)
+su3g[1] := {{0, 1, 0}, {1, 0, 0}, {0, 0, 0}};
+su3g[2] := {{0, -I, 0}, {I, 0, 0}, {0, 0, 0}};
+su3g[3] := {{1, 0, 0}, {0, -1, 0}, {0, 0, 0}};
+su3g[4] := {{0, 0, 1}, {0, 0, 0}, {1, 0, 0}};
+su3g[5] := {{0, 0, -I}, {0, 0, 0}, {I, 0, 0}};
+su3g[6] := {{0, 0, 0}, {0, 0, 1}, {0, 1, 0}};
+su3g[7] := {{0, 0, 0}, {0, 0, -I}, {0, I, 0}};
+su3g[8] := {{1/Sqrt[3], 0, 0}, {0, 1/Sqrt[3], 0}, {0, 0, -2/Sqrt[3]}};
 
 pairingTerm[site_, gap_] := gap nc[creation[site, UP], creation[site, DO]]
   + Conjugate[gap] nc[annihilation[site, DO], annihilation[site, UP]];

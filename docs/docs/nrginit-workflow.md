@@ -457,7 +457,13 @@ retained Wilson sites of their channel.
 `number`, `hubbard`, `hop`, `nc`, `komutator`, `pow`, `spinspin`, and
 `projector0` through `projector2` build operators.
 `number[orbital, UP]` and `number[orbital, DO]` select a single spin.
-The same optional spin argument selects a single spin in `hop[a,b]`.
+`hop[a,b,spin]` also selects a single spin.
+`chargecharge[a,b]` multiplies the unshifted occupations.
+`spinspinz[a,b]` and `spinspinxy[a,b]` give the longitudinal and
+transverse terms of the spin exchange. `twohop[a,b]` transfers an
+opposite-spin pair in either direction with the SNEG fermion sign.
+`fastpow[op,n]` uses the noncommutative product for nonnegative integer
+powers.
 `U`, `Gamma`, and `delta` are available as numeric model parameters.
 The local pairing operators are `isospinplus[orbital]` for pair creation
 and `2 isospinx[orbital]` for the sum of pair creation and annihilation.
@@ -607,6 +613,14 @@ The `spinmatrixX`, `spinmatrixY`, and `spinmatrixZ`
 matrices work with `VMV` to construct the bath orbital moment from
 vectors of creation and annihilation operators.
 
+`spinket[j,position]` and `spinbra[j,position]` enumerate the local states
+in descending magnetic quantum number and default to position `{1}`.
+Use `VMV[spinket[j,position], matrix, spinbra[j,position]]` to place a
+numerical matrix on the declared spin or orbital factor. For example,
+`su3g[1]` through `su3g[8]` supply the Gell-Mann matrices for an orbital
+factor with `MAKEORBKET = 1`. For two impurity spins,
+`spinketbraspinspin[{j1,j2}]` gives their exchange operator.
+
 QS, QSLR, SPSU2, and SPSU2LR couple the impurity spin to the bath spin
 and keep the orbital states within each total-spin sector. QST couples
 both impurity angular momenta to the corresponding bath multiplets.
@@ -665,6 +679,10 @@ components. `By` and `SYd` use complex matrix elements.
 A local model can use `hopphi[a,b,phi]` to multiply the hopping
 from `b` to `a` by $e^{i\phi}$ and the reverse hopping by
 $e^{-i\phi}$. The form `hopphi[a,b,spin,phi]` selects one spin.
+`current[a,b]` gives the current from `b` into `a` and
+`current[a,b,spin]` selects one spin component. These operators use
+imaginary coefficients and can be registered in `modeloperators.m`
+with `options=COMPLEX`.
 The evaluator supports `I`, `Complex[re,im]`, `Exp`, `Sin`, `Cos`, and `Conjugate`.
 For a flat band, the legacy symbols `gammaPolch1` through
 `gammaPolch3` use the corresponding numeric `Gamma1` through

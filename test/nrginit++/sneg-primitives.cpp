@@ -1,0 +1,163 @@
+#include "model.hpp"
+#include "params.hpp"
+
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
+#include <gtest/gtest.h>
+
+namespace {
+
+namespace AS = NRG::AbelianShell;
+namespace WL = NRG::Initializer::Wolfram;
+using NRG::range0;
+
+class SnegPrimitives : public testing::Test {
+ protected:
+  NRG::Workdir workdir{std::filesystem::temp_directory_path().string(), true};
+
+  NRG::Initializer::Model evaluate(const std::string &source) {
+    const auto path = std::filesystem::path(workdir.get()) / "model.m";
+    {
+      std::ofstream out(path);
+      out.exceptions(std::ios::failbit | std::ios::badbit);
+      out << source;
+      out.close();
+    }
+    NRG::Params params;
+    params.symtype = "QSZ";
+    params.Ninit = 0;
+    params.ops = "";
+    const NRG::Initializer::SeedChain chain{0, {{2.0, {0.0}, {0.0}}}, {}};
+    return NRG::Initializer::evaluate_model({{"model", path.string()}}, {}, params,
+                                            [&chain](std::size_t) -> const NRG::Initializer::SeedChain & { return chain; }, true);
+  }
+
+  WL::Operator fermionic(const std::string &expression) {
+    return std::get<WL::Operator>(evaluate("H = " + expression + ";").hamiltonian);
+  }
+
+  WL::TensorOperator spin(const std::string &declarations, const std::string &expression) {
+    return std::get<WL::TensorOperator>(
+        evaluate("declareModelOrbitals[1, 0];\n" + declarations + "\nH = " + expression + ";").hamiltonian);
+  }
+};
+
+constexpr auto left_up = AS::State{1} << AS::mode(0, AS::Spin::up);
+constexpr auto left_down = AS::State{1} << AS::mode(0, AS::Spin::down);
+constexpr auto right_up = AS::State{1} << AS::mode(1, AS::Spin::up);
+constexpr auto right_down = AS::State{1} << AS::mode(1, AS::Spin::down);
+
+TEST_F(SnegPrimitives, ChargeAndSpinInteractions) {
+  const auto charge = fermionic("chargecharge[f[0], d[]]");
+  EXPECT_EQ(AS::matrix_element(left_up, charge, left_up), 0.0);
+  EXPECT_EQ(AS::matrix_element(left_up | right_up, charge, left_up | right_up), 1.0);
+  EXPECT_EQ(AS::matrix_element(15, charge, 15), 4.0);
+
+  const auto longitudinal = fermionic("spinspinz[f[0], d[]]");
+  const auto transverse = fermionic("spinspinxy[f[0], d[]]");
+  const auto full = fermionic("spinspin[f[0], d[]]");
+  EXPECT_EQ(AS::matrix_element(left_up | right_up, longitudinal, left_up | right_up), 0.25);
+  EXPECT_EQ(AS::matrix_element(left_up | right_down, longitudinal, left_up | right_down), -0.25);
+  EXPECT_EQ(AS::matrix_element(left_up | right_down, transverse, left_down | right_up), 0.5);
+  EXPECT_EQ(AS::matrix_element(left_down | right_up, transverse, left_up | right_down), 0.5);
+  for (const auto bra : range0(AS::State{16}))
+    for (const auto ket : range0(AS::State{16}))
+      EXPECT_EQ(AS::matrix_element(bra, full, ket),
+                AS::matrix_element(bra, longitudinal, ket) + AS::matrix_element(bra, transverse, ket));
+}
+
+TEST_F(SnegPrimitives, CurrentAndPairTransferSigns) {
+  const auto current = fermionic("current[f[0], d[]]");
+  const auto up = fermionic("current[f[0], d[], UP]");
+  const auto down = fermionic("current[f[0], d[], DO]");
+  EXPECT_EQ(AS::matrix_element(left_up, up, right_up), WL::Complex(0.0, -1.0));
+  EXPECT_EQ(AS::matrix_element(right_up, up, left_up), WL::Complex(0.0, 1.0));
+  EXPECT_EQ(AS::matrix_element(left_down, up, right_down), 0.0);
+  EXPECT_EQ(AS::matrix_element(left_down, down, right_down), WL::Complex(0.0, -1.0));
+  EXPECT_EQ(AS::matrix_element(right_down, down, left_down), WL::Complex(0.0, 1.0));
+  EXPECT_EQ(AS::matrix_element(left_up, down, right_up), 0.0);
+  for (const auto bra : range0(AS::State{16}))
+    for (const auto ket : range0(AS::State{16}))
+      EXPECT_EQ(AS::matrix_element(bra, current, ket), AS::matrix_element(bra, up, ket) + AS::matrix_element(bra, down, ket));
+
+  const auto matrix_current = fermionic("VMV[{f[CR,0,UP], d[CR,UP]}, {{0, -I}, {I, 0}}, {f[AN,0,UP], d[AN,UP]}]");
+  EXPECT_EQ(AS::matrix_element(left_up, matrix_current, right_up), WL::Complex(0.0, -1.0));
+  const auto pair = fermionic("twohop[f[0], d[]]");
+  EXPECT_EQ(AS::matrix_element(left_up | left_down, pair, right_up | right_down), -1.0);
+  EXPECT_EQ(AS::matrix_element(right_up | right_down, pair, left_up | left_down), -1.0);
+  EXPECT_EQ(AS::matrix_element(15, pair, 15), 0.0);
+}
+
+TEST_F(SnegPrimitives, FastPowerUsesOrderedProducts) {
+  const auto identity = fermionic("fastpow[number[d[]], 0]");
+  const auto number = fermionic("fastpow[number[d[]], 1]");
+  const auto square = fermionic("fastpow[number[d[]], 2]");
+  EXPECT_EQ(AS::matrix_element(0, identity, 0), 1.0);
+  EXPECT_EQ(AS::matrix_element(right_up | right_down, number, right_up | right_down), 2.0);
+  EXPECT_EQ(AS::matrix_element(right_up | right_down, square, right_up | right_down), 4.0);
+  EXPECT_THROW(fermionic("fastpow[number[d[]], -1]"), std::runtime_error);
+}
+
+TEST_F(SnegPrimitives, SpinVmvKeepsMatrixOrdering) {
+  const auto op = spin(R"(
+    MAKESPINKET = 1;
+    kets = spinket[1];
+    bras = Table[conj[state], {state, kets}];
+    MyAssert[bras === spinbra[1, {1,0}]];
+  )", "VMV[kets, {{2, 1-I, 3}, {4, 0, 0}, {0, I, -5}}, bras]");
+  ASSERT_EQ(op.size(), 1);
+  const WL::Complex imaginary(0.0, 1.0);
+  ::Eigen::Matrix3cd expected;
+  expected << 2.0, 1.0 - imaginary, 3.0, 4.0, 0.0, 0.0, 0.0, imaginary, -5.0;
+  EXPECT_TRUE(op[0].local[0].isApprox(expected, 1e-14));
+  EXPECT_EQ(op[0].local[1].size(), 0);
+}
+
+TEST_F(SnegPrimitives, GellMannMatricesOnSecondFactor) {
+  std::vector<::Eigen::MatrixXcd> matrices;
+  for (const auto i : NRG::range1(8)) {
+    const auto op = spin("MAKESPINKET = 1/2; MAKEORBKET = 1;",
+                         "VMV[spinket[1, {0,1}], su3g[" + std::to_string(i) + "], spinbra[1, {0,1}]]");
+    ASSERT_EQ(op.size(), 1);
+    EXPECT_EQ(op[0].local[0].size(), 0);
+    EXPECT_EQ(op[0].local[1].rows(), 3);
+    EXPECT_NEAR(std::abs(op[0].local[1].trace()), 0.0, 1e-14);
+    EXPECT_TRUE(op[0].local[1].isApprox(op[0].local[1].adjoint(), 1e-14));
+    matrices.push_back(op[0].local[1]);
+  }
+  for (const auto i : range0(matrices.size()))
+    for (const auto j : range0(matrices.size()))
+      EXPECT_NEAR(std::abs((matrices[i] * matrices[j]).trace() - (i == j ? 2.0 : 0.0)), 0.0, 1e-14);
+  EXPECT_EQ(matrices[1](0, 1), WL::Complex(0.0, -1.0));
+  EXPECT_NEAR(matrices[7](2, 2).real(), -2.0 / std::sqrt(3.0), 1e-14);
+}
+
+TEST_F(SnegPrimitives, TwoSpinExchange) {
+  const auto op = spin("MAKESPINKET = {1/2, 1/2};", "spinketbraspinspin[{1/2, 1/2}]");
+  ::Eigen::Matrix4cd matrix = ::Eigen::Matrix4cd::Zero();
+  for (const auto &term : op)
+    for (const auto i : range0(4))
+      for (const auto j : range0(4))
+        matrix(i, j) += AS::matrix_element(0, term.fermions, 0) * term.local[0](i / 2, j / 2) * term.local[1](i % 2, j % 2);
+  ::Eigen::Matrix4cd expected;
+  expected << 0.25, 0, 0, 0, 0, -0.25, 0.5, 0, 0, 0.5, -0.25, 0, 0, 0, 0, 0.25;
+  EXPECT_TRUE(matrix.isApprox(expected, 1e-14));
+}
+
+TEST_F(SnegPrimitives, RejectsInvalidSpinContractions) {
+  const std::string declared = "MAKESPINKET = 1/2;";
+  EXPECT_THROW(spin(declared, "VMV[spinket[1/2], {{1, 0}, {0}}, spinbra[1/2]]"), std::runtime_error);
+  EXPECT_THROW(spin(declared, "VMV[spinket[1/2], {{1, 0}, {0, 1}}, spinbra[1/2, {0,1}]]"), std::runtime_error);
+  EXPECT_THROW(spin(declared, "VMV[spinket[1/2], {{1, 0}, {0, 1}}, spinket[1/2]]"), std::runtime_error);
+  EXPECT_THROW(spin(declared, "VMV[spinket[1/2], {{1, 0, 0}, {0, 1, 0}}, spinbra[1]]"), std::runtime_error);
+  EXPECT_THROW(spin(declared, "VMV[spinket[1/2, {1,1}], {{1, 0}, {0, 1}}, spinbra[1/2]]"), std::runtime_error);
+  EXPECT_THROW(spin(declared, "VMV[spinket[0.5], {{1, 0}, {0, 1}}, spinbra[1/2]]"), std::runtime_error);
+  EXPECT_THROW(spin(declared, "VMV[spinket[1], su3g[3], spinbra[1]]"), std::runtime_error);
+  EXPECT_THROW(spin(declared, "VMV[spinket[1, {0,1}], su3g[3], spinbra[1, {0,1}]]"), std::runtime_error);
+  EXPECT_THROW(spin(declared, "VMV[spinket[1], su3g[9], spinbra[1]]"), std::runtime_error);
+}
+
+} // namespace

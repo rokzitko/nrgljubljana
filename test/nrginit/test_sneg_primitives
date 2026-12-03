@@ -1,0 +1,54 @@
+#!/bin/sh
+set -eu
+source_dir=$1
+kernel=$2
+
+"$kernel" -noinit -batchinput -batchoutput <<EOF
+If[Check[Quiet[Get["$source_dir/nrginit/sneg.m"], General::shdw], \$Failed] === \$Failed, Exit[1]];
+failures = 0;
+SetAttributes[check, HoldAll];
+check[label_, condition_] := If[!TrueQ[Check[condition, False]],
+  Print["FAILED: ", label]; failures++];
+
+snegfermionoperators[c, d];
+makebasis[{c[], d[]}];
+element[op_, braState_, ketState_] :=
+  matrixrepresentationvc[op, {braState}, {ketState}][[1, 1]];
+leftUp = vc[1, 0, 0, 0];
+rightUp = vc[0, 0, 1, 0];
+leftDown = vc[0, 1, 0, 0];
+rightDown = vc[0, 0, 0, 1];
+leftPair = vc[1, 1, 0, 0];
+rightPair = vc[0, 0, 1, 1];
+oppositeSpin = vc[1, 0, 0, 1];
+flippedSpin = vc[0, 1, 1, 0];
+
+check["unshifted density product", element[chargecharge[c[], d[]], leftUp, leftUp] === 0 &&
+  element[chargecharge[c[], d[]], vc[1, 1, 1, 1], vc[1, 1, 1, 1]] === 4];
+check["longitudinal exchange", element[spinspinz[c[], d[]], oppositeSpin, oppositeSpin] === -1/4];
+check["transverse exchange", element[spinspinxy[c[], d[]], oppositeSpin, flippedSpin] === 1/2];
+check["up current", element[current[c[], d[], UP], leftUp, rightUp] === -I &&
+  element[current[c[], d[], UP], rightUp, leftUp] === I &&
+  element[current[c[], d[], UP], leftDown, rightDown] === 0];
+check["down current", element[current[c[], d[], DO], leftDown, rightDown] === -I &&
+  element[current[c[], d[], DO], rightDown, leftDown] === I &&
+  element[current[c[], d[], DO], leftUp, rightUp] === 0];
+check["spin-summed current", Expand[current[c[], d[]] - current[c[], d[], UP] - current[c[], d[], DO]] === 0];
+check["pair transfer", element[twohop[c[], d[]], leftPair, rightPair] === -1 &&
+  element[twohop[c[], d[]], rightPair, leftPair] === -1];
+check["noncommutative power", element[fastpow[number[d[]], 2], rightPair, rightPair] === 4];
+
+check["spin-state order", spinket[1] === {ket[1], ket[0], ket[-1]} &&
+  spinbra[1, {0, 1}] === {bra[Null, 1], bra[Null, 0], bra[Null, -1]}];
+localMatrix = {{2, 1-I, 3}, {4, 0, 0}, {0, I, -5}};
+check["ordered spin VMV", matrixrepresentationop[
+  VMV[spinket[1], localMatrix, spinbra[1]], spinket[1]] === localMatrix];
+check["Gell-Mann normalization", Table[Tr[su3g[i].su3g[j]], {i, 1, 8}, {j, 1, 8}] === 2 IdentityMatrix[8]];
+check["Gell-Mann phase and diagonal", su3g[2][[1, 2]] === -I && su3g[8][[3, 3]] === -2/Sqrt[3]];
+twoSpinBasis = Flatten[Table[ket[i, j], {i, {1/2, -1/2}}, {j, {1/2, -1/2}}]];
+check["two-spin exchange", matrixrepresentationop[spinketbraspinspin[{1/2, 1/2}], twoSpinBasis] ===
+  {{1/4, 0, 0, 0}, {0, -1/4, 1/2, 0}, {0, 1/2, -1/4, 0}, {0, 0, 0, 1/4}}];
+
+Print["SNEG primitive failures: ", failures];
+Exit[If[failures == 0, 0, 1]];
+EOF

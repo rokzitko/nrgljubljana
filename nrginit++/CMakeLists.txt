@@ -12,11 +12,18 @@ target_include_directories(nrginit_wolfram SYSTEM PRIVATE third_party/lexy/inclu
 target_link_libraries(nrginit_wolfram PRIVATE nrgljubljana_c project_warnings)
 nrgljubljana_apply_strict_floating_point(nrginit_wolfram)
 
-add_executable(nrginit++ nrginit.cc dmft.cc model.cc seed.cc)
+add_library(nrginit_model OBJECT model.cc seed.cc)
+target_compile_features(nrginit_model PRIVATE cxx_std_20)
+target_compile_options(nrginit_model PRIVATE ${NRG_CXX_OPT})
+target_include_directories(nrginit_model PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${PROJECT_BINARY_DIR}/tools/generated)
+target_link_libraries(nrginit_model PRIVATE nrgljubljana_c gsl project_warnings)
+nrgljubljana_apply_strict_floating_point(nrginit_model)
+
+add_executable(nrginit++ nrginit.cc dmft.cc)
 target_compile_features(nrginit++ PRIVATE cxx_std_20)
 target_compile_options(nrginit++ PRIVATE ${NRG_CXX_OPT})
 target_include_directories(nrginit++ PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${PROJECT_BINARY_DIR}/tools/generated)
-target_link_libraries(nrginit++ PRIVATE nrgljubljana_c gsl project_warnings nrginit_wolfram)
+target_link_libraries(nrginit++ PRIVATE nrgljubljana_c gsl project_warnings nrginit_wolfram nrginit_model)
 target_sources(nrginit++ PRIVATE $<TARGET_OBJECTS:nrgchain_core>)
 nrgljubljana_apply_strict_floating_point(nrginit++)
 

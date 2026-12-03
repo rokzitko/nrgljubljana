@@ -31,6 +31,17 @@ struct Orbital {
   std::size_t index;
 };
 
+struct SpinState {
+  enum class Kind { ket, bra };
+
+  Kind kind;
+  std::size_t position;
+  int two_j;
+  int index; // Basis index, starting at m = j.
+
+  bool operator==(const SpinState &) const = default;
+};
+
 struct Symbol {
   std::string name;
   Location location;
@@ -42,8 +53,8 @@ struct DelayedRule;
 using DelayedRulePtr = std::shared_ptr<const DelayedRule>;
 struct PureFunction;
 using PureFunctionPtr = std::shared_ptr<const PureFunction>;
-using Value = std::variant<std::monostate, Exact, double, Complex, bool, std::string, Orbital, Operator, TensorOperator, Symbol, CallPtr,
-                           DelayedRulePtr, PureFunctionPtr>;
+using Value = std::variant<std::monostate, Exact, double, Complex, bool, std::string, Orbital, Operator, TensorOperator, SpinState,
+                           Symbol, CallPtr, DelayedRulePtr, PureFunctionPtr>;
 using Arguments = std::span<const Value>;
 
 struct Call {
