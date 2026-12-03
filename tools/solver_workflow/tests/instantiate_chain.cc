@@ -92,6 +92,25 @@ void same_numbers(const std::string &a, const std::string &b, const double toler
   std::cout << "  flat band: " << tokens << " tokens, largest difference " << worst << '\n';
 }
 
+void check_native_siam(const fs::path &directory) {
+  std::map<std::string, std::string> files;
+  for (const auto &entry : fs::directory_iterator(directory / "bundle"))
+    files.emplace(entry.path().filename().string(), read(entry.path()));
+  inspect_template_bundle(files);
+
+  const InitializerOptions options{directory.string(), "param", "bundle", 6};
+  const auto before = listing(directory);
+  const auto coefficients = nrgchain_coefficients(options);
+  check(listing(directory) == before, "Native SIAM nrgchain_coefficients left files behind");
+  check(coefficients.channels.size() == 1 && coefficients.channels.front().xi.size() == options.nmax + 1,
+        "Native SIAM coefficient channels and sites");
+  const auto direct = instantiate(options);
+  const auto data = read(directory / "data");
+  const auto supplied = instantiate(options, coefficients);
+  check(supplied.ground_energy == direct.ground_energy && read(directory / "data") == data,
+        "Native SIAM data differs with supplied coefficients");
+}
+
 void run(const fs::path &work) {
   const unsigned nmax = 6;
   const auto a = work / "A", b = work / "B", c = work / "C", d = work / "D";
@@ -159,6 +178,9 @@ void run(const fs::path &work) {
   refused(bad, "channel count");
   rejects([&] { instantiate({(work / "missing").string(), "param", "template", nmax}, coefficients); }, "calculation_directory");
   std::cout << "  errors: ok\n";
+
+  check_native_siam(work / "native");
+  check_native_siam(work / "native_manual");
 }
 
 } // namespace

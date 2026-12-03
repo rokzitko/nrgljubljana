@@ -48,10 +48,11 @@ for Miniforge setup, updating, and troubleshooting.
 The conda-forge distribution provides all programs needed for bath
 discretization, Wilson-chain construction, iterative diagonalization, and
 spectral analysis.
-Mathematica is needed only to derive the symmetry-adapted Hamiltonian and
-operator matrix elements for a new impurity model with `nrginit`. The tutorial
-calculations below contain these matrix elements already and do not require
-Mathematica.
+The Mathematica launcher `nrginit` derives the symmetry-adapted Hamiltonian
+and operator matrices for impurity models. The native
+[`nrginit++` workflow](docs/docs/nrginit-workflow.md#native-qs-anderson-initialization)
+prepares single-channel QS Anderson models without a Wolfram kernel.
+The tutorial calculations below come with prepared matrix elements.
 
 ## First Calculation
 

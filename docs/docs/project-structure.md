@@ -5,6 +5,7 @@
 - `c++/`: core solver, runtime orchestration, diagonalization wrappers, operator recalculation, stores, output handling, and symmetry abstraction
 - `tools/`: standalone preprocessing and postprocessing executables such as `adapt`, `nrgchain`, `instantiate`, `broaden`, `hilb`, `resample`, and `unitary`
 - `nrginit/`: Mathematica-side initialization code used to generate the initial `data` file and related model artifacts
+- `nrginit++/`: native initializer, Wolfram Language parser and evaluator, and flat-band QS and QSZ seed generation
 - `nrgspawn/`: checked-in examples and reference outputs for the template-instantiation workflow implemented by `tools/instantiate/`
 - `test/`: unit tests, regression tests, tool tests, and Mathematica-driven integration suites
 - `share/`: installed package metadata and auxiliary CMake modules used by the build and downstream consumers
@@ -66,5 +67,6 @@ The test tree is organized by style rather than by component:
 - `test/c++sym_conventions/`: cross-symmetry tests with shared references for the same physical problem
 - `test/tools/`: standalone tool tests
 - `test/nrgspawn/`: prepared template-instantiation workflow tests
-- `test/nrginit*`, `test/models*`, `test/templates/`: Mathematica-dependent end-to-end workflows
+- `test/nrginit++/`: native initializer and generated-seed regressions
+- `test/nrginit/`, `test/nrginit_spsu2/`, `test/nrginit+nrgrun*/`, `test/models*`, `test/templates/`: Mathematica-dependent initialization workflows
 - `test/complex/`, `test/test_long/`: specialized or long-running suites

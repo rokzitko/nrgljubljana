@@ -2,8 +2,23 @@
 discretization=Z
 bandrescale=1
 T=1e-5
-bins=2000
+bins=1000
 emin=1e-10
+keepenergy=10.0
+keepmin=500
+keep=30000
+
+[quick]
+Lambda=2.5
+Nz=16
+Nmax=34
+alpha_factor=3.4923413374
+
+[refined]
+Lambda=1.8
+Nz=64
+Nmax=52
+alpha_factor=5.4441520897
 
 [mixchain]
 density_interpolation=linear

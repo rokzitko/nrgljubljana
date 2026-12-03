@@ -103,6 +103,11 @@ configuration (including the default `mMAX=2*nmax`) is resolved. It also sets
 the generated data header and coefficient lengths. An explicit `mMAX` is
 preserved. The original solver parameter file is never edited.
 
+For a native QS SIAM bundle, the workflow uses `mMAX=max(80, 2*nmax)`
+by default and selects the backend with `tri`. It constructs the flat
+Wilson band with the selected `discretization` and evaluates the seed with
+the current model parameters. [Reusable QS Anderson templates](nrginit-workflow.md#reusable-qs-anderson-templates)
+
 `read_parameter_sections(text)` in the preparation header reads parameter-file
 text into its sections, for example to select `[param]` for the helpers above.
 It is strict: besides blank lines and whole-line `#` comments, only header lines
@@ -174,7 +179,10 @@ else is shared with the `instantiate` above, including its scope (real,
 one-channel, unpolarized QS). The coefficients must cover the sites `0..nmax`
 (a longer chain is cut), match the coefficient channels of the template, and have
 the z, Lambda and bandrescale of the parameter file, to 1e-12 relative. The chain
-keys of the file (`dos`, `band`, `adapt`, `tridiag_method`, ...) are not read.
+keys of the file (`dos`, `band`, `adapt`, `tridiag_method`, ...) are
+independent of the supplied chain for Mathematica templates. A native
+QS SIAM bundle requires flat-band settings and a single scalar chain with
+zero bath onsite energy at site zero.
 `nrgchain_coefficients(options)` returns the coefficients the `instantiate` above
 computes, from the `FSOL` files that `discretize` writes, so both routes give
 coefficients to the same `instantiate`; with them it writes the same `data` byte

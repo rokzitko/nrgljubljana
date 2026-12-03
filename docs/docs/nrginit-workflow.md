@@ -11,6 +11,16 @@ across the two nearby z evaluations. It uses a centered difference where
 both shifts fit in \(0<z\leq1\) and a second-order inward difference near
 either endpoint. For `tri=cpp`, `nrginit` stores the neighboring star tables
 for the solver's selected tridiagonalizer.
+For real or complex QS and QSZ calculations with `band=flat` or
+`asymode`, `nrginit++` writes `data` and `dhdz.in` together.
+It writes Wilson-coefficient derivatives with `tri=old` or `rkpw`.
+With `tri=cpp`, it writes the two neighboring star snapshots for
+runtime reconstruction.
+
+For native template preparation, run `nrginit++` with
+`options=GENERATE_TEMPLATE` for a flat QS SIAM. The template can use
+`variant=EPS` to take the impurity level from `[extra] eps`. Enable
+`adaptive_broadening=true` when running `instantiate` with that template.
 
 A prepared calculation may supply `dhdz.in` directly using the following
 whitespace-delimited records.
@@ -68,9 +78,762 @@ The native `instantiate --spin1-kondo` workflow prepares the site-zero Hamiltoni
 reduced chain-end fermion, and Wilson coefficients for the
 [symplectic spin-1 Kondo model](howto-multichannel.md#spin-1-kondo-model-with-symplectic-symmetry).
 
+## Native initialization { #native-qs-anderson-initialization }
+
+Run `nrginit++` from a calculation directory containing `param`. It prepares
+real QS and QSZ seeds for a flat Wilson band with discretization
+`Y` (Yoshida), `C` (Campo–Oliveira), or `Z`, and for one-channel
+tabulated bands with `Z`. Builds with `SYM_MORE=ON` support real SPU1
+and SPSU2 seeds with the same flat-band discretizations and constant
+superconducting pairing. Use SPSU2 for a spin-rotation-invariant
+Hamiltonian with `polarized=false`. The same build supports `ISO`,
+`ISO2`, and `ISOSZ` with particle-hole-symmetric flat bands and
+`polarized=false`, `substeps=false`. Use `delta=0` for an isospin-symmetric
+SIAM. ISO and ISO2 conserve both isospin and SU(2) spin. ISOSZ
+conserves isospin and spin projection. ISO2 shifts the isospin
+staggering by one site in the second channel.
+
+Builds with `SYM_ALL=ON` also support real flat-band seeds for U1,
+NONE, P, PP, QSZ4, and SPZ4. U1 preserves total charge, P preserves
+total fermion parity, and PP preserves parity in each channel. Use
+`model=ZERO` and `Ninit=0` for two independent Wilson orbitals with PP.
+NONE groups all seed states into one sector. QSZ4 preserves charge
+and the spin label modulo four, while SPZ4 preserves the spin label
+modulo four and permits pairing.
+
+The same build supports QSLR, QSZLR, ISOLR, ISO2LR, ISOSZLR,
+SPSU2LR, and SPU1LR with identical flat bands, `polarized=false`,
+and `substeps=false`. Both channels use the same pairing in SPSU2LR
+and SPU1LR. A one-channel SPU1LR seed has parity `+1` in every sector.
+
+With `SYM_ALL=ON`, real flat-band SU2 seeds use total isospin as their
+sector label. Set `delta=0` for a built-in SU2 Anderson model.
+DBLSU2 and DBLISOSZ keep separate isospins for the two channels.
+DBLQSZ keeps separate charges. DBLQSZ and DBLISOSZ also resolve
+total spin projection. These seeds use `polarized=false` and
+`substeps=false`.
+
+The same build supports spinless flat-band seeds for `SL` and `SL3`
+with `polarized=false` and `substeps=false`. The basis retains the
+spin-up modes of the model operators. `SL` conserves total charge
+and `SL3` conserves the charge of each of three channels.
+
+With `SYM_ALL=ON`, native `QSTZ` and `QSZTZ` seeds use three identical
+flat-band channels with `Ninit=0`, `polarized=false`, and `substeps=false`.
+Supply a local model with zero or one impurity orbital and declare its
+orbital charge as shown below.
+
+The same build supports `QST` and `QJ` bath seeds with three
+identical flat bands, `Ninit=0`, `polarized=false`, and `substeps=false`.
+Use `model=ZERO3CH` or a local model declaring `def3ch[0]`. A local
+`QST` or `SPSU2` model can also include neutral impurity states.
+
+The built-in SIAM has one channel and one impurity orbital. At
+`Ninit=0`, `1`, or `2`, the seed includes Wilson sites
+`0..Ninit`. Set `Nmax` or derive the chain length with `Tmin` or
+`Tmin_ratio`. The resulting `Nmax` must exceed `Ninit`.
+
+Use `tri=old` for native Lanczos or `tri=rkpw` for native RKPW to write
+the full chain. With `tri=cpp`, `nrginit++` writes the coefficients
+through `Ninit` and the star tables for reconstruction by `nrg` using
+`tridiag_method`. Existing inputs can keep a positive integer `prec`
+for Mathematica. Use `preccpp` to set the native Lanczos precision.
+Use `tri=none` for a seed that will receive Wilson coefficients from an
+external source. `tridiag_method` still selects the backend through `Ninit`.
+
+The default model is `SIAM`. To include a local Zeeman term $B S_z$ on the
+impurity, set `variant=MAGFIELD` and supply a finite `B` in `[extra]`.
+Use QSZ, SPU1, SPU1LR, ISOSZ, SU2, U1, NONE, P, QSZ4, or SPZ4 for a nonzero local
+field. The same variant accepts `B=0` in SPSU2, ISO, and ISO2.
+Use `variant=EPS` to supply the impurity level `eps` directly in
+`[extra]`. The `MAGFIELDEPS` variant also reads the longitudinal field
+`B` from that section.
+
+With `symtype=QSZ`, `polarized=true` writes separate coefficient sets
+for spin up and spin down. For a bulk Zeeman field, also set
+`band=flat_with_bulk_field` and `discretization=Z`. The finite parameter
+`bulkh` defaults to zero and satisfies `|bulkh| < 2`. It shifts the
+spin-up band center by `bulkh/2` and the spin-down center by
+`-bulkh/2` in units of the half bandwidth. `bandrescale` sets the
+physical half bandwidth. In either flat band, `globalB` with
+`polarized=true` adds a field on Wilson site zero of every channel in
+the same units. The site-zero term is included in the seed with
+`tri=cpp`. In a polarized flat band QSZ4 adds `globalB/2` to the
+spin-up coefficient, and U1 adds `-globalB/2`. Both make the opposite
+shift for spin down.
+
+Set `shift0` to add a common site-zero onsite energy in units of
+`bandrescale`. The native initializer includes it in the seed and in any
+serialized site-zero coefficients, including the prefix for `tri=cpp`.
+
+For a tabulated hybridization use `band=asymode`, `polarized=false`,
+and `discretization=Z`. The two-column `dos` file (default
+`Delta.dat`) supplies energies and densities in physical units. Generate
+`FSOL.dat` and `FSOLNEG.dat` with `adapt P` and `adapt N`. Set
+`solpath=.` for tables in the calculation directory. The default
+`solpath=..` looks in the parent directory. Use the same
+`density_interpolation` in `adapt` and `nrginit++`.
+For each channel after the first, append its one-based number to all
+three input names. Channel two uses `Delta.dat2`, `FSOL.dat2`, and
+`FSOLNEG.dat2`. Each channel is discretized from its own inputs.
+
+The hybridization amplitude is $\sqrt{\theta/\pi}$ with
+$\theta$ the integrated tabulated density. For ungapped bands, the
+representative-energy coefficient at `xmax-1` (default `xmax=30`)
+sets the tail of the logarithmic mesh. A representative can fall on either
+side of zero and carries the weight integrated over its original shell.
+For `hardgap=true` with
+nonzero `boundary`, use the fixed-mesh integral preparation and tables
+that cover every representative energy. The hybridization weight
+then uses the retained star above the gap. See
+[bounded hard gaps](#bounded-hard-gaps).
+
+### Manual scalar chains
+
+In QS and QSZ, select `band=manual` with `tri=manual` to import real
+Wilson coefficients from the calculation directory. For a single set,
+supply `xi.dat`, `zeta.dat`, and `theta.dat`. For multiple sets, number
+each file starting at one, as in `xi1.dat`. In polarized QSZ, list all
+spin-up channels before all spin-down channels.
+
+The initializer reads the hopping and onsite coefficients from site zero
+through `Nmax` and multiplies them by `bandrescale`. The onsite energy
+at site zero contributes to the seed Hamiltonian. `theta` is the
+nonnegative weight for the impurity hopping. A negative `Gamma` uses
+the tabulated weight directly, and a nonnegative `Gamma` multiplies it.
+
+For SPU1 and SPSU2, `band=manual` with `tri=manual_nambu_new` also reads
+`scdelta.dat` and `sckappa.dat` for onsite and intersite pairing.
+Supply both through `Nmax`, using the same numbering and units as `xi`
+and `zeta`. The initializer includes pairing on all retained sites and
+bonds in the seed Hamiltonian.
+Use `options=COMPLEX` and two columns for complex hopping or pairing
+coefficients. The columns give the real and imaginary parts on each site.
+
+For two-channel QS and QSZ, `tri=manual` can also import channel mixing.
+Set `rungs=true` and supply numbered `xiR` hopping and `zetaR` onsite
+tables. With `polarized=true` in QSZ, give both spin-up sets before the
+spin-down sets. Use `band=flat` for the flat-band hybridization weight
+or `band=manual` to import the weight from the `theta` tables.
+
+### Yoshida DMFT bands
+
+Set `band=dmft` and `discretization=Yoshida` or `C` for a real hybridization
+specified by a scalar Wolfram Language expression in `[dmft] gamma`.
+Native support covers QS, QSZ, SPSU2, SPU1, U1, NONE, P, PP, QSZ4,
+and SPZ4 in builds that include the selected symmetry.
+
+`eps` is the band energy in units of `bandrescale`, in the interval
+$[-1,1]$. `ch` numbers coefficient sets starting at one. With
+`polarized=true`, all spin-up channels precede the spin-down channels.
+The following parameters give the two spin components of a one-channel
+SIAM different densities.
+
+```ini
+[dmft]
+gamma=If[ch==1, 1+0.7 eps, 1-0.5 eps]
+
+[param]
+symtype=QSZ
+polarized=true
+band=dmft
+discretization=Yoshida
+Nmax=8
+```
+
+The hybridization must be finite and nonnegative. `nrginit++`
+numerically integrates its weight and energy moments on each logarithmic
+shell. Yoshida uses the weighted arithmetic mean of the shell energy,
+and Campo–Oliveira (`C`) uses the weighted harmonic mean. Empty shells
+have zero amplitude and use the shell midpoint. The initializer normalizes the retained
+weights and checks their sum against the integrated band weight, using
+`[dmft] discchecksum` with a default of `1e-10`. Increasing `mMAX`
+retains more shells near zero. The same star supplies full and deferred
+chains.
+
+The local hopping to each band is
+$\sqrt{A_\Lambda\,\mathrm{bandrescale}\,\Gamma\,\theta_{\rm ch}/\pi}$,
+where $\theta_{\rm ch}$ is the integral of `gamma` over the normalized
+band. A negative `Gamma` selects a unit multiplier for $\theta_{\rm ch}$.
+`thetaCh[ch]` gives the integrated band weight in a local model.
+Native integration uses machine arithmetic.
+Select `band=cosine` with `discretization=Yoshida` or `Z` for the legacy
+semicircular hybridization. It has $\gamma(\epsilon)=\sqrt{1-\epsilon^2}$
+on the normalized band and integrated weight $\pi/2$. For Z, the
+initializer integrates the logarithmic shell weights and obtains the
+representative energies from the integrated discretization equation.
+The pole equation uses the legacy $10^{-5}$ band-edge regularizer.
+
+### Models and local operators
+
+For direct seed generation, `U`, `delta`, and `Gamma` can be real
+expressions prefixed with `!`. For example, `delta=!1/10` sets the
+impurity level shift to one tenth. These values follow the same
+`[extra]` precedence as numeric literals.
+
+A direct QS seed can also use the legacy `spinless=true` projection.
+The initializer retains the fully spin-up highest weights and labels
+their sectors by the electron count and spin multiplicity. The solver
+then runs the QS iteration.
+
+Set `Nmax=0` and `Ninit=0` to generate the site-zero seed with no further
+Wilson iterations. The file still includes the site-zero coefficient tables.
+The iterative solver uses a positive chain length.
+
+A local model can set `MAKEPHONON=1` and construct a truncated oscillator
+with `phononnumber[nph]`, `phononplus[nph]`, and `phononminus[nph]`.
+Read `nph` from `options=Nph=5` with `ToExpression[optionvalue["Nph"]]`.
+`phononx[nph]` is the sum of the raising and lowering operators. The
+oscillator preserves the fermionic sector labels.
+
+For two independent oscillators, set `MAKEPHONON=2` and supply both
+occupation cutoffs. The two-argument forms such as
+`phononnumber[2, {nph1, nph2}]` act on the specified mode, numbered from one.
+Use `options=Nph1=1 Nph2=2` to provide separate cutoffs to the local model.
+
+To instantiate an archived real, single-channel SPSU2 template, specify
+`band=flat` with a real `bcsgap` and run `instantiate --template-dir DIR`
+with the saved `data.in` and recipes in `DIR`.
+
+For a local one-mode SPSU2 Anderson–Holstein model, use
+`options=GENERATE_TEMPLATE Nph=value` to write a new symbolic bundle.
+Set `band=flat` and `bcsgap` and keep the phonon cutoff fixed when changing
+`omega`, `g`, the pairing gap, or the impurity parameters with `instantiate`.
+
+Local SPU1 models can append a finite Floquet mode coordinate with
+`floquet=true` and an `Ncut` option. The model declares `MAKEFLOQUET=1`
+and exports the mode number operator `m`. See [Floquet model construction](floquet-nrginit.md).
+
+`model=CLEAN` prepares one conduction channel with zero impurity orbitals.
+`model=ZERO` prepares two such channels. Set `variant=COUPLED` to add
+$t$ times the hopping operator between their site-zero orbitals. The
+initializer reads `t` from `[extra]` or `[param]` with a default of zero.
+`model=ZERO3CH` supplies three independent conduction channels for
+symmetries that support three channels.
+A local QS model can use `def4ch[0]; H = H0;` for four independent
+conduction channels at `Ninit=0`.
+`model=ONE` with `variant=SIAM` couples one Anderson impurity orbital to
+both channels. With QSZ, SPU1, ISOSZ, their LR variants, SU2, U1, NONE, P,
+QSZ4, or SPZ4, `variant=SIAMFIELD` adds the local field `[extra] B`
+to that model.
+For `model=SIAM`, the archived `variant=MAGFIELD` inputs also work in
+QS and SPSU2 with `[extra] B=0`.
+
+`model=SIDE` hybridizes `d[]` with one conduction channel and couples
+the second dot `a[]` to `d[]` by hopping `t`. Both dots use the same
+`U` and `delta`. Use `variant=MAGFIELD` to apply the longitudinal
+field `[extra] B` to both dots with a compatible symmetry such as QSZ.
+In QS and QSZ, `ops=n_d n_a SaSd` gives the two occupations and
+the interdot spin correlation.
+
+`model=SIAM` with `variant=MAJORANAUPDO` adds anomalous hopping
+between `f[0]` and `d[]`. The `[extra]` factors `majdeltaup` and
+`majdeltado` scale the equal-spin terms, and `anodelta` scales the
+opposite-spin terms. Use `symtype=P` for general real couplings.
+Local models can also use `anomaloushop[f[0], d[]]` and SNEG
+fermion expressions such as `f[CR, 0, UP]` and `d[AN, DO]`.
+
+`model=SU4` hybridizes `d[]` and `a[]` with separate Wilson channels
+and uses the charging term $U(n_d+n_a-\varphi)^2/2$. Set `phi` for
+$\varphi$ and use `B` and `Borb` for the spin and orbital fields.
+In QSZ, `Ppar` and `Pperp` measure parallel and antiparallel spin
+occupations of the two singly occupied dots. `Sz` and `Sxy` give the
+longitudinal and transverse parts of `SaSd`.
+
+`model=SL3` couples the spinless orbitals `d[]`, `a[]`, and `b[]`
+to Wilson channels 0, 1, and 2, respectively. Their levels and
+hybridization widths use `eps1` through `eps3` and `Gamma1` through
+`Gamma3` in `[extra]`. The repulsion `V` multiplies each pair of dot
+occupations. Use `symtype=SL3` to conserve each channel's charge.
+
+Use `variant=KONDO` with `model=SIAM`, `ONE`, or `3CH1` for a singly
+occupied impurity coupled by spin exchange to one, two, or three
+channels. Set `Jkondo` in `[extra]` for the one-channel model and
+`Jkondo1`, `Jkondo2`, and, for `3CH1`, `Jkondo3` for the other models.
+Use `Ninit=0` for `ONE` and `3CH1`. The exchange uses the Yoshida
+correction factor for `discretization=Y`. For `ISOLR`, set equal
+couplings in `ONE`. Use `substeps=true` for interleaved iteration with
+a symmetry such as `QS`. The archived `ONE` inputs also use `JKONDONEW`.
+
+`model=ONE` with `variant=SDS` prepares the superconducting junction
+from the archived current tests. Use an unpolarized flat band and a
+pairing symmetry such as `SPSU2`. Set the phase `phi` in `[extra]` and
+request `ops=jc2` for the current. The two hybridizations are weighted
+by $\cos(\varphi/4)$ and $\sin(\varphi/4)$. The second channel's gap
+changes sign from Wilson site one onward.
+[Superconducting junctions](howto-superconducting.md#archived-sds-junction)
+
+For SPU1, SPSU2, their LR variants, SPZ4, P, PP, or NONE, set
+`bcsgap` in `[param]` for all channels
+or specify `bcsgap1`, ..., `bcsgapK` for all K coefficient sets,
+ordered as the normal-chain tables. Omitting these settings gives zero
+pairing. `bandrescale` multiplies each pairing coefficient. This term
+appears in `H0` on all retained Wilson sites and is written through
+`Nmax` for either full or deferred normal-chain reconstruction.
+`coefdelta[ch,i]` gives the physical pairing coefficient in a local
+superconducting model. In a polarized SPU1, SPZ4, P, PP, or NONE
+flat band with `tri=old` or `rkpw`, `globalh` shifts every spin-up onsite energy by
+`bandrescale * globalh / 2` and every spin-down onsite energy by its negative.
+
+Set `substeps=true` to add one channel at a time in the solver. Use
+`Ninit=0` for direct seed generation with interleaved iteration. `Nmax`
+still gives the last Wilson site in each channel. Direct generation
+accepts `options=PARAMPRE` and resolves the parameters before building
+the numerical Hamiltonian.
+
+To supply a local Wolfram Language model, set `model=custom.m` and
+assign the Hamiltonian to `H`. This example starts from the default
+Anderson Hamiltonian and adds $n_d/3$.
+
+```mathematica
+def1ch[1];
+H = H0 + H1 + Hc + (1/3) number[d[]];
+```
+
+Assign `BASISRULE = "projector1[d[]]"` to restrict the seed to one
+electron on the indicated spinful impurity orbital. The restriction
+applies to the Hamiltonian and all operator matrices. In a reflected
+seed, the selected orbital must be fixed by the reflection.
+
+The subset supports numeric arithmetic, quoted strings, and immediate
+assignments to symbols. Function definitions accept literal arguments
+and named blanks such as `n_Integer`. Delayed definitions also accept
+numeric conditions. `If` evaluates the selected branch of a Boolean
+condition. Use `!` to negate a condition, `&&` and `||` to combine conditions
+with short-circuit evaluation, and `===` for strict equality.
+`MyAssert[expr]` requires `expr` to evaluate to `True`. A pure function written `expr &`
+uses `#` or `#1` for its first argument and `#2`, `#3`, and so on for
+later arguments. Use `Function[{x, y}, expr]` to name the arguments.
+`Sum` evaluates finite iterators over exact integer ranges or explicit lists.
+`Module[{locals}, expr]` provides scoped variables. The forms `f @ x`
+and `x // f` apply `f` to one argument. Use `x ~ f ~ y` for two arguments.
+`param[name, section]` reads a string from `[param]` or `[extra]`.
+`paramexists[name, section]` checks whether that section contains the key.
+`MyError[message]` stops generation and reports the message.
+`Print2` prints diagnostics, and `MyVPrint[level, message]` prints
+when `mmadebug` is at least `level`.
+Use `ToExpression` to evaluate a string in the supported subset.
+Use semicolons to separate expressions.
+
+A local model defaults to one channel and one impurity orbital. Use
+`def1ch[n]`, `def2ch[n]`, or `def3ch[n]` to declare the channel and
+impurity counts before using orbitals. The argument `n` selects zero,
+one, or two impurity orbitals. Their names are `d[]` and `a[]`.
+`f[ch]` selects Wilson site zero and `f[ch,i]` selects site `i`. The orbital
+channel index `ch` starts at zero. The declarations set `H0` to the band
+Hamiltonian through `Ninit`. Coefficient functions `coefxi[ch,i]`,
+`coefzeta[ch,i]`, and `thetaCh[ch]` number their sets from one.
+With `polarized=true`, the spin-up sets precede the spin-down sets.
+The channels share the flat-band Wilson coefficients. A spinful seed can
+contain up to four orbitals, counting the impurity orbitals and all
+retained Wilson sites. A spinful seed with three channels can include
+one impurity at `Ninit=0`. Spinless models can use `b[]` as a third
+impurity and include up to eight orbitals.
+
+For an isospin-symmetric model, `nnop[d[]] = -1` assigns the impurity
+the opposite phase to site zero of the first Wilson channel. The
+isospin phase is $(-1)^n$ for the assigned integer $n$. An impurity
+hopping to a Wilson orbital needs the opposite phase. The Wilson
+site phases follow their site indices, with the ISO2 shift in channel 1.
+
+For a two-channel LR seed, a model can assign `lrchain` to a list
+of all retained orbitals. Reflection reverses the order of the list.
+For example, `lrchain = {f[0], d[], f[1]}` exchanges the channel ends
+and fixes the central impurity. Each Wilson orbital must reflect to the
+same site index in the other channel. If `lrchain` is omitted, the
+initializer places the impurity orbitals between the two Wilson chains.
+Keep `lrextrarule={}` for reflection of the orbitals alone.
+The `nnop` phases agree on reflected orbitals for ISOLR and ISOSZLR
+and have opposite signs for ISO2LR.
+
+In a DBL model, the two halves of an explicit `lrchain` supply
+the orbital groups for channel 0 and channel 1. Each half includes
+its own Wilson sites. With the default grouping, `d[]` belongs to
+channel 0 and `a[]` belongs to channel 1. The Hamiltonian must preserve
+the charge of each group for DBLQSZ or the staggered isospin of each
+group for DBLSU2 and DBLISOSZ.
+
+An `SL3` model uses three orbital groups. By default, `d[]`, `a[]`,
+and `b[]` belong to channels 0, 1, and 2, respectively. If the model
+assigns `lrchain`, its three equal-sized groups each include the
+retained Wilson sites of their channel.
+
+`number`, `hubbard`, `hop`, `nc`, `komutator`, `pow`, `spinspin`, and
+`projector0` through `projector2` build operators.
+`number[orbital, UP]` and `number[orbital, DO]` select a single spin.
+The same optional spin argument selects a single spin in `hop[a,b]`.
+`U`, `Gamma`, and `delta` are available as numeric model parameters.
+The local pairing operators are `isospinplus[orbital]` for pair creation
+and `2 isospinx[orbital]` for the sum of pair creation and annihilation.
+The model layer expands operator sums and products during evaluation.
+It accepts `Expand[expr]` for these expressions and `snegrealconstants`
+declarations for real parameters.
+
+Numeric entries in `[extra]` also produce `name -> value` rules in the
+list `params` and bind `extraname` to the same value. A leading `!`
+evaluates a numeric Wolfram expression, as in `phi=!Pi/4`. A model can append
+symbol rules using `Join[params, {...}]`. The initializer applies the
+resulting list to `H` before diagonalization. Use `expr /. rules` to
+apply such rules within a model. Delayed replacements `pattern :> expr`
+also match symbolic calls with literal arguments and named blanks.
+Use explicit orbital labels when constructing nonzero fermion operators.
+`thetaCh[ch]` is the normalized flat-band
+weight of two or the integrated weight for `asymode` and `dmft`. For `Y`,
+`gammaA` is the Yoshida hybridization correction
+$A_\Lambda=\frac{\Lambda+1}{2(\Lambda-1)}\log\Lambda$. For `C` and `Z`,
+`gammaA` is one. The single-orbital regression uses these bindings for
+the impurity level, interaction, and hybridization.
+[`test42_model_1orb` model](https://github.com/rokzitko/nrgljubljana/blob/master/test/c%2B%2B/test42_model_1orb/model.m)
+
+The build-tree executable is `build/nrginit++/nrginit++`.
+
+### Native orbital-projection models
+
+Declare the channel count with `def3ch`. Wilson orbitals `f[1]`, `f[0]`,
+and `f[-1]` carry orbital charges `+1`, `0`, and `-1`, respectively.
+The coefficient functions number the corresponding sets from one.
+For example, a local `QSTZ` Anderson model with an impurity of charge zero
+can use the middle Wilson channel.
+
+```mathematica
+def3ch[1];
+qstzImpurityCharges = {d[] -> 0};
+H = H0 + H1 + gammaPolCh[2] hop[f[0], d[]];
+```
+
+For `QSZTZ`, use the name `qsztzImpurityCharges`. The Hamiltonian may
+then include a local `spinz[d[]]` term. Declare an empty charge list with
+`def3ch[0]` for a bath-only model. Use `impuritybasis = {d[index]}` to
+retain a single indexed impurity and use the same `d[index]` in the
+charge rule and the Hamiltonian.
+
+The original flat-band regression models can retain their delayed
+replacement on `H0`. The flat band contributes zero to `H0` at
+`Ninit=0`. Request `A_d` for `d[]` or register a named doublet for an
+indexed impurity with `mtTzDoubletOp[name, d[index]]` in
+`modeloperators.m`. The impurity charge for a doublet must be
+`-1`, `0`, or `1`. For `QSZTZ`, use the `-u` or `-d` suffix
+in `specd` to select the spin component.
+
+For a custom doublet, `mtDoubletOp[name, callback]` evaluates the
+callback with `(CR, deltaTz, spin)`, where `spin` is `UP` or `DO`.
+The following QSZTZ example selects creation of a spin-up electron
+in the central Wilson orbital.
+
+```mathematica
+mtDoubletOp["A0", If[#2 == 0 && #3 == UP, f[#1, 0, UP], 0]&]
+```
+
+In such expressions, `f[CR, tz, spin]`, `d[CR, spin]`, and
+`d[CR, index, spin]` create fermions. Use `AN` for annihilation.
+For transverse spin dynamics in QSZTZ, declare the physical spin ladders
+with `mtQSZTZLadderOps`. QSTZ models use `sigma_d` or `sigma_f` for
+the standard local spin-triplet spectra.
+[Transverse spin operators](#transverse-spin-operators)
+
+### Native QST and QJ baths
+
+The three Wilson orbitals are `f[1]`, `f[0]`, and `f[-1]`, ordered by
+descending orbital projection. For a local bath-only model, use
+
+```mathematica
+def3ch[0];
+H = H0;
+```
+
+In `QST`, the seed conserves charge, SU(2) spin, and SU(2) orbital
+momentum. Use `ops=orbsigma_F` and `specot=orbsigma_F-orbsigma_F` for
+the bath orbital-moment spectrum. A model can supply its own
+`orbmomentz[F]`, `orbmomentplus[F]`, and `orbmomentminus[F]` components.
+To use a different argument and operator name, declare
+`mtOrbTripletOp[name, orbital]` in `modeloperators.m` with the corresponding
+component definitions. The initializer evaluates observable declarations
+in the model's Wolfram Language context.
+
+In `QJ`, the seed conserves charge and total angular momentum
+$J=L+S$. A tensor component `fj[CR, j, m]` creates a bath electron
+with total angular momentum `j` and projection `m`. For example,
+declare a quadruplet in `modeloperators.m` and set
+`ops=A_q` and `specq=A_q-A_q`.
+
+```mathematica
+mtOp["A_q", Function[{creation, projection}, fj[creation, 3/2, projection]], "q",
+     (ireducTableQJ[ReleaseHold[#], 3/2]&)]
+```
+
+Use the `"d"` tag and rank `1/2` for a total-angular-momentum doublet.
+
+### Native spin and orbital impurity states
+
+`model=KONDO` selects a built-in single-channel spin impurity at
+`Ninit=0`. Set `spin` and `Jkondo` in `[extra]`. Supply `B` for the
+default longitudinal field, `B`, `anD`, and `anE` for
+`variant=ANISONEW`, or `Bx`, `By`, and `Bz` for `variant=FIELDXYZ`.
+Use zero for field or anisotropy components you omit from the Hamiltonian.
+`model=KONDO2CH` couples the same impurity to two channels with
+`Jkondo1` and `Jkondo2` in `[extra]`. It accepts the default
+longitudinal field and `ANISONEW` variants. In both models the exchange
+uses the Yoshida correction factor for `discretization=Y`.
+[Magnetic anisotropy](howto-anisotropy.md)
+
+`model=ONEKONDO2CH` couples `spin1` to two bath channels at `Ninit=0`.
+`variant=FULL` uses exchange couplings `Jkondo1` and `Jkondo1ch2`, a
+field in the $xz$ plane, and separate squared-spin terms along the three
+axes. `variant=FULLBY` adds the $y$ component of the field. Set
+`options=COMPLEX` for a nonzero $y$ field. Use equal exchanges in both
+channels for `SPU1LR` reflection symmetry.
+[Initializer parameters](parameter-reference.md#model-and-initialization)
+
+`model=TWOKONDO` couples two neutral spins to one bath channel at
+`Ninit=0`. Set `spin1`, `spin2`, `Jkondo1`, `Jkondo2`, and `B` in `[extra]`.
+`model=TWOKONDO2CH` with `variant=FULL` adds exchange to the second bath,
+direct exchange between the impurities, and separate field and anisotropy
+couplings. Use a symmetry without channel reflection for this variant,
+such as `SU2` for bath isospin. The bath exchange uses the Yoshida
+correction factor for `discretization=Y`.
+[Two-impurity parameters](parameter-reference.md#model-and-initialization)
+
+Use a local model with `Ninit=0` and a flat unpolarized band to add
+neutral impurity states. Declare zero fermionic impurities with
+`def1ch[0]`, `def2ch[0]`, or `def3ch[0]` for one, two, or three channels.
+Set `MAKESPINKET` and `MAKEORBKET` to exact integer or half-integer angular
+momenta between `0` and `2` for the local spin and orbital factors. QST
+uses integer orbital momentum. For two impurity spins, use
+`MAKESPINKET = {spin1, spin2}` in a spin-projection or spin-independent
+symmetry. Both spins contribute to any conserved spin projection.
+
+Use the SNEG operators `spinketbraX`, `spinketbraY`, `spinketbraZ`,
+`spinketbraP`, `spinketbraM`, and `spinketbraI` to build the local
+spin matrices. A position of `{1,0}` selects the first factor, and
+`{0,1}` selects the orbital or second spin factor. Combine these with
+bath operators using `nc` and take the adjoint with `conj`.
+The `spinmatrixX`, `spinmatrixY`, and `spinmatrixZ`
+matrices work with `VMV` to construct the bath orbital moment from
+vectors of creation and annihilation operators.
+
+QS, QSLR, SPSU2, and SPSU2LR couple the impurity spin to the bath spin
+and keep the orbital states within each total-spin sector. QST couples
+both impurity angular momenta to the corresponding bath multiplets.
+Use `ops=S` for the reduced impurity spin triplet in these symmetries.
+
+QSZ, SPU1, ISOSZ, their LR variants, DBLISOSZ, and DBLQSZ add the
+impurity spin projection to the bath spin projection. Under DBLSU2,
+SU2, U1, NONE, P, and PP, the spin states contribute to each sector's
+dimension. Use `ops=SZ` for the impurity's longitudinal spin component
+in the symmetries listed under [Native observables](#native-qs-observables).
+Archived SPU1LR and total-spin fixtures accept requests for `SZ` and
+`SZ2` as compatibility settings. The archived SPU1LR `ONEKONDO2CH`
+fixture also accepts its indexed spin component requests in this way.
+
+QSZ4 and SPZ4 add the impurity spin projection to the bath projection
+modulo four. Use `spect=SX-SX` for the transverse spin response.
+The operators `SX`, `SY`, `SP`, and `SM` connect sectors separated
+by two units in the spin label.
+
+In the LR variants the neutral impurity is even under channel
+reflection. Use `isLR[]` to select reflection-specific model declarations.
+The `legacy_qst_benchmark1` and `legacy_spsu2-3ch-*` fixtures provide
+three-channel exchange models.
+
+Local anisotropy terms can use products such as `pow[spinketbraZ[2], 2]`
+and `nc[spinketbraX[1], spinketbraZ[1]]`. The evaluator accepts
+`Simplify` on these numerical operator expressions. Request
+`options=COMPLEX` for `SY` or `SYtot`. For an example with global `SXtot`,
+`SYtot`, and `SZtot`, see the `legacy_su2_aniso3` fixture's
+`modeloperators.m`.
+
+The Kondo composite fermion uses the commutator of the unit exchange
+$\mathbf{S}\cdot\mathbf{s}_0$ with the creation operator at site zero.
+Use `O_f` in QSZ or ISOSZ. The ISOSZ operator combines two spin
+projections with particle and hole components. In SU2 use the
+isospin doublets `O_f_u` and `O_f_d`.
+For two impurity spins in SU2, `O_fS1_u` and `O_fS1_d` use the exchange
+of the first spin with bath channel zero. Use `S1Z`, `S1Z2`, `S2Z`, and
+`S2Z2` for the separate longitudinal components and their squares, and
+`S1S2` for the spin scalar product.
+
+### Complex seeds
+
+Use `options=COMPLEX` with direct `data` generation. A gap expression
+such as `bcsgap=!0.1+0.1I` sets the coefficient of pair creation.
+Its complex conjugate multiplies pair annihilation. Each coefficient
+set can supply its own gap, and reflected channels use equal gaps for
+the left–right symmetries. The normal Wilson chain can be full or
+deferred.
+
+`model=SIAM` with `variant=MAGFIELDXYZ` adds the local field
+$B_x S_x + B_y S_y + B_z S_z$ on `d[]`. Set `Bx`, `By`, and `Bz` in
+`[extra]`. With U1 or SU2, `ops=SXd SYd SZd` measures the three
+components. `By` and `SYd` use complex matrix elements.
+
+A local model can use `hopphi[a,b,phi]` to multiply the hopping
+from `b` to `a` by $e^{i\phi}$ and the reverse hopping by
+$e^{-i\phi}$. The form `hopphi[a,b,spin,phi]` selects one spin.
+The evaluator supports `I`, `Complex[re,im]`, `Exp`, `Sin`, `Cos`, and `Conjugate`.
+For a flat band, the legacy symbols `gammaPolch1` through
+`gammaPolch3` use the corresponding numeric `Gamma1` through
+`Gamma3` entries in `[extra]`.
+
+The initializer accepts `COMPLEX` with `SCHUR` in legacy phase-model
+inputs and `MPVCSLOW` in legacy operator inputs. Its complex Hermitian
+diagonalization uses LAPACK.
+
+### Native observables { #native-qs-observables }
+
+Select observables by name in the whitespace-separated `ops` list.
+The same Wolfram Language definitions supply the operators for direct
+initialization and template generation.
+For a name outside the standard list, place a declaration in
+`modeloperators.m` in the calculation directory. For example, the
+three-channel QSZ regression defines `SZdz` with
+`mtSingletOp["SZdz", spinz[d[]]]`. Local definitions can use the native
+operator primitives and orbital names.
+
+| Tensor rank | Names |
+| --- | --- |
+| Singlet | `I`, `n_d`, `n_d^2`, `n_d_ud`, `q_d`, `q_d^2`, `n_f`, `n_f^2`, `q_f`, `q_f^2`, `flm`, `P0`, `P1`, `P2`, `hop0`, `hop0-n_d`, `SdSd`, `SdSf`, `n_dn_f`, `q_dq_f`, `ntot`, `ntot^2`, `s^2` |
+| `ONE/SDS` current singlet | `jc2` |
+| Hamiltonian parts in direct seeds | `Himp`, `Hhyb`, `Hpot` |
+| Doublet | `A_d`, `A_f` |
+| Composite doublet | `B_d` in QS and other single-fermion-block symmetries with an impurity doublet |
+| SPU1 anomalous doublet with positive coefficients for both spin components | `AC_d` |
+| Two reflected impurities doublet | `A_lr` |
+| QS and SPSU2 triplet | `sigma_d`, `sigma_f` |
+| QSLR and SPSU2LR triplet on a central impurity | `sigma_d` |
+| QS, QSLR, SPSU2, SPSU2LR, and QST triplet on a spin ket | `S` |
+| QSZ, QSZLR, SPU1, ISOSZ, ISOSZLR, DBLISOSZ, DBLQSZ, DBLSU2, SU2, U1, NONE, P, and PP spin ket singlets | `SX`, `SY`, `SZ`, `SX2`, `SY2`, `SZ2` |
+| QSZ4 and SPZ4 spin ket singlets | `SZ`, `SZ2`, `SX2`, `SY2` |
+| QSZ4 and SPZ4 spin ket triplets | `SX`, `SY`, `SP`, `SM` |
+| QSZ and ISOSZ spin ket composite fermion | `O_f` |
+| ISO projected `SIAM` Kondo composite doublet | `O_fxx` |
+| SU2 spin ket composite isospin doublets | `O_f_u`, `O_f_d` |
+| `ONEKONDO2CH` spin components in compatible sectors | `S1X`, `S1Y`, `S1Z`, `S1X2`, `S1Y2`, `S1Z2` |
+| Two-spin ket singlets | `S1Z`, `S1Z2`, `S2Z`, `S2Z2`, `S1S2` |
+| Two-spin SU2 composite isospin doublets | `O_fS1_u`, `O_fS1_d` |
+| Pairing singlet | `pair_f`, `pairing_f`, `pair_d`, `Ix_f`, `Ix_f^2`, `Iy_f^2`, `Iz_f`, `Iz_f^2`, `Ix_d`, `Ix_d^2`, `Iy_d^2`, `Iz_d`, `Iz_d^2`, `Ixy_d^2`, `Ix_f1` |
+| Complex pairing singlet | `Iy_f`, `Iy_d`, `Iy_f1` |
+| SPU1, SPSU2, SPZ4, and pairing LR doublet | `Ac_d`, `Ac_f`, `Ac_f1` |
+| U1, NONE, P, SU2, and DBLSU2 doublet | `A_d_u`, `A_d_d`, `A_f_u`, `A_f_d`, `A_f1_u`, `A_f1_d` |
+| NONE and P doublet | `A_d_0`, `A_d_1`, `A_d_2`, `A_d_3` |
+| NONE singlet | `sA_d_u`, `sA_d_d`, `sAc_d_u`, `sAc_d_d` |
+| QSZ, QSZ4, U1, SU2, DBLSU2, DBLISOSZ, and DBLQSZ global operator | `SZtot` |
+| QS, SPU1, and SPSU2 global charge operators | `Qtot`, `Q1`, `Q2` on available channels |
+| SL and SL3 global operators | `Qtot`, `N1`, `N2`, `N3` on available channels |
+| SL global operator with two or more channels | `Qdiff` |
+
+For direct seeds, a local model can assign `Himp`, `Hhyb`, and `Hpot` to
+specify the exported Hamiltonian parts. The initializer substitutes
+`[extra]` parameters into each part. `ValueQ[symbol]` tests whether a
+symbol has a bound value.
+Define the pure function `selfopd` to export the composite doublet
+`self_d` from a local model. Its arguments are the creation or
+annihilation flag and spin component. `Chop[operator]` removes small
+approximate coefficients, with a default tolerance of `1e-10`.
+Local models can form commutators with `komutator[a, b]` and
+anticommutators with `antikomutator[a, b]`. In `modeloperators.m`,
+`mtDoubletOp[name, orbital, index]` or `mtDoubletOp[name, callback, index]`
+accepts an integer sublattice index for the isospin components.
+Local models can also use `number[d]` and `number[a]` for total impurity
+occupations. For two dots in SPU1, `selfopd`, `selfopcd`, `selfopa`, and
+`selfopca` supply the normal and anomalous self-energy doublets.
+
+`A_d` and `A_f` are fermion creation operators for the impurity and
+Wilson site zero. In the isospin symmetries these tensors include the
+staggered annihilation components. `B_d` is the composite impurity
+fermion for the particle-hole-symmetric self-energy. Its creation
+component for spin $\sigma$ is $d^\dagger_\sigma(n_{\bar\sigma}-1/2)$.
+`O_fxx` is the ISO doublet of commutators of the unit Kondo exchange
+with the Wilson site-zero fermion components.
+The `sigma_d` and `sigma_f` blocks contain the reduced
+spin operators on those orbitals. Models with `a[]` additionally provide
+`n_a`, `n_a^2`, and the spin correlation `SaSd` as singlets. The
+totals `ntot`, `ntot^2`, and `s^2` include all impurity orbitals.
+The interdot charge correlation `q_aq_d` measures $(n_a-1)(n_d-1)$.
+
+A local QS or ISO2 model can declare a doublet in `modeloperators.m`
+using `mtDoubletOp[name, callback, nn]`. The callback receives the
+SNEG creation or annihilation flag and the spin component. The
+integer `nn` sets the alternating isospin phase in ISO2.
+
+For a two-channel LR calculation, use `A_d` on a central impurity
+or `A_lr` for the even combination $(d^\dagger+a^\dagger)/\sqrt{2}$
+of two reflected impurity orbitals. In the isospin variants the
+annihilation components carry the orbital phases from `nnop`.
+Local singlets use the part of the operator within each parity sector.
+
+Models with at least two channels add `A_f1`, `n_f1`, `n_f1^2`, `q_f1`, and
+`q_f1^2` for site zero of the second channel. The interchannel
+observables are `hop_f_f1`, `q_f*q_f1`, and `q_f^2*q_f1^2`.
+Three-channel models add `n_f2`, `n_f2^2`, `q_f2`, and
+`q_f2^2` on the third channel, plus `q_f012` for the total occupation
+of the three site-zero orbitals minus three. Symmetries with one
+fermion block per channel also provide the third-channel doublet
+`A_f2`. `n_b` is available on a third impurity orbital.
+`A_f_i1` denotes the doublet on site one of channel zero when that
+site is retained in the seed.
+
+In QS, SPU1, and SPSU2, `Qtot` sums the charge relative to half filling
+over the retained Wilson and impurity orbitals. `Q1` and `Q2` count the
+electrons in the retained Wilson sites of channels 0 and 1. Use
+`substeps=false` for the global correlations.
+SPU1 and SPSU2 also expose `Iztot`, `Ixtot`, `Iptot`, and `Imtot`.
+`Iztot` equals `Qtot/2`. The transverse components use the alternating
+sign from `nnop` on each retained orbital. Local isospin operators such
+as `isospinx[site, nn]` accept the same explicit site index.
+
+For `SL` and `SL3`, `Qtot` sums $n-1$ over the retained Wilson and
+impurity orbitals. `N1`, `N2`, and `N3` sum $n-1$ over the retained Wilson
+sites of channels 0, 1, and 2, respectively. `Qdiff` uses `N2 - N1`.
+The solver adds the contributions of each subsequent Wilson site to
+these seed values.
+
+QSZ, SPU1, ISOSZ, their LR variants, U1, NONE, P, PP, QSZ4, SPZ4, SU2, and the DBL types add
+`SZd`, `SZ2d`, `SZf0`, `SZ2f0`, and the single-occupancy projectors
+`Pu` and `Pd` on their available orbitals. `SZf` is an alias for `SZf0`, the spin projection
+at site zero of the first Wilson channel. The spin occupations are `n_d_up` and
+`n_d_down`, with aliases `n_d_u` and `n_d_d`. The corresponding squares
+are `n_d_up^2` and `n_d_down^2`. For totals over the impurity orbitals,
+use `ntotUP`, `ntotDO`, `ntotUP^2`, and `ntotDO^2`.
+In QSZ, SPU1, ISOSZ, their LR variants, QSZ4, SPZ4, DBLQSZ, and DBLISOSZ, select spin-up and spin-down
+spectra by appending `-u` or `-d` to the operator pair in `specd`.
+For U1, NONE, P, SU2, and DBLSU2 use the spin-specific operator names. The
+transverse operators `SXd`, `SPd`, and `SMd` use `s` blocks for
+U1, NONE, P, SU2, and DBLSU2 and `t` blocks for QSZ4 and SPZ4.
+`SZtot` starts with the spin projection summed over the retained
+Wilson and impurity orbitals. The solver adds each new Wilson site.
+
+### Reusable QS Anderson templates
+
+For the built-in `model=SIAM`, set `symtype=QS`, `Ninit=0`, and
+`options=GENERATE_TEMPLATE` in `[param]`. Leave `substeps=false`.
+Use an omitted `variant` for `delta` or `variant=EPS` for `eps`.
+Use `tri=old` or `tri=rkpw` for a flat band, or `band=manual` and
+`tri=manual` for [imported scalar tables](#manual-scalar-chains).
+
+```sh
+nrginit++
+instantiate --template-dir .
+nrg
+```
+
+`nrginit++` writes `data.in`, the Hamiltonian recipe for each seed sector,
+and companions for the selected `ops`. `instantiate` evaluates the
+recipes, diagonalizes the seed, and generates the full chain in `data`.
+The build-tree executable for this step is `build/tools/instantiate`.
+In manual mode, `instantiate` reads the coefficient tables beside `param`.
+The bundle binds the scaled site-zero onsite energy and uses the table's
+weight for the hybridization. Use a freshly generated bundle for a chain
+with nonzero site-zero onsite energy.
+
+Update `U`, the level parameter, `Gamma`, or the Wilson-chain settings in `param`
+and rerun `instantiate` to reuse the bundle. This also applies when
+changing `discretization`, `z`, `Lambda`, `bandrescale`, or the chain
+length. Generate a new bundle when changing the variant or observable list.
+
 ## Why It Exists
 
-The C++ executable does not build the model Hamiltonian from symbolic expressions. Instead, that work is done before the iterative run starts.
+The C++ solver reads the initial eigensystem and operator matrices from
+`data` before starting the iterative run.
 
 The initialization layer is responsible for:
 
@@ -126,9 +889,10 @@ artifacts are:
 | `mmalog` | Mathematica messages, progress, generated expressions, and timings. |
 | `data.in` | Template form generated instead of `data` by template options. |
 
-Advanced `WRITE` and template options can also produce `basis`, `ham_*`,
-`op.*`, and `opf*` Mathematica expressions. The `writedir` parameter affects
-those expressions only; it does not relocate `data`, `data.in`, or `mmalog`.
+The legacy `TEMPLATE` option writes the `ham_*` recipes referenced in
+`data.in`. `WRITE` can also produce `basis`, `ham_*`, `op.*`, and `opf*`
+debugging dumps. `writedir` sets the output directory for these Mathematica
+expressions. `data`, `data.in`, and `mmalog` go in the calculation directory.
 
 A normal successful invocation exits with status zero and prints `Success!`.
 Initialization errors normally print `Aborting.` and exit nonzero. Always check
@@ -249,7 +1013,8 @@ checks them against `QSZ`.
 
 ### Transverse spin operators
 
-In `modeloperators.m`, supply the physical raising operator and two distinct
+Both `nrginit` and `nrginit++` accept `mtQSZTZLadderOps` in
+`modeloperators.m`. Supply the physical raising operator and two distinct
 names. The initializer derives the lowering operator by Hermitian conjugation.
 For example, for one impurity orbital `d[]`:
 
@@ -410,7 +1175,7 @@ chains are not.
 
 ### Constant pairing in superconducting symmetries
 
-Full `tri=rkpw` also supports a narrow scalar flat-band path in symmetries
+In Mathematica `nrginit`, full `tri=rkpw` supports a scalar flat-band path in symmetries
 `SPSU2`, `SPU1`, `SPU1LR`, `SPZ4`, `P`, `PP`, and `NONE`. It reconstructs the normal
 chain, then adds prescribed constant pairing tables; it is not a general
 superconducting tridiagonalization algorithm. This path requires `band=flat`

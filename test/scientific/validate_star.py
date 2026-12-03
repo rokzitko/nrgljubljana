@@ -269,12 +269,35 @@ def qualify_solver(nrg, directory, star, backend, D, temperature, checks, runtim
     compare("G/imag", rows[:, 2], expected.imag, checks)
 
 
+def initialize_native_star(directory, star, nbath, D, nrgchain, initializer, checks):
+    run_tool([Path(nrgchain).resolve(), "l"], directory, "nrgchain")
+    xi, zeta = [np.loadtxt(directory / name, ndmin=1) for name in ("xi.dat", "zeta.dat")]
+    check_coefficients(xi, zeta, star, nbath, checks, "nrginit_cpp/input")
+    seed = directory / "native"
+    seed.mkdir()
+    shutil.copyfile(directory / "theta.dat", seed / "theta.dat")
+    # Manual initializer tables use energies in units of the bandwidth.
+    np.savetxt(seed / "xi.dat", xi / D, fmt="%.17g")
+    np.savetxt(seed / "zeta.dat", zeta / D, fmt="%.17g")
+    config = ConfigParser()
+    config.optionxform = str
+    config.read(directory / "param")
+    settings = config["param"]
+    settings.update({"band": "manual", "tri": "manual"})
+    settings.pop("nrgchain_tables_load")
+    settings.pop("hook_pre_lanczosinit")
+    with (seed / "param").open("w") as stream:
+        config.write(stream, space_around_delimiters=False)
+    run_tool([Path(initializer).resolve()], seed, "nrginit_cpp")
+    shutil.copyfile(seed / "data", directory / "data")
+
+
 def run_case(nrg, fixture, backend, lane, work_root, D=2, temperature=0.05, mode="rescaled",
-             nrgchain=None, instantiate=None, kernel=None, source=None):
+             nrgchain=None, instantiate=None, kernel=None, source=None, initializer=None):
     fixture = Path(fixture).resolve()
-    require(lane in ("runtime", "nrgchain", "instantiate", "nrginit"), "unknown star frontend")
+    require(lane in ("runtime", "nrgchain", "instantiate", "nrginit", "nrginit_cpp"), "unknown star frontend")
     bath_count(backend)
-    if lane == "nrginit":
+    if lane in ("nrginit", "nrginit_cpp"):
         star, asset = load_star(fixture), None
     else:
         star, asset = verify_fixture(fixture, backend, lane)
@@ -316,6 +339,8 @@ def run_case(nrg, fixture, backend, lane, work_root, D=2, temperature=0.05, mode
                 check_coefficients(xi, zeta, star, nbath, checks, "instantiate/" + suffix)
                 compare("theta/" + suffix, np.loadtxt(directory / ("theta" + suffix), ndmin=1),
                         star_tables(star, D)["theta.dat"], checks, atol=5e-15, rtol=5e-15)
+        elif lane == "nrginit_cpp":
+            initialize_native_star(directory, star, nbath, D, nrgchain, initializer, checks)
         else:
             from prepare_star import initialize
             initialize(Path(source), Path(kernel), directory)
@@ -337,18 +362,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fixture", type=Path, default=FIXTURE)
     parser.add_argument("--backend", choices=("legacy", "rkpw"), required=True)
-    parser.add_argument("--lane", choices=("runtime", "nrgchain", "instantiate", "nrginit"), required=True)
+    parser.add_argument("--lane", choices=("runtime", "nrgchain", "instantiate", "nrginit", "nrginit_cpp"), required=True)
     parser.add_argument("--nrg", type=Path, required=True)
     parser.add_argument("--nrgchain", type=Path)
     parser.add_argument("--instantiate", type=Path)
     parser.add_argument("--kernel", type=Path)
+    parser.add_argument("--initializer", type=Path)
     parser.add_argument("--source", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--work-root", type=Path, required=True)
     parser.add_argument("--D", type=float, choices=(1, 2), default=2)
     parser.add_argument("--temperature", type=float, default=0.05)
     parser.add_argument("--mode", choices=("rescaled", "absolute"), default="rescaled")
     args = parser.parse_args()
-    for lane, option in (("nrgchain", "nrgchain"), ("instantiate", "instantiate"), ("nrginit", "kernel")):
+    for lane, option in (("nrgchain", "nrgchain"), ("instantiate", "instantiate"), ("nrginit", "kernel"),
+                         ("nrginit_cpp", "nrgchain"), ("nrginit_cpp", "initializer")):
         if args.lane == lane and getattr(args, option) is None:
             parser.error(f"--{option} is required for {lane}")
     try:

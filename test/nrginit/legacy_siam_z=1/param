@@ -1,6 +1,7 @@
 [param]
 tri=old
 tridiag_method=lanczos
+preccpp=4096
 symtype=ISO
 model=SIAM
 

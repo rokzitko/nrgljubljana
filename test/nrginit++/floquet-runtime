@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source_root=$1
+build_root=$2
+fixture=$3
+initializer=$4
+representation=$5
+model="$source_root/test/nrginit+nrgrun/floquet_spu1"
+
+seed=$(mktemp -d .floquet-seed.XXXXXXXX)
+trap 'rm -rf -- "$seed"' EXIT
+cp "$model/"{model.m,modeloperators.m,hook_basis.m} "$seed/"
+perl "$source_root/test/chain-backend.pl" --backend "$CHAIN_TEST_BACKEND" --mode initializer \
+  --input "$model/param" --output "$seed/param"
+if [[ "$representation" == complex ]]; then
+  # A phase on each drive harmonic is a unitary rotation of the mode basis.
+  awk '/^\[extra\]$/ { print; print "Dphase=!I"; next } /^options=/ { $0 = $0 " COMPLEX" } { print }' \
+    "$seed/param" > "$seed/param.complex"
+  mv "$seed/param.complex" "$seed/param"
+fi
+(cd "$seed" && "$initializer" && test -s data)
+if [[ "$representation" == complex ]]; then
+  perl -ne '$complex ||= abs($1) > 1e-8 while /\([^,\s]+,([^\s)]+)\)/g;
+            END { die "Expected imaginary seed matrix entries\n" unless $complex }' "$seed/data"
+fi
+archive="$fixture/data"
+if [[ ! -f "$archive" ]]; then archive="$model/data"; fi
+perl "$source_root/test/nrginit/compare-degenerate-data.pl" --sector-fields 1 "$archive" "$seed/data"
+mv "$seed/data" data
+rm -rf -- "$seed"
+trap - EXIT
+exec "$source_root/test/c++/runtest" "$source_root" "$build_root" "$fixture"

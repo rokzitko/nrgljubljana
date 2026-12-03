@@ -39,13 +39,48 @@ add_test(NAME scientific_unit
     -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_*.py")
 set(scientific_tests scientific_unit)
 
+set(adaptive_validation ${PROJECT_SOURCE_DIR}/broadening/validation)
+set(adaptive_readers --broaden $<TARGET_FILE:broaden> --binavg $<TARGET_FILE:binavg>
+                     --mats $<TARGET_FILE:mats> --bw $<TARGET_FILE:bw> --specmoments $<TARGET_FILE:specmoments>)
+add_test(NAME nrginit_cpp_scientific_siam_calibration
+  COMMAND "${Python3_EXECUTABLE}" -B "${adaptive_validation}/check_calibration.py"
+    --nrg $<TARGET_FILE:nrg> --nrginit $<TARGET_FILE:nrginit++>
+    --work-root "${CMAKE_CURRENT_BINARY_DIR}/runs/$<CONFIG>/native-siam-calibration")
+set_tests_properties(nrginit_cpp_scientific_siam_calibration PROPERTIES
+  LABELS "scientific;nrginit-cpp;adaptive-broadening" TIMEOUT 1000 PROCESSORS 1 ENVIRONMENT "${SCIENTIFIC_TEST_ENV}")
+add_test(NAME nrginit_cpp_scientific_adaptive_resonant_level
+  COMMAND "${Python3_EXECUTABLE}" -B "${adaptive_validation}/check_physics.py"
+    --nrg $<TARGET_FILE:nrg> --nrginit $<TARGET_FILE:nrginit++> --broaden $<TARGET_FILE:broaden>
+    --work-root "${CMAKE_CURRENT_BINARY_DIR}/runs/$<CONFIG>/native-adaptive-resonant-level")
+set_tests_properties(nrginit_cpp_scientific_adaptive_resonant_level PROPERTIES
+  LABELS "scientific;nrginit-cpp;adaptive-broadening" TIMEOUT 1000 PROCESSORS 1 ENVIRONMENT "${SCIENTIFIC_TEST_ENV}")
+add_test(NAME nrginit_cpp_scientific_adaptive_instantiation
+  COMMAND "${Python3_EXECUTABLE}" -B "${adaptive_validation}/check_solver.py" --case instantiate
+    --nrg $<TARGET_FILE:nrg> --nrginit $<TARGET_FILE:nrginit++> --instantiate $<TARGET_FILE:instantiate>
+    --work-root "${CMAKE_CURRENT_BINARY_DIR}/runs/$<CONFIG>/native-adaptive-instantiation")
+set_tests_properties(nrginit_cpp_scientific_adaptive_instantiation PROPERTIES
+  LABELS "scientific;nrginit-cpp;adaptive-broadening" TIMEOUT 180 PROCESSORS 1 ENVIRONMENT "${SCIENTIFIC_TEST_ENV}")
+add_test(NAME nrginit_cpp_scientific_adaptive_interior
+  COMMAND "${Python3_EXECUTABLE}" -B "${adaptive_validation}/check_solver.py" --case interior
+    --nrg $<TARGET_FILE:nrg> --nrginit $<TARGET_FILE:nrginit++> --instantiate $<TARGET_FILE:instantiate>
+    ${adaptive_readers}
+    --work-root "${CMAKE_CURRENT_BINARY_DIR}/runs/$<CONFIG>/native-adaptive-interior")
+set_tests_properties(nrginit_cpp_scientific_adaptive_interior PROPERTIES
+  LABELS "scientific;nrginit-cpp;adaptive-broadening" TIMEOUT 180 PROCESSORS 1 ENVIRONMENT "${SCIENTIFIC_TEST_ENV}")
+foreach(edge IN ITEMS upper lower)
+  add_test(NAME nrginit_cpp_scientific_adaptive_${edge}_edge
+    COMMAND "${Python3_EXECUTABLE}" -B "${adaptive_validation}/check_solver.py" --case ${edge}-edge
+      --nrg $<TARGET_FILE:nrg> --nrginit $<TARGET_FILE:nrginit++>
+      --work-root "${CMAKE_CURRENT_BINARY_DIR}/runs/$<CONFIG>/native-adaptive-${edge}-edge")
+  set_tests_properties(nrginit_cpp_scientific_adaptive_${edge}_edge PROPERTIES
+    LABELS "scientific;nrginit-cpp;adaptive-broadening" TIMEOUT 180 PROCESSORS 1 ENVIRONMENT "${SCIENTIFIC_TEST_ENV}")
+endforeach()
+
 if(Mathematica_FOUND)
-  set(adaptive_validation ${PROJECT_SOURCE_DIR}/broadening/validation)
   add_test(NAME scientific_adaptive_derivatives
     COMMAND "${Python3_EXECUTABLE}" -B "${adaptive_validation}/check_solver.py"
       --nrg $<TARGET_FILE:nrg> --nrginit "${PROJECT_SOURCE_DIR}/nrginit/nrginit" --kernel "${Mathematica_KERNEL_EXECUTABLE}"
-      --instantiate $<TARGET_FILE:instantiate> --broaden $<TARGET_FILE:broaden> --binavg $<TARGET_FILE:binavg>
-      --mats $<TARGET_FILE:mats> --bw $<TARGET_FILE:bw> --specmoments $<TARGET_FILE:specmoments>
+      --instantiate $<TARGET_FILE:instantiate> ${adaptive_readers}
       --work-root "${CMAKE_CURRENT_BINARY_DIR}/runs/$<CONFIG>/adaptive-derivatives")
   add_test(NAME scientific_adaptive_resonant_level
     COMMAND "${Python3_EXECUTABLE}" -B "${adaptive_validation}/check_physics.py"
@@ -88,6 +123,14 @@ if(SYM_ALL)
         --temperature ${temperature}
         --work-root "${CMAKE_CURRENT_BINARY_DIR}/runs/$<CONFIG>/${test_name}")
     list(APPEND scientific_tests ${test_name})
+    set(native_test_name "nrginit_cpp_qstz_spin_T${temperature_tag}")
+    add_test(NAME ${native_test_name}
+      COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/validate_qstz_spin.py"
+        --nrg $<TARGET_FILE:nrg> --initializer $<TARGET_FILE:nrginit++>
+        --temperature ${temperature}
+        --work-root "${CMAKE_CURRENT_BINARY_DIR}/runs/$<CONFIG>/${native_test_name}")
+    set_tests_properties(${native_test_name} PROPERTIES
+      LABELS "scientific;nrginit-cpp" TIMEOUT 180 PROCESSORS 1 ENVIRONMENT "${SCIENTIFIC_TEST_ENV}")
   endforeach()
 
   foreach(symmetry IN ITEMS QST QJ)
@@ -98,6 +141,12 @@ if(SYM_ALL)
     add_test(NAME ${test_name} COMMAND ${tensor_command}
       --work-root "${CMAKE_CURRENT_BINARY_DIR}/runs/$<CONFIG>/${test_name}")
     list(APPEND scientific_tests ${test_name})
+    set(native_test_name "nrginit_cpp_${symmetry_tag}_tensor_spectrum")
+    add_test(NAME ${native_test_name} COMMAND ${tensor_command}
+      --initializer $<TARGET_FILE:nrginit++>
+      --work-root "${CMAKE_CURRENT_BINARY_DIR}/runs/$<CONFIG>/${native_test_name}")
+    set_tests_properties(${native_test_name} PROPERTIES
+      LABELS "scientific;nrginit-cpp" TIMEOUT 180 PROCESSORS 1 ENVIRONMENT "${SCIENTIFIC_TEST_ENV}")
     if(Mathematica_FOUND)
       add_test(NAME ${test_name}_generated COMMAND ${tensor_command}
         --kernel "${Mathematica_KERNEL_EXECUTABLE}"
@@ -175,10 +224,30 @@ if(TEST_SCIENTIFIC AND Mathematica_FOUND AND SYM_ALL)
   endforeach()
 endif()
 
+if(SYM_ALL)
+  foreach(backend IN LISTS CHAIN_TEST_BACKENDS)
+    foreach(fixture IN ITEMS siam_qsz siam_qs siam_u0_qsz)
+      set(test_name "nrginit_cpp_scientific_prepare_${fixture}_${backend}")
+      add_test(NAME ${test_name}
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/prepare_siam.py"
+          --source "${PROJECT_SOURCE_DIR}"
+          --fixture "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/${fixture}"
+          --initializer $<TARGET_FILE:nrginit++> --nrg $<TARGET_FILE:nrg> --backend ${backend}
+          --work-root "${CMAKE_CURRENT_BINARY_DIR}/runs/$<CONFIG>/${test_name}" --check)
+      set_tests_properties(${test_name} PROPERTIES
+        LABELS "nrginit-cpp;scientific;chain-${backend};chain-generation" TIMEOUT 1200 PROCESSORS 1
+        ENVIRONMENT "${SCIENTIFIC_TEST_ENV}")
+    endforeach()
+  endforeach()
+endif()
+
 # Independent nonflat finite-star qualification. No production/default backend changes.
 option(TEST_SCIENTIFIC_STAR_EXTENDED "Test both star unit conventions, temperatures and solver scales" OFF)
 foreach(backend IN LISTS CHAIN_TEST_BACKENDS)
   set(star_frontends nrgchain runtime instantiate)
+  if(SYM_ALL)
+    list(APPEND star_frontends nrginit_cpp)
+  endif()
   if(TEST_SCIENTIFIC AND Mathematica_FOUND AND SYM_ALL)
     list(APPEND star_frontends nrginit)
   endif()
@@ -201,6 +270,9 @@ foreach(backend IN LISTS CHAIN_TEST_BACKENDS)
             list(APPEND star_args --nrgchain $<TARGET_FILE:nrgchain>)
           elseif(frontend STREQUAL "instantiate")
             list(APPEND star_args --instantiate $<TARGET_FILE:instantiate>)
+          elseif(frontend STREQUAL "nrginit_cpp")
+            list(APPEND star_args --nrgchain $<TARGET_FILE:nrgchain> --initializer $<TARGET_FILE:nrginit++>)
+            list(APPEND star_labels chain-generation nrginit-cpp)
           elseif(frontend STREQUAL "nrginit")
             list(APPEND star_args --source "${PROJECT_SOURCE_DIR}" --kernel "${Mathematica_KERNEL_EXECUTABLE}")
             list(APPEND star_labels chain-generation)

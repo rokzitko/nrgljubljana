@@ -23,7 +23,7 @@ case "$backend" in
   *) printf 'Unknown chain backend: %s\n' "$backend" >&2; exit 1 ;;
 esac
 
-# The template processors also call matrix/diag/unitary and getparam by name.
+# The template processors also call matrix, diag, and unitary by name.
 # Require every build-tree executable before putting the tools directory on PATH.
 for tool in "${tools[@]}"; do
   if [[ ! -x "$build/tools/$tool" ]]; then

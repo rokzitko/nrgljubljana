@@ -7,6 +7,7 @@
 #include <cctype>
 #include <limits>
 #include <map>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -26,6 +27,8 @@ struct MatrixEvalContext {
   std::map<std::string, double> variables;
   NRG::Tools::NrgChain::WilsonData wilson;
   const NRG::Workflow::detail::QSMixing *mixing = nullptr;
+  std::optional<double> pairing_gap{};
+  std::optional<double> flat_hybridization{};
 };
 
 class MatrixEvaluator {
@@ -147,7 +150,9 @@ class MatrixEvaluator {
     if (name == "Conjugate" && args.size() == 1) return args[0];
     if (name == "gammaPolCh" && args.size() == 1) {
       const auto ch = integral_argument(args[0], name);
-      return std::sqrt(channel(ch).theta / M_PI);
+      const auto &coeffs = channel(ch);
+      if (context.flat_hybridization) return *context.flat_hybridization;
+      return std::sqrt(coeffs.theta / M_PI);
     }
     if (name == "bathCoupling" && args.size() == 2) {
       const auto impurity = integral_argument(args[0], name);
@@ -175,6 +180,12 @@ class MatrixEvaluator {
       const auto ch = integral_argument(args[0], name);
       const auto idx = integral_argument(args[1], name);
       return coefficient(channel(ch).zeta, idx);
+    }
+    if ((name == "coefdelta" || name == "coefkappa") && args.size() == 2 && context.pairing_gap) {
+      const auto ch = integral_argument(args[0], name);
+      const auto idx = integral_argument(args[1], name);
+      static_cast<void>(coefficient(channel(ch).zeta, idx));
+      return name == "coefdelta" ? *context.pairing_gap : 0.0;
     }
     throw error(fmt::format("Unsupported function {} with {} argument(s).", name, args.size()));
   }

@@ -20,5 +20,3 @@ keep=100
 ops=Himp Hhyb Hpot
 
 bcsgap=0.05
-
-options=WRITE

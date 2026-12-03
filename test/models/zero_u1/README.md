@@ -6,7 +6,7 @@ uses `U1`, flat-band Z discretization, `Lambda=2`, `z=1`, `Nmax=2`, and
 Each channel/spin therefore has the endpoint Green's function of an exact
 three-site, zero-onsite chain.
 
-Both backend variants run the usual strict golden comparisons for every
+Both backend variants of `nrginit` and `nrginit++` run the usual strict golden comparisons for every
 output except these two files:
 
 - `spec_FDMmats_dens_A_f_u-A_f_u.dat`

@@ -739,6 +739,7 @@ add_subdirectory(c++)
 
 # Tools
 add_subdirectory(tools)
+add_subdirectory(nrginit++)
 
 # Tests
 if(NRGLJUBLJANA_BUILD_TESTS_ENABLED)

@@ -2,11 +2,11 @@
 symtype=QS
 model=SIAM
 
-options=TEMPLATE WRITE
+options=TEMPLATE
 
 U=1.0
-#!!Gamma=-999
-Gamma=0.1
+# The physical hybridization weight 2*0.1 is already in theta.dat.
+Gamma=-999
 delta=0.1
 T=0.01
 

@@ -1,0 +1,23 @@
+#ifndef NRGLJUBLJANA_INIT_MODELS_HPP
+#define NRGLJUBLJANA_INIT_MODELS_HPP
+
+namespace NRG::Initializer {
+
+inline constexpr char model_prelude[] = R"NRGINIT(@NRGINIT_PRELUDE@)NRGINIT";
+inline constexpr char model_siam[] = R"NRGINIT(@NRGINIT_SIAM@)NRGINIT";
+inline constexpr char model_clean[] = R"NRGINIT(@NRGINIT_CLEAN@)NRGINIT";
+inline constexpr char model_zero[] = R"NRGINIT(@NRGINIT_ZERO@)NRGINIT";
+inline constexpr char model_zero3ch[] = R"NRGINIT(@NRGINIT_ZERO3CH@)NRGINIT";
+inline constexpr char model_one[] = R"NRGINIT(@NRGINIT_ONE@)NRGINIT";
+inline constexpr char model_side[] = R"NRGINIT(@NRGINIT_SIDE@)NRGINIT";
+inline constexpr char model_su4[] = R"NRGINIT(@NRGINIT_SU4@)NRGINIT";
+inline constexpr char model_sl3[] = R"NRGINIT(@NRGINIT_SL3@)NRGINIT";
+inline constexpr char model_3ch1[] = R"NRGINIT(@NRGINIT_3CH1@)NRGINIT";
+inline constexpr char model_kondo[] = R"NRGINIT(@NRGINIT_KONDO@)NRGINIT";
+inline constexpr char model_onekondo2ch[] = R"NRGINIT(@NRGINIT_ONEKONDO2CH@)NRGINIT";
+inline constexpr char model_twokondo[] = R"NRGINIT(@NRGINIT_TWOKONDO@)NRGINIT";
+inline constexpr char model_observables[] = R"NRGINIT(@NRGINIT_OBSERVABLES@)NRGINIT";
+
+}
+
+#endif

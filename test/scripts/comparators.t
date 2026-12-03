@@ -608,6 +608,15 @@ DATA
     my ($status) = run_command($dir, @command);
     is($status, 0, 'a degenerate basis rotation preserves Wilson, doublet and singlet weights');
 
+    my ($doublet, $singlet) = $rotated =~ /^(dA_d1\n.*?)^(sn_d1\n.*?)(?=^z\n)/ms;
+    write_file("$dir/actual", $rotated =~ s/\Q$doublet$singlet\E/$singlet$doublet/r);
+    ($status) = run_command($dir, @command);
+    is($status, 0, 'named observables compare independently of block order');
+
+    write_file("$dir/actual", $rotated =~ s/\Q$singlet\E/$singlet$singlet/r);
+    ($status) = run_command($dir, @command);
+    isnt($status, 0, 'duplicate observable blocks fail');
+
     write_file("$dir/actual", $rotated =~ s/4 12\n-3 -5\nsn_d1/12 4\n-5 -3\nsn_d1/r);
     ($status) = run_command($dir, @command);
     is($status, 1, 'the doublet weight assigned to each distinct energy must match');
@@ -627,6 +636,49 @@ DATA
     write_file("$dir/actual", $rotated =~ s/4 12\n-3 -5\nsn_d1/4 12\n-3 1e-9999\nsn_d1/r);
     ($status) = run_command($dir, @command);
     isnt($status, 0, 'unrepresentable entries fail before the projection');
+
+    my $complex = $expected =~ s/sn_d1/gSXtot/r;
+    $complex =~ s/\n2 0\n0 0\nz/\n(0,2) (0,0)\n(0,0) 0\nz/;
+    my $phased = $complex =~ s/\n\(0,2\) \(0,0\)\n\(0,0\) 0\nz/\n0 (-2,0)\n0 0\nz/r;
+    write_file("$dir/expected", $complex);
+    write_file("$dir/actual", $phased);
+    ($status) = run_command($dir, @command);
+    is($status, 0, 'complex global blocks compare by their degenerate-subspace norms');
+
+    write_file("$dir/actual", $phased =~ s/\(-2,0\)/(-2,1)/r);
+    ($status) = run_command($dir, @command);
+    is($status, 1, 'a change in complex matrix weight fails');
+
+    write_file("$dir/actual", $phased =~ s/\(-2,0\)/(-2,1e-9999)/r);
+    ($status) = run_command($dir, @command);
+    isnt($status, 0, 'an unrepresentable imaginary component fails');
+
+    write_file("$dir/expected", $expected . "Z\n1\n0.25\n0\n");
+    write_file("$dir/actual", $rotated . "Z\n1\n(0.25,0)\n(0,-0.0)\n");
+    ($status) = run_command($dir, @command);
+    is($status, 0, 'purely real pairing coefficients accept scalar and complex encodings');
+
+    write_file("$dir/actual", $rotated . "Z\n1\n(0.25,0.01)\n(0,0)\n");
+    ($status) = run_command($dir, @command);
+    is($status, 1, 'a nonzero pairing phase must match');
+
+    write_file("$dir/actual", $rotated . "Z\n(1,0)\n0.25\n0\n");
+    ($status) = run_command($dir, @command);
+    is($status, 1, 'a pairing table index stays an integer');
+
+    my $split_levels = qr/\n0 0\n1 0 1\n/;
+    write_file("$dir/expected", $expected =~ s/$split_levels/\n0 1e-6\n1 0 1\n/r);
+    write_file("$dir/actual", $rotated =~ s/$split_levels/\n0 1e-6\n1 0 1\n/r);
+    ($status) = run_command($dir, @command);
+    is($status, 1, 'the default comparison checks distinct energy levels separately');
+
+    my @grouped = ($^X, $compare_degenerate, '--eigenspace-width', '3.6e-6', 'expected', 'actual');
+    ($status) = run_command($dir, @grouped);
+    is($status, 0, 'the requested width groups the matrix weights of nearby levels');
+
+    write_file("$dir/actual", $rotated =~ s/$split_levels/\n0 2e-6\n1 0 1\n/r);
+    ($status) = run_command($dir, @grouped);
+    is($status, 1, 'the grouped comparison still checks each seed energy');
 };
 
 done_testing();

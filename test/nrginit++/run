@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source_root=$1
+build_root=$2
+fixture=$3
+initializer=$4
+mode=$5
+
+if [[ "$(pwd -P)" == "$(cd "$fixture" && pwd -P)" ]]; then
+  echo "Initializer regressions must run in the build tree." >&2
+  exit 1
+fi
+
+rm -f -- data
+if [[ "$mode" == adapt-* ]]; then
+  rm -f -- FSOL.dat FSOLNEG.dat
+  "$build_root/tools/adapt" P
+  "$build_root/tools/adapt" N
+  mode=${mode#adapt-}
+fi
+if [[ "$mode" == manual-solve || "$mode" == manual-template-solve ]]; then
+  rm -f -- xi.dat zeta.dat theta.dat
+  "$build_root/tools/nrgchain"
+  mode=${mode#manual-}
+fi
+if [[ "$mode" == complex-solve ]]; then
+  if grep -q '^options=' param; then
+    sed -E 's/^(options=[^#]*)(.*)$/\1 COMPLEX \2/' param > param.complex
+    mv param.complex param
+  else
+    printf '\noptions=COMPLEX\n' >> param
+  fi
+  mode=solve
+fi
+if [[ "$mode" == deferred-solve ]]; then
+  sed 's/^tri=.*/tri=cpp/' param > param.deferred
+  mv param.deferred param
+fi
+if [[ "$mode" == template-solve ]]; then
+  rm -f -- data.in op.A_d op.sigma_d
+  awk '/^options=/ {next} {print} /^\[param\]$/ {print "options=GENERATE_TEMPLATE"}' param > param.template
+  mv param.template param
+  "$initializer"
+  [[ -s data.in && -s op.A_d && -s op.sigma_d && ! -e data ]]
+  "$6" --template-dir .
+elif [[ "$mode" == cached-template-solve ]]; then
+  "$initializer" --template-dir .
+  mode=solve
+else
+  "$initializer"
+fi
+test -s data
+if [[ "$mode" == mpi-solve ]]; then
+  exec "$source_root/test/c++/runmpitest" "$source_root" "$fixture" "${@:6}"
+fi
+if [[ "$mode" == deferred-solve ]]; then
+  ninit=$(sed -n 's/^Ninit=//p' param)
+  polarized=$(sed -n 's/^polarized=//p' param)
+  # z holds the normal-chain prefix. A Z block supplies the full pairing and anomalous-hopping tables.
+  awk -v ninit="${ninit:-0}" -v polarized="$polarized" '
+    BEGIN {spin_blocks = tolower(polarized) ~ /^(true|yes|1)$/ ? 2 : 1}
+    NF && !/^#/ && !channels {
+      if ($1 !~ /^[1-9][0-9]*$/) exit 1
+      channels = $1
+      nmax = $2
+    }
+    $0 == "z" {
+      for (table = 0; table < 2 * channels * spin_blocks; ++table) {
+        if (getline <= 0 || $0 != ninit) exit 1
+        for (site = 0; site <= ninit; ++site) if (getline <= 0) exit 1
+      }
+      if (getline <= 0) exit 1
+      if ($0 == "Z") {
+        for (table = 0; table < 2 * channels * spin_blocks; ++table) {
+          if (getline <= 0 || $0 != nmax) exit 1
+          for (site = 0; site <= nmax; ++site) if (getline <= 0) exit 1
+        }
+        if (getline <= 0) exit 1
+      }
+      if ($0 != "T") exit 1
+      prefix_found = 1
+      exit
+    }
+    END {if (!prefix_found) exit 1}
+  ' data || { echo "Expected Wilson coefficient tables through site ${ninit:-0} and a star" >&2; exit 1; }
+fi
+if [[ ( "$mode" == solve || "$mode" == seed ) && $# -gt 5 ]]; then
+  "${@:6}" data
+elif [[ "$mode" == template-solve && $# -gt 6 ]]; then
+  "${@:7}" data
+elif [[ "$mode" == seed ]]; then
+  "$source_root/test/compare-ignoresigns.pl" "$fixture/ref"
+fi
+if [[ "$mode" == solve || "$mode" == template-solve || "$mode" == deferred-solve ]]; then
+  exec "$source_root/test/c++/runtest" "$source_root" "$build_root" "$fixture"
+fi
+case "${fixture##*/}" in
+  nrginit0_minimal) perl "$source_root/test/nrginit++/check-fermions.pl" data ;;
+  nrginit3_QS_ops) perl "$source_root/test/nrginit++/check-fermions.pl" data --impurity ;;
+esac

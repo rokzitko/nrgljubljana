@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source_root=$1
+build_root=$2
+fixture=$3
+initializer=$4
+
+# These bath fixtures were prepared with hand-specified coefficients.
+# Import the chain tables without using any of the archived seed matrices.
+archive="$fixture/data"
+if [[ -f "$fixture/coefficients" ]]; then archive="$fixture/coefficients"; fi
+awk '
+  BEGIN { split("xi.dat zeta.dat scdelta.dat sckappa.dat", files) }
+  /^z[[:space:]]*$/ { table = 1; next }
+  /^Z[[:space:]]*$/ { table = 3; next }
+  table {
+    if (!remaining) {
+      if (NF != 1 || $1 !~ /^[0-9]+$/) exit 1
+      remaining = $1 + 1
+      next
+    }
+    gsub(/[(),]/, " ")
+    print > files[table]
+    if (--remaining == 0) {
+      close(files[table])
+      if (++table == 3) table = 0
+      if (table == 5) { found = 1; exit }
+    }
+  }
+  END { if (!found) exit 1 }
+' "$archive"
+printf '2\n' > theta.dat
+awk '/^(band|tri)=/ {next} {print} /^\[param\]$/ {print "band=manual\ntri=manual_nambu_new"}' "$fixture/param" > param
+exec bash "$source_root/test/nrginit++/run" "$source_root" "$build_root" "$fixture" "$initializer" solve \
+  perl "$source_root/test/nrginit/compare-degenerate-data.pl" --sector-fields 1 "$fixture/data"

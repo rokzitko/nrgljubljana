@@ -19,5 +19,3 @@ Nmax=6
 keep=100
 
 ops=A_f_i1 self_d
-
-options=WRITE

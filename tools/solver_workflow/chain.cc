@@ -204,7 +204,7 @@ std::vector<WilsonChain> discretize_hybridization(const HybridizationFunction &g
 ChainCoefficients nrgchain_coefficients(const InitializerOptions &options, const std::string &diagnostic_file) {
   ChainCoefficients result;
   detail::prepared(options.calculation_directory, diagnostic_file, [&] {
-    const auto computed = detail::nrgchain_coefficients(options.parameter_file, options.nmax);
+    const auto computed = detail::nrgchain_coefficients(options.parameter_file, options.template_directory, options.nmax);
     result.z            = computed.z;
     result.Lambda       = computed.Lambda;
     result.bandrescale  = computed.bandrescale;

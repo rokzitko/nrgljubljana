@@ -14,10 +14,11 @@ For each enabled member of `CHAIN_TEST_BACKENDS`, the compact suite registers:
 | `scientific_star_nrgchain` | `nrgchain l`, then consume its coefficients with that backend's prepared seed |
 | `scientific_star_runtime` | Prepared seed plus `T` block, actual solver `tri=cpp` reconstruction |
 | `scientific_star_instantiate` | Full `instantiate`, including chain generation, seed diagonalization, operator transforms and serialization |
+| `scientific_star_nrginit_cpp` | Tridiagonalize the star with `nrgchain`, then build the retained two-site seed with `nrginit++` |
 | `scientific_star_nrginit` | Fresh source-only Mathematica initialization with the test-only finite-star hook, then solver |
 
-The first three require no Mathematica installation/license. The last is
-registered only with `Mathematica_FOUND AND SYM_ALL`. All tests have labels
+The native initializer test requires `SYM_ALL`. The legacy initializer test
+requires `Mathematica_FOUND AND SYM_ALL`. All tests have labels
 `scientific`, `chain-qualification`, and `chain-legacy` or `chain-rkpw`.
 Fresh initialization also has `chain-generation`. There are no cross-backend
 dependencies. Parent options `TEST_CHAIN_LEGACY` and `TEST_CHAIN_RKPW` determine
@@ -33,12 +34,13 @@ backends unless the environment variable is set explicitly, for example
 Discovery contracts run the complete Python suite in isolated copies with
 disabled backend asset directories absent, including the empty-list case.
 
-With both backends enabled, the compact suite adds six license-free tests and,
-when available, two licensed tests. Its primary case is `D=2`, `T=0.05`,
+With both backends and `SYM_ALL` enabled, the compact suite registers eight
+license-free tests and two legacy initializer tests when Mathematica is
+available. Its primary case is `D=2`, `T=0.05`,
 `absolute=false`. The scientific-subdirectory option
 `TEST_SCIENTIFIC_STAR_EXTENDED=ON` adds the other seven combinations of
 `D={1,2}`, `T={0.05,0.2}`, and `absolute={false,true}` per frontend/backend.
-That gives 48 license-free tests, or 64 including fresh initialization. The
+That gives 64 license-free tests, or 80 including the legacy initializer. The
 additional entries have a `_D1_T005_absolute`-style name component and the
 `scientific-extended` label. The option defaults OFF.
 It is independent of `TEST_CHAIN_QUALIFICATION_EXTENDED` (also OFF), which
@@ -48,7 +50,7 @@ After configuring the desired scientific options and building the affected
 targets, run from the repository root:
 
 ```sh
-cmake --build build --target nrg nrgchain instantiate --parallel 2
+cmake --build build --target nrg nrginit++ nrgchain instantiate --parallel 2
 ctest --test-dir build -R '^scientific_star_' --output-on-failure --no-tests=error
 ctest --test-dir build -R '^scientific_star_.*_rkpw$' \
   -LE '^chain-generation$' --output-on-failure --no-tests=error
@@ -69,6 +71,8 @@ LD_LIBRARY_PATH="$PWD/build/c++:${LD_LIBRARY_PATH:-}" \
 
 Use `--nrgchain build/tools/nrgchain` for the `nrgchain` lane, no extra
 executable for `runtime`, or `--kernel /path/to/WolframKernel` for `nrginit`.
+The `nrginit_cpp` lane takes `--nrgchain build/tools/nrgchain` and
+`--initializer build/nrginit++/nrginit++`.
 Do not run in source fixtures. Every invocation creates a fresh owned parent
 and `run` directory; successful and failed artifacts remain there. Initial
 fixture-integrity failures occur before creating work or launching tools.

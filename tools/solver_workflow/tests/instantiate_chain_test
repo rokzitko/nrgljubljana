@@ -1,7 +1,7 @@
 #!/bin/bash
 # Prepare the calculation directories of workflow_instantiate_chain and run it.
 #
-# Usage: instantiate_chain_test <QS template directory> <work dir> <workflow_instantiate_chain>
+# Usage: instantiate_chain_test <QS template directory> <work dir> <workflow_instantiate_chain> <nrginit++> <native fixture param>
 # A and B: a tabulated Delta.dat; C and D: the same parameters with band=flat. The parameters are those of the
 # workflow contract test (contract.py), with Nmax=6.
 set -euo pipefail
@@ -9,6 +9,8 @@ set -euo pipefail
 template="$1"
 work_dir="$2"
 driver="$3"
+initializer="$4"
+native_param="$5"
 
 rm -rf "$work_dir"
 mkdir -p "$work_dir"
@@ -49,6 +51,21 @@ for name in A B C D; do
     printf '%s\n' "${param/band=asymode/band=flat}" >"$work_dir/$name/param"
   fi
 done
+
+native="$work_dir/native"
+mkdir -p "$native/bundle"
+cp "$native_param" "$native/param"
+cp "$native_param" "$native/bundle/param"
+(cd "$native/bundle" && "$initializer")
+rm "$native/bundle/param"
+
+manual="$work_dir/native_manual"
+cp -r "$native" "$manual"
+sed -e 's/^tri=old$/tri=manual/' -e 's/^band=flat$/band=manual/' "$native/param" > "$manual/param"
+printf 'bandrescale=0.75\n' >> "$manual/param"
+printf '%s\n' 0.5 0.4 0.3 0.2 0.1 0.05 0.02 > "$manual/xi.dat"
+printf '%s\n' 0.125 0 0 0 0 0 0 > "$manual/zeta.dat"
+printf '0.355\n' > "$manual/theta.dat"
 
 # Exercise equivalent path spellings even without a symlinked build directory.
 "$driver" "$work_dir/."

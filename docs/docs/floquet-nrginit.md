@@ -1,8 +1,13 @@
-# Floquet Model Construction With nrginit
+# Floquet Model Construction
 
 The Mathematica initializer builds a finite one-frequency Floquet factor and
 appends it to the model basis. The model owns the drive Hamiltonian and the mode
 operators exported to the runtime.
+
+`nrginit++` supports the same finite-mode operators for local SPU1 models.
+Use `floquet=true`, `options=Ncut=value`, and `MAKEFLOQUET=1` with the
+Hamiltonian and mode operator declarations below.
+The seed stores quasi-energies with zero ground-state offset.
 
 ## Configuration
 
@@ -46,6 +51,12 @@ after the hook, so hook-provided auxiliary coordinates also precede it. The
 hook must leave `bvc` as a canonical occupation-vector basis: occupation
 entries must remain valid, states must be nonzero, and auxiliary factors must
 form one consolidated ket without unresolved `Null` coordinates.
+
+The native initializer supports the zero-cutoff auxiliary factors used in
+the SPU1 example. Its basis hook can convert `bvc` with `bzvc2bzop`, append
+one-state factors with `transformtoPHtensor`, then use `bzop2bzvc` to return
+the occupation-vector basis. Each of these factors acts as the identity in
+the generated seed.
 
 The initializer sets the global lowercase symbol `ncut` from the exact option
 token `Ncut=...`. A model that participates in this basis extension sets

@@ -182,11 +182,11 @@ ctest --test-dir build --output-on-failure -R '^(test_dmnrg_only|test_fdm_only|t
 
 ## First End-To-End Calculation
 
-The following calculation is the same minimal single-impurity Anderson model
-used by the `nrginit0_minimal` regression fixture. It exercises both installed
-entry points and requires a working Mathematica or Wolfram Engine kernel.
+The following calculation uses the minimal single-impurity Anderson model
+from the `nrginit0_minimal` regression fixture. Prepare it with either
+the native `nrginit++` executable or the `nrginit` Wolfram launcher.
 
-Start in a new directory. `nrginit` and `nrg` both read and write the current
+Start in a new directory. The initializers and `nrg` read and write the current
 directory, and optional files left by an older calculation are not cleaned up
 automatically.
 
@@ -213,24 +213,166 @@ ops=n_d
 EOF
 ```
 
-Generate the seed Hamiltonian, operators, and Wilson-chain coefficients:
+Generate the seed Hamiltonian, operators, and Wilson-chain coefficients with
+the native initializer.
 
 ```sh
-nrginit && test -s data
+nrginit++ && test -s data
 ```
 
-The launcher uses the command `math` by default. If `math` is not on `PATH`, it
-tries the standard macOS application bundles, `/Applications/Wolfram.app` and
-then `/Applications/Mathematica.app` (`Contents/MacOS/wolfram`, then
+Set `Ninit=1` or `Ninit=2` to include additional Wilson sites when preparing
+`data` with `nrginit++`. The solver starts from that cluster and continues
+to `Nmax`, which must be larger than `Ninit`.
+For native flat-band runs, `discretization=C` and `discretization=Y` select
+the Campo–Oliveira and Yoshida schemes.
+
+Use `symtype=QSZ` for spin-resolved spectra with `nrginit++`. To add a
+local field to the built-in SIAM, set `variant=MAGFIELD` in `[param]`
+and `B` in `[extra]`. For a spin-split Wilson band, set `polarized=true`,
+`band=flat_with_bulk_field`, `discretization=Z`, and `bulkh` in `[param]`.
+Use `B=0` for the `MAGFIELD` variant in QS or SPSU2.
+Use `globalB` with `polarized=true` for a field on Wilson site zero.
+With a build configured using `SYM_MORE=ON`, set `bcsgap` in `[param]`
+for a flat band with constant superconducting pairing. Choose
+`symtype=SPU1` for spin projection or `symtype=SPSU2` for SU(2) spin.
+The same build supports `ISO`, `ISO2`, and `ISOSZ` for
+particle-hole-symmetric flat bands. Use `ISOSZ` for a local field
+on a particle-hole-symmetric SIAM with `delta=0`.
+
+For the archived superconducting junction, set `symtype=SPSU2`,
+`model=ONE`, and `variant=SDS`. Set `bcsgap` in `[param]`, `phi` in
+`[extra]`, and `ops=jc2` for the current.
+[Archived SDS junction](howto-superconducting.md#archived-sds-junction)
+
+With `SYM_ALL=ON`, `nrginit++` also prepares real flat-band seeds for
+`U1`, `NONE`, `P`, `PP`, `QSZ4`, and `SPZ4`.
+The same build supports the left–right symmetry variants for models with
+identical flat bands in the two channels. A local model can assign
+`lrchain` to specify which orbitals are exchanged under reflection.
+It also supports `SU2` for particle-hole-symmetric models with
+isospin symmetry, and `DBLQSZ`, `DBLSU2`, and `DBLISOSZ` for
+two channels with separately conserved quantum numbers.
+For `QSTZ` and `QSZTZ`, the same build accepts a
+[local model declaring its orbital charges](nrginit-workflow.md#native-orbital-projection-models)
+with three identical flat bands, `Ninit=0`, and zero or one impurity.
+For QSZTZ transverse spin spectra, declare
+`mtQSZTZLadderOps` in `modeloperators.m` before generating `data`.
+[Transverse spin operators](nrginit-workflow.md#transverse-spin-operators)
+For an impurity-free seed use `model=CLEAN`, `model=ZERO`, or
+`model=ZERO3CH` for one, two, or three channels, respectively. If the
+symmetry supports interleaved iteration, set `Ninit=0` with
+`substeps=true` to grow the channels one at a time.
+For four channels in QS, declare `def4ch[0]; H = H0;` in a local model
+with `Ninit=0`.
+
+For two side-coupled dots, use `model=SIDE` with interdot hopping `t`.
+Set `variant=MAGFIELD` and `symtype=QSZ` to apply `[extra] B` to both dots.
+[Models and local operators](nrginit-workflow.md#models-and-local-operators)
+
+For two dot orbitals with separate Wilson channels and a shared charging
+energy, use `model=SU4`, `symtype=QSZ`, and `Ninit=0`. Supply `B`, `Borb`,
+and `phi` in `[extra]`.
+
+Use `model=ZERO3CH` with `QST` or `QJ` for a three-channel flat bath
+at `Ninit=0` with `SYM_ALL=ON`.
+[Native QST and QJ baths](nrginit-workflow.md#native-qst-and-qj-baths)
+
+For a single-channel neutral spin impurity, select `model=KONDO`
+and set `spin`, `Jkondo`, and `B` in `[extra]`. Use `model=KONDO2CH`
+with `Jkondo1` and `Jkondo2` for independent couplings to two channels.
+For a custom exchange model, declare the spin in a local `.m` file with
+`Ninit=0`.
+Select `ops=S` for the reduced impurity operator in a total-spin
+symmetry or `ops=SZ` for the longitudinal component where available.
+[Native spin and orbital impurity states](nrginit-workflow.md#native-spin-and-orbital-impurity-states)
+
+For Kondo exchange with a singly occupied impurity orbital, set
+`variant=KONDO` with `model=SIAM`, `ONE`, or `3CH1` for one, two, or
+three channels. Set `Jkondo` for one channel or one numbered `Jkondo`
+coupling per channel in `[extra]`. Use `symtype=QS` and `substeps=true`
+for interleaved iteration.
+[Projected impurity models](nrginit-workflow.md#models-and-local-operators)
+
+For a single neutral spin coupled to two channels with independent
+anisotropy components, select `model=ONEKONDO2CH` and `variant=FULL`.
+`variant=FULLBY` also accepts a field along the $y$ axis with
+`options=COMPLEX`.
+[Two-channel Kondo parameters](parameter-reference.md#model-and-initialization)
+
+For two neutral spins in one channel, use `model=TWOKONDO` with
+`spin1`, `spin2`, `Jkondo1`, `Jkondo2`, and `B` in `[extra]`.
+For the two-channel model with bath isospin, use `model=TWOKONDO2CH`,
+`variant=FULL`, and `symtype=SU2` with `SYM_ALL=ON`.
+[Two-impurity exchange models](nrginit-workflow.md#native-spin-and-orbital-impurity-states)
+
+For spinless flat bands with `SYM_ALL=ON`, choose `symtype=SL` for
+total charge or `symtype=SL3` for three separately conserved charges.
+Keep `substeps=false` for both spinless symmetries.
+For three spinless dots with one channel each, also select `model=SL3`
+and set `Ninit=0`. The dot energies, hybridizations, and interdot
+repulsion are set in `[extra]`.
+[SL3 parameters](parameter-reference.md#model-and-initialization)
+
+For complex gaps or phase-dependent hopping, add `options=COMPLEX`
+to a direct `nrginit++` calculation. A gap such as
+`bcsgap=!0.1+0.1I` supplies both components. See
+[complex seeds](nrginit-workflow.md#complex-seeds).
+
+For a field along an arbitrary axis on the SIAM impurity, select
+`variant=MAGFIELDXYZ` with `symtype=U1` or `SU2` in a `SYM_ALL=ON`
+build. Set all three components `Bx`, `By`, and `Bz` in `[extra]`
+and use `options=COMPLEX` when `By` is nonzero.
+
+For a SIAM with anomalous impurity hybridization, use
+`variant=MAJORANAUPDO` with `symtype=P` and set `majdeltaup`,
+`majdeltado`, and `anodelta` in `[extra]`.
+
+For an energy-dependent hybridization expressed in Wolfram Language,
+use `band=dmft` and `discretization=Yoshida`. Set `gamma` in the
+`[dmft]` section of `param`. See [Yoshida DMFT bands](nrginit-workflow.md#yoshida-dmft-bands).
+
+For a semicircular hybridization, use `band=cosine` with
+`discretization=Yoshida` or `discretization=Z`.
+
+For a one-channel tabulated hybridization, use `band=asymode` with
+`discretization=Z` and `solpath=.`. Generate the two
+representative-energy tables with `adapt P` and `adapt N` in the
+calculation directory, then run `nrginit++`. See
+[native initialization](nrginit-workflow.md#native-qs-anderson-initialization).
+
+To initialize a QS or QSZ calculation from existing scalar Wilson
+coefficients, set `band=manual` and `tri=manual`. Place the `xi`, `zeta`,
+and `theta` tables in the calculation directory before running `nrginit++`.
+See [manual scalar chains](nrginit-workflow.md#manual-scalar-chains).
+
+The alternative `nrginit` launcher uses the command `math` by default. If
+`math` is unavailable on `PATH`, it tries the standard macOS application
+bundles, `/Applications/Wolfram.app` and then `/Applications/Mathematica.app`
+(`Contents/MacOS/wolfram`, then
 `WolframKernel`). To use another kernel, pass it as the only positional argument:
 
 ```sh
 nrginit /path/to/WolframKernel
 ```
 
-A successful initializer exits with status zero, prints `Success!`, and leaves
-`data` and `mmalog` in the calculation directory. `data` is the generated input
-for `nrg`; `mmalog` is a diagnostic Mathematica transcript.
+In this example, a successful initializer exits with status zero, prints
+`Success!`, and leaves `data` in the calculation directory. The `nrginit`
+launcher also leaves the Mathematica transcript `mmalog`.
+
+For a calculation limited to the native site-zero seed, use `Ninit=0`
+and `Nmax=0` with `nrginit++`.
+
+To specify the SIAM level as an explicit `eps` in `[extra]`, use
+`variant=EPS` or `variant=MAGFIELDEPS` with a longitudinal field.
+
+To reuse the native SIAM seed structure at `Ninit=0` across parameter sets, add
+`options=GENERATE_TEMPLATE` to `[param]` before running `nrginit++`.
+Run `instantiate --template-dir .` to turn the resulting `data.in` bundle
+into `data` for the current parameters. This works with flat bands and
+with manual scalar tables for the one-channel QS SIAM. See
+[reusable QS Anderson templates](nrginit-workflow.md#reusable-qs-anderson-templates).
+For adaptive broadening with a flat band, run `instantiate` with
+`adaptive_broadening=true` to also prepare `dhdz.in`.
 
 For the particle–hole-symmetric spin-1 Kondo model, `instantiate --spin1-kondo`
 generates `data` directly for `SP2KSU2` or `SP2KSZ`. See the

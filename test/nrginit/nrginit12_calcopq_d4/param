@@ -20,8 +20,6 @@ Lambda=2.0
 Nmax=4
 keep=100
 
-ops=self_d selfc_d self_d_u self_d_d self_a selfc_a self_a_u self_a_d A_a A_even A-odd
+ops=self_d selfc_d self_d_u self_d_d self_a selfc_a self_a_u self_a_d A_a A_even
 
 bcsgap=0.05
-
-options=WRITE

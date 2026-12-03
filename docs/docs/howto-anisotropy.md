@@ -76,3 +76,16 @@ For `model=KONDO`, `operators.m` defines the impurity spin operators `SZ`, `SZ2`
 The dynamical spin susceptibility $\chi_{xx}(\omega)$ of an anisotropic spin shows the excitations between the
 anisotropy-split levels (for $S=1$ and $D>0$ the levels are at $0$ and $D \pm E$), broadened and renormalized by
 the exchange coupling.
+
+## Native generation
+
+With `nrginit++`, the built-in `KONDO` model supports the default,
+`ANISONEW`, and `FIELDXYZ` variants. The spin-1 superconducting
+example above uses native `SPZ4` seed generation. For other local
+Hamiltonians, declare `MAKESPINKET` in a `.m` model and construct
+anisotropy terms using the spin matrices and `nc`. The
+`legacy_sigma_trick_kondo`, `legacy_aniso-xz`, and
+`legacy_su2_aniso3` fixtures supply examples with axial, transverse,
+and mixed-axis terms. Use `options=COMPLEX` for a complex Hamiltonian
+or an observable such as `SY`.
+[Native spin and orbital impurity states](nrginit-workflow.md#native-spin-and-orbital-impurity-states)

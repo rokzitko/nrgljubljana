@@ -1,0 +1,702 @@
+#include "evaluator.hpp"
+
+#include "common/parser.hpp"
+
+#include <boost/range/irange.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <iterator>
+#include <limits>
+#include <numbers>
+#include <ranges>
+#include <set>
+#include <stdexcept>
+#include <utility>
+
+namespace NRG::Initializer::Wolfram {
+namespace {
+
+bool numeric(const Value &value) {
+  return std::holds_alternative<Exact>(value) || std::holds_alternative<double>(value) || std::holds_alternative<Complex>(value);
+}
+
+bool integer(const Value &value) {
+  const auto *exact = std::get_if<Exact>(&value);
+  return exact && denominator(*exact) == 1;
+}
+
+const Call *get_call(const Value &value, const std::string_view head) {
+  const auto *expression = std::get_if<CallPtr>(&value);
+  if (expression && (*expression)->head == head) return expression->get();
+  return nullptr;
+}
+
+const Symbol *unresolved_symbol(const Value &value) {
+  if (const auto *symbol = std::get_if<Symbol>(&value)) return symbol;
+  if (const auto *expression = std::get_if<CallPtr>(&value))
+    for (const auto &argument : (*expression)->arguments)
+      if (const auto *symbol = unresolved_symbol(argument)) return symbol;
+  return nullptr;
+}
+
+bool same_literal(const Value &left, const Value &right) {
+  if (left.index() != right.index()) return false;
+  if (const auto *exact = std::get_if<Exact>(&left)) return *exact == std::get<Exact>(right);
+  if (const auto *machine = std::get_if<double>(&left)) return *machine == std::get<double>(right);
+  if (const auto *machine = std::get_if<Complex>(&left)) return *machine == std::get<Complex>(right);
+  if (const auto *text = std::get_if<std::string>(&left)) return *text == std::get<std::string>(right);
+  if (const auto *orbital = std::get_if<Orbital>(&left)) return orbital->index == std::get<Orbital>(right).index;
+  if (const auto *boolean = std::get_if<bool>(&left)) return *boolean == std::get<bool>(right);
+  if (const auto *symbol = std::get_if<Symbol>(&left)) return symbol->name == std::get<Symbol>(right).name;
+  if (const auto *call = std::get_if<CallPtr>(&left)) {
+    const auto &other = *std::get<CallPtr>(right);
+    return (*call)->head == other.head && std::ranges::equal((*call)->arguments, other.arguments, same_literal);
+  }
+  return std::holds_alternative<std::monostate>(left);
+}
+
+double finite(const double value, const Location &location) {
+  if (!std::isfinite(value)) location.fail("Expected a finite real number");
+  return value;
+}
+
+Value parse_number(const Expression &expression) {
+  if (expression.kind == Kind::integer) {
+    // cpp_int uses a leading zero to denote octal in its string constructor.
+    const auto first = expression.text.find_first_not_of('0');
+    return first == std::string::npos ? Exact(0) : Exact(boost::multiprecision::cpp_int(expression.text.substr(first)));
+  }
+  auto text = expression.text;
+  if (const auto pos = text.find("*^"); pos != std::string::npos) text.replace(pos, 2, "e");
+  try {
+    return Tools::parse_parameter_double(text, "Real literal");
+  } catch (const std::invalid_argument &error) {
+    expression.location.fail(error.what());
+  }
+}
+
+enum class Arithmetic { add, multiply };
+
+Value tensor_arithmetic(const Arithmetic operation, const Value &left, const Value &right, const Location &location) {
+  if (operation == Arithmetic::add) {
+    auto result = as_tensor_operator(left, location);
+    auto rhs = as_tensor_operator(right, location);
+    result.insert(result.end(), std::make_move_iterator(rhs.begin()), std::make_move_iterator(rhs.end()));
+    return result;
+  }
+  const auto *tensor = std::get_if<TensorOperator>(numeric(left) ? &right : &left);
+  const auto &scalar = numeric(left) ? left : right;
+  if (!tensor || !numeric(scalar)) location.fail("Times requires scalar factors and at most one operator; use nc for an ordered operator product");
+  auto result = *tensor;
+  const auto factor = complex(scalar, location);
+  for (auto &term : result) term.fermions = AbelianShell::operator*(factor, std::move(term.fermions));
+  return result;
+}
+
+Value arithmetic(const Arithmetic operation, const Value &left, const Value &right, const Location &location) {
+  if (std::holds_alternative<TensorOperator>(left) || std::holds_alternative<TensorOperator>(right))
+    return tensor_arithmetic(operation, left, right, location);
+  if (const auto *lhs = std::get_if<Exact>(&left)) {
+    if (const auto *rhs = std::get_if<Exact>(&right)) {
+      if (operation == Arithmetic::add) return Exact(*lhs + *rhs);
+      return Exact(*lhs * *rhs);
+    }
+  }
+  if (numeric(left) && numeric(right)) {
+    if (std::holds_alternative<Complex>(left) || std::holds_alternative<Complex>(right)) {
+      const auto lhs = complex(left, location);
+      const auto rhs = complex(right, location);
+      return machine_number(operation == Arithmetic::add ? lhs + rhs : lhs * rhs, location);
+    }
+    const auto lhs = real(left, location);
+    const auto rhs = real(right, location);
+    return finite(operation == Arithmetic::add ? lhs + rhs : lhs * rhs, location);
+  }
+
+  if (operation == Arithmetic::add)
+    return AbelianShell::operator+(as_operator(left, location), as_operator(right, location));
+  if (const auto *op = std::get_if<Operator>(&left); op && numeric(right))
+    return AbelianShell::operator*(complex(right, location), *op);
+  if (const auto *op = std::get_if<Operator>(&right); op && numeric(left))
+    return AbelianShell::operator*(complex(left, location), *op);
+  location.fail("Times requires scalar factors and at most one operator; use nc for an ordered operator product");
+}
+
+Value power(const Value &base, const Value &exponent, const Location &location) {
+  if (const auto *exact = std::get_if<Exact>(&base); exact && integer(exponent)) {
+    auto exp = numerator(std::get<Exact>(exponent));
+    const bool reciprocal = exp < 0;
+    if (reciprocal) exp = -exp;
+    if (exp > std::numeric_limits<unsigned>::max()) location.fail("Integer exponent out of range");
+    if (*exact == 0 && reciprocal) location.fail("Division by zero");
+    Exact factor = reciprocal ? Exact(1 / *exact) : *exact;
+    Exact result = 1;
+    for (auto count = exp.convert_to<unsigned>(); count > 0; count >>= 1) {
+      if (count & 1U) result *= factor;
+      if (count > 1) factor *= factor;
+    }
+    return result;
+  }
+  if (std::holds_alternative<Complex>(base) && integer(exponent)) {
+    const auto exp = numerator(std::get<Exact>(exponent));
+    const auto bound = std::numeric_limits<int>::max();
+    if (exp >= -bound && exp <= bound) return machine_number(std::pow(complex(base, location), exp.convert_to<int>()), location);
+  }
+  if (std::holds_alternative<Complex>(base) || std::holds_alternative<Complex>(exponent))
+    return machine_number(std::pow(complex(base, location), complex(exponent, location)), location);
+  return finite(std::pow(real(base, location), real(exponent, location)), location);
+}
+
+} // namespace
+
+struct DelayedRule {
+  std::string name;
+  bool call;
+  std::vector<Evaluator::Pattern> patterns;
+  Expression body;
+  Evaluator::Bindings locals;
+};
+
+struct PureFunction {
+  Expression body;
+  Evaluator::Bindings locals;
+  std::optional<std::vector<std::string>> parameters;
+};
+
+TensorOperator as_tensor_operator(const Value &value, const Location &location) {
+  if (const auto *op = std::get_if<TensorOperator>(&value)) return *op;
+  return {{as_operator(value, location), {}}};
+}
+
+TensorOperator tensor_product(const TensorOperator &left, const TensorOperator &right, const Location &location) {
+  TensorOperator result;
+  for (const auto &a : left)
+    for (const auto &b : right) {
+      TensorTerm term{AbelianShell::product(a.fermions, b.fermions), a.local};
+      for (const auto i : boost::irange(std::size_t{0}, term.local.size())) {
+        if (b.local[i].size() == 0) continue;
+        if (term.local[i].size() == 0) term.local[i] = b.local[i];
+        else {
+          if (term.local[i].cols() != b.local[i].rows()) location.fail("Inconsistent spin dimensions in nc");
+          term.local[i] = term.local[i] * b.local[i];
+        }
+      }
+      result.push_back(std::move(term));
+    }
+  return result;
+}
+
+Value make_call(const std::string_view head, const Location &location, std::vector<Value> arguments) {
+  return std::make_shared<const Call>(Call{std::string(head), location, std::move(arguments)});
+}
+
+double real(const Value &value, const Location &location) {
+  if (const auto *machine = std::get_if<double>(&value)) return finite(*machine, location);
+  if (const auto *machine = std::get_if<Complex>(&value); machine && machine->imag() == 0.0) return finite(machine->real(), location);
+  if (const auto *exact = std::get_if<Exact>(&value)) {
+    const auto result = finite(exact->convert_to<double>(), location);
+    if (result == 0.0 && *exact != 0) location.fail("Exact number underflows machine arithmetic");
+    return result;
+  }
+  if (const auto *symbol = unresolved_symbol(value)) symbol->location.fail("Unresolved symbol " + symbol->name);
+  location.fail("Expected a real number");
+}
+
+Complex complex(const Value &value, const Location &location) {
+  if (const auto *machine = std::get_if<Complex>(&value)) {
+    if (!std::isfinite(machine->real()) || !std::isfinite(machine->imag())) location.fail("Expected a finite complex number");
+    return *machine;
+  }
+  return real(value, location);
+}
+
+Value machine_number(const Complex value, const Location &location) {
+  if (value.imag() == 0.0) return finite(value.real(), location);
+  if (!std::isfinite(value.real()) || !std::isfinite(value.imag())) location.fail("Expected a finite complex number");
+  return value;
+}
+
+Operator as_operator(const Value &value, const Location &location) {
+  if (const auto *op = std::get_if<Operator>(&value)) return *op;
+  return AbelianShell::operator*(complex(value, location), AbelianShell::unity());
+}
+
+Evaluator::Evaluator() {
+  bind("Pi", std::numbers::pi_v<double>);
+  bind("I", Complex(0.0, 1.0));
+  bind("True", true);
+  bind("False", false);
+  bind("Null", std::monostate{});
+
+  add_builtin("Plus", [](const Location &location, const Arguments args) {
+    Value result = Exact(0);
+    for (const auto &arg : args) result = arithmetic(Arithmetic::add, result, arg, location);
+    return result;
+  });
+  add_builtin("Total", [](const Location &location, const Arguments args) {
+    const auto *list = args.size() == 1 ? get_call(args.front(), "List") : nullptr;
+    if (!list) location.fail("Total expects one list");
+    Value result = Exact(0);
+    for (const auto &value : list->arguments) result = arithmetic(Arithmetic::add, result, value, location);
+    return result;
+  });
+  add_builtin("Times", [](const Location &location, const Arguments args) {
+    Value result = Exact(1);
+    for (const auto &arg : args) result = arithmetic(Arithmetic::multiply, result, arg, location);
+    return result;
+  });
+  add_builtin("Power", [](const Location &location, const Arguments args) {
+    if (args.size() != 2) location.fail("Power expects two arguments");
+    return power(args[0], args[1], location);
+  });
+  add_builtin("Sqrt", [](const Location &location, const Arguments args) {
+    if (args.size() != 1) location.fail("Sqrt expects one argument");
+    const auto value = complex(args[0], location);
+    if (value.imag() == 0.0 && value.real() >= 0.0) return Value(finite(std::sqrt(value.real()), location));
+    return machine_number(std::sqrt(value), location);
+  });
+  add_builtin("Exp", [](const Location &location, const Arguments args) {
+    if (args.size() != 1) location.fail("Exp expects one argument");
+    return machine_number(std::exp(complex(args[0], location)), location);
+  });
+  add_builtin("Cos", [](const Location &location, const Arguments args) {
+    if (args.size() != 1) location.fail("Cos expects one argument");
+    return machine_number(std::cos(complex(args[0], location)), location);
+  });
+  add_builtin("Sin", [](const Location &location, const Arguments args) {
+    if (args.size() != 1) location.fail("Sin expects one argument");
+    return machine_number(std::sin(complex(args[0], location)), location);
+  });
+  add_builtin("Complex", [](const Location &location, const Arguments args) {
+    if (args.size() != 2) location.fail("Complex expects real and imaginary parts");
+    return machine_number(Complex(real(args[0], location), real(args[1], location)), location);
+  });
+  add_builtin("Conjugate", [](const Location &location, const Arguments args) -> Value {
+    if (args.size() != 1) location.fail("Conjugate expects one number");
+    if (const auto *value = std::get_if<Complex>(&args[0])) return machine_number(std::conj(*value), location);
+    if (std::holds_alternative<Symbol>(args[0])) return make_call("Conjugate", location, {args[0]});
+    static_cast<void>(real(args[0], location));
+    return args[0];
+  });
+  add_builtin("Chop", [](const Location &location, const Arguments args) -> Value {
+    if (args.empty() || args.size() > 2) location.fail("Chop expects an expression and optional tolerance");
+    const auto tolerance = args.size() == 2 ? real(args[1], location) : 1e-10;
+    if (tolerance < 0.0) location.fail("Chop requires a nonnegative tolerance");
+    const auto component = [tolerance](const double x) { return std::abs(x) < tolerance ? 0.0 : x; };
+    const auto chop_complex = [&](const Complex &z) { return Complex(component(z.real()), component(z.imag())); };
+    if (const auto *op = std::get_if<Operator>(&args[0])) {
+      auto result = *op;
+      for (auto &term : result) term.coef = chop_complex(term.coef);
+      std::erase_if(result, [](const auto &term) { return term.coef == Complex{}; });
+      return result;
+    }
+    if (std::holds_alternative<Exact>(args[0])) return args[0];
+    const auto result = chop_complex(complex(args[0], location));
+    if (result == Complex{}) return Exact(0);
+    return machine_number(result, location);
+  });
+  add_builtin("Not", [](const Location &location, const Arguments args) {
+    if (args.size() != 1 || !std::holds_alternative<bool>(args[0])) location.fail("Not expects a Boolean operand");
+    return !std::get<bool>(args[0]);
+  });
+  const auto compare = [this](const std::string &name, auto operation) {
+    add_builtin(name, [name, operation](const Location &location, const Arguments args) -> Value {
+      if (args.size() != 2) location.fail(name + " expects two arguments");
+      if (name == "Equal" && (std::holds_alternative<std::string>(args[0]) || std::holds_alternative<std::string>(args[1])))
+        return same_literal(args[0], args[1]);
+      if (name == "Equal" && (std::holds_alternative<Complex>(args[0]) || std::holds_alternative<Complex>(args[1])))
+        return complex(args[0], location) == complex(args[1], location);
+      const auto *left = std::get_if<Exact>(&args[0]);
+      const auto *right = std::get_if<Exact>(&args[1]);
+      if (left && right) return operation(*left, *right);
+      return operation(real(args[0], location), real(args[1], location));
+    });
+  };
+  compare("Greater", std::greater<>{});
+  compare("Less", std::less<>{});
+  compare("GreaterEqual", std::greater_equal<>{});
+  compare("LessEqual", std::less_equal<>{});
+  compare("Equal", std::equal_to<>{});
+}
+
+void Evaluator::bind(std::string name, Value value) {
+  values.insert_or_assign(std::move(name), std::move(value));
+}
+
+void Evaluator::add_builtin(std::string name, Builtin builtin, const BuiltinArguments arguments) {
+  builtins.emplace(std::move(name), BuiltinDefinition{std::move(builtin), arguments});
+}
+
+const Value *Evaluator::lookup(const std::string_view name) const {
+  const auto value = values.find(name);
+  return value == values.end() ? nullptr : &value->second;
+}
+
+std::vector<Evaluator::Pattern> Evaluator::parse_patterns(const std::span<const Expression> arguments, const Bindings &locals,
+                                                         const std::size_t depth) {
+  std::vector<Pattern> patterns;
+  std::set<std::string> names;
+  for (const auto &argument : arguments) {
+    if (argument.is_call("Pattern", 2)) {
+      const auto &formal = argument.parts[1];
+      const auto &blank = argument.parts[2];
+      if (formal.kind != Kind::symbol || !names.insert(formal.text).second)
+        argument.location.fail("Pattern arguments must have distinct names");
+      const bool typed = blank.is_call("Blank", 1) && blank.parts[1].kind == Kind::symbol && blank.parts[1].text == "Integer";
+      if (!typed && !blank.is_call("Blank", 0)) blank.location.fail("Only untyped and Integer blanks are supported");
+      patterns.push_back({formal.text, typed, {}});
+    } else {
+      auto literal = evaluate(argument, locals, depth + 1);
+      if (!numeric(literal) && !std::holds_alternative<bool>(literal) && !std::holds_alternative<std::string>(literal)
+          && !std::holds_alternative<Orbital>(literal) && !std::holds_alternative<Symbol>(literal))
+        argument.location.fail("Expected a numeric, boolean, string, orbital or symbol literal in the pattern");
+      patterns.push_back({{}, false, std::move(literal)});
+    }
+  }
+  return patterns;
+}
+
+bool Evaluator::match_arguments(const std::span<const Pattern> patterns, const Arguments arguments, Bindings &bindings) {
+  if (patterns.size() != arguments.size()) return false;
+  for (std::size_t i = 0; i < arguments.size(); ++i) {
+    const auto &pattern = patterns[i];
+    const auto &value = arguments[i];
+    if (pattern.literal) {
+      if (!same_literal(*pattern.literal, value)) return false;
+    } else {
+      if (pattern.integer_only && !integer(value)) return false;
+      bindings.insert_or_assign(pattern.name, value);
+    }
+  }
+  return true;
+}
+
+void Evaluator::define(const Expression &left, DefinitionBody body, const Bindings &locals, const std::size_t depth) {
+  const bool delayed = std::holds_alternative<Expression>(body);
+  const bool conditional = delayed && left.is_call("Condition", 2);
+  const auto &signature = conditional ? left.parts[1] : left;
+  if (signature.kind != Kind::call || signature.parts.front().kind != Kind::symbol)
+    left.location.fail(delayed ? "SetDelayed expects a function definition" : "Set expects a symbol or a literal function application");
+  const auto &name = signature.parts.front().text;
+  if (builtins.contains(name)) left.location.fail("Cannot assign to built-in function " + name);
+  Definition definition{parse_patterns(std::span(signature.parts).subspan(1), locals, depth), {}, std::move(body), 0};
+  if (conditional) definition.condition = left.parts[2];
+  for (const auto &pattern : definition.patterns) definition.specificity += pattern.literal ? 2 : int(pattern.integer_only);
+
+  auto &rules = definitions[name];
+  const auto position = std::ranges::find_if(rules, [&](const auto &rule) { return rule->specificity <= definition.specificity; });
+  rules.insert(position, std::make_shared<Definition>(std::move(definition)));
+}
+
+Value Evaluator::evaluate(const Expression &expression) {
+  return evaluate(expression, {}, 0);
+}
+
+Value Evaluator::evaluate_call(const std::string_view name, const Location &location, std::vector<Value> arguments) {
+  return apply(name, location, std::move(arguments), 0);
+}
+
+Value Evaluator::evaluate_function(const PureFunction &function, const Arguments arguments) {
+  return evaluate_function(function, arguments, 0);
+}
+
+Value Evaluator::evaluate_function(const PureFunction &function, const Arguments arguments, const std::size_t depth) {
+  auto locals = function.locals;
+  if (function.parameters) {
+    const auto &parameters = *function.parameters;
+    if (arguments.size() < parameters.size()) function.body.location.fail("Too few arguments for Function");
+    for (std::size_t i = 0; i < parameters.size(); ++i) locals.insert_or_assign(parameters[i], arguments[i]);
+  } else {
+    for (std::size_t i = 0; i < arguments.size(); ++i) locals.emplace("#" + std::to_string(i + 1), arguments[i]);
+  }
+  return evaluate(function.body, locals, depth);
+}
+
+Value Evaluator::evaluate(const Expression &expression, const Bindings &locals, const std::size_t depth) {
+  const auto &location = expression.location;
+  if (depth >= 128) location.fail("Wolfram evaluation recursion limit exceeded");
+  if (expression.kind == Kind::symbol) {
+    if (const auto it = locals.find(expression.text); it != locals.end()) return it->second;
+    if (const auto *value = lookup(expression.text)) return *value;
+    return Symbol{expression.text, location};
+  }
+  if (expression.kind == Kind::string) return expression.text;
+  if (expression.kind != Kind::call) return parse_number(expression);
+
+  const auto &head = expression.parts.front();
+  const auto name = head.kind == Kind::symbol ? std::string_view(head.text) : std::string_view{};
+  const auto arguments = std::span(expression.parts).subspan(1);
+  if (name == "CompoundExpression") {
+    Value result;
+    for (const auto &argument : arguments) result = evaluate(argument, locals, depth + 1);
+    return result;
+  }
+  if (name == "Set") {
+    if (arguments.size() != 2) location.fail("Set expects two arguments");
+    const auto &left = arguments[0];
+    auto result = evaluate(arguments[1], locals, depth + 1);
+    if (left.kind == Kind::symbol && !locals.contains(left.text)) bind(left.text, result);
+    else define(left, result, locals, depth);
+    return result;
+  }
+  if (name == "SetDelayed") {
+    if (arguments.size() != 2) location.fail("SetDelayed expects two arguments");
+    define(arguments[0], arguments[1], locals, depth);
+    return {};
+  }
+  if (name == "ValueQ") {
+    if (arguments.size() != 1 || arguments[0].kind != Kind::symbol) location.fail("ValueQ expects a symbol");
+    const auto &symbol = arguments[0].text;
+    return locals.contains(symbol) || lookup(symbol) != nullptr;
+  }
+  if (name == "Module" || name == "Modules") {
+    if (arguments.size() != 2 || arguments[0].kind != Kind::call || arguments[0].parts.front().kind != Kind::symbol
+        || arguments[0].parts.front().text != "List")
+      location.fail("Module expects a list of locals and a body");
+    const auto suffix = "/" + std::to_string(++module_serial);
+    std::map<std::string, std::string, std::less<>> names;
+    for (const auto &local : std::span(arguments[0].parts).subspan(1)) {
+      const auto &declaration = local.is_call("Set", 2) ? local.parts[1] : local;
+      if (declaration.kind != Kind::symbol || !names.emplace(declaration.text, declaration.text + suffix).second)
+        local.location.fail("Module locals must have distinct names");
+      if (local.is_call("Set", 2)) bind(names.at(declaration.text), evaluate(local.parts[2], locals, depth + 1));
+    }
+    // Fresh names also allow delayed rules formed inside the body to retain local variables.
+    auto body = arguments[1];
+    const auto rename = [&](auto &&self, Expression &node) -> void {
+      if (node.kind == Kind::symbol) {
+        if (const auto replacement = names.find(node.text); replacement != names.end()) node.text = replacement->second;
+      }
+      for (auto &part : node.parts) self(self, part);
+    };
+    rename(rename, body);
+    return evaluate(body, locals, depth + 1);
+  }
+  if (name == "ToExpression") {
+    if (arguments.size() != 1) location.fail("ToExpression expects a string");
+    const auto argument = evaluate(arguments[0], locals, depth + 1);
+    const auto *source = std::get_if<std::string>(&argument);
+    if (!source) arguments[0].location.fail("ToExpression expects a string");
+    return evaluate(parse("ToExpression", *source), locals, depth + 1);
+  }
+  if (name == "RuleDelayed") {
+    if (arguments.size() != 2) location.fail("RuleDelayed expects two arguments");
+    const auto &left = arguments[0];
+    if (left.kind == Kind::symbol)
+      return std::make_shared<const DelayedRule>(DelayedRule{left.text, false, {}, arguments[1], locals});
+    if (left.kind != Kind::call || left.parts.front().kind != Kind::symbol || left.is_call("Pattern", 2))
+      left.location.fail("RuleDelayed expects a symbol or a function pattern");
+    auto patterns = parse_patterns(std::span(left.parts).subspan(1), locals, depth);
+    return std::make_shared<const DelayedRule>(DelayedRule{left.parts.front().text, true, std::move(patterns), arguments[1], locals});
+  }
+  if (name == "Function") {
+    if (arguments.size() != 1 && arguments.size() != 2) location.fail("Function expects a body and optionally a list of parameters");
+    std::optional<std::vector<std::string>> parameters;
+    if (arguments.size() == 2) {
+      const auto &formal = arguments.front();
+      auto list = arguments.first(1);
+      if (formal.kind == Kind::call && formal.parts.front().kind == Kind::symbol && formal.parts.front().text == "List")
+        list = std::span(formal.parts).subspan(1);
+      parameters.emplace();
+      std::set<std::string> names;
+      for (const auto &parameter : list) {
+        if (parameter.kind != Kind::symbol || !names.insert(parameter.text).second)
+          parameter.location.fail("Function parameters must be distinct symbols");
+        parameters->push_back(parameter.text);
+      }
+    }
+    auto captured = locals;
+    std::erase_if(captured, [](const auto &binding) { return binding.first.starts_with('#'); });
+    return std::make_shared<const PureFunction>(PureFunction{arguments.back(), std::move(captured), std::move(parameters)});
+  }
+  if (name == "Slot") {
+    if (arguments.size() != 1 || arguments[0].kind != Kind::integer) location.fail("Slot expects a positive integer index");
+    const auto index = std::get<Exact>(parse_number(arguments[0]));
+    if (index <= 0) location.fail("Slot expects a positive integer index");
+    const auto key = "#" + numerator(index).convert_to<std::string>();
+    if (const auto it = locals.find(key); it != locals.end()) return it->second;
+    location.fail("Missing argument for slot " + key);
+  }
+  if (name == "If") {
+    if (arguments.size() != 2 && arguments.size() != 3) location.fail("If expects two or three arguments");
+    const auto condition = evaluate(arguments[0], locals, depth + 1);
+    const auto *decision = std::get_if<bool>(&condition);
+    if (!decision) arguments[0].location.fail("If condition must evaluate to True or False");
+    if (*decision) return evaluate(arguments[1], locals, depth + 1);
+    return arguments.size() == 3 ? evaluate(arguments[2], locals, depth + 1) : Value{};
+  }
+  if (name == "Sum" || name == "Table") {
+    if (arguments.size() < 2) location.fail(std::string(name) + " expects an expression and at least one iterator");
+    return iterate(name, arguments.front(), arguments.subspan(1), locals, depth + 1);
+  }
+  if (name == "And" || name == "Or") {
+    const bool short_circuit_value = name == "Or";
+    for (const auto &argument : arguments) {
+      const auto value = evaluate(argument, locals, depth + 1);
+      const auto *condition = std::get_if<bool>(&value);
+      if (!condition) argument.location.fail(std::string(name) + " operands must evaluate to True or False");
+      if (*condition == short_circuit_value) return short_circuit_value;
+    }
+    return !short_circuit_value;
+  }
+
+  PureFunctionPtr function;
+  if (head.kind != Kind::symbol) {
+    const auto value = evaluate(head, locals, depth + 1);
+    const auto *callable = std::get_if<PureFunctionPtr>(&value);
+    if (!callable) head.location.fail("Expected a callable function");
+    function = *callable;
+  } else if (const auto it = locals.find(name); it != locals.end()) {
+    if (const auto *callable = std::get_if<PureFunctionPtr>(&it->second)) function = *callable;
+  }
+
+  std::vector<Value> evaluated;
+  evaluated.reserve(arguments.size());
+  for (const auto &argument : arguments) evaluated.push_back(evaluate(argument, locals, depth + 1));
+  if (function) return evaluate_function(*function, evaluated, depth + 1);
+  return apply(name, location, std::move(evaluated), depth);
+}
+
+Value Evaluator::iterate(const std::string_view operation, const Expression &term, const std::span<const Expression> iterators,
+                         const Bindings &locals, const std::size_t depth) {
+  if (depth >= 128) term.location.fail("Wolfram evaluation recursion limit exceeded");
+  if (iterators.empty()) return evaluate(term, locals, depth);
+
+  const auto &iterator = iterators.front();
+  const bool from_one = iterator.is_call("List", 2);
+  if ((!from_one && !iterator.is_call("List", 3)) || iterator.parts[1].kind != Kind::symbol)
+    iterator.location.fail(std::string(operation) + " expects an iterator {i, max} or {i, min, max}");
+  const auto first = from_one ? Value(Exact(1)) : evaluate(iterator.parts[2], locals, depth + 1);
+  const auto last = evaluate(iterator.parts.back(), locals, depth + 1);
+
+  Bindings scoped = locals;
+  std::vector<Value> terms;
+  const auto add_term = [&](const Value &value) {
+    scoped.insert_or_assign(iterator.parts[1].text, value);
+    terms.push_back(iterate(operation, term, iterators.subspan(1), scoped, depth + 1));
+  };
+  if (const auto *list = from_one ? get_call(last, "List") : nullptr) {
+    for (const auto &value : list->arguments) add_term(value);
+  } else {
+    if (!integer(first) || !integer(last)) iterator.location.fail(std::string(operation) + " expects exact integer bounds or a list of values");
+    const auto upper = numerator(std::get<Exact>(last));
+    for (auto index = numerator(std::get<Exact>(first)); index <= upper; ++index) add_term(Exact(index));
+  }
+  return apply(operation == "Sum" ? "Plus" : "List", iterator.location, std::move(terms), depth);
+}
+
+Value Evaluator::replace(const Value &value, const Arguments rules, const std::size_t depth) {
+  const auto *symbol = std::get_if<Symbol>(&value);
+  const auto *expression = std::get_if<CallPtr>(&value);
+  for (const auto &entry : rules) {
+    if (const auto *immediate = get_call(entry, "Rule")) {
+      if (symbol && symbol->name == std::get<Symbol>(immediate->arguments[0]).name) return immediate->arguments[1];
+    } else {
+      const auto &rule = *std::get<DelayedRulePtr>(entry);
+      if (!rule.call) {
+        if (symbol && symbol->name == rule.name) return evaluate(rule.body, rule.locals, depth + 1);
+        continue;
+      }
+      if (expression && (*expression)->head == rule.name) {
+        auto bindings = rule.locals;
+        if (match_arguments(rule.patterns, (*expression)->arguments, bindings)) return evaluate(rule.body, bindings, depth + 1);
+      }
+      if (const auto *op = std::get_if<Operator>(&value);
+          op && std::ranges::any_of(*op, [](const auto &term) { return !term.ops.empty() && term.coef != Complex{}; }))
+        rule.body.location.fail("Function replacement on a native fermion operator requires symbolic factors");
+    }
+  }
+  if (expression) {
+    const auto &call = **expression;
+    if (depth >= 128) call.location.fail("Wolfram evaluation recursion limit exceeded");
+    std::vector<Value> arguments;
+    arguments.reserve(call.arguments.size());
+    for (const auto &argument : call.arguments) arguments.push_back(replace(argument, rules, depth + 1));
+    return apply(call.head, call.location, std::move(arguments), depth);
+  }
+  return value;
+}
+
+Value Evaluator::apply(const std::string_view name, const Location &location, std::vector<Value> arguments, const std::size_t depth) {
+  if (name == "List") return make_call(name, location, std::move(arguments));
+  if (name == "ReleaseHold") {
+    if (arguments.size() != 1) location.fail("ReleaseHold expects one argument");
+    return std::move(arguments[0]);
+  }
+  if (name == "SameQ") {
+    if (arguments.size() != 2) location.fail("SameQ expects two arguments");
+    return same_literal(arguments[0], arguments[1]);
+  }
+  if (name == "MyAssert") {
+    if (arguments.size() != 1) location.fail("MyAssert expects one argument");
+    const auto *passed = std::get_if<bool>(&arguments[0]);
+    if (!passed || !*passed) location.fail("Assertion failed");
+    return {};
+  }
+  if (name == "Rule") {
+    if (arguments.size() != 2) location.fail("Rule expects two arguments");
+    return make_call(name, location, std::move(arguments));
+  }
+  if (name == "Join") {
+    std::vector<Value> joined;
+    for (const auto &argument : arguments) {
+      const auto *list = get_call(argument, "List");
+      if (!list) location.fail("Join expects lists");
+      joined.insert(joined.end(), list->arguments.begin(), list->arguments.end());
+    }
+    return make_call("List", location, std::move(joined));
+  }
+  if (name == "ReplaceAll") {
+    if (arguments.size() != 2) location.fail("ReplaceAll expects an expression and rules");
+    const auto *list = get_call(arguments[1], "List");
+    const auto rules = list ? Arguments(list->arguments) : Arguments(arguments).subspan(1);
+    for (const auto &value : rules) {
+      if (std::holds_alternative<DelayedRulePtr>(value)) continue;
+      const auto *rule = get_call(value, "Rule");
+      if (!rule) location.fail("ReplaceAll expects a rule or list of rules");
+      if (!std::holds_alternative<Symbol>(rule->arguments[0])) rule->location.fail("Immediate replacement rules require a symbol on the left");
+    }
+    return replace(arguments[0], rules, depth + 1);
+  }
+  if (const auto *value = lookup(name)) {
+    if (const auto *function = std::get_if<PureFunctionPtr>(value)) {
+      const auto callable = *function;
+      return evaluate_function(*callable, arguments, depth + 1);
+    }
+  }
+  if (const auto builtin = builtins.find(name); builtin != builtins.end()) {
+    // Keep symbolic leaves in otherwise supported calls until parameter
+    // replacement can provide values. Operators themselves are native values.
+    if (builtin->second.arguments == BuiltinArguments::concrete &&
+        std::ranges::any_of(arguments, [](const Value &value) { return unresolved_symbol(value) != nullptr; }))
+      return make_call(name, location, std::move(arguments));
+    return builtin->second.invoke(location, arguments);
+  }
+  const auto definitions_it = definitions.find(name);
+  if (definitions_it == definitions.end()) location.fail("Unsupported function " + std::string(name));
+
+  // Evaluation can define new rules. Keep this invocation's candidate list valid.
+  const auto rules = definitions_it->second;
+  for (const auto &rule : rules) {
+    Bindings bindings;
+    if (!match_arguments(rule->patterns, arguments, bindings)) continue;
+    if (rule->condition) {
+      const auto condition = evaluate(*rule->condition, bindings, depth + 1);
+      const auto *decision = std::get_if<bool>(&condition);
+      if (!decision) rule->condition->location.fail("Condition must evaluate to True or False");
+      if (!*decision) continue;
+    }
+    if (const auto *body = std::get_if<Expression>(&rule->body)) return evaluate(*body, bindings, depth + 1);
+    const auto &body = std::get<Value>(rule->body);
+    if (bindings.empty()) return body;
+    // Set has already evaluated the body. Resolve only the remaining symbolic arguments.
+    std::vector<Value> replacements;
+    for (auto &[parameter, value] : bindings)
+      replacements.push_back(make_call("Rule", location, {Symbol{parameter, location}, std::move(value)}));
+    return replace(body, replacements, depth + 1);
+  }
+  location.fail("No matching definition for " + std::string(name));
+}
+
+} // namespace NRG::Initializer::Wolfram

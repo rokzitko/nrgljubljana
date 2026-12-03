@@ -54,6 +54,7 @@ Module[{t = {}},
   t = Join[t, mtSingletOp["SYf0", spiny[f[0]] ] ];
   t = Join[t, mtSingletOp["SY2f0", pow[spiny[f[0]],2] ] ];
   t = Join[t, mtSingletOp["SZf0", spinz[f[0]] ] ];
+  t = Join[t, mtSingletOp["SZf", spinz[f[0]] ] ];
   t = Join[t, mtSingletOp["SZ2f0", pow[spinz[f[0]],2] ] ];
   t = Join[t, mtTripletOp["sigma_f", f[0] ]];
 

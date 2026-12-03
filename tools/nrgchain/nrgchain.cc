@@ -13,11 +13,13 @@
 #include <vector>
 #include <string>
 #include <map>
+#include <optional>
 #include <algorithm>
 #include <ctime>
 #include <limits>
 #include <iterator>
 #include <ostream>
+#include <sstream>
 #include <stdexcept>
 
 #include <gmp.h>
@@ -41,6 +43,8 @@ using namespace std;
 #include "load.h"
 #include "nrgchain.hpp"
 #include "../common/log_mesh.hpp"
+
+using NRG::Tools::NrgChain::FlatBandDiscretization;
 
 LAMBDA Lambda;              // discretization parameter
 double z;                   // twist parameter
@@ -118,19 +122,19 @@ inline double Eps_flat(double x) {
 
 // Eps(x) = D f(x) Lambda^(2-x)
 // This are the "representative energies" of the grid.
-inline double Eps_pos(double x) {
+inline double Eps_pos(double x, const double f_limit) {
   if (band == "flat") return hardgap ? mesh_pos.rescale(Eps_flat(x)) : Eps_flat(x);
 
   assert(x >= 1.0);
-  const double f = f_pos(x);
+  const double f = f_pos(min(x, f_limit));
   return finite_gap() ? f : f * Lambda.power(2.0 - x);
 }
 
-inline double Eps_neg(double x) {
+inline double Eps_neg(double x, const double f_limit) {
   if (band == "flat") return hardgap ? mesh_neg.rescale(Eps_flat(x)) : Eps_flat(x);
 
   assert(x >= 1.0);
-  const double f = f_neg(x);
+  const double f = f_neg(min(x, f_limit));
   return finite_gap() ? f : f * Lambda.power(2.0 - x);
 }
 
@@ -270,9 +274,7 @@ void add_zero_point (Vec &vecrho)
      sort(begin(vecrho), end(vecrho));
 }
 
-void load_rho() {
-  const string rhofn = Pstr("dos", "Delta.dat");
-
+void load_rho(const string &rhofn) {
   vecrho_pos         = load_rho(rhofn, POS);
   rescalevecxy(vecrho_pos, 1.0 / bandrescale, bandrescale);
   add_zero_point(vecrho_pos);
@@ -297,9 +299,13 @@ void load_g() {
   mesh_neg.g           = LinInt(vecg_neg);
 }
 
-void load_f() {
-  const auto load = [](const string &filename) {
+void load_f(const filesystem::path &directory, const bool initializer_asymode, const string &suffix) {
+  const auto load = [&](const string &name) {
+    const auto filename = (directory / (name + suffix)).string();
     Vec values = load_g(filename); // same file layout as g
+    if (initializer_asymode && !finite_gap() &&
+        adjacent_find(values.begin(), values.end(), [](const auto &a, const auto &b) { return a.first >= b.first; }) != values.end())
+      throw runtime_error(filename + ": representative-energy table requires increasing abscissas.");
     if (finite_gap()) {
       if (values.size() < 2) throw runtime_error(filename + ": at least two hard-gap table points required.");
       for (size_t i = 0; i < values.size(); ++i) {
@@ -332,23 +338,38 @@ double SCALE(int N) { return (1.0 - 1. / Lambda) / log(Lambda) * pow(Lambda, -(N
 
 inline double sqr(double x) { return x * x; }
 
-void tables() {
+double flat_interval_energy(const FlatBandDiscretization scheme, const unsigned int shell, const double lower, const double upper) {
+  if (scheme == FlatBandDiscretization::Y) return 0.5 * (lower + upper);
+  // Campo--Oliveira: the logarithmic mean of the shell edges.
+  const auto log_ratio = (shell == 0 ? z : 1.0) * Lambda.logL();
+  return log_ratio > 0.0 ? upper * (-std::expm1(-log_ratio) / log_ratio) : upper;
+}
+
+void tables(const FlatBandDiscretization flat_band, const double flat_band_center, const bool initializer_asymode) {
   if (finite_gap() && !(eps_pos(z + mMAX + 2) > boundary && eps_neg(z + mMAX + 2) > boundary))
     throw runtime_error("Hard-gap cutoff collapsed onto the gap edge; reduce mMAX.");
-  const double int_pos1 = rho_pos.integral(0.0, 1.0);
-  const double int_neg1 = rho_neg.integral(0.0, 1.0);
+  const bool ungapped_asymode = initializer_asymode && !finite_gap();
+
+  // For a shifted flat band the positive and negative branches have
+  // different widths. The logarithmic mesh is formed within each branch.
+  const double width_pos = 1.0 + flat_band_center;
+  const double width_neg = 1.0 - flat_band_center;
+  const double root_width_pos = sqrt(width_pos);
+  const double root_width_neg = sqrt(width_neg);
+  const double int_pos1 = width_pos * rho_pos.integral(0.0, 1.0);
+  const double int_neg1 = width_neg * rho_neg.integral(0.0, 1.0);
   const double theta1   = int_pos1 + int_neg1;
   cout << "# int_pos1=" << int_pos1 << " int_neg1=" << int_neg1 << " theta1=" << theta1 << endl;
-  const double int_pos2 = rho_pos.integral(eps_pos(z + mMAX + 2), eps_pos(z + 1));
-  const double int_neg2 = rho_neg.integral(eps_neg(z + mMAX + 2), eps_neg(z + 1));
+  const double int_pos2 = width_pos * rho_pos.integral(eps_pos(z + mMAX + 2), eps_pos(z + 1));
+  const double int_neg2 = width_neg * rho_neg.integral(eps_neg(z + mMAX + 2), eps_neg(z + 1));
   double theta2 = int_pos2 + int_neg2;
   double root_theta = sqrt(theta2);
   if (theta2 < numeric_limits<double>::min()) {
     // Combine retained branch weights before their final rounding. A common
     // root scale also protects a very weak branch from intermediate underflow.
     const auto base_root = sqrt(numeric_limits<double>::min());
-    root_theta = hypot(rho_pos.normalized_amplitude(eps_pos(z + mMAX + 2), eps_pos(z + 1), base_root),
-                       rho_neg.normalized_amplitude(eps_neg(z + mMAX + 2), eps_neg(z + 1), base_root)) * base_root;
+    root_theta = hypot(root_width_pos * rho_pos.normalized_amplitude(eps_pos(z + mMAX + 2), eps_pos(z + 1), base_root),
+                       root_width_neg * rho_neg.normalized_amplitude(eps_neg(z + mMAX + 2), eps_neg(z + 1), base_root)) * base_root;
     theta2 = root_theta * root_theta;
   }
   cout << "# int_pos2=" << int_pos2 << " int_neg2=" << int_neg2 << " theta2=" << theta2 << endl;
@@ -357,7 +378,16 @@ void tables() {
   const double theta = theta2;
   if (!(std::isfinite(theta) && theta > 0.0))
     throw runtime_error("Hybridisation weight theta must be positive and finite.");
-  result_theta = theta;
+  result_theta = ungapped_asymode ? theta1 : theta;
+  if (!(std::isfinite(result_theta) && result_theta > 0.0))
+    throw runtime_error("Integrated hybridisation weight must be positive and finite.");
+  // Ungapped asymode continues the coefficient at xmax-1 with the logarithmic decay.
+  const auto f_limit = ungapped_asymode ? xmax - 1.0 : numeric_limits<double>::infinity();
+  // The legacy asymode star uses de_pos and -de_neg as signed energies.
+  // Shell weights stay with their original entries if a representative crosses zero.
+  const auto valid_energy = [ungapped_asymode](const double energy) {
+    return std::isfinite(energy) && (ungapped_asymode || energy > 0.0);
+  };
   
   Table du0_neg(mMAX + 1), du0_pos(mMAX + 1);
 
@@ -369,13 +399,17 @@ void tables() {
     const auto lm = eps_neg(z + m + 2), um = eps_neg(z + m + 1);
     if (finite_gap() && !(boundary < lp && lp < up && up <= 1.0 && boundary < lm && lm < um && um <= 1.0))
       throw runtime_error("Hard-gap interval collapsed or unordered at m=" + to_string(m) + "; reduce mMAX.");
-    du0_pos[m] = rho_pos.normalized_amplitude(lp, up, root_theta);
-    du0_neg[m] = rho_neg.normalized_amplitude(lm, um, root_theta);
+    du0_pos[m] = root_width_pos * rho_pos.normalized_amplitude(lp, up, root_theta);
+    du0_neg[m] = root_width_neg * rho_neg.normalized_amplitude(lm, um, root_theta);
 
-    de_pos[m] = Eps_pos(z + m + 1);
-    de_neg[m] = Eps_neg(z + m + 1);
-    if (!(std::isfinite(de_pos[m]) && de_pos[m] > 0.0 && std::isfinite(de_neg[m]) && de_neg[m] > 0.0))
-      throw runtime_error("Representative energies must be positive and finite.");
+    if (flat_band == FlatBandDiscretization::Z) {
+      de_pos[m] = width_pos * Eps_pos(z + m + 1, f_limit);
+      de_neg[m] = width_neg * Eps_neg(z + m + 1, f_limit);
+    } else {
+      de_pos[m] = de_neg[m] = flat_interval_energy(flat_band, m, lp, up);
+    }
+    if (!valid_energy(de_pos[m]) || !valid_energy(de_neg[m]))
+      throw runtime_error(ungapped_asymode ? "Representative energies must be finite." : "Representative energies must be positive and finite.");
     if (finite_gap()) {
       const auto inside = [](const double energy, const double lower, const double upper, const double amplitude) {
         return amplitude > 0.0 ? lower < energy && energy < upper : lower <= energy && energy <= upper;
@@ -414,7 +448,7 @@ void tables() {
   ofstream THETA;
   const auto theta_filename = output_path("theta.dat");
   safe_open(THETA, theta_filename);
-  THETA << setprecision(18) << theta << endl;
+  THETA << setprecision(18) << result_theta << endl;
   close_output_checked(THETA, theta_filename);
 }
 
@@ -425,18 +459,7 @@ void save_tables() {
   save(output_path("du_neg.dat"), du_neg);
 }
 
-void load_tables() {
-  load("de_pos.dat", de_pos);
-  load("de_neg.dat", de_neg);
-  load("du_pos.dat", du_pos);
-  load("du_neg.dat", du_neg);
-
-  Table theta_values;
-  load("theta.dat", theta_values);
-  if (theta_values.size() != 1 || !(std::isfinite(theta_values.front()) && theta_values.front() > 0.0))
-    throw runtime_error("theta.dat must contain one positive finite value.");
-  result_theta = theta_values.front();
-
+void validate_star_tables() {
   const auto expected_size = static_cast<std::size_t>(mMAX) + 1;
   if (de_pos.size() != expected_size || de_neg.size() != expected_size || du_pos.size() != expected_size
       || du_neg.size() != expected_size)
@@ -458,6 +481,20 @@ void load_tables() {
   constexpr double checksum_limit = 1e-10;
   if (!std::isfinite(checksum) || std::abs(1.0 - checksum) > checksum_limit)
     throw runtime_error("Loaded Wilson-table normalization failed.");
+}
+
+void load_tables() {
+  load("de_pos.dat", de_pos);
+  load("de_neg.dat", de_neg);
+  load("du_pos.dat", du_pos);
+  load("du_neg.dat", du_neg);
+
+  Table theta_values;
+  load("theta.dat", theta_values);
+  if (theta_values.size() != 1 || !(std::isfinite(theta_values.front()) && theta_values.front() > 0.0))
+    throw runtime_error("theta.dat must contain one positive finite value.");
+  result_theta = theta_values.front();
+  validate_star_tables();
 }
 
 class my_mpf {
@@ -508,7 +545,7 @@ void fix_norm(vmpf &up, vmpf &um, unsigned int mMAX_) {
 // INPUT: tables du_pos, du_neg, de_pos, de_neg
 // OUTPUT: written to files "xi.dat" and "zeta.dat"
 
-void tridiag() {
+void tridiag(const double coefficient_scale) {
   if (tridiag_method == "rkpw") {
     vector<NRG::StarPoint> star;
     star.reserve(2 * (static_cast<size_t>(mMAX) + 1));
@@ -524,8 +561,8 @@ void tridiag() {
       const auto hopping_scale = rescalexi ? SCALE(static_cast<int>(n + 1)) : 1.0;
       if (!std::isfinite(hopping_scale) || hopping_scale <= 0.0)
         throw runtime_error("rkpw: hopping rescaling factor must be positive and finite.");
-      result_xi[n] = (chain.xi[n] / hopping_scale) * bandrescale;
-      result_zeta[n] = chain.zeta[n] * bandrescale;
+      result_xi[n] = (chain.xi[n] / hopping_scale) * coefficient_scale;
+      result_zeta[n] = chain.zeta[n] * coefficient_scale;
       if (!std::isfinite(result_xi[n]) || !std::isfinite(result_zeta[n])
           || (chain.xi[n] != 0.0 && result_xi[n] == 0.0) || (chain.zeta[n] != 0.0 && result_zeta[n] == 0.0))
         throw runtime_error("rkpw: scaled coefficient is nonfinite or underflowed.");
@@ -669,8 +706,8 @@ void tridiag() {
     double coef_xi   = dxi / (rescalexi == true ? SCALE(n + 1) : 1.0);
     double coef_zeta = dzeta; // NEVER RESCALED!!!
     
-    coef_xi = coef_xi * bandrescale; // by analogy with initial.m
-    coef_zeta = coef_zeta * bandrescale;
+    coef_xi = coef_xi * coefficient_scale; // by analogy with initial.m
+    coef_zeta = coef_zeta * coefficient_scale;
 
     XI << coef_xi << endl;
     ZETA << coef_zeta << endl;
@@ -695,11 +732,14 @@ void tridiag() {
   close_output_checked(ZETA, zeta_filename);
 }
 
-void calc_tables() {
+void calc_tables(const FlatBandDiscretization flat_band, const double flat_band_center, const optional<size_t> asymode_channel) {
+  const bool initializer_asymode = asymode_channel.has_value();
   if (band != "flat") {
-    load_rho();
+    const auto suffix = initializer_asymode && *asymode_channel > 1 ? to_string(*asymode_channel) : string{};
+    load_rho(Pstr("dos", "Delta.dat") + suffix);
     if (adapt) { load_g(); }
-    load_f();
+    const auto directory = initializer_asymode ? filesystem::path(Pstr("solpath", "..")) : filesystem::path{};
+    load_f(directory, initializer_asymode, suffix);
   } else {
     // Flat band
     const double mindbl = numeric_limits<double>::min();
@@ -714,7 +754,7 @@ void calc_tables() {
 
   init_rho();
 
-  tables();
+  tables(flat_band, flat_band_center, initializer_asymode);
 
   if (nrgchain_tables_save) { save_tables(); }
 }
@@ -894,7 +934,8 @@ WilsonData make_result() {
   return data;
 }
 
-WilsonData run_calculation(const TableMode mode, const filesystem::path &output_dir) {
+WilsonData run_calculation(const TableMode mode, const filesystem::path &output_dir, const FlatBandDiscretization flat_band,
+                           const double flat_band_center, const optional<size_t> asymode_channel = nullopt) {
   nrgchain_output_dir = output_dir;
   set_parameters();
   apply_mode(mode);
@@ -902,6 +943,14 @@ WilsonData run_calculation(const TableMode mode, const filesystem::path &output_
     throw invalid_argument("nrgchain_tables_load and nrgchain_tables_save cannot both be true.");
   if (!nrgchain_tables_load && adapt && (finite_gap() || band == "flat"))
     throw invalid_argument("Scalar hard-gap and analytic flat-band generation require adapt=false.");
+  if (flat_band != FlatBandDiscretization::Z && (band != "flat" || finite_gap() || nrgchain_tables_load))
+    throw invalid_argument("Y and C require directly generated ungapped flat-band tables.");
+  if (flat_band == FlatBandDiscretization::Y && rescalexi)
+    throw invalid_argument("Y requires unrescaled Wilson coefficients.");
+  if (!std::isfinite(flat_band_center) || std::abs(flat_band_center) >= 1.0)
+    throw invalid_argument("The flat-band center must be finite and in (-1, 1).");
+  if (flat_band_center != 0.0 && (band != "flat" || hardgap || nrgchain_tables_load || flat_band != FlatBandDiscretization::Z))
+    throw invalid_argument("A shifted flat band requires directly generated ungapped Z tables.");
 #ifndef NRGCHAIN_NO_MAIN
   report_configuration(mode);
 #endif
@@ -909,28 +958,112 @@ WilsonData run_calculation(const TableMode mode, const filesystem::path &output_
   if (nrgchain_tables_load) {
     load_tables();
   } else {
-    calc_tables();
+    calc_tables(flat_band, flat_band_center, asymode_channel);
   }
 
-  if (nrgchain_tridiag) tridiag();
+  if (nrgchain_tridiag) tridiag(asymode_channel ? 1.0 : bandrescale);
 
   return make_result();
+}
+
+WilsonData calculate_from_parameters(const std::map<std::string, std::string> &param_values, const TableMode mode,
+                                     const filesystem::path &output_dir, StarData *star, const FlatBandDiscretization flat_band,
+                                     const double flat_band_center, const optional<size_t> asymode_channel) {
+  reset_calculation_state();
+  params = param_values;
+  if (asymode_channel) params.insert_or_assign("band", "asymode");
+  auto wilson = run_calculation(mode, output_dir, flat_band, flat_band_center, asymode_channel);
+  if (star) *star = {std::move(de_pos), std::move(de_neg), std::move(du_pos), std::move(du_neg)};
+  return wilson;
 }
 
 } // namespace
 
 WilsonData calculate_from_params(const std::map<std::string, std::string> &param_values, const TableMode mode,
-                                 const filesystem::path &output_dir) {
+                                 const filesystem::path &output_dir, StarData *star, const FlatBandDiscretization flat_band,
+                                 const double flat_band_center) {
+  return calculate_from_parameters(param_values, mode, output_dir, star, flat_band, flat_band_center, nullopt);
+}
+
+WilsonData calculate_asymode_from_params(const std::map<std::string, std::string> &param_values,
+                                        const filesystem::path &output_dir, StarData *star, const size_t channel) {
+  return calculate_from_parameters(param_values, TableMode::Calculate, output_dir, star, FlatBandDiscretization::Z, 0.0, channel);
+}
+
+std::vector<double> load_manual_table(const filesystem::path &path, const std::size_t count) {
+  std::ifstream input(path);
+  const auto filename = path.string();
+  if (!input) throw std::runtime_error("Can't open manual Wilson table " + filename);
+  std::vector<double> values;
+  values.reserve(count);
+  for (std::string line; values.size() < count && std::getline(input, line);) {
+    if (const auto comment = line.find('#'); comment != std::string::npos) line.resize(comment);
+    std::istringstream row(line);
+    for (std::string value; values.size() < count && row >> value;)
+      values.push_back(parse_parameter_double(value, filename));
+  }
+  if (values.size() < count)
+    throw std::runtime_error(filename + " requires at least " + std::to_string(count) + " coefficients");
+  return values;
+}
+
+std::vector<std::complex<double>> load_manual_complex_table(const filesystem::path &path, const std::size_t count) {
+  std::ifstream input(path);
+  const auto filename = path.string();
+  if (!input) throw std::runtime_error("Can't open manual Wilson table " + filename);
+  std::vector<std::complex<double>> values;
+  values.reserve(count);
+  for (std::string line; values.size() < count && std::getline(input, line);) {
+    if (const auto comment = line.find('#'); comment != std::string::npos) line.resize(comment);
+    std::istringstream row(line);
+    std::string real, imag, extra;
+    if (!(row >> real)) continue;
+    row >> imag;
+    if (row >> extra) throw std::runtime_error(filename + " requires one real or two complex columns");
+    values.emplace_back(parse_parameter_double(real, filename), imag.empty() ? 0.0 : parse_parameter_double(imag, filename));
+  }
+  if (values.size() < count)
+    throw std::runtime_error(filename + " requires at least " + std::to_string(count) + " coefficients");
+  return values;
+}
+
+WilsonData load_manual_chain(const filesystem::path &directory, const std::size_t channels, const unsigned nmax) {
+  WilsonData result;
+  result.channels.reserve(channels);
+  for (std::size_t ch = 0; ch < channels; ++ch) {
+    const auto suffix = channels == 1 ? std::string(".dat") : std::to_string(ch + 1) + ".dat";
+    const auto theta_file = directory / ("theta" + suffix);
+    const auto theta = load_manual_table(theta_file, 1).front();
+    if (theta < 0.0) throw std::invalid_argument(theta_file.string() + " requires a nonnegative hybridization weight");
+    const auto count = static_cast<std::size_t>(nmax) + 1;
+    result.channels.push_back({theta, load_manual_table(directory / ("xi" + suffix), count),
+                               load_manual_table(directory / ("zeta" + suffix), count)});
+  }
+  return result;
+}
+
+WilsonChannel tridiagonalize_star(const std::map<std::string, std::string> &param_values,
+                                  const std::filesystem::path &output_dir, const StarData &star, const double theta) {
   reset_calculation_state();
   params = param_values;
-  return run_calculation(mode, output_dir);
+  nrgchain_output_dir = output_dir;
+  set_parameters();
+  if (!(std::isfinite(theta) && theta > 0.0))
+    throw std::invalid_argument("Integrated hybridization weight must be positive and finite.");
+  de_pos = star.ep;
+  de_neg = star.em;
+  du_pos = star.u0p;
+  du_neg = star.u0m;
+  validate_star_tables();
+  tridiag(bandrescale);
+  return {theta, std::move(result_xi), std::move(result_zeta)};
 }
 
 WilsonData calculate_from_file(const std::string &param_filename, const TableMode mode,
                                const filesystem::path &output_dir) {
   reset_calculation_state();
   parser(param_filename);
-  return run_calculation(mode, output_dir);
+  return run_calculation(mode, output_dir, FlatBandDiscretization::Z, 0.0);
 }
 
 } // namespace NRG::Tools::NrgChain

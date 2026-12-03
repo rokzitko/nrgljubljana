@@ -45,14 +45,27 @@ foreach(test ${mixchain_nrgrun_tests})
   list(APPEND registered_tests ${test})
 endforeach()
 
-# The Mathematica route as a second opinion. It needs a kernel, which is passed as a fourth argument, and SPSU2.
+if(SYM_MORE)
+  set(test mixchain_spsu2_nrginit)
+  foreach(backend IN LISTS CHAIN_TEST_BACKENDS)
+    add_chain_test(nrginit_cpp_${test} ${backend} MODE initializer SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/${test}
+      INPUTS param param-mixchain param-nrginit PARAM_FILES param-nrginit
+      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/${test}/run ${PROJECT_SOURCE_DIR} ${PROJECT_BINARY_DIR}
+              ${CMAKE_CURRENT_SOURCE_DIR}/${test} $<TARGET_FILE:nrginit++>
+      LABELS nrginit-cpp)
+    list(APPEND registered_tests nrginit_cpp_${test}_${backend})
+  endforeach()
+endif()
+
+# The Mathematica route needs a kernel and SPSU2.
 if(Mathematica_FOUND AND SYM_MORE)
   file(STRINGS mathematica_tests mathematica_tests)
   foreach(test ${mathematica_tests})
     foreach(backend IN LISTS CHAIN_TEST_BACKENDS)
       add_chain_test(${test} ${backend} MODE initializer SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/${test}
         INPUTS param param-mixchain param-nrginit PARAM_FILES param-nrginit
-        COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/${test}/run ${PROJECT_SOURCE_DIR} ${PROJECT_BINARY_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/${test} ${Mathematica_KERNEL_EXECUTABLE})
+        COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/${test}/run ${PROJECT_SOURCE_DIR} ${PROJECT_BINARY_DIR}
+                ${CMAKE_CURRENT_SOURCE_DIR}/${test} ${PROJECT_SOURCE_DIR}/nrginit/nrginit ${Mathematica_KERNEL_EXECUTABLE})
       list(APPEND registered_tests ${test}_${backend})
     endforeach()
   endforeach()

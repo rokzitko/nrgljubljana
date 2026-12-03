@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source_root=$1
+build_root=$2
+fixture=$3
+initializer=$4
+instantiate=$5
+
+work=$(mktemp -d "$PWD/paired-template.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+sed -E 's/^options=.* (Nph=[0-9]+)$/options=GENERATE_TEMPLATE \1/' param > "$work/param"
+cp model.m modeloperators.m "$work/"
+cd "$work"
+"$initializer"
+[[ ! -e data && -s data.in && -s ham_1 && -s op.nph && -s op.displ ]]
+"$instantiate" --template-dir .
+"$source_root/test/c++/runtest" "$source_root" "$build_root" "$fixture"
+
+# Reuse the bundle with a different gap, impurity energy, phonon frequency,
+# coupling, and chain length. Compare to a fresh direct seed.
+sed -e 's/^Tmin=.*/Nmax=3/' -e 's/^bcsgap=.*/bcsgap=0.018/' -e 's/^delta=.*/delta=0.007/' \
+    -e 's/^g=.*/g=0.031/' -e 's/^omega=.*/omega=0.013/' param > changed.param
+"$instantiate" --param changed.param --template-dir .
+mv data instantiated.data
+sed 's/^options=GENERATE_TEMPLATE /options=/' changed.param > param
+"$initializer"
+perl "$source_root/test/nrginit/compare-degenerate-data.pl" --sector-fields 1 data instantiated.data

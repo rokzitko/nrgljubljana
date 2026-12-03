@@ -1,0 +1,369 @@
+#include "dmft.hpp"
+#include "model.hpp"
+
+#include "chain-length.hpp"
+#include "common/flat_siam.hpp"
+#include "common/scalar-derivative.hpp"
+#include "common/version.hpp"
+#include "nrgchain/nrgchain.hpp"
+#include "parameter_sections.hpp"
+#include "read-input.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <limits>
+#include <optional>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <utility>
+
+namespace NRG::Initializer {
+namespace {
+
+namespace fs = std::filesystem;
+namespace Chain = Tools::NrgChain;
+namespace SIAM = Tools::FlatSIAM;
+namespace WL = Wolfram;
+
+double band_center(const ParameterSection &settings) {
+  if (SIAM::setting(settings, "band", "flat") != "flat_with_bulk_field") return 0.0;
+  const auto field = Tools::parse_parameter_double(SIAM::setting(settings, "bulkh", "0"), "bulkh");
+  if (std::abs(field) >= 2.0) throw std::invalid_argument("param: bulkh must satisfy |bulkh| < 2");
+  return field / 2.0;
+}
+
+void apply_onsite_parameters(auto &onsite, const ParameterSection &settings, const Params &params, const double spin_sign) {
+  SIAM::shift_site_zero(onsite, settings);
+  if (!params.polarized) return;
+  const auto &symtype = params.symtype.value();
+  if (find_symmetry_traits(symtype)->pairing) {
+    const auto field = Tools::parse_parameter_double(SIAM::setting(settings, "globalh", "0"), "globalh");
+    for (auto &value : onsite) value += spin_sign * field / 2.0;
+  } else {
+    const auto field = Tools::parse_parameter_double(SIAM::setting(settings, "globalB", "0"), "globalB");
+    // The site-zero term is part of the seed through either chain path.
+    onsite.front() += spin_sign * (symtype == "U1" ? -field : field) / 2.0;
+  }
+}
+
+SeedWilsonChannel seed_channel(const Chain::WilsonChannel &channel) {
+  return {channel.theta, {channel.xi.begin(), channel.xi.end()}, {channel.zeta.begin(), channel.zeta.end()}};
+}
+
+SeedChain prepare_chain(const ParameterSection &settings, const ParameterSection &dmft, ParameterSection chain_parameters,
+                        const Params &params, const unsigned nmax, const std::size_t channels, const bool complex_data,
+                        const fs::path &staging) {
+  const bool deferred = params.tri.value() == "cpp";
+  const auto band = SIAM::setting(settings, "band", "flat");
+  const bool cosine = band == "cosine";
+  SeedChain result{nmax, {}, {}};
+  result.omit_coefficients = params.tri.value() == "none";
+  if (band == "manual" || params.tri.value() == "manual") {
+    SIAM::require_setting(!params.rungs || channels == 2, "rungs=true", "two conduction channels");
+    const auto count = channels * (params.polarized ? 2 : 1);
+    for (const auto index : range0(count)) {
+      const auto suffix = count == 1 ? std::string(".dat") : std::to_string(index + 1) + ".dat";
+      double theta = 2.0;
+      if (band == "manual") {
+        const auto theta_file = "theta" + suffix;
+        theta = Chain::load_manual_table(theta_file, 1).front();
+        if (theta < 0.0) throw std::invalid_argument(theta_file + " requires a nonnegative hybridization weight");
+      }
+      const auto load = [&](const std::string &name) {
+        if (complex_data) return Chain::load_manual_complex_table(name + suffix, nmax + 1);
+        const auto values = Chain::load_manual_table(name + suffix, nmax + 1);
+        return std::vector<WL::Complex>(values.begin(), values.end());
+      };
+      auto xi = load("xi");
+      auto zeta = load("zeta");
+      if (std::ranges::any_of(zeta, [](const auto value) { return value.imag() != 0.0; }))
+        throw std::invalid_argument("Manual Wilson onsite energies must be real");
+      apply_onsite_parameters(zeta, settings, params, index < channels ? 1.0 : -1.0);
+      SIAM::scale_wilson_table(xi, params.bandrescale, "hopping");
+      SIAM::scale_wilson_table(zeta, params.bandrescale, "onsite energy");
+      result.coefficients.push_back({theta, std::move(xi), std::move(zeta)});
+
+      if (params.rungs) {
+        auto xi_r = load("xiR");
+        auto zeta_r = load("zetaR");
+        SIAM::scale_wilson_table(xi_r, params.bandrescale, "rung hopping");
+        SIAM::scale_wilson_table(zeta_r, params.bandrescale, "rung onsite");
+        result.rungs.push_back({std::move(xi_r), std::move(zeta_r)});
+      }
+    }
+    return result;
+  }
+  if (cosine || band == "dmft") {
+    const auto gamma = cosine ? "Sqrt[1-eps^2]" : SIAM::setting(dmft, "gamma");
+    if (!cosine && (gamma.empty() || dmft.contains("run")))
+      throw std::invalid_argument("param: band=dmft requires a [dmft] gamma expression without run");
+    const auto expression = WL::parse(cosine ? "band=cosine" : "param [dmft] gamma", gamma);
+    const auto checksum_tolerance = cosine ? 1e-10 : Tools::parse_parameter_double(SIAM::setting(dmft, "discchecksum", "1e-10"), "discchecksum");
+    if (checksum_tolerance < 0.0) throw std::invalid_argument("param: [dmft] discchecksum must be nonnegative");
+    const auto mmax = static_cast<unsigned>(Tools::parse_parameter_int(chain_parameters.at("mMAX"), "mMAX"));
+    chain_parameters["band"] = "dmft";
+    const auto count = channels * (params.polarized ? 2 : 1);
+    for (const auto index : range0(count)) {
+      auto [star, theta] = discretize_dmft_star(expression, index + 1, params.Lambda, params.z, mmax, checksum_tolerance,
+                                               SIAM::discretization(params));
+      if (cosine && params.discretization.value() == "Z") set_cosine_z_poles(star, params.Lambda, params.z, expression.location);
+      auto channel = Chain::tridiagonalize_star(chain_parameters, staging, star, theta);
+      if (star.ep == star.em && star.u0p == star.u0m) std::ranges::fill(channel.zeta, 0.0);
+      apply_onsite_parameters(channel.zeta, settings, params, index < channels ? 1.0 : -1.0);
+      SIAM::scale_chain(channel, params.bandrescale, false);
+      result.coefficients.push_back(seed_channel(channel));
+      if (deferred) result.stars.push_back(std::move(star));
+    }
+    return result;
+  }
+
+  const auto last_coefficient = deferred || result.omit_coefficients ? params.Ninit.value() : result.nmax;
+  const auto finalize_channel = [&](Chain::WilsonChannel spin_channel, const double sign) {
+    if (spin_channel.xi.size() != last_coefficient + 1 || spin_channel.zeta.size() != last_coefficient + 1)
+      throw std::runtime_error("Unexpected Wilson-chain length");
+    apply_onsite_parameters(spin_channel.zeta, settings, params, sign);
+    SIAM::scale_chain(spin_channel, params.bandrescale, false);
+    return seed_channel(spin_channel);
+  };
+  Chain::StarData star;
+  auto *star_out = deferred ? &star : nullptr;
+
+  if (band == "asymode") {
+    for (const auto *key : {"dos", "solpath", "xmax", "bandrescale", "density_interpolation", "hardgap", "boundary"})
+      if (const auto found = settings.find(key); found != settings.end()) chain_parameters.insert(*found);
+    for (const auto index : range1(channels)) {
+      auto wilson = Chain::calculate_asymode_from_params(chain_parameters, staging, star_out, index);
+      result.coefficients.push_back(finalize_channel(std::move(wilson.channels.at(0)), 1.0));
+      if (deferred) result.stars.push_back(std::move(star));
+    }
+    return result;
+  }
+  const auto center = band_center(settings);
+  auto wilson = Chain::calculate_from_params(chain_parameters, Chain::TableMode::Calculate, staging, star_out,
+                                            SIAM::discretization(params), center);
+  auto &channel = wilson.channels.at(0);
+  if (center == 0.0) std::ranges::fill(channel.zeta, 0.0);
+  result.coefficients.assign(channels, finalize_channel(channel, 1.0));
+  if (deferred) result.stars.assign(channels, star);
+
+  if (params.polarized) {
+    // The spin-down star is the reflection of the spin-up star in energy.
+    // Under reflection the hoppings are preserved and the onsite energies change sign.
+    for (auto &value : channel.zeta)
+      if (value != 0.0) value = -value;
+    result.coefficients.insert(result.coefficients.end(), channels, finalize_channel(std::move(channel), -1.0));
+    if (deferred) {
+      std::swap(star.ep, star.em);
+      std::swap(star.u0p, star.u0m);
+      result.stars.insert(result.stars.end(), channels, star);
+    }
+  }
+  return result;
+}
+
+void publish_outputs(const fs::path &staged, const std::vector<std::string> &files) {
+  const auto backup = staged / "previous";
+  fs::create_directory(backup);
+  std::vector<bool> previously_present;
+  for (const auto &name : files) {
+    const auto status = fs::symlink_status(name);
+    previously_present.push_back(fs::exists(status));
+    if (fs::is_regular_file(status)) {
+      std::error_code link_error;
+      fs::create_hard_link(name, backup / name, link_error);
+      if (link_error) fs::copy_file(name, backup / name);
+    } else if (fs::is_symlink(status)) {
+      fs::copy_symlink(name, backup / name);
+    } else if (fs::exists(status)) {
+      throw std::invalid_argument("Expected a file destination: " + name);
+    }
+  }
+
+  std::size_t published = 0;
+  try {
+    // The primary file is published after all of its companions.
+    for (const auto &name : files) {
+      fs::rename(staged / name, name);
+      ++published;
+    }
+  } catch (...) {
+    while (published != 0) {
+      const auto &name = files[--published];
+      std::error_code rollback_error;
+      if (previously_present[published]) fs::rename(backup / name, name, rollback_error);
+      else fs::remove(name, rollback_error);
+      if (rollback_error) std::cerr << "nrginit++: Failed to restore " << name << ": " << rollback_error.message() << '\n';
+    }
+    throw;
+  }
+}
+
+void initialize() {
+  const auto sections = read_parameter_sections(read_text("param"));
+  if (!sections.contains("param")) throw std::invalid_argument("param: missing [param] section");
+  const auto &settings = sections.at("param");
+  const ParameterSection empty;
+  const auto &extra = sections.contains("extra") ? sections.at("extra") : empty;
+  const auto &dmft = sections.contains("dmft") ? sections.at("dmft") : empty;
+
+  const Workdir staging(".", true);
+  Params params("param", "param", std::make_unique<Workdir>(staging.get(), true), true, true);
+  params.silent = true;
+  const auto options = SIAM::setting(settings, "options");
+  std::istringstream option_stream(options);
+  const std::vector<std::string> tokens(std::istream_iterator<std::string>{option_stream}, std::istream_iterator<std::string>{});
+  const bool template_mode = std::ranges::find(tokens, "GENERATE_TEMPLATE") != tokens.end();
+  bool complex_data = false;
+  std::optional<int> floquet_cutoff;
+  if (template_mode) {
+    SIAM::validate_template_scope(settings, params);
+  } else {
+    for (const auto &option : tokens) {
+      if (option == "COMPLEX") complex_data = true;
+      else if (option.starts_with("Ncut=")) {
+        SIAM::require_setting(params.floquet, "options=Ncut", "floquet=true");
+        if (floquet_cutoff) throw std::invalid_argument("param: specify exactly one Ncut option");
+        const auto text = std::string_view(option).substr(5);
+        if (text.empty() || !std::ranges::all_of(text, [](const char c) { return c >= '0' && c <= '9'; }))
+          throw std::invalid_argument("param: Ncut must be a nonnegative decimal integer");
+        const auto cutoff = Tools::parse_parameter_int(text, "Ncut");
+        if (cutoff > (std::numeric_limits<int>::max() - 1) / 2)
+          throw std::invalid_argument("param: Ncut is too large for the Floquet basis");
+        floquet_cutoff = cutoff;
+      }
+      else if (option.starts_with("Nph=") || option.starts_with("Nph1=") || option.starts_with("Nph2=")) {
+        const auto equals = option.find('=');
+        if (Tools::parse_parameter_int(option.substr(equals + 1), option.substr(0, equals)) < 0)
+          throw std::invalid_argument("param: phonon cutoffs must be nonnegative");
+      } else
+        SIAM::require_setting(option == "PARAMPRE" || option == "SCHUR" || option == "MPVCSLOW", "options",
+                              "PARAMPRE, COMPLEX, SCHUR, MPVCSLOW, phonon cutoffs, or GENERATE_TEMPLATE alone");
+    }
+    if (params.floquet && !floquet_cutoff) throw std::invalid_argument("param: floquet=true requires options=Ncut=value");
+    SIAM::validate_scope(settings, params);
+  }
+  const auto &symtype = params.symtype.value();
+  const auto nmax = template_mode ? resolve_wilson_chain_length(settings) : resolve_seed_chain_length(settings);
+  const auto chain_parameters = SIAM::chain_parameters(settings, params, nmax);
+  const auto directory = fs::path(staging.get());
+  if (template_mode) {
+    const auto model = evaluate_model(settings, extra, params);
+    publish_outputs(directory, write_template(directory, model.hamiltonian, SIAM::seed_scale(params), nmax,
+                                              symtype, model.layout, model.observables));
+    return;
+  }
+  if (params.adaptive_broadening) {
+    const auto band = SIAM::setting(settings, "band", "flat");
+    const auto &tri = params.tri.value();
+    SIAM::require_setting((symtype == "QS" || symtype == "QSZ") && (band == "flat" || band == "asymode") &&
+                              (tri == "old" || tri == "rkpw" || tri == "cpp") && nmax > 0,
+                          "adaptive_broadening=true", "QS or QSZ with a flat or tabulated scalar chain and tri=old, rkpw, or cpp");
+  }
+  const auto prepare_model = [&](const ParameterSection &values, const ParameterSection &wilson_parameters,
+                                 const fs::path &chain_directory) {
+    // The Wolfram model declares its channel count before evaluating band terms.
+    std::optional<SeedChain> prepared;
+    std::size_t prepared_channels = 0;
+    const auto chain_for = [&](const std::size_t channels) -> const SeedChain & {
+      if (channels != prepared_channels) {
+        prepared = prepare_chain(values, dmft, wilson_parameters, params, nmax, channels, complex_data, chain_directory);
+        prepared_channels = channels;
+      }
+      return *prepared;
+    };
+    auto model = evaluate_model(values, extra, params, chain_for, complex_data, floquet_cutoff);
+    chain_for(model.layout.channels);
+    return std::pair(std::move(model), std::move(*prepared));
+  };
+  const auto [model, chain] = prepare_model(settings, chain_parameters, directory);
+  if (symtype == "PP") {
+    SIAM::require_setting(model.layout.channels == 2, "symtype=PP", "two conduction channels");
+    SIAM::require_setting(model.layout.orbital_count() == 2, "symtype=PP", "two Wilson-site orbitals with Ninit=0 and no impurities");
+  }
+  // The interleaved energy scale uses the channel count before reading data.
+  if (params.substeps) params.set_channels_and_combs(static_cast<int>(model.layout.channels));
+  const auto scale = SIAM::seed_scale(params);
+  const auto staged = directory / "data";
+  const auto stage_seed = [&, &model = model, &chain = chain](SeedDerivatives *derivatives) {
+    auto out = std::ofstream{};
+    out.exceptions(std::ios::failbit | std::ios::badbit);
+    out.open(staged);
+    write_seed(out, model.hamiltonian, scale, symtype, model.layout, chain, model.pairing, model.observables, complex_data, derivatives);
+    out.close();
+
+    // Solver validation applies when the initializer writes a chain to iterate.
+    if (nmax != 0 && !chain.omit_coefficients) {
+      std::ifstream input(staged);
+      if (!input) throw std::runtime_error("Can't validate " + staged.string());
+      if (complex_data) {
+        const InputData<WL::Complex> validation(params, input);
+      } else {
+        const InputData<double> validation(params, input);
+      }
+    }
+  };
+  if (!params.adaptive_broadening) {
+    stage_seed(nullptr);
+    fs::rename(staged, "data");
+    return;
+  }
+
+  const auto z = params.z.value();
+  const auto stencil = ZStencil::choose(z, params.adaptive_dz);
+  const auto prepare_shifted = [&](const double twist, const char *name) {
+    auto shifted = settings;
+    shifted["z"] = fmt::format("{:.17g}", twist);
+    auto shifted_chain = chain_parameters;
+    shifted_chain["z"] = shifted.at("z");
+    const auto twist_directory = directory / name;
+    fs::create_directory(twist_directory);
+    params.z = twist;
+    return prepare_model(shifted, shifted_chain, twist_directory);
+  };
+  const auto [first, first_chain] = prepare_shifted(stencil.first, "first_twist");
+  const auto [second, second_chain] = prepare_shifted(stencil.second, "second_twist");
+  params.z = z;
+  if (first.layout != model.layout || second.layout != model.layout)
+    throw std::invalid_argument("Neighboring twists changed the seed basis");
+  SeedDerivatives derivatives{stencil, first.hamiltonian, second.hamiltonian};
+  stage_seed(&derivatives);
+  std::ofstream derivative_file;
+  derivative_file.exceptions(std::ios::failbit | std::ios::badbit);
+  derivative_file.open(directory / "dhdz.in");
+  Tools::write_scalar_seed_derivatives(derivative_file, staged, params, model.layout.channels, nmax, derivatives.blocks);
+  if (params.tri.value() == "cpp")
+    write_derivative_stars(derivative_file, stencil, first_chain.stars, second_chain.stars);
+  else
+    Tools::write_scalar_chain_derivatives(derivative_file, nmax, stencil, chain.coefficients, first_chain.coefficients, second_chain.coefficients);
+  derivative_file.close();
+  publish_outputs(directory, {"dhdz.in", "data"});
+}
+
+} // namespace
+} // namespace NRG::Initializer
+
+int main(const int argc, char *argv[]) {
+  if (NRG::Tools::report_version_if_requested(argc, argv, "nrginit++")) return EXIT_SUCCESS;
+  if (argc == 2 && (std::string_view(argv[1]) == "--help" || std::string_view(argv[1]) == "-h")) {
+    std::cout << "Usage: nrginit++\nRead param in the current calculation directory and generate data,\n"
+                 "or data.in and its companion matrices with options=GENERATE_TEMPLATE.\n";
+    return EXIT_SUCCESS;
+  }
+  try {
+    if (argc != 1) throw std::invalid_argument("Expected no arguments. Use --help for usage.");
+    NRG::Initializer::initialize();
+    std::cout << "Success!\n";
+    return EXIT_SUCCESS;
+  } catch (const std::exception &error) {
+    std::cerr << "nrginit++: " << error.what() << '\n';
+    return EXIT_FAILURE;
+  }
+}

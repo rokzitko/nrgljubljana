@@ -103,25 +103,174 @@ uses them again.
 | --- | --- | --- | --- |
 | `symtype` | string | required | Symmetry implementation. It must also be available in the selected build. |
 | `model` | string | `SIAM` | Built-in model name, or a Mathematica file ending in `.m`. |
-| `variant` | string | empty | Model-specific variant selector. |
+| `variant` | string | empty | Model-specific variant selector. Calculation-local Wolfram models can read it as `VARIANT`. |
 | `options` | string list | empty | Advanced initializer options. See [Initializer options](#initializer-options). |
 | `perturb` | Mathematica expression | empty | Expression added to the Hamiltonian after its normal check; this executes without a leading `!`. |
-| `ops` | string list | empty | Operators to encode in `data`; names are sorted by `nrginit`. |
+| `ops` | string list | empty | Operators to encode in the seed. |
 | `U` | number | `0.1` | Common model interaction. `[extra] U` takes precedence. |
 | `Gamma` | number | `0.1` | Scalar hybridization width $\Gamma=\pi\rho_{\rm bath}V^*V$ for a flat band. `[extra] Gamma` takes precedence. |
 | `delta` | number | `0` | Particle-hole asymmetry in the standard Anderson model, $\epsilon_d+U/2$. `[extra] delta` takes precedence. |
 | `t` | number | `0` | Common hopping parameter. `[extra] t` takes precedence. |
 | `spinless` | boolean | `false` | Use the spinless initializer basis where supported. |
 | `checkHc` | boolean | `true` | Check the Hamiltonian before `perturb` is added; it does not validate the final perturbation. |
-| `mmadebug` | integer | `1` | Mathematica-side diagnostic verbosity. |
+| `mmadebug` | integer | `1` | Initializer diagnostic verbosity. In `nrginit++` it sets the threshold for `MyVPrint`. |
 | `readdir` | path | `.` | First directory searched for saved basis, Hamiltonian, and operator expressions; `..` is a fallback. |
 | `writedir` | path | empty | Prefix for saved Mathematica expressions; it does not relocate `data` or `mmalog`. |
+
+The [native `nrginit++` workflow](nrginit-workflow.md#native-qs-anderson-initialization)
+accepts finite numeric literals for `U`, `Gamma`, and `delta` and uses the
+same `[extra]` precedence and defaults. Local models also accept numeric
+expressions prefixed with `!` in `[extra]`, such as `phi=!Pi/4`.
+Direct generation supports
+`symtype=QS` or `QSZ` with a flat band or a tabulated
+`asymode` band. QSZ also supports
+`polarized=true` and the spin-split `band=flat_with_bulk_field`.
+Builds with `SYM_MORE=ON` also support real SPU1 and SPSU2 with a flat
+band and constant pairing, and ISO, ISO2, and ISOSZ with a
+particle-hole-symmetric flat band. SPSU2 and the isospin symmetries
+require `polarized=false`. The isospin symmetries also require
+`substeps=false` and use `delta=0` for the built-in SIAM.
+Builds with `SYM_ALL=ON` also support U1, NONE, P, PP, QSZ4, and SPZ4
+with real flat bands. PP needs two channels, zero impurity orbitals,
+`Ninit=0`, and `substeps=false`.
+QSLR, QSZLR, ISOLR, ISO2LR, ISOSZLR, SPSU2LR, and SPU1LR also
+use `SYM_ALL=ON`. They require matching flat bands with
+`polarized=false` and `substeps=false`. SPU1LR accepts one or two
+channels, and the other LR variants use two channels. The two
+pairing coefficients in a superconducting LR seed must agree.
+Native SU2, DBLSU2, DBLISOSZ, and DBLQSZ seeds also use `SYM_ALL=ON`
+with `band=flat`, `polarized=false`, and `substeps=false`. The DBL types
+need two channels and apply each charge or isospin to its own
+orbital group. Use `delta=0` for the built-in SU2 Anderson seeds.
+Native `QSTZ` and `QSZTZ` use `SYM_ALL=ON` with three flat-band
+channels, `Ninit=0`, `polarized=false`, and `substeps=false`.
+Set `model` to a local `.m` file with the
+[orbital charge declaration](nrginit-workflow.md#native-orbital-projection-models)
+for zero or one impurity.
+Native `QST` and `QJ` use the same build and band settings with a
+bath model such as `model=ZERO3CH`.
+[Native QST and QJ baths](nrginit-workflow.md#native-qst-and-qj-baths)
+Native models can include spin and orbital impurity kets via a local
+`model` with `Ninit=0`, `band=flat`, and zero fermionic impurity
+orbitals. Use `ops=S` in total-spin symmetries or `ops=SZ` in models
+that expose the longitudinal component.
+[Native spin and orbital impurity states](nrginit-workflow.md#native-spin-and-orbital-impurity-states)
+Native `model=KONDO` uses one channel and a neutral spin at `Ninit=0`.
+Its `[extra]` keys are `spin`, `Jkondo`, and `B` for the default
+variant. `ANISONEW` also uses `anD` and `anE`. `FIELDXYZ` uses
+`Bx`, `By`, and `Bz` for the field.
+`KONDO2CH` uses two channels with `Jkondo1` and `Jkondo2` in place
+of `Jkondo` and supports the default and `ANISONEW` variants.
+[Magnetic anisotropy](howto-anisotropy.md)
+
+Native `ONEKONDO2CH` uses `variant=FULL` or `FULLBY` at `Ninit=0`.
+Set `spin1`, `Jkondo1`, and `Jkondo1ch2` in `[extra]`. Both variants
+scale `B` and `Bx` by `g1` and use `an1x`, `an1y`, and `an1z` for the
+squared-spin anisotropies. `FULLBY` also uses `g1*By`. Set unused field
+and anisotropy coefficients to zero.
+[Native spin and orbital impurity states](nrginit-workflow.md#native-spin-and-orbital-impurity-states)
+
+Native `TWOKONDO` uses `spin1`, `spin2`, `Jkondo1`, `Jkondo2`, and `B`
+in `[extra]` with an omitted `variant`. `TWOKONDO2CH` uses `variant=FULL`
+with a symmetry without channel reflection. It also reads `Jkondo1ch2`
+and `Jkondo2ch2` for the second bath, `J12` for the inter-impurity
+exchange, `Bx` for the transverse field, `g1` and `g2` for the field
+couplings, and `an1x`, `an1y`, `an1z`, `an2x`, `an2y`, and `an2z`
+for the squared-spin anisotropies. Both models use `Ninit=0`.
+[Native spin and orbital impurity states](nrginit-workflow.md#native-spin-and-orbital-impurity-states)
+
+Spinless `SL` and `SL3` also use `SYM_ALL=ON`, `band=flat`,
+`polarized=false`, and `substeps=false`. Both select the spinless
+basis by symmetry. `SL3` requires exactly three channels.
+In QS, `spinless=true` selects the legacy seed projection onto states
+with only spin-up electrons. The seed uses labels `(n, n+1)` for `n`
+retained electrons and is iterated with QS symmetry.
+The built-in `model=SL3` uses `symtype=SL3`, `Ninit=0`, and an omitted
+variant. Set `eps1`, `eps2`, `eps3`, `Gamma1`, `Gamma2`, `Gamma3`, and
+the common interorbital repulsion `V` in `[extra]`. When present,
+`[extra] tpp` must be zero to conserve the three independent charges.
+For direct native generation, `U`, `delta`, and `Gamma` accept real
+Wolfram Language expressions prefixed with `!`, such as `delta=!1/10`.
+The same syntax is available for the local field `B` and the interdot
+hopping `t` in models that use those parameters.
+With `model=SIAM` and `symtype=QSZ`, `SPU1`, `SPU1LR`, `ISOSZ`, `SU2`, `U1`,
+`NONE`, `P`, `QSZ4`, or `SPZ4`, `variant=MAGFIELD` requires a finite
+numeric `B` in `[extra]`. In QS, SPSU2, ISO, and ISO2 that variant requires
+`B=0`. `SIAM` with `variant=MAGFIELDXYZ` takes `Bx`, `By`, and `Bz`
+in `[extra]`. Supply zero for unused components and select a symmetry
+that conserves the chosen Hamiltonian, such as U1 or SU2. A nonzero
+`By` requires `options=COMPLEX`.
+`SIAM` with `variant=MAJORANAUPDO` takes `majdeltaup`, `majdeltado`,
+and `anodelta` in `[extra]`. These dimensionless factors scale the
+anomalous hopping by the SIAM hybridization. Supply zero for unused
+terms and select a compatible symmetry such as P.
+The flat band supports
+`discretization=Y`, `C`, and `Z` and uses
+`tri=old` or `tri=rkpw` to select the full-chain backend. With `tri=cpp`,
+`tridiag_method` selects the backend for the seed prefix and the solver
+reconstruction. `preccpp` sets the native Lanczos precision in bits.
+With `tri=none`, `tridiag_method` selects the backend through `Ninit`,
+and the native initializer exports only the seed energies and operators.
+With `discretization=Yoshida` or `Z`, `band=cosine` selects the
+semicircular hybridization $\sqrt{1-\epsilon^2}$ and supports full and
+deferred chains.
+Direct SIAM generation supports `Ninit=0`, `1`, or `2`. The built-in
+`CLEAN`, `ZERO`, and `ZERO3CH` models have zero impurity orbitals and
+one, two, and three channels, respectively. `ZERO` with
+`variant=COUPLED` uses `t` for hopping between the site-zero orbitals,
+and `ONE` with `variant=SIAM` couples one impurity to both channels.
+For QSZ, SPU1, ISOSZ, their LR variants, SU2, U1, NONE, P, QSZ4, and SPZ4,
+`ONE` with `variant=SIAMFIELD` also takes a finite `B` in `[extra]`.
+`SIDE` uses one channel and two dots. The `t` parameter sets the hopping
+between the dots and defaults to zero. A `t` in `[extra]` takes precedence
+over `[param]`. With QSZ, ISOSZ, SPU1, SPU1LR, SU2, U1, NONE, P, QSZ4,
+or SPZ4, `variant=MAGFIELD` uses a finite `B` from `[extra]` for the
+field on both dots.
+`SU4` uses two channels and two dots at `Ninit=0`. Set `B`, `Borb`,
+and `phi` in `[extra]` for the common spin field, opposite level
+shifts, and offset of the total charging energy. The `U` and `delta`
+parameters set the charging interaction and common level shift.
+Use `ONE` with `variant=KONDO` or `JKONDONEW` at `Ninit=0` for a
+singly occupied impurity with two exchange couplings `Jkondo1` and
+`Jkondo2` in `[extra]`.
+With `variant=KONDO`, `SIAM` uses the single coupling `Jkondo`, and
+`3CH1` uses `Jkondo1`, `Jkondo2`, and `Jkondo3` at `Ninit=0`.
+Both models retain one electron on the impurity.
+`ONE` with `variant=SDS` uses an unpolarized flat band and a pairing
+symmetry such as `SPSU2`. Set the phase in radians using `phi` in
+`[extra]`. For example, `phi=!0.3 Pi` uses the expression evaluator.
+Use `ops=jc2` to request the current operator.
+[Models and local operators](nrginit-workflow.md#models-and-local-operators)
+
+Local models can declare up to four channels. A four-channel spinful
+seed uses `Ninit=0` and zero impurity orbitals.
+Spinful models can declare up to two impurity orbitals and include up
+to four orbitals total with Wilson sites zero through `Ninit` in each
+channel. Spinless models can declare up to three impurity orbitals and
+include up to eight orbitals total.
+With `tri=cpp`, the saved normal coefficient tables end at `Ninit`.
+Native SPU1, SPSU2, their LR variants, SPZ4, P, PP, and NONE write pairing
+through `Nmax` with either full or deferred normal-chain reconstruction. A finite
+`bcsgap` applies to all coefficient sets and takes
+precedence over a complete set `bcsgap1`, ..., `bcsgapK`. Omitting the
+gap settings selects zero pairing. The physical coefficient is the
+configured gap times `bandrescale`. `ONE/SDS` reverses the second
+coefficient set's gap from site one onward.
+For direct complex seeds, add `COMPLEX` to `options` and prefix a
+gap expression with `!`, as in `bcsgap=!0.1+0.1I`. See
+[complex seeds](nrginit-workflow.md#complex-seeds).
+The initializer and `instantiate` with a native SIAM template accept
+`Nmax`, `Tmin`, and `Tmin_ratio` with the chain-length rules below.
+`mMAX` defaults to `max(80, 2*Nmax)` with range `1..998` in both cases.
+For the names accepted by `ops` and their tensor ranks, see the
+[native observable list](nrginit-workflow.md#native-qs-observables).
 
 In the standard SIAM the impurity term is
 $\delta n_d+U(n_d-1)^2/2$. Thus `delta=0` is the particle-hole-symmetric
 level and $\epsilon_d=\delta-U/2$ in the $\epsilon_d n_d+U n_{d\uparrow}n_{d\downarrow}$ convention.
 The constant energy offset matters for absolute energies. The `EPS` and
-`MAGFIELDEPS` variants take `eps` directly. `MAGFIELD` and `MAGFIELDEPS`
+`MAGFIELDEPS` variants take `eps` directly from `[extra]` with either
+initializer. `MAGFIELD` and `MAGFIELDEPS`
 add $+B S_z$, so a positive `B` lowers the spin-down level.
 
 See [Symmetry capabilities](choosing-symmetry.md#capabilities) for built-in
@@ -189,6 +338,7 @@ hybridization amplitudes when the normalized bath chains coincide.
 | `z` | number | `1.0` | Twist of the logarithmic mesh. |
 | `band` | string | `flat` | Band construction method. See the values below. |
 | `bandrescale` | number | `1` | Support and energy rescaling factor. |
+| `shift0` | number | `0` | Same onsite shift on Wilson site zero of each channel and spin, in units of `bandrescale`. Native generation requires a symmetry without isospin for nonzero shifts. |
 | `hardgap` | boolean | `false` | Enable the gap-edge mesh; a nonzero boundary is supported only for `band=asymode`, `adapt=false` in the scalar initializer. |
 | `boundary` | number | `0` | Normalized gap edge `b`, finite and in `[0,1)` when `hardgap=true`; physical gap magnitude is `bandrescale*b`. Inactive when `hardgap=false`. |
 | `discretization` | string | `Z` | `Y`, `C`, or `Z`; only the first uppercase character is used. |
@@ -196,7 +346,7 @@ hybridization amplitudes when the normalized bath chains coincide.
 | `pol2x2` | boolean | `false` | Generate a full spin-space `2x2` Wilson chain for `U1` with `substeps=false`. Leave `polarized=false` for this initializer mode. |
 | `rungs` | boolean | `false` | Include channel mixing for two-channel `QS` or `QSZ` with `substeps=false`. For polarized `QSZ`, coefficient sets 1 and 2 of `xiR` and `zetaR` are spin up and sets 3 and 4 are spin down. |
 | `Ninit` | non-negative integer | `0` | Highest Wilson orbital included in the initial Hamiltonian. |
-| `Nmax` | positive integer | required unless derived | Requested chain length. It is mutually exclusive with an explicit `Tmin`. |
+| `Nmax` | integer | required unless derived | Requested chain length, normally positive. Direct native generation accepts zero with `Ninit=0`. `Nmax` is mutually exclusive with an explicit `Tmin`. |
 | `Tmin` | number | unset | Derive `Nmax` from the lowest retained energy scale; must be finite and positive. |
 | `Tmin_ratio` | number | unset | If positive and `T` is also explicitly present, finite, and positive, set `Tmin=T*Tmin_ratio`; the product must also be finite. An explicit `Tmin` takes precedence. |
 | `tri` | string | `old` | Tridiagonalization implementation. |
@@ -216,9 +366,19 @@ Recognized `tri` values are `old`, `rkpw`, `cpp`, `none`, `manual`,
 `manual_nambu`, and `manual_nambu_new`. Manual methods need
 coefficient files in the working directory. `none` emits a seed without iterative coefficients. Supply those coefficients
 with [`chain_file`](matrix-wilson-chains.md) or an external preparation tool.
+For native QS and QSZ scalar chains, use `tri=manual` together with
+`band=manual`. Supply real `xi.dat` and `zeta.dat` values through `Nmax`
+in units of the half bandwidth, and a nonnegative `theta.dat` weight.
+Number all three sets starting at one for multiple coefficient sets,
+with spin-up channels before spin-down channels.
 In the legacy `SPU1` initializer path with `tri=manual_nambu` and
 `rungs=true`, `zetaR` supplies the on-site pairing table. For explicit pairing
 tables use `tri=manual_nambu_new` with `scdelta` and `sckappa` files.
+Native SPU1 and SPSU2 accept these pairing tables with `band=manual`.
+Use the same coefficient indices and half-bandwidth units as for `xi` and
+`zeta`. With `options=COMPLEX`, write a single real value or two columns
+for the real and imaginary parts on each line. Onsite energies `zeta`
+and the hybridization weight `theta` are real.
 
 **Mixing table order.** With `pol2x2=true`, the coefficient blocks are up-up,
 down-down, up-down, down-up, with all channels within each block. For
@@ -228,6 +388,9 @@ on-site $\zeta$ so the two spin-mixing elements are complex conjugates.
 For `rungs` in `QS` or `QSZ`, `xiR` is likewise indexed by the previous
 site's channel. The on-site mixing uses the first channel's `zetaR` for
 each spin block, with the reverse element fixed by Hermiticity.
+Native direct generation accepts `rungs=true` with `tri=manual`, two
+channels, and `substeps=false`. With `band=flat`, the hybridization uses
+the flat-band weight and the chain uses the input tables.
 
 Automatic `Nmax` derivation stops with an error if the requested scale would
 require a value greater than `998`.
@@ -279,16 +442,19 @@ star itself and remains supported. These settings are not additional runtime
 onsite corrections. The new safety check does not promote `gap` or `globalh`
 to registered runtime parameters; they remain initializer-owned settings.
 
-For `nrgchain` and `instantiate`, set only `tridiag_method=rkpw` in their
-`[param]` block; `tri` does not select their backend. Unknown
+For standalone `nrgchain` and `instantiate` with a Mathematica template,
+set `tridiag_method=rkpw` to select RKPW. With a native SIAM template,
+`instantiate` uses `tri=old` or `tri=rkpw` as `nrginit++` does. Unknown
 `tridiag_method` names are rejected, including when the setting is inactive.
 `preccpp` remains a parsed nonnegative integer for RKPW but is unused, so
 `preccpp=0` is accepted there. Lanczos requires `preccpp>10` in the tools and
 in runtime `tri=cpp`. The tools parse it through a signed C++ `int`, while the
 runtime uses `size_t`. RKPW does not use GMP; increasing `preccpp` has no
 effect. Mathematica's separate `prec` parameter uses decimal digits.
+`nrginit++` accepts a positive integer `prec` in legacy inputs and
+uses `preccpp` for native Lanczos.
 
-In superconducting symmetries, RKPW is limited to full `tri=rkpw`, `band=flat`,
+In Mathematica `nrginit`, RKPW for superconducting symmetries uses full `tri=rkpw`, `band=flat`,
 and `SPSU2`, `SPU1`, `SPU1LR`, `SPZ4`, `P`, `PP`, or `NONE`, with an explicit finite
 real constant `bcsgap` (zero allowed), or a complete set of finite real
 `bcsgap1`, ..., `bcsgapK` for the K coefficient channels.
@@ -322,10 +488,26 @@ documentation supplied with that band implementation before using it.
 
 The `nambu` band branch is currently a placeholder. `asymode`, `adapt`, and
 `flat_with_bulk_field` require `discretization=Z`; the bulk-field branch also
-requires `polarized=true` and `SPU1`, `QSZ`, `SPZ4`, or `QSZ4`. `band=dmft` requires a `[dmft]`
+requires `polarized=true` and `SPU1`, `QSZ`, `SPZ4`, or `QSZ4`.
+For native QSZ bulk-field initialization, `bulkh` is the spin splitting
+in units of the half bandwidth, defaults to zero, and must satisfy
+`|bulkh| < 2`. Native polarized QSZ also supports `globalB` in both
+flat bands. It adds `globalB/2` to the normalized spin-up onsite energy
+at Wilson site zero and subtracts it from the spin-down onsite energy.
+For a native polarized flat band, QSZ4 uses the same shift and U1
+reverses both signs. With full chains, `globalh` shifts all spin-up
+onsite coefficients by `bandrescale * globalh / 2` and applies the
+opposite shift for spin down in SPU1, SPZ4, P, PP, and NONE.
+`band=dmft` requires a `[dmft]`
 block containing either `gamma=<value>` or `run=<path>` and can additionally
 use `[dmft] discchecksum=<value>`. Normal DMFT chains require
 `discretization=Y` or `C`.
+Native `nrginit++` supports `discretization=Yoshida` and `C` and reads the scalar
+Wolfram Language expression in `[dmft] gamma`. The expression can
+use normalized energy `eps` and the one-based coefficient set `ch`.
+It supports `tri=old`, `rkpw`, and `cpp`. The integrals use machine
+arithmetic, and `preccpp` selects the GMP Lanczos precision.
+[Yoshida DMFT bands](nrginit-workflow.md#yoshida-dmft-bands).
 Exactly zero-mass shells in normal scalar DMFT `Y`/`C` retain zero amplitudes
 and finite, inert midpoint energies, avoiding division by zero. This applies
 to `wilsonchain=legacy` with `tri=old`, `rkpw`, `cpp`, or `none`, not
@@ -337,10 +519,24 @@ branch's own innermost tabulated value. Positive and negative endpoint
 densities need not match. This affects shell weights and total hybridization
 weight independently of the selected reconstruction backend.
 
+Native `asymode` uses `polarized=false`,
+`adapt=false`, and `discretization=Z`. It reads `dos` (default
+`Delta.dat`) in the calculation directory and `FSOL.dat` and
+`FSOLNEG.dat` in `solpath` (default `..`). For channels two and higher
+append the one-based channel number to all three names. The DOS file supplies
+physical energies and densities. Use the same `density_interpolation`
+(`linear` by default) as for table generation. For an ungapped band,
+`xmax` defaults to 30 and caps the argument of the representative-energy
+coefficient at `xmax-1`. The positive and negative shell tables contribute
+signed star energies `ep` and `-em`. Either can cross zero while carrying
+the amplitude from its original shell. The seed uses $\sqrt{\theta/\pi}$ for
+hybridization, with $\theta$ the integrated DOS within the half bandwidth
+`bandrescale` or the retained weight for a nonzero hard gap.
+
 A nonzero `hardgap` is a bounded scalar discretization contract, distinct
-from the post-reconstruction onsite correction `gap`. In `nrginit` it requires
-`band=asymode`, `discretization=Z`, and `adapt=false`; other band branches
-are rejected. Each positive/negative FSOL table must contain positive finite
+from the post-reconstruction onsite correction `gap`. Both `nrginit`
+and `nrginit++` require `band=asymode`, `discretization=Z`, and
+`adapt=false`. Each positive/negative FSOL table must contain positive finite
 coefficients at finite strictly increasing abscissas and cover `z+1` through
 `z+mMAX+1`. The initializer converts nodes to `E_i=f_i*Lambda^(2-x_i)` and
 interpolates **energies** linearly within the actual table, without
@@ -422,10 +618,35 @@ LRTRICK COMPLEX MPVCSLOW GENERATE_TEMPLATE GENERATE_TEMPLATE_ALL
 GENERATE_TEMPLATE_F LRSPIN NOGSSHIFT CHOP NOSCHUR
 ```
 
-Some models accept valued tokens such as `Nph=value`. The Floquet initializer
-requires exactly one `Ncut=value` token with a non-negative decimal integer.
-Options affect generated Mathematica artifacts and are not a general
-replacement for named parameters.
+Some Mathematica models accept valued tokens such as `Nph=value`. Both
+initializers require exactly one `Ncut=value` token with a non-negative
+decimal integer for Floquet models.
+The native Floquet `hook_basis` supports basis conversion and zero-cutoff
+phonon factors before the final Floquet coordinate.
+Native local phonon models accept `Nph=value` for one occupation cutoff
+or `Nph1=value Nph2=value` for two independent cutoffs. The model reads
+each value by name with `optionvalue`, such as `optionvalue["Nph1"]`.
+
+With an archived real SPSU2 template, set `band=flat` and `bcsgap` so
+`instantiate` resolves the current hybridization and pairing coefficients.
+For native one-mode SPSU2 templates, `GENERATE_TEMPLATE Nph=value` fixes
+the oscillator cutoff. The remaining numerical model parameters are read
+when the bundle is instantiated.
+
+The legacy `TEMPLATE` option writes `data.in` and the Hamiltonian recipes
+referenced by its `DIAG` lines. `WRITE` adds standalone debugging dumps.
+
+`nrginit++` accepts `PARAMPRE` as the sole option for direct `data`
+generation. The native initializer resolves model parameters before
+constructing the numerical Hamiltonian in that mode.
+It also accepts `MPVCSLOW` as a compatibility setting for archived inputs.
+
+Use `GENERATE_TEMPLATE` as the sole option for the built-in QS SIAM
+with an omitted `variant` or `variant=EPS`, `Ninit=0`, and `substeps=false`. Choose a
+flat band with `tri=old` or `tri=rkpw`, or `band=manual` with `tri=manual`.
+The bundle stores the requested `ops`. When creating `data` from the bundle,
+`instantiate` resolves `U`, `delta`, and `Gamma` with `[extra]` precedence
+and uses the current Wilson-chain and energy-scaling settings.
 
 `CHOP` and `EPSCLIP` are rejected at `maketable` whenever RKPW is active,
 including `tri=cpp`/`none` with `tridiag_method=rkpw`. Clipping would invalidate
@@ -601,8 +822,9 @@ local `Sz` operator can instead be declared explicitly with `mtSingletOp`
 and requested through `specs`; do not assume the stock `SZd` initializer
 operator is enabled for that symmetry.
 For explicit QSZTZ ladders, request the desired names in `ops` and use their
-same-name pairs in `spect` (or `specchit` for shell susceptibilities); see
-[transverse spin operators](nrginit-workflow.md#transverse-spin-operators).
+same-name pairs in `spect` or in `specchit` for shell susceptibilities.
+Both initializers accept these declarations.
+[Transverse spin operators](nrginit-workflow.md#transverse-spin-operators)
 
 **`gtp` and `chitp`.** In the default rescaled mode, the transport and CHIT
 response temperatures are `gtp * energyscale(N)` and
@@ -664,6 +886,9 @@ interleaved diagonalization adds the four states of one site at a time instead o
 4^K states per step. Channel mixing (`rungs` in `QS` or `QSZ`) and spin mixing
 (`pol2x2` in `U1`) require `substeps=false`. The solver checks this combination
 when it reads the symmetry and channel count from `data`.
+
+Direct `nrginit++` generation accepts `substeps=true` at `Ninit=0`.
+Specify the physical chain length in `Nmax`.
 
 **Broadening kernel.** For a delta peak at $\epsilon$, the log-Gaussian
 on the same-sign half-axis has prefactor $1/(\alpha|\omega|\sqrt{\pi})$

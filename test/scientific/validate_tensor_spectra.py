@@ -39,24 +39,28 @@ def check_bins(filename, frequency, expected, bins_per_decade):
     print(f"PASS: weights {weights} at frequencies ±{frequency:.10g}")
 
 
-def validate(nrg, symmetry, work_root, kernel):
+def validate(nrg, symmetry, work_root, kernel, initializer=None):
     fixture = FIXTURES / symmetry.lower()
     work_root.mkdir(parents=True, exist_ok=True)
     directory = Path(tempfile.mkdtemp(prefix=f"{symmetry.lower()}-", dir=work_root.resolve()))
     print(f"{symmetry} run directory: {directory}", flush=True)
     shutil.copyfile(fixture / "param", directory / "param")
-    if kernel is None:
+    if kernel is None and initializer is None:
         shutil.copyfile(fixture / "data", directory / "data")
     else:
         model_source = SOURCE / "test" / "c++sym_conventions" / f"conv_orbital_3ch_{symmetry}"
         if symmetry == "QST":
-            for name in ("QSTbasis.m", "one_site_basis.dat"):
-                shutil.copyfile(model_source / name, directory / name)
+            if kernel is not None:
+                for name in ("QSTbasis.m", "one_site_basis.dat"):
+                    shutil.copyfile(model_source / name, directory / name)
             shutil.copyfile(fixture / "model.m", directory / "model.m")
         else:
             shutil.copyfile(model_source / "model.m", directory / "model.m")
             shutil.copyfile(fixture / "modeloperators.m", directory / "modeloperators.m")
-        run([str(SOURCE / "nrginit" / "nrginit"), str(kernel.resolve())], directory, "init.log")
+        if initializer is None:
+            run([str(SOURCE / "nrginit" / "nrginit"), str(kernel.resolve())], directory, "init.log")
+        else:
+            run([str(initializer.resolve())], directory, "init.log")
 
     run([str(nrg.resolve()), "-w", str(directory)], directory, "log")
     if not (directory / "DONE").is_file():
@@ -87,10 +91,12 @@ def main():
     parser.add_argument("--nrg", type=Path, required=True)
     parser.add_argument("--symmetry", choices=("QST", "QJ"), required=True)
     parser.add_argument("--work-root", type=Path, required=True)
-    parser.add_argument("--kernel", type=Path, help="regenerate the data with this Mathematica kernel")
+    generator = parser.add_mutually_exclusive_group()
+    generator.add_argument("--kernel", type=Path, help="regenerate the data with this Mathematica kernel")
+    generator.add_argument("--initializer", type=Path, help="generate the data with this nrginit++ executable")
     args = parser.parse_args()
     try:
-        validate(args.nrg, args.symmetry, args.work_root, args.kernel)
+        validate(args.nrg, args.symmetry, args.work_root, args.kernel, args.initializer)
     except (OSError, ValueError, struct.error, subprocess.SubprocessError) as error:
         parser.exit(1, f"tensor spectrum validation failed: {error}\n")
 

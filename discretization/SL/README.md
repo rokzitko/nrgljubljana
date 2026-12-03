@@ -19,23 +19,29 @@ xmgrace runs/three-orbital/three-orbital_A33_{exact,quick,refined}.dat
 xmgrace runs/three-orbital/three-orbital_A12_im_{exact,quick,refined}.dat
 ~~~
 
-The default broadening width is $\alpha=\log(\Lambda)/N_z$. The two-orbital cases use $T=10^{-5}$ and
-2000 spectral bins per decade. The three-orbital case uses $T=10^{-4}$ and 1000 bins per decade.
+The two-orbital cases use $T=10^{-5}$, and the three-orbital case uses $T=10^{-4}$.
+All three use 1000 spectral bins per decade.
 
-| Model | Preset | $\Lambda$ | $N_z$ | Last Wilson site | Kept states |
+| Model | Preset | $\Lambda$ | $N_z$ | Last Wilson site | Fixed log width $\alpha$ |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Two orbitals | `quick` | 2 | 8 | 36 | 384 |
-| Two orbitals | `refined` | 1.8 | 16 | 44 | 512 |
-| Three orbitals | `quick` | 3 | 8 | 14 | 320 |
-| Three orbitals | `refined` | 2.5 | 16 | 18 | 1024 |
+| Two orbitals, including constant phase | `quick` | 2.5 | 16 | 34 | 0.20 |
+| Two orbitals, including constant phase | `refined` | 1.8 | 64 | 52 | 0.05 |
+| Three orbitals | `quick` | 2.5 | 16 | 22 | 0.20 |
+| Three orbitals | `refined` | 1.8 | 64 | 34 | 0.05 |
+
+Both presets use the shell-rescaled energy cutoff `keepenergy=10.0`, a minimum of 500 states
+when available, and a cap of 30,000 states before the near-degeneracy safeguard. The three-orbital
+case retains the complete first shell. Inspect `Cmax` and the retained counts in each `nrg.log`
+to see where the cap lowers the effective energy cutoff. Both presets reach a last-shell scale
+between $0.04T$ and $0.07T$ at the smallest twists.
 
 Use `LAMBDA`, `NZ`, `NMAX`, `KEEP`, `T`, and `ALPHA` to override numerical settings. The parameter file holds
 impurity levels and bath parameters in `[extra]`, common solver settings in `[param]`, and discretization settings
-in `[mixchain]`. A model can provide preset settings in `[quick]` and `[refined]`. The three-orbital case
-keeps all states in the first iteration, then uses the specified kept-state count.
-Its refined preset lowers $\Lambda$, increases the number of kept states, and doubles the number of twists.
-The longer chain reaches a comparable low-energy scale. The preset's `alpha_factor=1.5` sets
-$\alpha=1.5\log(\Lambda)/N_z\approx0.086$, narrower than the quick width of about $0.137$.
+in `[mixchain]`. The preset settings are in `[quick]` and `[refined]`. With energy truncation, choose a `KEEP`
+at least as large as `keepmin`. The runner sets the fixed width to `alpha_factor` times $\log(\Lambda)/N_z$.
+Set `ALPHA` explicitly to keep the width fixed when varying the number of twists, for example
+`NZ=128 ALPHA=0.05` for a refined comparison. The quick width is intended for a smooth overview of the spectrum.
+Use refined for comparisons of peak heights and widths.
 The runner prints the resolved settings, the progress of the solver through the twists, and stage timings.
 Use `WORK=/path/to/results` to choose a model directory. Run both presets in that directory for the same
 physical model. The exact curves for built-in models are written at startup. When the plotting mesh changes,
@@ -347,11 +353,13 @@ python3 -B discretization/SL/run.py custom.param quick --build-dir build --gamma
 Use the short-chain check to verify the complex coupling conventions and solver weights independently. It is
 registered as `scientific_matrix_discretization_sl` when `TEST_SCIENTIFIC=ON` and `SYM_ALL=ON`. The continuum check
 takes completed run directories and reports spectral sum rules, peak positions, FWHMs, and relative curve errors.
+It also reports the depth of any dip between peaks inside the exact half-maximum interval.
 It measures the curve errors over $5\times10^{-4}\leq\lvert\omega\rvert\leq\min(0.12,0.95D)$, away from the
 thermal crossover and hard band edges. It checks the raw weight of every twist against the identity within
 $0.005$ and requires a relative $L^2$ error below $0.25$ per matrix entry. For diagonal entries up to $5T$ from zero,
 it checks the maximum pointwise deviation against $15\%$ of the exact maximum in that window. With the two phase-related models
 supplied together, it also checks the expected phase rotation.
+Use `--report-only` for the wider quick curves to report continuum errors while checking the weights and phases.
 Pass `--adaptive` to report the adaptive errors alongside the fixed benchmarks. This check uses
 `h5dump` from HDF5 to verify that the sensitivity bins and the elastic component reproduce each ordinary
 spectral weight. The `scientific_matrix_adaptive` test also compares the state slopes with direct
@@ -359,7 +367,7 @@ diagonalization of the short chains.
 
 ~~~sh
 python3 -B discretization/SL/validation/check_chain.py --build-dir build
-python3 -B discretization/SL/validation/check_spectra.py runs/two-orbital runs/constant-phase runs/three-orbital
+python3 -B discretization/SL/validation/check_spectra.py --report-only runs/two-orbital runs/constant-phase runs/three-orbital
 python3 -B discretization/SL/validation/check_spectra.py --preset refined runs/three-orbital
 python3 -B discretization/SL/validation/check_spectra.py --preset refined --adaptive runs/three-orbital
 ~~~

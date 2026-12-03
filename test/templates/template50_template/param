@@ -13,6 +13,7 @@ options=READBASIS READHAM READOPS Nph=5
 
 symtype=SPSU2
 model=model.m
+band=flat
 bcsgap=0.01
 
 fixeps=1e-12

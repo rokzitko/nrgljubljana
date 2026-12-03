@@ -74,10 +74,13 @@ def inspect_fixture(fixture):
         require(hashlib.sha256((fixture / name).read_bytes()).hexdigest() == digest,
                 f"fixture checksum mismatch: {name}")
     parameters = (fixture / "param").read_text()
+    return parameters, inspect_seed(parameters, (fixture / "data").read_text())
+
+
+def inspect_seed(parameters, text):
     config = configparser.ConfigParser(interpolation=None)
     config.read_string(parameters)
     eps, v = config.getfloat("extra", "eps"), config.getfloat("extra", "V")
-    text = (fixture / "data").read_text()
     for header in (r"^#!9$", r"^# symtype\s+QSTZ$", r"^# SCALE\s+1$"):
         require(re.search(header, text, re.M), "unexpected fixture format, symmetry or scaling")
     lines = [line.strip() for line in text.splitlines() if line.strip() and not line.startswith("#")]
@@ -113,7 +116,7 @@ def inspect_fixture(fixture):
         seed_energies = np.concatenate((seed_energies, seed_energies + energy))
     ground = float(lines[lines.index("e") + 1])
     compare(np.sort(expanded) + ground, np.sort(seed_energies), "physical seed spectrum")
-    return parameters, h
+    return h
 
 
 def check_retention(log):
@@ -140,24 +143,38 @@ def check_chit(rows, h):
     return compare(rows[:, 1], expected, "spin T*chi")
 
 
-def run(nrg, fixture, temperature, work_root):
-    parameters, h = inspect_fixture(fixture)
-    expected = spin_matsubara(h, temperature)
-    parameters, count = re.subn(r"(?m)^T=.*$", f"T={temperature}\nspecchit=sigma_d-sigma_d", parameters)
-    require(count == 1, "expected exactly one temperature parameter")
+def run(nrg, fixture, temperature, work_root, initializer=None):
     work_root.mkdir(parents=True, exist_ok=True)
     directory = Path(tempfile.mkdtemp(prefix="qstz-spin-", dir=work_root.resolve()))
     scratch = directory / "scratch"
     scratch.mkdir()
-    shutil.copyfile(fixture / "data", directory / "data")
-    (directory / "param").write_text(parameters)
     environment = os.environ.copy()
     environment.update({name: "1" for name in ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "OMP_NUM_THREADS",
                                               "BLIS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "NUMEXPR_NUM_THREADS")})
     environment.update(OMP_DYNAMIC="FALSE", MKL_DYNAMIC="FALSE", LC_ALL="C",
                        TMPDIR=str(scratch), TMP=str(scratch), TEMP=str(scratch))
+    if initializer is None:
+        parameters, h = inspect_fixture(fixture)
+        shutil.copyfile(fixture / "data", directory / "data")
+    else:
+        for name in ("param", "model.m"):
+            shutil.copyfile(fixture / name, directory / name)
+        init_log = directory / "init.log"
+        with init_log.open("w") as log:
+            result = subprocess.run([str(initializer.resolve())], cwd=directory, env=environment,
+                                    stdout=log, stderr=subprocess.STDOUT, timeout=60)
+        require(result.returncode == 0, f"initializer exited {result.returncode}; see {init_log}")
+        parameters = (directory / "param").read_text()
+        h = inspect_seed(parameters, (directory / "data").read_text())
+
+    expected = spin_matsubara(h, temperature)
+    parameters, count = re.subn(r"(?m)^T=.*$", f"T={temperature}\nspecchit=sigma_d-sigma_d", parameters)
+    require(count == 1, "expected exactly one temperature parameter")
+    (directory / "param").write_text(parameters)
     report = {"temperature": temperature, "nrg": str(nrg.resolve()), "numpy": np.__version__,
               "expected_real": expected.real.tolist(), "expected_imag": expected.imag.tolist()}
+    if initializer is not None:
+        report["initializer"] = str(initializer.resolve())
     print(f"QSTZ spin T={temperature}; run directory: {directory}", flush=True)
     try:
         with (directory / "log").open("w") as log:
@@ -187,12 +204,13 @@ def run(nrg, fixture, temperature, work_root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--nrg", type=Path, required=True)
+    parser.add_argument("--initializer", type=Path)
     parser.add_argument("--fixture", type=Path, default=FIXTURE)
     parser.add_argument("--temperature", type=float, required=True)
     parser.add_argument("--work-root", type=Path, required=True)
     args = parser.parse_args()
     try:
-        run(args.nrg, args.fixture, args.temperature, args.work_root)
+        run(args.nrg, args.fixture, args.temperature, args.work_root, args.initializer)
     except (ValueError, OSError, KeyError, IndexError, subprocess.SubprocessError) as error:
         parser.exit(1, f"QSTZ spin validation failed: {error}\n")
 

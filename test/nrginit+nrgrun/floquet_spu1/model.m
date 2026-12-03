@@ -5,8 +5,9 @@ nph = 0;
 MAKEPHONONTENSOR = 1;
 snegrealconstants[A, Omega];
 
-Hfl = A floquetlift[number[d[]], 1, ncut] +
-      A floquetlift[number[d[]], -1, ncut] +
+drivephase = If[ValueQ[extraDphase], extraDphase, 1];
+Hfl = A drivephase floquetlift[number[d[]], 1, ncut] +
+      A Conjugate[drivephase] floquetlift[number[d[]], -1, ncut] +
       Omega floquetnumber[ncut];
 opm = floquetnumber[ncut];
 opm2 = pow[opm, 2];

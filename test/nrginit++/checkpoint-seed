@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source_root=$1
+initializer=$2
+seed_param=$3
+shift 3
+
+seed=$(mktemp -d .checkpoint-seed.XXXXXXXX)
+trap 'rm -rf -- "$seed"' EXIT
+perl "$source_root/test/chain-backend.pl" --backend "$CHAIN_TEST_BACKEND" --mode initializer \
+  --input "$seed_param" --output "$seed/param"
+(cd "$seed" && "$initializer" && test -s data)
+mv "$seed/data" data
+rm -rf -- "$seed"
+trap - EXIT
+exec "$@"

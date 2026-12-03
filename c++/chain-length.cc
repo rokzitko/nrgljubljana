@@ -11,9 +11,10 @@
 #include "basicio.hpp"
 
 namespace NRG {
+namespace {
 
-unsigned resolve_wilson_chain_length(const std::map<std::string, std::string> &param_section,
-                                           const std::optional<unsigned> fallback) {
+unsigned resolve_length(const std::map<std::string, std::string> &param_section, const std::optional<unsigned> fallback,
+                        const bool allow_zero) {
   const bool has_nmax = param_section.contains("Nmax");
   const bool has_tmin = param_section.contains("Tmin");
   if (has_nmax && has_tmin) throw std::runtime_error("Specify either Nmax or Tmin, not both!");
@@ -91,9 +92,21 @@ unsigned resolve_wilson_chain_length(const std::map<std::string, std::string> &p
   // even an arbitrarily long integer, but cannot override malformed syntax.
   const auto first = nmax.find_first_not_of('0');
   nmax.erase(0, first == std::string::npos ? nmax.size() - 1 : first);
-  if (nmax.size() > 3 || nmax.front() == '-' || nmax == "0" || nmax == "999")
-    throw std::runtime_error("Nmax must be an integer in the range 1..998: " + nmax);
+  if (nmax.size() > 3 || nmax.front() == '-' || (!allow_zero && nmax == "0") || nmax == "999") {
+    const auto minimum = allow_zero ? "0" : "1";
+    throw std::runtime_error(std::string("Nmax must be an integer in the range ") + minimum + "..998: " + nmax);
+  }
   return static_cast<unsigned>(std::stoul(nmax));
+}
+
+} // namespace
+
+unsigned resolve_wilson_chain_length(const std::map<std::string, std::string> &param_section, const std::optional<unsigned> fallback) {
+  return resolve_length(param_section, fallback, false);
+}
+
+unsigned resolve_seed_chain_length(const std::map<std::string, std::string> &param_section) {
+  return resolve_length(param_section, std::nullopt, true);
 }
 
 } // namespace NRG

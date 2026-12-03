@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from check_solver import run
+from check_solver import run, run_initializer
 
 
 def measure(args, work):
@@ -30,7 +30,7 @@ def measure(args, work):
             directory.mkdir()
             with (directory / "param").open("w") as f:
                 config.write(f, space_around_delimiters=False)
-            run(directory, args.nrginit, args.kernel)
+            run_initializer(directory, args.nrginit, args.kernel)
             run(directory, args.nrg)
             td = np.loadtxt(directory / "td")
             chi[model] = (td[:, 1] - td[:, 2]**2) / td[:, 0]
@@ -43,8 +43,9 @@ def measure(args, work):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("nrg", "nrginit", "kernel", "work-root"):
+    for name in ("nrg", "nrginit", "work-root"):
         parser.add_argument("--" + name, type=lambda s: Path(s).resolve(), required=True)
+    parser.add_argument("--kernel", type=lambda s: Path(s).resolve())
     args = parser.parse_args()
     args.work_root.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix="siam-calibration-", dir=args.work_root))

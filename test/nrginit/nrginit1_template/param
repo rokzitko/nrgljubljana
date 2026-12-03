@@ -17,4 +17,4 @@ keep=100
 
 ops=n_d
 
-options=TEMPLATE WRITE
+options=TEMPLATE

@@ -29,6 +29,7 @@
 #include <utility>
 #include <vector>
 
+#include <chain-length.hpp>
 #include <diag.hpp>
 #include <tridiag.hpp>
 #include <read-input.hpp>
@@ -40,7 +41,9 @@
 #include <common/version.hpp>
 
 #include "../common/diagnostics.hpp"
+#include "../common/flat_siam.hpp"
 #include "../common/parser.hpp"
+#include "../common/scalar-derivative.hpp"
 #include "../common/tabulated_density.hpp"
 #include "matrix_evaluator.hpp"
 #include "seed_eigenvectors.hpp"
@@ -51,6 +54,7 @@
 namespace {
 
 using std::size_t;
+namespace SIAM = NRG::Tools::FlatSIAM;
 
 struct Options {
   std::string param_filename = "param";
@@ -150,6 +154,23 @@ std::filesystem::path resolve_template_file(const std::filesystem::path &templat
   ec.clear();
   if (std::filesystem::exists(filename, ec)) return filename;
   return in_template_dir;
+}
+
+enum class NativeSiamTemplate { none, fixed_onsite, symbolic_onsite };
+
+NativeSiamTemplate native_siam_template(const std::filesystem::path &filename) {
+  if (!std::filesystem::is_regular_file(filename)) return NativeSiamTemplate::none;
+  std::ifstream input(filename);
+  std::string line;
+  if (!std::getline(input, line) || (trim(line) != SIAM::template_marker && trim(line) != SIAM::pairing_template_marker))
+    return NativeSiamTemplate::none;
+  if (std::getline(input, line) && trim(line) == SIAM::template_onsite_marker) return NativeSiamTemplate::symbolic_onsite;
+  return NativeSiamTemplate::fixed_onsite;
+}
+
+void validate_native_siam_onsite(const NativeSiamTemplate kind, const NRG::Tools::NrgChain::WilsonChannel &channel) {
+  if (kind == NativeSiamTemplate::fixed_onsite && std::abs(channel.zeta.front()) > 1e-12 * std::abs(channel.xi.front()))
+    throw std::invalid_argument("This nrginit++ QS SIAM template requires zero bath onsite energy at site zero.");
 }
 
 struct ParamSections {
@@ -333,6 +354,7 @@ class DataTemplateReader {
  private:
   std::ifstream in;
   std::ostream *comments_out = nullptr;
+  std::optional<double> scale_override;
   double scale_factor = -1.0;
 
   static std::optional<double> scale_from_comment(const std::string &line) {
@@ -345,8 +367,9 @@ class DataTemplateReader {
   }
 
  public:
-  explicit DataTemplateReader(const std::filesystem::path &filename, std::ostream *comments_out_ = nullptr)
-      : in(filename), comments_out(comments_out_) {
+  explicit DataTemplateReader(const std::filesystem::path &filename, std::ostream *comments_out_ = nullptr,
+                              const std::optional<double> scale_override_ = std::nullopt)
+      : in(filename), comments_out(comments_out_), scale_override(scale_override_) {
     if (!in) throw std::runtime_error("Can't open " + filename.string() + " for reading.");
   }
 
@@ -356,7 +379,13 @@ class DataTemplateReader {
       const auto stripped = trim(line);
       if (stripped.empty()) continue;
       if (stripped.front() == '#') {
-        if (const auto scale = scale_from_comment(stripped)) scale_factor = *scale;
+        if (const auto scale = scale_from_comment(stripped)) {
+          scale_factor = scale_override ? 1.0 / *scale_override : *scale;
+          if (comments_out && scale_override) {
+            *comments_out << fmt::format("# SCALE {:.17g}\n", *scale_override);
+            continue;
+          }
+        }
         if (comments_out != nullptr) *comments_out << line << '\n';
         continue;
       }
@@ -520,6 +549,8 @@ struct ResolvedNrgChainConfiguration {
 struct NrgChainInvocation {
   std::map<std::string, std::string> parameters;
   ResolvedNrgChainConfiguration configuration;
+  std::optional<NRG::Tools::NrgChain::FlatBandDiscretization> flat_band_discretization;
+  std::optional<std::filesystem::path> manual_directory{};
 };
 
 std::map<std::string, std::string> read_nrgchain_parameters(const std::string &filename) {
@@ -643,7 +674,45 @@ NrgChainInvocation make_nrgchain_invocation(const Options &options, const NrgCha
   if (resolved_nmax) parameters["Nmax"] = std::to_string(*resolved_nmax);
   auto configuration = resolve_nrgchain_configuration(parameters, mode);
   validate_instantiation_configuration(configuration, options.wilson_only);
-  return {std::move(parameters), std::move(configuration)};
+  return {std::move(parameters), std::move(configuration), std::nullopt};
+}
+
+NrgChainInvocation make_native_siam_invocation(const NRG::ParameterSection &settings, const NRG::Params &params,
+                                               const std::string &parameter_file, const std::optional<unsigned> resolved_nmax) {
+  const auto nmax = resolved_nmax ? *resolved_nmax : NRG::resolve_wilson_chain_length(settings);
+  auto parameters = SIAM::chain_parameters(settings, params, nmax);
+  parameters["bandrescale"] = SIAM::setting(settings, "bandrescale", "1.0");
+  const bool manual = params.tri.value() == "manual";
+  if (manual) parameters["band"] = "manual";
+  auto configuration = resolve_nrgchain_configuration(parameters, NrgChainTableMode::Calculate);
+  if (manual)
+    return {std::move(parameters), std::move(configuration), std::nullopt, std::filesystem::path(parameter_file).parent_path()};
+  return {std::move(parameters), std::move(configuration), SIAM::discretization(params)};
+}
+
+NRG::Tools::NrgChain::WilsonData calculate_template_wilson(const NrgChainInvocation &invocation,
+                                                          const std::filesystem::path &directory) {
+  if (invocation.manual_directory) {
+    auto wilson = NRG::Tools::NrgChain::load_manual_chain(*invocation.manual_directory, 1, invocation.configuration.Nmax);
+    SIAM::shift_site_zero(wilson.channels.front().zeta, invocation.parameters);
+    SIAM::scale_chain(wilson.channels.front(), invocation.configuration.bandrescale, false);
+    return wilson;
+  }
+  if (!invocation.flat_band_discretization)
+    return NRG::Tools::NrgChain::calculate_from_params(invocation.parameters, invocation.configuration.mode, directory);
+
+  // Match nrginit++ by reconstructing in normalized units before rescaling.
+  auto parameters = invocation.parameters;
+  parameters.erase("bandrescale");
+  auto wilson = NRG::Tools::NrgChain::calculate_from_params(parameters, invocation.configuration.mode, directory, nullptr,
+                                                           *invocation.flat_band_discretization);
+  auto &channel = wilson.channels.at(0);
+  std::ranges::fill(channel.zeta, 0.0);
+  SIAM::shift_site_zero(channel.zeta, invocation.parameters);
+  SIAM::scale_chain(channel, invocation.configuration.bandrescale, false);
+  write_values(directory / "xi.dat", channel.xi);
+  write_values(directory / "zeta.dat", channel.zeta);
+  return wilson;
 }
 
 std::string_view nrgchain_mode_name(const NrgChainTableMode mode) {
@@ -655,7 +724,8 @@ std::string_view nrgchain_mode_name(const NrgChainTableMode mode) {
   throw std::logic_error("Unknown nrgchain table mode.");
 }
 
-void report_configuration(const Options &options, const NrgChainInvocation &invocation) {
+void report_configuration(const Options &options, const NrgChainInvocation &invocation,
+                          const std::optional<double> scale_override = std::nullopt) {
   if (options.verbosity == 0) return;
 
   const auto &values = invocation.parameters;
@@ -670,20 +740,20 @@ void report_configuration(const Options &options, const NrgChainInvocation &invo
     report.resolved("mode", "full", "no restricted-mode option");
   report.value("generate_temporaries", options.generate_temporaries);
   report.value("param.file", options.param_filename);
-  report.value("nrgchain.mode", nrgchain_mode_name(config.mode));
+  report.value("nrgchain.mode", invocation.manual_directory ? "manual-chain" : nrgchain_mode_name(config.mode));
 
   if (!options.wilson_only) {
     report.value("template.directory", options.template_dir);
     const auto data_filename = resolve_template_file(options.template_dir, "data.in");
     report.resolved("template.data", data_filename.string(), "template search");
-    DataTemplateReader data_in(data_filename);
+    DataTemplateReader data_in(data_filename, nullptr, scale_override);
     const auto header = read_template_header(data_in);
     report.value("template.channels", header.channels);
     report.value("template.chain_sites", header.chain_sites);
     report.value("template.subspaces", header.subspaces);
     for (int seed_header_line = 0; seed_header_line < 3; ++seed_header_line)
       if (!data_in.next_data_line()) throw std::runtime_error("Template contains incomplete seed data after its header.");
-    report.resolved("template.scale_factor", data_in.factor(), "template # SCALE value");
+    report.resolved("template.scale_factor", data_in.factor(), scale_override ? "current native SIAM parameters" : "template # SCALE value");
     report.value("matrix.output_precision", 18);
     report.value("matrix.chop_tolerance", 1e-14);
   }
@@ -730,7 +800,7 @@ void report_configuration(const Options &options, const NrgChainInvocation &invo
   parameter("nrgchain.band", "band", config.band);
   parameter("nrgchain.dos", "dos", config.dos);
   const auto density_method = NRG::Tools::interpolation_method_name(config.density_interpolation);
-  if (config.tables_load) {
+  if (config.tables_load || invocation.manual_directory) {
     report.resolved("nrgchain.density_interpolation", "inactive", "coefficient tables are loaded");
     report.resolved("nrgchain.density_integration", "inactive", "coefficient tables are loaded");
   } else if (config.band == "flat") {
@@ -741,7 +811,9 @@ void report_configuration(const Options &options, const NrgChainInvocation &invo
     report.value("nrgchain.density_integration", "exact interpolant primitive");
   }
 
-  if (config.mode == NrgChainTableMode::Calculate) {
+  if (invocation.manual_directory) {
+    report.resolved("nrgchain.tridiagonalize", false, "tri=manual");
+  } else if (config.mode == NrgChainTableMode::Calculate) {
     parameter("nrgchain.tables_save", "nrgchain_tables_save", config.tables_save);
     parameter("nrgchain.tables_load", "nrgchain_tables_load", config.tables_load);
     requested_tridiagonalization("nrgchain.tridiagonalize");
@@ -756,7 +828,12 @@ void report_configuration(const Options &options, const NrgChainInvocation &invo
     report.resolved("nrgchain.tridiagonalize", config.tridiagonalize, reason);
   }
 
-  if (config.tables_load) {
+  if (invocation.manual_directory) {
+    report.value("nrgchain.density_source", "manual-coefficients");
+    report.resolved("nrgchain.dos.active", false, "band=manual");
+    for (const auto *name : {"xi", "zeta", "theta"})
+      report.value(std::string("nrgchain.") + name + "_input", (*invocation.manual_directory / (std::string(name) + ".dat")).string());
+  } else if (config.tables_load) {
     report.resolved("nrgchain.density_source", "coefficient-tables", "tables_load=true");
     report.resolved("nrgchain.dos.active", false, "coefficient tables are loaded");
     report.value("nrgchain.theta_input", "theta.dat");
@@ -1060,11 +1137,30 @@ void write_x_coefficients(std::ostream &out, const NRG::Workflow::detail::QSMixi
 }
 
 NRG::Spawn::MatrixEvaluator make_matrix_evaluator(const ParamSections &sections, const NRG::Tools::NrgChain::WilsonData &wilson,
-                                                 const NRG::Workflow::detail::QSMixing *mixing = nullptr) {
+                                                 const NRG::Workflow::detail::QSMixing *mixing = nullptr,
+                                                 const NRG::Params *flat_siam_params = nullptr,
+                                                 const std::optional<double> pairing_gap = std::nullopt) {
   NRG::Spawn::MatrixEvalContext context;
-  if (const auto it = sections.values.find("extra"); it != sections.values.end()) context.variables = numeric_variables(it->second);
+  const auto extra = sections.values.find("extra");
+  if (extra != sections.values.end()) context.variables = numeric_variables(extra->second);
+  if (flat_siam_params) {
+    const NRG::ParameterSection empty;
+    const auto model = SIAM::model_parameters(sections.values.at("param"), extra == sections.values.end() ? empty : extra->second,
+                                              NRG::Tools::parse_parameter_double);
+    context.variables["U"] = model.U;
+    context.variables["delta"] = model.delta;
+    const auto correction = SIAM::hybridization_correction(*flat_siam_params);
+    const auto &channel = wilson.channels.front();
+    const auto weight = flat_siam_params->tri.value() == "manual" ? channel.theta : 2.0;
+    const auto hybridization = SIAM::hybridization(model.Gamma, flat_siam_params->bandrescale, correction, weight);
+    context.variables[std::string(SIAM::hybridization_symbol)] = hybridization;
+    if (pairing_gap) context.flat_hybridization = hybridization;
+    context.variables[std::string(SIAM::bath_onsite_symbol)] = channel.zeta.front();
+  }
   context.wilson = wilson;
   context.mixing = mixing;
+  context.pairing_gap = pairing_gap;
+  if (pairing_gap) context.variables[std::string(SIAM::bath_pairing_symbol)] = *pairing_gap;
   return NRG::Spawn::MatrixEvaluator(std::move(context));
 }
 
@@ -1073,24 +1169,8 @@ void write_derivative_input(const std::filesystem::path &path, const std::filesy
                             const NRG::Tools::NrgChain::WilsonData &base, const NRG::Tools::NrgChain::WilsonData &first,
                             const NRG::Tools::NrgChain::WilsonData &second) {
   std::ostringstream out;
-  out << std::setprecision(17) << "NRGLJUBLJANA-DHDZ 1\n" << NRG::checkpoint_file_fingerprint(data.string()) << ' '
-      << params.z.value() << ' ' << params.Lambda.value() << ' ' << params.bandrescale.value() << ' ' << params.symtype.value()
-      << ' ' << params.channels << ' ' << nmax << "\nseed " << seed.derivatives.size() << '\n';
-  for (const auto &[sector, matrix] : seed.derivatives) {
-    out << sector << ' ' << matrix.rows() << '\n';
-    for (Eigen::Index i = 0; i < matrix.rows(); ++i)
-      for (Eigen::Index j = 0; j < matrix.cols(); ++j) out << matrix(i,j) << " 0\n";
-  }
-  out << "chain\n";
-  using Channel = NRG::Tools::NrgChain::WilsonChannel;
-  for (const auto table : {&Channel::xi, &Channel::zeta})
-    for (size_t ch = 0; ch < base.channels.size(); ++ch) {
-      out << nmax << '\n';
-      const auto &a = base.channels.at(ch).*table;
-      const auto &b = first.channels.at(ch).*table;
-      const auto &c = second.channels.at(ch).*table;
-      for (size_t n = 0; n <= nmax; ++n) out << stencil.derivative(a.at(n), b.at(n), c.at(n)) << '\n';
-    }
+  NRG::Tools::write_scalar_seed_derivatives(out, data, params, params.channels, nmax, seed.derivatives);
+  NRG::Tools::write_scalar_chain_derivatives(out, nmax, stencil, base.channels, first.channels, second.channels);
   write_text_file_checked(path, out.str());
 }
 
@@ -1207,22 +1287,54 @@ void register_full_legacy_artifacts(ArtifactManifest &artifacts, const std::file
   }
 }
 
+bool is_flat_pairing_template(const NRG::ParameterSection &settings) {
+  return SIAM::setting(settings, "symtype") == "SPSU2" && SIAM::setting(settings, "band") == "flat" && settings.contains("bcsgap");
+}
+
+double flat_pairing_gap(const NRG::ParameterSection &settings, const NRG::Params &params) {
+  SIAM::validate_scope(settings, params);
+  SIAM::require_setting(params.Ninit.value() == 0 && !params.substeps, "SPSU2 pairing template", "Ninit=0 and substeps=false");
+  SIAM::require_setting(params.tri == "old" || params.tri == "rkpw", "SPSU2 pairing template", "tri=old or tri=rkpw");
+  const auto gap = NRG::Tools::parse_parameter_double(SIAM::setting(settings, "bcsgap"), "bcsgap");
+  const auto scaled = gap * params.bandrescale.value();
+  if (!std::isfinite(scaled) || (gap != 0.0 && scaled == 0.0)) throw std::invalid_argument("Scaled bcsgap is out of machine range");
+  return scaled;
+}
+
 void run_diag_seed_only(const Options &options) {
   auto sections = parse_param_sections(options.param_filename);
-  const auto nrgchain = make_nrgchain_invocation(options, NrgChainTableMode::Calculate);
-  report_configuration(options, nrgchain);
+  const auto template_dir = std::filesystem::path(options.template_dir);
+  const auto template_file = resolve_template_file(template_dir, "data.in");
+  const auto template_kind = native_siam_template(template_file);
+  const bool flat_siam = template_kind != NativeSiamTemplate::none;
+  const auto &settings = sections.values.at("param");
+  const bool flat_pairing = is_flat_pairing_template(settings);
+  const bool flat_template = flat_siam || flat_pairing;
+  auto params = flat_template ? make_instantiate_params(options.param_filename) : nullptr;
+  std::optional<double> scale_override;
+  std::optional<double> pairing_gap;
+  if (flat_siam) {
+    SIAM::validate_template_scope(settings, *params);
+  }
+  if (flat_pairing) pairing_gap = flat_pairing_gap(settings, *params);
+  if (flat_template) {
+    scale_override = SIAM::seed_scale(*params);
+  }
+  const auto nrgchain = flat_template ? make_native_siam_invocation(settings, *params, options.param_filename, std::nullopt)
+                                     : make_nrgchain_invocation(options, NrgChainTableMode::Calculate);
+  report_configuration(options, nrgchain, scale_override);
   write_param_section_files(sections, options.param_filename);
-  auto params = make_instantiate_params(options.param_filename);
+  if (!params) params = make_instantiate_params(options.param_filename);
 
-  const auto wilson = NRG::Tools::NrgChain::calculate_from_params(nrgchain.parameters, nrgchain.configuration.mode);
+  const auto wilson = calculate_template_wilson(nrgchain, ".");
   if (wilson.channels.size() != 1)
     throw std::runtime_error("Only single-channel Wilson generation is supported in this instantiate slice.");
+  validate_native_siam_onsite(template_kind, wilson.channels.front());
   write_wilson_channel(wilson.channels.front(), 1);
 
-  auto evaluator = make_matrix_evaluator(sections, wilson);
+  auto evaluator = make_matrix_evaluator(sections, wilson, nullptr, flat_template ? params.get() : nullptr, pairing_gap);
 
-  const auto template_dir = std::filesystem::path(options.template_dir);
-  DataTemplateReader data_in(resolve_template_file(template_dir, "data.in"));
+  DataTemplateReader data_in(template_file, nullptr, scale_override);
   const auto header = read_template_header(data_in);
   if (header.channels != 1) throw std::runtime_error("Only single-channel data.in templates are supported in this slice.");
   initialize_template_symmetry(*params, header);
@@ -1268,12 +1380,19 @@ void check_supplied_wilson(const SuppliedWilson &supplied, const ParamSections &
 double run_full_instantiation(const Options &options, const std::optional<unsigned> resolved_nmax = std::nullopt,
                               const SuppliedWilson *supplied = nullptr) {
   auto sections = parse_param_sections(options.param_filename);
+  const auto template_dir = std::filesystem::path(options.template_dir);
+  const auto template_file = resolve_template_file(template_dir, "data.in");
+  const auto template_kind = native_siam_template(template_file);
+  const bool flat_siam = template_kind != NativeSiamTemplate::none;
+  const auto &settings = sections.values.at("param");
+  const bool flat_pairing = is_flat_pairing_template(settings);
+  const bool flat_template = flat_siam || flat_pairing;
   std::optional<NrgChainInvocation> nrgchain;
   if (supplied) {
     check_supplied_wilson(*supplied, sections, *resolved_nmax);
     std::cout << fmt::format("# Wilson coefficients supplied: channels={} z={:.17g} sites={}\n", supplied->data.channels.size(),
                              supplied->z, supplied->data.channels.front().xi.size());
-  } else {
+  } else if (!flat_template) {
     nrgchain = make_nrgchain_invocation(options, NrgChainTableMode::Calculate, resolved_nmax);
     report_configuration(options, *nrgchain);
   }
@@ -1286,6 +1405,20 @@ double run_full_instantiation(const Options &options, const std::optional<unsign
   auto params = make_instantiate_params(options.param_filename, staging_dir);
   const auto *mixing = supplied ? supplied->mixing : nullptr;
   const auto coefficient_channels = supplied ? supplied->data.channels.size() : 1;
+  std::optional<double> scale_override;
+  std::optional<double> pairing_gap;
+  if (flat_template) {
+    if (flat_siam) SIAM::validate_template_scope(settings, *params);
+    if (flat_pairing) pairing_gap = flat_pairing_gap(settings, *params);
+    scale_override = SIAM::seed_scale(*params);
+    if (supplied) {
+      if (coefficient_channels != 1 || mixing)
+        throw std::invalid_argument("The nrginit++ QS SIAM template requires a single scalar Wilson chain.");
+    } else {
+      nrgchain = make_native_siam_invocation(settings, *params, options.param_filename, resolved_nmax);
+      report_configuration(options, *nrgchain, scale_override);
+    }
+  }
   if (params->adaptive_broadening && (supplied || !nrgchain || nrgchain->configuration.tables_load || params->tri == "cpp"))
     throw std::invalid_argument("Adaptive instantiate requires directly generated scalar chains. Use nrginit for tri=cpp or supply dhdz.in.");
   if (resolved_nmax) {
@@ -1302,7 +1435,6 @@ double run_full_instantiation(const Options &options, const std::optional<unsign
         throw std::invalid_argument("A Wilson chain with off-diagonal E or T requires rungs=true.");
     }
     validate_workflow_tri(params->tri.value());
-    const auto template_file = resolve_template_file(options.template_dir, "data.in");
     if (NRG::complex_data(template_file.string()))
       throw std::invalid_argument("Workflow instantiate does not support complex templates.");
     std::ifstream input(template_file);
@@ -1312,38 +1444,40 @@ double run_full_instantiation(const Options &options, const std::optional<unsign
   }
 
   const auto wilson = supplied ? supplied->data
-                               : NRG::Tools::NrgChain::calculate_from_params(nrgchain->parameters, nrgchain->configuration.mode,
-                                                                             staging_dir);
+                               : calculate_template_wilson(*nrgchain, staging_dir);
   if (wilson.channels.size() != coefficient_channels)
     throw std::runtime_error("The generated Wilson coefficients do not match the requested channels.");
+  validate_native_siam_onsite(template_kind, wilson.channels.front());
   if (options.generate_temporaries) write_wilson_channel(wilson.channels.front(), 1, staging_dir);
 
-  const auto nmax = resolved_nmax ? *resolved_nmax : parse_size_t_value(param_value(sections, "param", "Nmax"), "Nmax");
+  const auto nmax = resolved_nmax ? *resolved_nmax
+                                 : (flat_template ? nrgchain->configuration.Nmax : parse_size_t_value(param_value(sections, "param", "Nmax"), "Nmax"));
   const auto polarized = params->polarized.value();
   if (polarized) throw std::runtime_error("Spin-polarized coefficient tables are not supported in this instantiate slice.");
 
-  auto evaluator = make_matrix_evaluator(sections, wilson, mixing);
+  auto evaluator = make_matrix_evaluator(sections, wilson, mixing, flat_template ? params.get() : nullptr, pairing_gap);
   NRG::Tools::NrgChain::WilsonData first_chain, second_chain;
   std::optional<SeedDerivativeEvaluators> seed_derivatives;
   if (params->adaptive_broadening) {
     const auto stencil = NRG::ZStencil::choose(params->z, params->adaptive_dz);
     const auto at_twist = [&](double z, const char *subdir) {
-      auto parameters = nrgchain->parameters;
-      parameters["z"] = fmt::format("{:.17g}", z);
+      auto invocation = *nrgchain;
+      invocation.parameters["z"] = fmt::format("{:.17g}", z);
+      invocation.configuration.z = z;
       const auto target = staging_dir / subdir;
       std::filesystem::create_directory(target);
-      return NRG::Tools::NrgChain::calculate_from_params(parameters, nrgchain->configuration.mode, target);
+      return calculate_template_wilson(invocation, target);
     };
     first_chain = at_twist(stencil.first, "first_twist");
     second_chain = at_twist(stencil.second, "second_twist");
-    seed_derivatives.emplace(SeedDerivativeEvaluators{stencil, make_matrix_evaluator(sections, first_chain),
-                                                       make_matrix_evaluator(sections, second_chain)});
+    seed_derivatives.emplace(SeedDerivativeEvaluators{
+        stencil, make_matrix_evaluator(sections, first_chain, mixing, flat_template ? params.get() : nullptr, pairing_gap),
+        make_matrix_evaluator(sections, second_chain, mixing, flat_template ? params.get() : nullptr, pairing_gap)});
   }
 
   std::ostringstream data_buffer;
 
-  const auto template_dir = std::filesystem::path(options.template_dir);
-  DataTemplateReader data_in(resolve_template_file(template_dir, "data.in"), &data_buffer);
+  DataTemplateReader data_in(template_file, &data_buffer, scale_override);
   const auto header = read_template_header(data_in);
   if (header.channels != coefficient_channels)
     throw std::runtime_error("The data.in channel count does not match the Wilson coefficients.");
@@ -1356,6 +1490,11 @@ double run_full_instantiation(const Options &options, const std::optional<unsign
   const auto tail = process_template_tail(data_in, data_buffer, seed, evaluator, template_dir, params->channels * params->perchannel);
   if (tail.ground_energy != seed.ground_energy) throw std::runtime_error("Internal ground-energy mismatch while instantiating data.");
   write_z_coefficients(data_buffer, wilson, params->coefchannels, nmax);
+  if (pairing_gap) {
+    data_buffer << "Z\n";
+    write_coefficient_table(data_buffer, std::vector<double>(nmax + 1, *pairing_gap), nmax);
+    write_coefficient_table(data_buffer, std::vector<double>(nmax + 1, 0.0), nmax);
+  }
   if (mixing && params->rungs) write_x_coefficients(data_buffer, *mixing, nmax);
 
   const auto data_text = data_buffer.str();
@@ -1415,15 +1554,23 @@ double NRG::Workflow::detail::instantiate(const std::string &parameter_file, con
 }
 
 NRG::Workflow::detail::ComputedWilson NRG::Workflow::detail::nrgchain_coefficients(const std::string &parameter_file,
-                                                                                    const unsigned nmax) {
+                                                                                 const std::string &template_directory,
+                                                                                 const unsigned nmax) {
   validate_workflow_nmax(nmax);
   Options options;
   options.param_filename = parameter_file;
-  const auto nrgchain    = make_nrgchain_invocation(options, NrgChainTableMode::Calculate, nmax);
-  report_configuration(options, nrgchain);
+  options.template_dir = template_directory;
+  const bool flat_siam = native_siam_template(resolve_template_file(template_directory, "data.in")) != NativeSiamTemplate::none;
   NRG::Workdir staging_workdir(std::filesystem::current_path().string(), true);
-  auto wilson = NRG::Tools::NrgChain::calculate_from_params(nrgchain.parameters, nrgchain.configuration.mode,
-                                                            std::filesystem::path(staging_workdir.get()));
+  const auto directory = std::filesystem::path(staging_workdir.get());
+  const auto nrgchain = [&] {
+    if (!flat_siam) return make_nrgchain_invocation(options, NrgChainTableMode::Calculate, nmax);
+    const auto settings = read_nrgchain_parameters(parameter_file);
+    const auto params = make_instantiate_params(parameter_file, directory);
+    SIAM::validate_template_scope(settings, *params);
+    return make_native_siam_invocation(settings, *params, parameter_file, nmax);
+  }();
+  auto wilson = calculate_template_wilson(nrgchain, directory);
   return {std::move(wilson), nrgchain.configuration.z, nrgchain.configuration.Lambda, nrgchain.configuration.bandrescale};
 }
 

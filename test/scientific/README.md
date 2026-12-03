@@ -34,6 +34,9 @@ dependency to the default build.
 The `scientific_matrix_adaptive` test also requires `h5dump` in `PATH`
 to verify ordinary and sensitivity weights. It runs with `SYM_ALL` and uses
 the [spinless matrix baths](../../discretization/SL/README.md).
+The native scalar adaptive tests use `h5dump` to check seed and shell energy
+slopes, spectrum weights, and reader compatibility. They cover an interior
+twist, both mesh edges, and symbolic QS template instantiation.
 
 From the repository root, create an environment outside the checkout, install
 the requirements, and configure the existing `build` tree with that exact
@@ -46,7 +49,7 @@ python3 -m venv "$HOME/nrg-scientific-venv"
 cmake -S . -B build -DCMAKE_INSTALL_PREFIX="$HOME/nrgljubljana" \
   -DBuild_Tests=ON -DTEST_SCIENTIFIC=ON \
   -DPython3_EXECUTABLE="$HOME/nrg-scientific-venv/bin/python"
-cmake --build build --target nrg nrgchain instantiate mixchain broaden --parallel
+cmake --build build --target nrg nrginit++ nrgchain instantiate mixchain broaden binavg mats bw specmoments --parallel
 ctest --test-dir build -L '^scientific$' --output-on-failure --no-tests=error
 ```
 
@@ -57,10 +60,9 @@ build-tree library; installation is not required. For a multi-config generator,
 select the same configuration with `cmake --build build --config Release` and
 `ctest --test-dir build -C Release`, retaining the other options above.
 
-The flat-SIAM suite's 13 license-free CTest entries have the `scientific` label: one Python
-unit-test entry and 12 prepared-data NRG comparisons. These consume committed
-fixtures; they do not exercise chain generation or qualify a generation
-backend. The latter are three fixtures times two temperatures
+The flat-SIAM suite registers a Python unit-test entry and 12 prepared-data
+NRG comparisons under the `scientific` label. The solver comparisons use
+three committed fixtures at two temperatures
 (`T=0.05`, `0.2`) times two execution modes (`rescaled`, `absolute`). Their exact
 names are:
 
@@ -80,10 +82,12 @@ scientific_siam_u0_qsz_T02_rescaled
 scientific_siam_u0_qsz_T02_absolute
 ```
 
-With Mathematica and `SYM_ALL`, up to six additional backend-qualified
-generation tests also carry the `scientific` label; see
-[Fixture Preparation](#fixture-preparation). To run only license-free coverage
-even when generation tests are registered, use:
+With `SYM_ALL`, the `nrginit_cpp_scientific_prepare_*` tests regenerate
+the three inputs with `nrginit++` on each enabled chain backend. Each
+generated seed runs all four independent ED comparisons. The
+[Mathematica fixture preparation](#fixture-preparation) tests exercise the
+legacy initializer when enabled. To run the prepared-data checks, exclude
+the `chain-generation` label.
 
 ```sh
 ctest --test-dir build -L '^scientific$' -LE '^chain-generation$' \

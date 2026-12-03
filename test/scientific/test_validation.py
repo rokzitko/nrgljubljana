@@ -134,6 +134,15 @@ class PreparationTests(unittest.TestCase):
                 self.assertEqual(error.exception.code, 2)
                 prepare.assert_not_called()
 
+    def test_cli_selects_native_initializer(self):
+        argv = ["prepare_siam.py", "--fixture", str(self.fixture), "--initializer", sys.executable,
+                "--nrg", sys.executable, "--work-root", str(self.root / "runs"), "--backend", "rkpw", "--check"]
+        with mock.patch.object(sys, "argv", argv), mock.patch.object(preparation, "prepare", autospec=True) as prepare:
+            preparation.main()
+        self.assertIsNone(prepare.call_args.args[2])
+        self.assertFalse(prepare.call_args.args[-1])
+        self.assertEqual(prepare.call_args.kwargs, {"backend": "rkpw", "initializer": Path(sys.executable)})
+
 
 class SpectrumTests(unittest.TestCase):
     def test_qsz_dimensions_match_fock_counts_and_spin_labels(self):

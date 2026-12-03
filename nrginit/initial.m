@@ -662,7 +662,7 @@ ham[inv_] := Module[{fn, rep, HH},
     MyVPrint[3, "rep=", rep];
 
     (* Save the *generic* Hamiltonian matrix to a file *)
-    MyPut[rep, fn, option["GENERATE_TEMPLATE"]];
+    MyPut[rep, fn, option["TEMPLATE"] || option["GENERATE_TEMPLATE"]];
   ];
 
   (* If option PARAMPRE is specified, apply parameters now! *)

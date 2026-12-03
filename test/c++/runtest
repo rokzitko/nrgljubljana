@@ -13,4 +13,10 @@ if [ ! -f "DONE" ]; then
   echo "File DONE not found. Skipping comparisons."
   exit 1
 fi
-"$1/test/compare.pl" --strict "$3/ref"
+if [[ "${3##*/}" == zero_u1 ]]; then
+  "$1/test/compare.pl" --strict \
+    --exclude spec_FDMmats_dens_A_f_u-A_f_u.dat \
+    --exclude spec_FDMmats_dens_A_f_d-A_f_d.dat "$3/ref" || exit 1
+  exec perl "$3/validate_matsubara.pl" "$3/ref" .
+fi
+exec "$1/test/compare.pl" --strict "$3/ref"

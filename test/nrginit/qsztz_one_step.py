@@ -63,7 +63,65 @@ def check_field(case, field, components):
         close(f"{op} commutator", sum(weights), (-2 if op == "SpLoc" else 2) * measured)
 
 
-def run_case(case, symmetry, package, kernel, nrg, field=0):
+def run(command, case, status=0, **kwargs):
+    result = subprocess.run(command, cwd=case, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, **kwargs)
+    if result.returncode != status:
+        raise RuntimeError(f"{case.name}: {command[0]} exited {result.returncode}, expected {status}:\n{result.stdout}")
+    return result.stdout
+
+
+def wolfram_initializer(package, kernel):
+    # Pin PACKAGEPATH so basis.m dispatches to the installed modules.
+    bootstrap = '''NRGDIR = Environment["NRG_INIT_DIR"];
+PACKAGEPATH = {NRGDIR};
+SYMTYPE = "runtime";
+Get["sneg.m", Path -> PACKAGEPATH];
+Get["initial.m", Path -> PACKAGEPATH];
+'''
+
+    def initialize(case, symmetry, body=None, status=0):
+        source = body if body is not None else 'makedata["data"]; Print["INITIALIZER COMPLETE"];'
+        log = run([kernel, "-noinit", "-noprompt", "-batchinput", "-batchoutput"], case, status,
+                  input=bootstrap + source + "\nExit[0];\n", env=dict(os.environ, NRG_INIT_DIR=str(package)))
+        if status:
+            require("Aborting." in log, log)
+        else:
+            require("INITIALIZER COMPLETE" in log and f"Loading module {symmetry}basis.m" in log,
+                    f"incomplete initializer: {log}")
+        return log
+
+    return initialize
+
+
+def native_initializer(initializer):
+    def initialize(case, _symmetry, body=None, status=0):
+        if body is not None:
+            (case / "modeloperators.m").write_text(body)
+        return run([initializer], case, status)
+    return initialize
+
+
+def check_ladder_blocks(data, components):
+    lines = [line.strip() for line in data.splitlines() if line.strip() and not line.startswith("#")]
+    sectors = {}
+    count = int(lines[0].split()[2])
+    for offset in range(1, 1 + 3 * count, 3):
+        sectors[tuple(map(int, lines[offset].split()))] = int(lines[offset + 1])
+    for name in components:
+        offset = lines.index("t" + name) + 1
+        blocks = int(lines[offset])
+        require(blocks > 0, f"{name}: missing ladder matrix blocks")
+        offset += 1
+        transfer = (0, 2 if name == "SpLoc" else -2, 0)
+        for _ in range(blocks):
+            labels = tuple(map(int, lines[offset].split()))
+            bra, ket = labels[:3], labels[3:]
+            require(len(ket) == 3 and tuple(a - b for a, b in zip(bra, ket)) == transfer,
+                    f"{name}: wrong sector pair {labels}")
+            offset += 1 + sectors[bra]
+
+
+def run_case(case, symmetry, initialize, nrg, tri, field=0):
     case.mkdir(parents=True)
     a0_correlator = "A0-A0-u"  # A0 contains only the spin-up annihilation operator.
     if symmetry == "QSTZ":
@@ -91,7 +149,7 @@ Nmax=1
 Lambda=2
 band=flat
 discretization=Z
-tri=old
+tri={tri}
 mMAX=80
 prec=100
 diag=dsyevd
@@ -116,34 +174,14 @@ broaden=false
 H = H0 /. f[ca_, ch_, sp_] :> f[ca, 1 - ch, sp];
 H = H - ({field}) spinz[f[0]];
 """)
-    # Run the installed initializer directly, pinning PACKAGEPATH instead of
-    # the launcher's ~/ and ~/nrg overrides. basis.m still does real module
-    # dispatch; neither the fresh case nor its parent contains a basis file.
-    bootstrap = '''NRGDIR = Environment["NRG_INIT_DIR"];
-PACKAGEPATH = {NRGDIR};
-SYMTYPE = "runtime";
-Get["sneg.m", Path -> PACKAGEPATH];
-Get["initial.m", Path -> PACKAGEPATH];
-'''
-
-    def run(command, status=0, **kwargs):
-        result = subprocess.run(command, cwd=case, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                universal_newlines=True, **kwargs)
-        if result.returncode != status:
-            raise RuntimeError(f"{case.name}: {command[0]} exited {result.returncode}, expected {status}:\n{result.stdout}")
-        return result.stdout
-
-    def initialize(body, status=0):
-        return run([kernel, "-noinit", "-noprompt", "-batchinput", "-batchoutput"], status,
-                   input=bootstrap + body + "\nExit[0];\n", env=dict(os.environ, NRG_INIT_DIR=str(package)))
-
-    log = initialize('makedata["data"]; Print["INITIALIZER COMPLETE"];')
-    require("INITIALIZER COMPLETE" in log and (case / "data").is_file() and
-            f"Loading module {symmetry}basis.m" in log, f"incomplete initializer: {log}")
+    log = initialize(case, symmetry)
+    require((case / "data").is_file(), f"incomplete initializer: {log}")
     if symmetry == "QSZTZ":
-        headers = re.findall(r"^t(SpLoc|SmLoc)$", (case / "data").read_text(), re.M)
+        data = (case / "data").read_text()
+        headers = re.findall(r"^t(SpLoc|SmLoc)\s*$", data, re.M)
         require(sorted(headers) == sorted(components), f"requested {components}, generated {headers}")
-    log = run([nrg])
+        check_ladder_blocks(data, components)
+    log = run([nrg], case)
     require((case / "DONE").is_file(), log)
     require(re.search(r"Number of states \(multiplicity taken into account\): 64\b", log), log)
     # Six spinful orbitals have 4096 states; the number of spin multiplets
@@ -182,42 +220,54 @@ Get["initial.m", Path -> PACKAGEPATH];
                 require(abs(value - expected) < 1e-10, f"{filename} at T={temp}: {value} != {expected}")
                 print(f"{filename} at T={temp:.6g}: {value:.12g} (absolute error {abs(value - expected):.3g})")
         # Request an active name so the guard cannot pass via operator filtering.
-        names = '"sigma_f", "SmLoc"' if symmetry == "QSTZ" else '"SpLoc", "SpLoc"'
-        error = initialize(f'mtQSZTZLadderOps[{names}, spinplus[f[0]]];', status=1)
-        require("mtQSZTZLadderOps" in error and "Aborting." in error, error)
+        names = '"SpLoc", "SmLoc"' if symmetry == "QSTZ" else '"SpLoc", "SpLoc"'
+        param = case / "param"
+        param.write_text(re.sub(r"^ops=.*$", "ops=SpLoc", param.read_text(), flags=re.M))
+        seed = (case / "data").read_bytes()
+        error = initialize(case, symmetry, f'mtQSZTZLadderOps[{names}, spinplus[f[0]]];', status=1)
+        reason = "requires QSZTZ symmetry" if symmetry == "QSTZ" else "requires distinct raising and lowering names"
+        require("mtQSZTZLadderOps" in error and reason in error, error)
+        require((case / "data").read_bytes() == seed, "invalid ladder definition replaced the seed")
     return rows
 
 
+def check_one_step(runs, initialize, nrg, tri):
+    reference, additive = [run_case(runs / sym, sym, initialize, nrg, tri)
+                           for sym in ("QSTZ", "QSZTZ")]
+    for i, (ref, row) in enumerate(zip(reference, additive)):
+        errors = {k: abs(row[k] - ref[k]) for k in ("T", "<Sz^2>", "<Tz^2>", "<Q>", "<Q^2>",
+                                                     "<E>", "<E^2>", "C", "F", "S")}
+        errors.update({k: abs(row[k]) for k in ("<Sz>", "<Tz>")})
+        require(max(errors.values()) < 1e-10, f"TD row {i} absolute differences: {errors}")
+        print(f"TD row {i}: max absolute difference {max(errors.values()):.3g}")
+    require(abs(additive[0]["S"] - math.log(64)) < 1e-10, "degenerate seed entropy != ln(64)")
+
+    # At zero field the interlevel transition has local matrix element
+    # 1/2 per spin flip; the Cartesian component carries half its weight.
+    w = math.tanh(XI0 / (2 * FDM_T)) / 4
+    for sym, prefix, op, factor in (("QSTZ", "spin", "sigma_f", 0.5), ("QSZTZ", "corr", "SZf0", 0.5),
+                                    ("QSZTZ", "spin", "SpLoc", 1), ("QSZTZ", "spin", "SmLoc", 1)):
+        neg, pos = signed_weights(runs / sym, prefix, op)
+        close(op + " negative weight", neg, -factor * w)
+        close(op + " positive weight", pos, factor * w)
+    for field in (0.4, -0.4):
+        run_case(runs / f"field{field}", "QSZTZ", initialize, nrg, tri, field)
+
+
 def main():
-    cmake, install_tree, destination, kernel, nrg = sys.argv[1:]
     with tempfile.TemporaryDirectory(prefix="qsztz-", dir=Path.cwd()) as tmp:
         root = Path(tmp)
+        if sys.argv[1] == "--native":
+            initializer, nrg, tri = sys.argv[2:]
+            check_one_step(root / "runs", native_initializer(initializer), nrg, tri)
+            return
+        cmake, install_tree, destination, kernel, nrg = sys.argv[1:]
         # DESTDIR also confines builds configured with an absolute destination.
         subprocess.run([cmake, "--install", install_tree, "--prefix", "/stage"], check=True,
                        env=dict(os.environ, DESTDIR=tmp))
         package = root / (Path("/stage") / destination).relative_to("/")
         require((package / "QSZTZbasis.m").is_file(), "QSZTZbasis.m missing from CMake installation")
-        runs = root / "runs"
-        reference, additive = [run_case(runs / sym, sym, package, kernel, nrg)
-                               for sym in ("QSTZ", "QSZTZ")]
-        for i, (ref, row) in enumerate(zip(reference, additive)):
-            errors = {k: abs(row[k] - ref[k]) for k in ("T", "<Sz^2>", "<Tz^2>", "<Q>", "<Q^2>",
-                                                         "<E>", "<E^2>", "C", "F", "S")}
-            errors.update({k: abs(row[k]) for k in ("<Sz>", "<Tz>")})
-            require(max(errors.values()) < 1e-10, f"TD row {i} absolute differences: {errors}")
-            print(f"TD row {i}: max absolute difference {max(errors.values()):.3g}")
-        require(abs(additive[0]["S"] - math.log(64)) < 1e-10, "degenerate seed entropy != ln(64)")
-
-        # At zero field the interlevel transition has local matrix element
-        # 1/2 per spin flip; the Cartesian component carries half its weight.
-        w = math.tanh(XI0 / (2 * FDM_T)) / 4
-        for sym, prefix, op, factor in (("QSTZ", "spin", "sigma_f", 0.5), ("QSZTZ", "corr", "SZf0", 0.5),
-                                        ("QSZTZ", "spin", "SpLoc", 1), ("QSZTZ", "spin", "SmLoc", 1)):
-            neg, pos = signed_weights(runs / sym, prefix, op)
-            close(op + " negative weight", neg, -factor * w)
-            close(op + " positive weight", pos, factor * w)
-        for field in (0.4, -0.4):
-            run_case(runs / f"field{field}", "QSZTZ", package, kernel, nrg, field)
+        check_one_step(root / "runs", wolfram_initializer(package, kernel), nrg, "old")
 
 
 if __name__ == "__main__":

@@ -24,7 +24,7 @@ for the phase convention.
 
 ## Constant Gap
 
-For a flat band, `bcsgap` sets a constant pairing amplitude $\Delta$ on all sites, in units of the half-bandwidth.
+For the standard flat-band models, `bcsgap` sets a constant pairing amplitude $\Delta$ on all sites, in units of the half-bandwidth.
 Different channels can have different gaps through a complete set `bcsgap1`, ..., `bcsgapK`, one for each
 coefficient channel (with `polarized=true` there are twice as many coefficient channels). Example: Anderson impurity
 in a superconductor with a field on the impurity, as in `test/c++sym_conventions/conv_spinresolved_sc_1ch_SPU1`:
@@ -78,6 +78,16 @@ H = Expand[H0 + Himp + Hc];
 
 with `symtype=SPSU2` (or `SPU1`, `P` with a field). `test/c++sym_conventions/conv_pairing_2ch_*` checks complex,
 channel-dependent gaps for `SPSU2`, `SPU1`, `SPZ4`, `P`, `NONE`, and `PP` against each other.
+
+## Archived SDS Junction
+
+With `nrginit++`, select `model=ONE`, `variant=SDS`, and `symtype=SPSU2`
+for the archived `supercurrent_SDS` calculations. Set `phi` in `[extra]`
+to the phase in radians and `bcsgap` in `[param]` to the gap. This
+convention keeps the supplied gaps at site zero and reverses the
+second gap from site one onward. `ops=jc2` requests the operator
+$2\partial H/\partial\varphi$. With physical energy units restored,
+multiplying its expectation value by $e/\hbar$ gives the current.
 
 ## Energy-Dependent Pairing
 

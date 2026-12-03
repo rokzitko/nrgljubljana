@@ -1,0 +1,116 @@
+#ifndef NRGLJUBLJANA_INIT_EVALUATOR_HPP
+#define NRGLJUBLJANA_INIT_EVALUATOR_HPP
+
+#include "expression.hpp"
+#include "abelian_shell.hpp"
+
+#include <Eigen/Core>
+#include <boost/multiprecision/cpp_int.hpp>
+
+#include <array>
+#include <functional>
+#include <map>
+#include <optional>
+#include <span>
+#include <variant>
+
+namespace NRG::Initializer::Wolfram {
+
+using Exact = boost::multiprecision::cpp_rational;
+using Complex = AbelianShell::cmpl;
+using Operator = AbelianShell::Operator;
+
+struct TensorTerm {
+  Operator fermions;
+  // Independent local spin, orbital, or phonon factors. An empty matrix acts as identity.
+  std::array<::Eigen::MatrixXcd, 2> local;
+};
+using TensorOperator = std::vector<TensorTerm>;
+
+struct Orbital {
+  std::size_t index;
+};
+
+struct Symbol {
+  std::string name;
+  Location location;
+};
+
+struct Call;
+using CallPtr = std::shared_ptr<const Call>;
+struct DelayedRule;
+using DelayedRulePtr = std::shared_ptr<const DelayedRule>;
+struct PureFunction;
+using PureFunctionPtr = std::shared_ptr<const PureFunction>;
+using Value = std::variant<std::monostate, Exact, double, Complex, bool, std::string, Orbital, Operator, TensorOperator, Symbol, CallPtr,
+                           DelayedRulePtr, PureFunctionPtr>;
+using Arguments = std::span<const Value>;
+
+struct Call {
+  std::string head;
+  Location location;
+  std::vector<Value> arguments;
+};
+
+[[nodiscard]] Value make_call(std::string_view head, const Location &location, std::vector<Value> arguments);
+[[nodiscard]] double real(const Value &value, const Location &location);
+[[nodiscard]] Complex complex(const Value &value, const Location &location);
+[[nodiscard]] Value machine_number(Complex value, const Location &location);
+[[nodiscard]] Operator as_operator(const Value &value, const Location &location);
+[[nodiscard]] TensorOperator as_tensor_operator(const Value &value, const Location &location);
+[[nodiscard]] TensorOperator tensor_product(const TensorOperator &left, const TensorOperator &right, const Location &location);
+
+class Evaluator {
+ public:
+  using Builtin = std::function<Value(const Location &, Arguments)>;
+  enum class BuiltinArguments { concrete, symbolic };
+
+  Evaluator();
+  void bind(std::string name, Value value);
+  void add_builtin(std::string name, Builtin builtin, BuiltinArguments arguments = BuiltinArguments::concrete);
+  [[nodiscard]] const Value *lookup(std::string_view name) const;
+  Value evaluate(const Expression &expression);
+  Value evaluate_call(std::string_view name, const Location &location, std::vector<Value> arguments);
+  Value evaluate_function(const PureFunction &function, Arguments arguments);
+
+ private:
+  friend struct DelayedRule;
+  friend struct PureFunction;
+
+  struct Pattern {
+    std::string name;
+    bool integer_only = false;
+    std::optional<Value> literal;
+  };
+  using DefinitionBody = std::variant<Expression, Value>;
+  struct Definition {
+    std::vector<Pattern> patterns;
+    std::optional<Expression> condition;
+    DefinitionBody body;
+    int specificity = 0;
+  };
+  using Bindings = std::map<std::string, Value, std::less<>>;
+  struct BuiltinDefinition {
+    Builtin invoke;
+    BuiltinArguments arguments;
+  };
+
+  Bindings values;
+  std::map<std::string, BuiltinDefinition, std::less<>> builtins;
+  std::map<std::string, std::vector<std::shared_ptr<const Definition>>, std::less<>> definitions;
+  std::size_t module_serial = 0;
+
+  std::vector<Pattern> parse_patterns(std::span<const Expression> signature, const Bindings &locals, std::size_t depth);
+  static bool match_arguments(std::span<const Pattern> patterns, Arguments arguments, Bindings &bindings);
+  void define(const Expression &left, DefinitionBody body, const Bindings &locals, std::size_t depth);
+  Value evaluate(const Expression &expression, const Bindings &locals, std::size_t depth);
+  Value evaluate_function(const PureFunction &function, Arguments arguments, std::size_t depth);
+  Value iterate(std::string_view operation, const Expression &term, std::span<const Expression> iterators,
+                const Bindings &locals, std::size_t depth);
+  Value apply(std::string_view name, const Location &location, std::vector<Value> arguments, std::size_t depth);
+  Value replace(const Value &value, Arguments rules, std::size_t depth);
+};
+
+} // namespace NRG::Initializer::Wolfram
+
+#endif

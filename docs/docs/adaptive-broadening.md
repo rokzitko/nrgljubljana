@@ -11,7 +11,7 @@ such as a narrow impurity resonance. [Lee and Weichselbaum, Phys. Rev. B 94, 235
 
 Set `adaptive_broadening=true` and request a real-frequency FDM, CFS, or
 DMNRG spectrum. For a legacy scalar chain, prepare `data` and `dhdz.in`
-with `nrginit` or scalar-template `instantiate`. Run `nrg` in each
+with `nrginit`, `nrginit++`, or scalar-template `instantiate`. Run `nrg` in each
 directory `1` through `Nz`. Use one
 uniformly spaced twist cycle, for example \(z=i/N_z\). `savebins` defaults to
 true in adaptive runs. Set `broaden=false` to do all broadening in the final

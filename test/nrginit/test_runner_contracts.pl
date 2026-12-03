@@ -23,7 +23,7 @@ write_file("$work/source/nrginit/nrginit", <<'SH');
 #!/bin/sh
 set -eu
 touch producer-ran
-case "$1" in
+case "${1:-$MOCK_MODE}" in
   no-output) ;;
   primary-only) cp "$MOCK_REF/$MOCK_PRIMARY" "$MOCK_PRIMARY" ;;
   complete) cp "$MOCK_REF/$MOCK_PRIMARY" "$MOCK_PRIMARY"; cp "$MOCK_REF/ham_1" ham_1 ;;
@@ -63,6 +63,27 @@ for my $primary (qw(data data.in)) {
             ok(!-e $primary, "$primary stale primary removed") if $mode eq 'no-output';
         }
     }
+}
+{
+    unlink "$work/fixture/ref/data.in";
+    write_file("$work/fixture/ref/data", "1.0\n");
+    local $ENV{MOCK_REF} = "$work/fixture/ref";
+    local $ENV{MOCK_PRIMARY} = 'data';
+    my @native = ('bash', "$source/test/nrginit++/run", "$work/source", "$work");
+    my @initialize = ("$work/source/nrginit/nrginit", 'seed', $^X, '-e', 'exit(-s $ARGV[0] ? 0 : 1)');
+    for my $mode (qw(no-output complete)) {
+        local $ENV{MOCK_MODE} = $mode;
+        write_file('data', "1.0\n");
+        unlink 'producer-ran';
+        my $status = system(@native, "$work/fixture", @initialize);
+        ok(-e 'producer-ran', "native $mode producer ran");
+        is($status == 0, $mode eq 'complete', "native $mode requires fresh data");
+        ok(!-e 'data', 'native stale seed removed') if $mode eq 'no-output';
+    }
+    local $ENV{MOCK_MODE} = 'no-output';
+    unlink 'producer-ran';
+    isnt(system(@native, "$work/run", @initialize), 0, 'native runner rejects source directory execution');
+    ok(-s 'data' && !-e 'producer-ran', 'source seed is preserved');
 }
 chdir $source or die "restore cwd: $!";
 done_testing();

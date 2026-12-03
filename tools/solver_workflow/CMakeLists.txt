@@ -118,12 +118,14 @@ if(NRGLJUBLJANA_BUILD_TESTS_ENABLED)
 
   # instantiate with supplied coefficients against the instantiate that computes them
   add_executable(workflow_instantiate_chain tests/instantiate_chain.cc)
+  add_dependencies(workflow_instantiate_chain nrginit++)
   target_compile_features(workflow_instantiate_chain PRIVATE cxx_std_20)
   target_link_libraries(workflow_instantiate_chain PRIVATE nrgljubljana::workflow project_warnings
     $<$<BOOL:${ASAN}>:asan> $<$<BOOL:${UBSAN}>:ubsan>)
   add_test(NAME solver_workflow_instantiate_chain COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/instantiate_chain_test
     ${PROJECT_SOURCE_DIR}/test/mixchain+nrgrun/templates/QS ${CMAKE_CURRENT_BINARY_DIR}/instantiate_chain
-    $<TARGET_FILE:workflow_instantiate_chain>)
+    $<TARGET_FILE:workflow_instantiate_chain> $<TARGET_FILE:nrginit++>
+    ${PROJECT_SOURCE_DIR}/test/nrginit/nrginit47_GENERATE_TEMPLATE/param)
   set_tests_properties(solver_workflow_instantiate_chain PROPERTIES TIMEOUT 300 ENVIRONMENT "${workflow_test_env}")
 
   # the SIAM by both routes, from discretization to solve, through the workflow library only

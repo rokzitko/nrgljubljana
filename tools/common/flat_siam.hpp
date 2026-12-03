@@ -1,0 +1,298 @@
+#ifndef NRGLJUBLJANA_TOOLS_FLAT_SIAM_HPP
+#define NRGLJUBLJANA_TOOLS_FLAT_SIAM_HPP
+
+#include "parser.hpp"
+#include "../nrgchain/nrgchain.hpp"
+
+#include "parameter_sections.hpp"
+#include "params.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <complex>
+#include <numbers>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace NRG::Tools::FlatSIAM {
+
+inline constexpr std::string_view template_marker = "# nrginit++ QS SIAM";
+inline constexpr std::string_view pairing_template_marker = "# nrginit++ SPSU2 phonon model";
+inline constexpr std::string_view template_onsite_marker = "# nrginit++ symbolic bath onsite";
+inline constexpr std::string_view hybridization_symbol = "hybridization";
+inline constexpr std::string_view bath_onsite_symbol = "zeta0";
+inline constexpr std::string_view bath_pairing_symbol = "pairing0";
+
+inline std::string setting(const ParameterSection &values, const std::string &key, std::string fallback = {}) {
+  const auto found = values.find(key);
+  return found == values.end() ? std::move(fallback) : found->second;
+}
+
+inline void require_setting(const bool enabled, const std::string_view name, const std::string_view supported) {
+  if (!enabled) throw std::invalid_argument("param: " + std::string(name) + " requires " + std::string(supported) + " in nrginit++");
+}
+
+inline std::string_view without_mirror(std::string_view symtype) {
+  if (symtype.ends_with("LR")) symtype.remove_suffix(2);
+  return symtype;
+}
+
+inline bool has_isospin(const std::string_view symtype) {
+  const auto base = without_mirror(symtype);
+  return base == "ISO" || base == "ISO2" || base == "ISOSZ" || base == "SU2" || base == "DBLSU2" || base == "DBLISOSZ";
+}
+
+inline bool has_channel_symmetries(const std::string_view symtype) {
+  return symtype == "DBLQSZ" || symtype == "DBLSU2" || symtype == "DBLISOSZ";
+}
+
+inline bool has_spin_modulo_four(const std::string_view symtype) {
+  return symtype == "QSZ4" || symtype == "SPZ4";
+}
+
+inline bool has_orbital_projection(const std::string_view symtype) {
+  return symtype == "QSTZ" || symtype == "QSZTZ";
+}
+
+inline bool has_orbital_angular_momentum(const std::string_view symtype) {
+  return symtype == "QST" || symtype == "QJ";
+}
+
+inline bool is_spinless_symmetry(const std::string_view symtype) {
+  return symtype == "SL" || symtype == "SL3";
+}
+
+inline void validate_scope(const ParameterSection &settings, const Params &params) {
+  const auto &symtype = params.symtype.value();
+  const auto base = without_mirror(symtype);
+  const auto *traits = find_symmetry_traits(symtype);
+  const bool mirror = base != symtype;
+  const bool parity = symtype == "P" || symtype == "PP";
+  const bool spinless = is_spinless_symmetry(symtype);
+  const bool abelian = parity || symtype == "NONE" || symtype == "U1" || has_spin_modulo_four(symtype) || spinless;
+  const bool separate_channels = has_channel_symmetries(symtype);
+  const bool orbital = has_orbital_projection(symtype) || has_orbital_angular_momentum(symtype);
+  const bool full_build = mirror || abelian || separate_channels || orbital || symtype == "SU2";
+  const bool isospin = has_isospin(symtype);
+  require_setting(traits && (base == "QS" || base == "QSZ" || base == "SPU1" || base == "SPSU2" || isospin || abelian || separate_channels
+                             || orbital),
+                  "symtype", "QS, QSZ, SPU1, SPSU2, ISO, ISO2, ISOSZ, their LR variants, U1, NONE, P, PP, QSZ4, SPZ4, "
+                             "SL, SL3, SU2, DBLQSZ, DBLSU2, DBLISOSZ, QST, QSTZ, QSZTZ, or QJ");
+  require_setting(traits->compiled, "symtype=" + symtype, full_build ? "a build with SYM_ALL=ON" : "a build with SYM_MORE=ON");
+  require_setting(params.Ninit.value() <= 2, "Ninit", "0, 1, or 2");
+  require_setting(!params.substeps || params.Ninit.value() == 0, "substeps=true", "Ninit=0");
+  const auto &tri = params.tri.value();
+  const auto band = setting(settings, "band", "flat");
+  const bool manual = band == "manual";
+  const bool manual_nambu = tri == "manual_nambu_new";
+  const bool flat_manual = band == "flat" && tri == "manual";
+  require_setting(manual ? tri == "manual" || manual_nambu : tri == "old" || tri == "rkpw" || tri == "cpp" || tri == "none" || flat_manual,
+                  "tri", manual ? "manual or manual_nambu_new for band=manual" : "old, rkpw, cpp, none, or manual for band=flat");
+  const bool density_expression = band == "dmft" || band == "cosine";
+  require_setting(band == "flat" || band == "flat_with_bulk_field" || band == "asymode" || density_expression || manual,
+                  "band", "flat, flat_with_bulk_field, asymode, dmft, cosine, or manual");
+  if (manual_nambu)
+    require_setting(symtype == "SPU1" || symtype == "SPSU2", "tri=manual_nambu_new", "symtype=SPU1 or SPSU2");
+  else if (manual || flat_manual)
+    require_setting(symtype == "QS" || symtype == "QSZ", "tri=manual", "symtype=QS or QSZ");
+  require_setting(!params.polarized || traits->polarized, "polarized=true", "symtype=QSZ, SPU1, U1, NONE, P, PP, QSZ4, or SPZ4");
+  if (orbital) require_setting(params.Ninit.value() == 0, "symtype=" + symtype, "Ninit=0");
+  if (isospin || mirror || separate_channels || spinless || orbital)
+    require_setting(band == "flat", "symtype=" + symtype, "band=flat");
+  else if (traits->pairing || full_build)
+    require_setting(band == "flat" || density_expression || manual_nambu, "symtype=" + symtype,
+                    "band=flat, dmft, cosine, or manual with tri=manual_nambu_new");
+  if (!traits->substeps) require_setting(!params.substeps, "symtype=" + symtype, "substeps=false");
+  require_setting(band != "flat_with_bulk_field" || (params.polarized && params.discretization.value() == "Z"),
+                  "band=flat_with_bulk_field", "polarized=true and discretization=Z");
+  require_setting(band != "asymode" || (!params.polarized && params.discretization.value() == "Z"),
+                  "band=asymode", "polarized=false and discretization=Z");
+  require_setting(band != "dmft" || params.discretization.value() == "Y" || params.discretization.value() == "C",
+                  "band=dmft", "discretization=Y or C");
+  require_setting(band != "cosine" || params.discretization.value() == "Y" || params.discretization.value() == "Z",
+                  "band=cosine", "discretization=Yoshida or Z");
+  require_setting(!parse_bool(setting(settings, "hardgap", "false")) || band == "asymode", "hardgap=true", "band=asymode");
+  require_setting(setting(settings, "wilsonchain", "legacy") == "legacy", "wilsonchain", "legacy");
+  require_setting(!params.matrix_chain_requested(), "chain_file", "scalar chain generation");
+
+  require_setting(!parse_bool(setting(settings, "spinless", "false")) || spinless || symtype == "QS",
+                  "spinless=true", "symtype=QS, SL, or SL3");
+  require_setting(!params.rungs || (tri == "manual" && !params.substeps), "rungs=true", "tri=manual and substeps=false");
+  require_setting(!params.floquet || symtype == "SPU1", "floquet=true", "symtype=SPU1");
+  for (const auto *key : {"pol2x2", "adapt",
+                          "rescalexi", "nrgchain_tables_load", "nrgchain_tables_save"})
+    require_setting(!parse_bool(setting(settings, key, "false")), key, "false");
+  for (const auto *key : {"nrgchain_tridiag", "nrgchains_tridiag"})
+    require_setting(parse_bool(setting(settings, key, "true")), key, "true");
+  const auto model = setting(settings, "model", "SIAM");
+  const auto variant = setting(settings, "variant");
+  const bool local_field = traits->field || symtype == "U1" || symtype == "NONE" || symtype == "P" || symtype == "SU2" || symtype == "DBLSU2";
+  if (model == "ONE") {
+    require_setting(variant == "SIAM" || (variant == "SIAMFIELD" && local_field) || variant == "KONDO" || variant == "JKONDONEW" || variant == "SDS",
+                    "model=ONE", "variant=SIAM, KONDO, JKONDONEW, SDS, or SIAMFIELD with a symmetry that accepts the local field");
+    if (variant == "SDS")
+      require_setting(traits->pairing && band == "flat" && !params.polarized, "model=ONE variant=SDS",
+                      "a pairing symmetry with band=flat and polarized=false");
+  } else if (model == "SIDE") {
+    require_setting(variant.empty() || (variant == "MAGFIELD" && local_field),
+                    "model=SIDE", "an omitted variant or variant=MAGFIELD with a symmetry that accepts the local field");
+  } else if (model == "SL3") {
+    require_setting(symtype == "SL3" && variant.empty(), "model=SL3", "symtype=SL3 and an omitted variant");
+  } else if (model == "3CH1") {
+    require_setting(variant == "KONDO", "model=3CH1", "variant=KONDO");
+  } else if (model == "KONDO") {
+    require_setting(variant.empty() || variant == "ANISONEW" || variant == "FIELDXYZ",
+                    "model=KONDO", "variant=ANISONEW, FIELDXYZ, or omission");
+  } else if (model == "KONDO2CH") {
+    require_setting(variant.empty() || variant == "ANISONEW", "model=KONDO2CH", "variant=ANISONEW or omission");
+  } else if (model == "ONEKONDO2CH") {
+    require_setting(variant == "FULL" || variant == "FULLBY", "model=ONEKONDO2CH", "variant=FULL or FULLBY");
+  } else if (model == "TWOKONDO") {
+    require_setting(variant.empty(), "model=TWOKONDO", "an omitted variant");
+  } else if (model == "TWOKONDO2CH") {
+    require_setting(variant == "FULL" && !mirror, "model=TWOKONDO2CH", "variant=FULL and a symmetry without channel reflection");
+  } else if (!model.ends_with(".m")) {
+    require_setting(variant.empty() || ((variant == "MAGFIELD" || variant == "MAGFIELDEPS") && model == "SIAM" && symtype != "PP" && !spinless)
+                    || (variant == "EPS" && model == "SIAM" && symtype != "PP" && !spinless)
+                    || ((variant == "MAGFIELDXYZ" || variant == "MAJORANAUPDO") && model == "SIAM" && !spinless)
+                    || (variant == "KONDO" && model == "SIAM")
+                    || (variant == "COUPLED" && model == "ZERO"),
+                    "variant", "omission, KONDO, EPS, MAGFIELD, MAGFIELDEPS, MAGFIELDXYZ, or MAJORANAUPDO with a compatible SIAM, or COUPLED with ZERO");
+  }
+  for (const auto *key : {"perturb", "Hcsimpl"})
+    require_setting(setting(settings, key).empty(), key, "omission");
+  const auto prec = setting(settings, "prec");
+  if (!prec.empty())
+    require_setting(parse_parameter_int(prec, "prec") > 0, "prec", "omission or a positive legacy precision");
+  for (const auto &[key, value] : settings)
+    if (key.starts_with("hook_") && !(params.floquet && key == "hook_basis")) require_setting(value.empty(), key, "omission");
+  require_setting(parse_parameter_double(setting(settings, "gap", "0"), "gap") == 0.0, "gap", "0");
+  const auto shift = parse_parameter_double(setting(settings, "shift0", "0"), "shift0");
+  require_setting(shift == 0.0 || !isospin, "shift0", "a symmetry without isospin");
+  if (!std::isfinite(params.bandrescale.value()) || params.bandrescale <= 0.0)
+    throw std::invalid_argument("param: bandrescale must be finite and positive");
+}
+
+inline void validate_template_scope(const ParameterSection &settings, const Params &params) {
+  const auto options = setting(settings, "options");
+  const bool paired = params.symtype.value() == "SPSU2";
+  if (paired) {
+    std::istringstream tokens(options);
+    bool generate = false;
+    bool cutoff = false;
+    for (std::string token; tokens >> token;) {
+      if (token == "GENERATE_TEMPLATE" && !generate) generate = true;
+      else if (token.starts_with("Nph=") && !cutoff) {
+        require_setting(parse_parameter_int(token.substr(4), "Nph") >= 0, "Nph", "a nonnegative cutoff");
+        cutoff = true;
+      } else {
+        throw std::invalid_argument("param: SPSU2 templates require GENERATE_TEMPLATE and one Nph option");
+      }
+    }
+    require_setting(options.empty() || (generate && cutoff), "SPSU2 templates", "GENERATE_TEMPLATE and one Nph option");
+    require_setting(setting(settings, "model").ends_with(".m") && settings.contains("bcsgap"), "SPSU2 templates", "a local model and bcsgap");
+  } else {
+    require_setting(options.empty() || options == "GENERATE_TEMPLATE", "options", "GENERATE_TEMPLATE alone");
+    require_setting(setting(settings, "model", "SIAM") == "SIAM", "options=GENERATE_TEMPLATE", "model=SIAM");
+    require_setting(params.symtype.value() == "QS", "options=GENERATE_TEMPLATE", "symtype=QS or SPSU2");
+  }
+  const auto variant = setting(settings, "variant");
+  require_setting(variant.empty() || (!paired && variant == "EPS"), "options=GENERATE_TEMPLATE",
+                  paired ? "an omitted variant" : "an omitted variant or variant=EPS");
+  const auto band = setting(settings, "band", "flat");
+  require_setting(band == "flat" || (!paired && band == "manual"), "options=GENERATE_TEMPLATE",
+                  paired ? "band=flat" : "band=flat or band=manual");
+  const auto &tri = params.tri.value();
+  require_setting(band == "manual" ? tri == "manual" : tri == "old" || tri == "rkpw",
+                  "options=GENERATE_TEMPLATE", "a flat band with tri=old or tri=rkpw, or band=manual with tri=manual");
+  require_setting(params.Ninit.value() == 0, "options=GENERATE_TEMPLATE", "Ninit=0");
+  require_setting(!params.substeps && !params.rungs, "options=GENERATE_TEMPLATE", "substeps=false and rungs=false");
+  require_setting(!params.adaptive_broadening || (!paired && band == "flat"), "adaptive_broadening=true", "a flat QS template");
+  require_setting(!parse_bool(setting(settings, "spinless", "false")), "options=GENERATE_TEMPLATE", "spinless=false");
+  validate_scope(settings, params);
+}
+
+struct ModelParameters {
+  double U, delta, Gamma;
+};
+
+inline ModelParameters model_parameters(const ParameterSection &settings, const ParameterSection &extra, const auto &parse_number) {
+  const auto number = [&](const std::string &key, const std::string &fallback) {
+    return parse_number(setting(extra, key, setting(settings, key, fallback)), key);
+  };
+  return {number("U", "0.1"), number("delta", "0.0"), number("Gamma", "0.1")};
+}
+
+inline NrgChain::FlatBandDiscretization discretization(const Params &params) {
+  using Scheme = NrgChain::FlatBandDiscretization;
+  if (params.discretization.value() == "Y") return Scheme::Y;
+  if (params.discretization.value() == "C") return Scheme::C;
+  return Scheme::Z;
+}
+
+inline double hybridization_correction(const Params &params) {
+  if (discretization(params) != NrgChain::FlatBandDiscretization::Y) return 1.0;
+  const auto lambda = params.Lambda.value();
+  return (0.5 + 1.0 / (lambda - 1.0)) * std::log(lambda);
+}
+
+inline double hybridization(const double gamma, const double bandrescale, const double correction, const double weight = 2.0) {
+  // The full flat-band weight is two. Negative Gamma selects the band weight without a multiplier.
+  const auto value = std::sqrt(weight / std::numbers::pi_v<double> * correction) * std::sqrt(bandrescale) * std::sqrt(gamma < 0.0 ? 1.0 : gamma);
+  if (!std::isfinite(value) || (gamma != 0.0 && weight != 0.0 && value == 0.0))
+    throw std::invalid_argument("Hybridization is out of machine range");
+  return value;
+}
+
+inline double seed_scale(const Params &params) {
+  const auto scale = params.data_has_rescaled_energies ? params.SCALE(static_cast<int>(params.Ninit.value())) : 1.0;
+  if (!std::isfinite(scale) || scale <= 0.0) throw std::runtime_error("Invalid seed energy scale");
+  return scale;
+}
+
+inline void shift_site_zero(auto &onsite, const ParameterSection &settings) {
+  const auto shift = parse_parameter_double(setting(settings, "shift0", "0"), "shift0");
+  if (shift != 0.0) onsite.front() += shift;
+}
+
+inline ParameterSection chain_parameters(const ParameterSection &settings, const Params &params, const unsigned nmax) {
+  if (params.Ninit.value() != 0 && nmax <= params.Ninit.value())
+    throw std::invalid_argument("param: resolved Nmax must be greater than Ninit");
+  const auto nrxi = parse_parameter_int(setting(settings, "nrxi", "-1"), "nrxi");
+  require_setting(nrxi < 0 || static_cast<unsigned>(nrxi) == nmax, "nrxi", "the default or Nmax");
+  const auto mmax = parse_parameter_int(setting(settings, "mMAX", std::to_string(std::max(80U, 2 * nmax))), "mMAX");
+  if (mmax < 1 || mmax > 998) throw std::invalid_argument("param: mMAX must be in [1, 998]");
+
+  const bool prefix = params.tri.value() == "cpp" || params.tri.value() == "none";
+  const auto method = prefix ? params.tridiag_method.value() : (params.tri.value() == "rkpw" ? "rkpw" : "lanczos");
+  return {{"band", "flat"}, {"Nmax", std::to_string(prefix ? params.Ninit.value() : nmax)}, {"mMAX", std::to_string(mmax)},
+          {"Lambda", setting(settings, "Lambda", "2.0")}, {"z", setting(settings, "z", "1.0")},
+          {"preccpp", setting(settings, "preccpp", "2000")}, {"tridiag_method", method}, {"shift0", setting(settings, "shift0", "0")}};
+}
+
+template <typename S>
+void scale_wilson_table(std::vector<S> &values, const double bandrescale, const std::string_view name) {
+  const auto representable = [](const double original, const double scaled) {
+    return std::isfinite(scaled) && (original == 0.0 || scaled != 0.0);
+  };
+  for (auto &value : values) {
+    const auto scaled = value * bandrescale;
+    if (!representable(std::real(value), std::real(scaled)) || !representable(std::imag(value), std::imag(scaled)))
+      throw std::runtime_error("Scaled Wilson " + std::string(name) + " is out of machine range");
+    value = scaled;
+  }
+}
+
+inline void scale_chain(NrgChain::WilsonChannel &channel, const double bandrescale, const bool particle_hole_symmetric = true) {
+  scale_wilson_table(channel.xi, bandrescale, "hopping");
+  if (particle_hole_symmetric) std::ranges::fill(channel.zeta, 0.0);
+  else scale_wilson_table(channel.zeta, bandrescale, "onsite energy");
+}
+
+} // namespace NRG::Tools::FlatSIAM
+
+#endif

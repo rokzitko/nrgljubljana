@@ -16,6 +16,341 @@ The comparison tools are intended for numerical regression testing. They do
 not perform byte-for-byte comparison unless a test runner explicitly invokes
 `cmp` or `diff` instead.
 
+## Native initializer
+
+The `nrginit-cpp` label covers the Wolfram subset, local models, native
+QS and QSZ flat-band seed generation against existing references, and
+solver regressions on freshly generated data. The `nrginit3_QS_ops` and
+`nrginit4_QS_ops_more` variants check the singlet, doublet, and triplet
+seed matrices. The `legacy_parser` pair checks numeric Wolfram expressions
+in the model parameters with a twisted Yoshida bath.
+The solver cases cover real-frequency and Matsubara
+spectra from direct generation and from a template containing tensors.
+The `nrginit5_QSZ_ops` and `nrginit17_QSZ` variants compare QSZ seeds.
+The QSZ solver cases include the `MAGFIELD` variant, spin-resolved
+real-frequency and Matsubara spectra, and deferred tridiagonalization.
+The boolean-option pairs check the accepted `polarized` spellings against
+the canonical coefficient layouts and verify that invalid values preserve
+the previous seed.
+The chain-dispatch pairs compare full, deferred, and seed-only generation
+and check the precedence of the full-chain backend selector.
+The deferred flat-band tests also cover the archived `test40_tri`,
+`test41_tri_mMAX40`, and `legacy_spectral_gtls-qsz-T1e-10` cases. They
+exercise the default and shortened star meshes and low-temperature GTLS spectra.
+The polarized and bulk-field variants compare the spin-dependent
+coefficient tables and solver spectra, including deferred reconstruction
+of a band with nonzero `bulkh`. The local model tests compare `globalB`
+against an explicit site-zero spin term.
+The `asymode` regressions compare spectra from tabulated densities and
+both full and deferred Wilson chains. The `test46_adapt_regenerate`
+variants generate the representative-energy tables with `adapt` before
+running `nrginit++`. Local model checks cover `solpath`, the ungapped
+tail, and the hybridization weights with and without a hard gap.
+The `test48_adapt_tri=old` and `test50_ref1`, `test52_ref2`, and
+`test54_ref3` preparation pairs also start from `Delta.dat`. They
+regenerate the representative energies before writing a full chain.
+For `test47_nrgchain_prepare`, `adapt` and `nrgchain` regenerate the
+manual coefficient tables from the original `Delta.dat` before native
+initialization and solver comparison.
+The `test49_template1`, `test51_template2`, and `test53_template3`
+preparation pairs generate fresh coefficient tables and native `data.in`
+bundles before running `instantiate` and the solver.
+The `test33_Delta` and `test34_bandrescale` variants preserve the
+signs in the saved star inputs through full and deferred reconstruction.
+The `nrginit-cpp-dmft` cases use the original Yoshida inputs with
+asymmetric and semicircular densities, distinct channel and spin
+profiles, interleaved iteration, and real pairing. Both backends
+are tested with full and deferred chains.
+The `legacy_discretization_d1cos` and `test30_cosine_band` cases cover
+Yoshida and Z discretization of the semicircular density, respectively.
+Both compare the full-chain seed and run the solver with full and
+reconstructed chains on both backends.
+The QS SIAM solver-option fixtures also start from regenerated seeds
+on both backends. They check truncation and safeguard settings,
+annotated and absolute energies, shell averaging, eigensolvers,
+and DMNRG and FDM observables against the existing solver references.
+They also cover short-chain thermodynamics, Matsubara and real-frequency
+algorithms, broadening, final-shell state selection, charge projection,
+and HDF5 output with and without density matrices.
+The `test1_qs` variants compare the regenerated seed and strict solver
+outputs. The two 100-site QS cases use `preccpp=4096` to retain the
+Lanczos chain tail through the final site.
+The `mpitest1_qs` variants regenerate the Anderson seed and run the FDM
+solver on two MPI ranks against the original references.
+The three checkpoint workflows also start with freshly generated Anderson
+seeds and check restart, density-matrix reuse, and generation consistency.
+The `test208_absolute_minimal` and `test209_absolute_truncation` pairs
+regenerate the archived `PARAMPRE` inputs and compare absolute-energy
+iteration and truncation results.
+The four `regr2` pairs generate the local two-channel QS bath and compare
+its DMNRG spectra for the archived last-shell and density-matrix settings.
+The `nrginit-cpp-complex` cases check the original phase-dependent
+hopping models and complex constant-gap fixtures with both backends.
+They include baths of up to three channels, local isospin observables,
+and complex pairing with deferred normal-chain reconstruction.
+The `complex_U1_x` and `complex_U1_y` pairs check Cartesian SIAM fields
+along the $x$ and $y$ axes. With `TEST_LONG=ON`, the `complex_SU2_*`
+pairs also compare all three single-axis fields and the mixed field,
+including the spin along the mixed field and the spin-resolved spectra.
+With `SYM_MORE=ON`, the SPU1 cases check seed spin sectors, common and
+channel-specific pairing, polarized chains, and anomalous spectra.
+Deferred variants reconstruct the normal chain from its star and
+use the full pairing block from the seed.
+The SPSU2 cases check reduced spin matrices, pairing of both signs,
+anomalous spectra, spin susceptibilities, and spin-parity projection.
+`nrginit_delta1` compares the paired bath seed at explicit `Nmax=0`
+on both backends, including its site-zero coefficient and observables.
+The `phonons1_Nph=5` pair runs the archived SPSU2 Anderson model with
+one phonon mode. It compares displacement, number, and occupation
+projectors with the solver references.
+The `template49_ref` pair regenerates the long-chain version of this seed
+from the shared local model and compares its original solver outputs.
+The `template50_template` pair instantiates the archived SPSU2 phonon
+recipes with the native tool and compares its solver results.
+The `template50_generate` pair builds a fresh symbolic SPSU2 bundle,
+runs the solver, and compares re-instantiation after parameter changes
+with a new direct seed.
+The `phonons2_Nph1=1_Nph2=2` pair checks the number and displacement
+observables for two modes with different cutoffs.
+The native Floquet mode cases compare the single-mode and three-mode
+SPU1 seeds to the analytic spectrum and check invalid cutoff options.
+The `floquet_spu1` pair runs the archived driven Anderson model with
+zero-cutoff auxiliary factors and checks its seed and solver results.
+The real and complex runtime fixtures regenerate the seed before running
+their original solver inputs. The complex pair rotates the drive harmonics
+by conjugate phases to exercise complex Floquet matrices.
+The four `spsu2_kappa` sign and onsite-energy cases import the archived
+chain tables and compare the regenerated bath seed and solver results.
+Three complex SPSU2 fixtures and the two `conv_pairing_kappa` cases
+also compare the effects of complex normal hopping and pairing.
+The eight `conv_rungs` cases import the original diagonal and mixing
+coefficients for the QS, QSZ, and polarized QSZ Anderson models. They
+compare the regenerated seed and strict solver results.
+The `mixchain_spsu2_nrginit` pairs exercise `nrginit++` against the
+`mixchain` BCS bath workflow, preserving the pairing-sign comparison.
+The `CLEAN`, `ZERO`, and `ZERO/COUPLED` cases check bath-only seeds and
+observables in both symmetries. The two-channel `ONE/SIAM` cases check
+regular and interleaved iteration with full and deferred Wilson chains.
+The long `zero_none` and `zero_p` cases compare the archived two-channel
+ZERO seeds and check charge, pairing, and spin observables on both backends.
+The `legacy_p_p2` initializer checks the two-channel parity Anderson seed,
+including the occupation projectors and local spin matrices. The long
+solver fixture exercises iteration from the archived seed.
+The `nrginit100_SIDE` and `nrginit101_SIDE_MAGFIELD` cases compare the
+side-coupled dot seeds and their occupation and spin correlation matrices
+in QS and QSZ on both chain backends. A custom-model check verifies the
+hopping parameter precedence and the field energy of the two decoupled dots.
+The `legacy_globalop_Q1Q2-QS` and `legacy_globalop_Q1Q2-SPSU2` pairs
+compare total and channel-resolved charge matrices and continuous
+Fock-space correlations for the two-channel `ONE/SIAM` model. The SPSU2
+seed comparison groups the matrix weights within `3.7e-6` to account
+for near degeneracies split by the small gap. Individual energies use
+the standard tolerance.
+The `legacy_chit-SC-spsu2` cases check the total charge and isospin
+susceptibilities with full and reconstructed chains. The full-chain
+cases also compare the staggered isospin matrices in the seed.
+With `TEST_LONG=ON`, `legacy_qs_qs4ch-1` verifies the four-channel
+QS bath and the boundary-fermion matrices on both chain backends.
+`test503_QS_ref` regenerates the zero-field QS SIAM with a deferred
+chain. With `TEST_LONG=ON`, `test511_SPSU2_gap_more`, `legacy_spsu23`,
+and `legacy_spsu25` cover the paired SIAM, including anomalous spectra and
+finite-temperature observables.
+The `nrginit10_calcopq_d2`, `nrginit13_calcopq_d5`, and
+`nrginit37_calcopq_d6` seed tests check the local Hamiltonian parts,
+the spin-specific NONE doublets, and the SPU1 anomalous `AC_d` doublet.
+They compare `ref/data` using their checked-in parameters.
+The operator suite also verifies `nrginit11_calcopq_d3`, with a retained
+Wilson site and a local self-energy callback, and `nrginit9_calcopq_d1`,
+with the recorded SPU1 normal and anomalous doublets.
+The `nrginit12_calcopq_d4` seed checks the local double-dot model and its
+normal and anomalous self-energy callbacks on both dots.
+The paired `test402` cases use the original two-channel Anderson model
+and compare its spin-resolved spectra with the archived solver results.
+They exercise the local self-energy doublets and their anticommutators
+in QSZ and, with `TEST_LONG=ON` and `SYM_ALL=ON`, in DBLQSZ.
+The `test47_nrgchain` native case imports the archived `xi`, `zeta`, and
+`theta` tables and compares both the QS seed and the solver outputs.
+The `test49_template1`, `test51_template2`, and `test53_template3` cases
+generate native `data.in` bundles, instantiate them with the archived
+tables, and compare the resulting seeds and solver outputs. They set
+`Gamma=-999` to use the physical hybridization weight from `theta.dat`.
+The legacy `nrginit1_template` test compares `data.in` and its referenced
+Hamiltonian recipes with `options=TEMPLATE`.
+The `legacy_qsz2` pair regenerates the two-orbital `SU4` seed and
+checks both spin-resolved impurity spectra and the spin and occupation
+correlations.
+The `legacy_sl3` pair compares the three-dot spinless seed, occupations,
+and both the real-frequency and time-domain spectra of `A_d`.
+The `legacy_Himp` pair checks the SIAM impurity and hybridization energy
+expectation values. The custom-model test verifies that explicit local
+Hamiltonian parts and their `[extra]` substitutions are used in the seed.
+The `legacy_sigma_trick_siam_qs` pair compares the composite `B_d` seed
+matrix and the self-energy spectra, including both cross correlations
+with `A_d`.
+The `legacy_conductance_{qs,qsz,spu1}` pairs regenerate the `MAJORANAUPDO`
+inputs at zero anomalous hopping and compare the conductance spectra.
+The custom-model test verifies a nonzero same-spin term in both parity
+sectors. `legacy_conductance_i1_1` covers the SIAM's time-domain integrals,
+and the long `legacy_majorana` case exercises explicit SNEG fermions in
+a local model with nonzero anomalous hopping.
+The ISO, ISO2, and ISOSZ seed cases compare energies and reduced matrix
+magnitudes by sector. Their solver cases check the staggered two-channel
+phases, the `B_d` self-energy correlator, and spin-resolved spectra in a
+local field. The model convention cases run the original `.m` inputs,
+including an explicit impurity `nnop` in the coupled two-orbital ISO2
+model. The two long Yoshida SIAM fixtures use `preccpp=4096` for their
+Lanczos chain tails.
+The two-channel local-model cases also run QS and QSZ counterparts of
+the isospin and reflection fixtures. `conv_iso2lr_2ch_QS` and
+`conv_iso2lr_2ch_ISO2` check the doublet callback and its sublattice
+phase through the even impurity spectrum. `legacy_iso2` checks the
+interdot charge and spin correlations.
+With `SYM_ALL=ON`, the U1, NONE, P, and PP cases check the
+spin-specific and creation/annihilation Wilson blocks, real pairing,
+and per-channel parity. The QSZ4 and SPZ4 cases check spectral
+components across the modulo-four spin sectors. Local U1 and QSZ4
+models check the additive `SZtot` observable. Deferred cases check
+star reconstruction with the same sector and operator conventions.
+`conv_globalop_1ch_QSZ` checks the same longitudinal spin using the
+archived local-field model. `legacy_spsu1lr4_ref=spsu1` regenerates the
+two-channel paired bath that supplies the spin-projection reference.
+The LR cases check bath and impurity seeds with mirror parity. The local
+model fixtures exercise `lrchain`, `nnop`, and the even impurity
+doublet `A_lr` in ISO2LR. The pairing cases check equal gaps on the
+two channels and include a deferred normal chain with a full pairing block.
+The SU2 and DBLSU2 cases check the two spin-specific isospinors in
+each channel. DBLQSZ and DBLISOSZ exercise separate channel
+charges and isospins. The local model checks use `lrchain` to
+assign orbitals to each channel and check that invalid assignments
+or interchannel charge transfer preserve the previous seed.
+The spinless cases compare the SL Anderson seed and run the existing
+SL and SL3 solver fixtures for one, two, and three channels. They
+cover coupled baths, spectral operators, global charges, and
+deferred chains. A local SL3 case checks the orbital grouping and
+verifies that interchannel hopping preserves the previous seed
+when validation fails.
+The `test320_QS_ref` pair checks the legacy `spinless=true` projection
+of a QS seed, including occupations and density correlations after
+QS iteration.
+The spinful three-channel cases run the existing QS, QSZ, and ISOSZ
+Anderson models with their original Wolfram Language inputs. They
+check hybridization to a single channel and unequal hybridizations
+to all three channels. They also check the local `SZdz` operator from
+`modeloperators.m` and deferred chain reconstruction.
+The `QSTZ` and `QSZTZ` cases use the original `nrginit107` through
+`nrginit109` model inputs and the three-channel solver convention
+fixtures. They compare orbital sectors, the combined Wilson fermion
+blocks, bath thermodynamics, and impurity spectra. They include a
+local `mtTzDoubletOp` for `d[1]` and deferred chains in both symmetries.
+The `nrginit_cpp_qsztz_one_step_*` tests check physical ladder blocks and
+signed transverse spectra against the free dimer at zero field and under
+field reversal. They also check a spin-resolved doublet callback. With
+`TEST_SCIENTIFIC=ON`, `nrginit_cpp_qstz_spin_T02` and
+`nrginit_cpp_qstz_spin_T07` generate their seeds from the archived QSTZ model
+and compare the spin response against the independent free-fermion result.
+The `nrginit_cpp_conv_orbital_3ch_QST_*` and
+`nrginit_cpp_conv_orbital_3ch_QJ_*` cases generate the existing bath seeds
+and compare their reduced fermion matrices and thermodynamics with the
+references for Lanczos and RKPW. With `TEST_SCIENTIFIC=ON`, the
+`nrginit_cpp_qst_tensor_spectrum` and `nrginit_cpp_qj_tensor_spectrum`
+tests generate the original models and check the orbital-triplet and
+fermionic quadruplet peaks against the free two-site bath.
+The `nrginit_cpp_legacy_qst_benchmark1_seed_*` entries regenerate the
+QST benchmark with spin-1 and orbital-1 impurity states. The
+`nrginit_cpp_legacy_spsu2-3ch-*` entries regenerate the five exchange
+models covering spin zero and spin one-half, with and without pairing.
+Both backends compare the generated seed. The SPSU2 entries also
+compare the solver outputs.
+The two-channel Kondo tests cover `nrginit105_bcsgap12` with unequal gaps
+and `test300_QS_ref`, `test305_SPSU2LR`, `test308_QSLR`,
+`legacy_spsu2lr_gap`, and `legacy_spsu2lr_nogap`. Both backends compare
+the seeds and run the solver for the five fixtures with solver references.
+Eight further two-channel Kondo fixtures exercise U1, DBLSU2, DBLISOSZ,
+P, PP, SPU1LR, SU2, and QSZLR. Each backend compares the seed and the
+solver outputs, including the longitudinal impurity operator where present.
+The custom-model test checks the reduced impurity spin matrix element,
+spin-projection sectors, and mirror parity conservation.
+The `legacy_sigma_trick_kondo`, `legacy_aniso-xz`, and
+`legacy_su2_aniso3` native tests generate anisotropic Kondo seeds and
+compare their solver outputs on both backends. The two SU2 cases set
+`options=COMPLEX` in their test work directories and stage the archived
+`modeloperators.m`. The seed comparison uses matrix norms within each
+pair of energy eigenspaces for the real and complex operators.
+The built-in `KONDO` cases pair Lanczos and RKPW for the archived
+`legacy_model_kondo_*` seeds, longitudinal-field calculations,
+`conv_aniso*` cases, and `legacy_chit_*xyz-*` field calculations.
+The anisotropy cases check the QSZ4 and SPZ4 transverse spectra and
+the U1 and P spin observables. The custom-model test verifies the
+Yoshida exchange correction from the spin-half singlet ground energy.
+The `legacy_one_jkondonew`, `legacy_one_jkondonew_substeps`,
+`legacy_iso_iso2`, `test310_QS_ref`, and `test311_ISOLR` pairs compare
+the singly occupied `ONE` Kondo seeds and solver results on Lanczos
+and RKPW. The custom-model test checks the projection in QS and QSZ,
+including the occupation and creation matrices in the retained basis.
+The `legacy_qs_nrg3ch`, `legacy_qsz3`, and `legacy_iso_iso3` pairs
+exercise projected three-channel Kondo exchange in QS, QSZ, and ISO.
+The `legacy_qsz3` seed comparison groups levels within `2e-8` for
+matrix norms and compares each energy with the standard tolerance.
+The `legacy_iso2_kondo1` and `legacy_O_fxx` pairs cover the one-channel
+projected model and its composite-fermion spectrum. The custom-model
+test compares the signed `O_fxx` singlet transition with the boundary
+fermion matrix element.
+With `TEST_LONG=ON`, the `supercurrent_SDS_0.3Pi` and
+`supercurrent_SDS_0.5Pi` pairs compare the phase-dependent seeds,
+pairing tables, and signed Josephson currents on both backends. The
+custom-model test checks `jc2` against the ground-energy derivative
+for a seed with different gaps in the two channels.
+The `legacy_dblsu2_2` and `legacy_dblisosz2` pairs exercise `KONDO2CH`
+with separate channel isospins. A separate check verifies unequal
+exchange in the two channels. With `TEST_LONG=ON`, the native suite also
+runs `legacy_isosz_isosz1`, `legacy_globalop_SZtot1`, `complex1`, and
+`test304_PP_more` on both backends. These compare the ISOSZ `O_f` spectra,
+the longitudinal global spin, the mixed-axis complex spin response, and
+the spin-one `PP` Kondo model with their references.
+The `test401*_model=ONE` and `legacy_spsu1lr3` pairs compare
+`ONEKONDO2CH` seeds and solver results in QS, QSZ, DBLQSZ, and SPU1LR.
+The last fixture includes equal superconducting gaps and channel reflection.
+The custom-model test verifies spin-one anisotropy and the ground-state
+spin in a complex `FULLBY` field.
+The `legacy_model_twokondo1` pair compares QSZ seeds for two impurity
+spins. The `legacy_su2_su2_3` and `legacy_su2_su2_4` pairs compare
+`TWOKONDO2CH` seeds and solver results, including the first impurity's
+composite fermion spectra. Their seed comparison groups levels within
+`3.6e-6` for the matrix norms to account for the small transverse-field
+splittings. It still compares each energy with the standard tolerance.
+The custom-model test verifies that unequal impurity spin sizes both
+contribute to the conserved projection and the `SZtot` operator.
+The `test42_model_1orb`, `test43_model_2orb`, `test44_model_2orb_U`, and
+`test45_model_2orb_JU` variants run the existing Wolfram models with
+deferred chain reconstruction and `Tmin`-derived chain length. They compare
+the generated seeds and the strict solver outputs. The two-orbital models
+cover independent impurities, density coupling, and exchange coupling.
+The `nrginit42_discY` and `nrginit43_discC` variants check Yoshida and
+Campo–Oliveira seeds. Additional cases check
+the Campo–Oliveira star at a fractional twist and the existing twisted
+Yoshida cross-spectra from direct, deferred, and template initialization.
+The `nrginit45_Ninit=1` and `nrginit45_Ninit=2`
+variants compare larger seed clusters with the existing data references.
+`test28_Ninit1` and `test29_Ninit2` use the generated clusters with full
+and deferred Wilson-chain reconstruction. The `nrginit47_GENERATE_TEMPLATE` variants
+reuse the legacy template fixture, check the bundle layout, and compare
+`instantiate` and `nrg` results before and after changing model and chain
+parameters. The same template checks cover `nrginit1_template` and
+`nrginit2_generate_template`, including the identity, impurity doublet,
+and spin triplet. The seed and solver cases use the enabled Lanczos and RKPW test
+backends in separate build-tree directories.
+The tests are available with `NRGLJUBLJANA_ENABLE_MATHEMATICA=OFF`.
+
+```sh
+cmake --build build --parallel 2 --target nrginit++ nrginit_wolfram_test instantiate nrg
+ctest --test-dir build -L '^nrginit-cpp$' --output-on-failure --no-tests=error
+```
+
+With `TEST_SCIENTIFIC=ON`, also build the [scientific test tools](scientific/README.md#running-tests).
+The native scalar adaptive lanes cover the SIAM calibration, resonant-level
+line shape, and derivative inputs from both direct initialization and
+template instantiation.
+
 ## Independent Chain Backends
 
 Scalar-chain-producing cases are registered as `base_legacy` and `base_rkpw`,
@@ -205,11 +540,11 @@ The main NRG test runners use the following lifecycle:
 Tool tests usually invoke `compare.pl` without `--strict`. Initializer-only
 tests use `compare-ignoresigns.pl` where basis-vector gauge choices can change
 signs. Some specialized tests use direct `mycomp.pl`, `cmp`, or `diff` calls.
-The QSTZ and QSZTZ `A_d` fixtures and the QSZTZ indexed-orbital fixture compare
-seed energies, chain coefficients, and the Frobenius norm of each operator
-submatrix between degenerate eigenspaces. The norm is invariant under a change
-of basis within either eigenspace. The tests use the standard numeric
-comparison tolerances.
+The two-orbital `nrginit++` fixtures, the QSTZ and QSZTZ `A_d` fixtures, and
+the QSZTZ indexed-orbital fixture compare seed energies, chain coefficients,
+and the Frobenius norm of each operator submatrix between degenerate
+eigenspaces. The norm is invariant under a change of basis within either
+eigenspace. The tests use the standard numeric comparison tolerances.
 
 ## Text comparison
 

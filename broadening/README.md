@@ -1,9 +1,11 @@
 # Adaptive broadening examples
 
-From a directory where you want the results, run the script with the installed NRG Ljubljana tools on `PATH`. It also accepts absolute paths in `NRGINIT`, `NRG`, and `BROADEN` for a build-tree run.
+From a directory where you want the results, run the script with the installed NRG Ljubljana tools on `PATH`.
+Set `NRGINIT=nrginit++` to prepare the inputs with the native initializer.
+The script also accepts absolute paths in `NRGINIT`, `NRG`, and `BROADEN` for a build-tree run.
 
 ```sh
-bash /path/to/nrgljubljana/broadening/run.sh resonant-level quick 0
+NRGINIT=nrginit++ bash /path/to/nrgljubljana/broadening/run.sh resonant-level quick 0
 bash /path/to/nrgljubljana/broadening/run.sh resonant-level quick 0.001
 bash /path/to/nrgljubljana/broadening/run.sh siam quick 0
 bash /path/to/nrgljubljana/broadening/run.sh siam quick 0.001
@@ -24,6 +26,8 @@ COMPARE_FIXED=0 WORK=siam-24 NZ=24 KEEP=1024 bash "$examples/run.sh" siam conver
 python3 -B "$examples/validation/check_physics.py" --siam siam-16 siam-24 0.001
 ```
 
-The `validation/` scripts also run in CTest with `TEST_SCIENTIFIC=ON` and a
-detected Mathematica kernel. Select them with `ctest -L adaptive-broadening`.
+With `TEST_SCIENTIFIC=ON`, the native CTests cover the resonant level,
+SIAM calibration, and z derivatives. Select them with
+`ctest -L '^nrginit-cpp$' -L '^adaptive-broadening$'`.
+A detected Mathematica kernel also enables the legacy runs.
 `run.sh` is the example to read or modify for an interactive calculation.

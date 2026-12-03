@@ -22,5 +22,3 @@ keep=100
 ops=A_d_0 A_d_1 A_d_2 A_d_3
 
 bcsgap=0.05
-
-options=WRITE

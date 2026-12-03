@@ -12,6 +12,7 @@ discretization=Z
 Lambda=2.0
 
 Nmax=100
+preccpp=4096
 keep=100
 
 ops=n_d A_d sigma_d

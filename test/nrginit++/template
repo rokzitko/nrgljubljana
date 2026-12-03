@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source_root=$1
+build_root=$2
+fixture=$3
+initializer=$4
+instantiate=$5
+physical_reference=${6:-}
+
+work=$(mktemp -d "$PWD/template-test.XXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+awk '/^options=/ {next} {print} /^\[param\]$/ {print "options=GENERATE_TEMPLATE"}' param > "$work/param"
+cd "$work"
+mkdir bundle direct
+cp param bundle/param
+(cd bundle && "$initializer")
+cmp param bundle/param
+test ! -e bundle/data
+for reference in "$fixture"/ref/*; do
+  test -s "bundle/${reference##*/}"
+done
+
+# The pre-diagonalization matrices can use another basis in each sector.
+# Compare the template headers and check the physics after instantiation.
+layout() {
+  awk '
+    /^#!/ {print}
+    /^#/ || NF == 0 {next}
+    !seen {remaining = 1 + 3 * $3; seen = 1}
+    remaining > 0 || /^f[[:space:]]|^e$|^[sgdt][[:alpha:]_]/ {$1 = $1; print}
+    remaining > 0 {--remaining}
+  ' "$1"
+}
+diff -u <(layout "$fixture/ref/data.in") <(layout bundle/data.in)
+
+sed '/^options=/d' param > direct/param
+(cd direct && "$initializer")
+"$instantiate" --template-dir bundle
+"$source_root/test/mycomp-ignoresigns.pl" direct/data data
+if [[ -n "$physical_reference" ]]; then
+  "$source_root/test/c++/runtest" "$source_root" "$build_root" "$physical_reference"
+fi
+cp data original.data
+
+# Reuse the same matrices with new model parameters and a different Wilson scale.
+sed -e 's/^Nmax=.*/Tmin=0.17/' -e 's/^Lambda=.*/Lambda=2.5/' param > late.param
+cat >> late.param <<'PARAMS'
+
+bandrescale=1.4
+z=0.7
+data_has_rescaled_energies=false
+
+[extra]
+U=1.6
+delta=-0.17
+Gamma=0.23
+PARAMS
+sed '/^options=/d' late.param > direct/param
+(
+  cd direct
+  "$initializer"
+  "$source_root/test/clean-physical-output.pl"
+  "$build_root/c++/nrg" 2>&1 | tee log
+  test -f DONE
+  mkdir ref
+  cp custom td ref/
+)
+rm -f -- data
+"$instantiate" --generate-temporaries --param late.param --template-dir bundle | tee late.log
+cmp xi.dat xi1.dat
+cmp zeta.dat zeta1.dat
+test "$(awk '/^e$/ {getline; print; exit}' original.data)" != "$(awk '/^e$/ {getline; print; exit}' data)"
+"$source_root/test/mycomp-ignoresigns.pl" direct/data data
+cp late.param param
+"$source_root/test/c++/runtest" "$source_root" "$build_root" "$work/direct"
+
+"$instantiate" --diag-seed-only --param late.param --template-dir bundle | tee diag.log
+diff -u <(sed -n '/^E_gs=/p' late.log) <(sed -n '/^E_gs=/p' diag.log)
+
+# A conflicting destination must be detected before replacing bundle members.
+(
+  cd bundle
+  cp data.in original.data.in
+  printf '# existing companion\n' >> ham_-2.1
+  mv ham_0.1 saved.ham
+  mkdir ham_0.1
+  if "$initializer" > failure.log 2>&1; then
+    echo "Expected a template generation failure for a directory at ham_0.1" >&2
+    exit 1
+  fi
+  grep -F 'Expected a file destination: ham_0.1' failure.log
+  cmp original.data.in data.in
+  grep -F '# existing companion' ham_-2.1
+)

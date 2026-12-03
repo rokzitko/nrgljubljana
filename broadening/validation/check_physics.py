@@ -3,6 +3,7 @@
 import argparse
 import os
 import subprocess
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -73,11 +74,12 @@ def main():
         if not all((args.work_root, args.nrg, args.nrginit, args.broaden)):
             parser.error("generation requires --work-root, --nrg, --nrginit, and --broaden")
         args.work_root.mkdir(parents=True, exist_ok=True)
+        work = Path(tempfile.mkdtemp(prefix="resonant-level-", dir=args.work_root))
         for field in ("0", "0.001"):
-            case = args.work_root / f"rlm-B{field}"
+            case = work / f"rlm-B{field}"
             env = dict(os.environ, WORK=str(case), NRGINIT=str(args.nrginit), NRG=str(args.nrg), BROADEN=str(args.broaden))
             subprocess.run(["bash", str(EXAMPLES / "run.sh"), "resonant-level", "quick", field], env=env,
-                           cwd=args.work_root, check=True, timeout=480)
+                           cwd=work, check=True, timeout=480)
             resonant_level(case, float(field))
 
 

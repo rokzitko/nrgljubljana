@@ -2,7 +2,7 @@
 symtype=QS
 model=SIAM
 
-options=TEMPLATE WRITE
+options=TEMPLATE
 
 U=1.0
 Gamma=-999

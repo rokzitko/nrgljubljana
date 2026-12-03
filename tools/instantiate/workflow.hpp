@@ -16,7 +16,7 @@ struct ComputedWilson {
   NRG::Tools::NrgChain::WilsonData data;
   double z, Lambda, bandrescale;
 };
-ComputedWilson nrgchain_coefficients(const std::string &parameter_file, unsigned nmax);
+ComputedWilson nrgchain_coefficients(const std::string &parameter_file, const std::string &template_directory, unsigned nmax);
 struct QSMixing {
   std::array<double, 4> coupling; // polar V in the impurity-by-bath basis, before 1/sqrt(pi)
   std::vector<double> hopping, onsite; // the real off-diagonal elements of T and E

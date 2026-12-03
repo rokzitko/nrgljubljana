@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
-# $1 = PROJECT_SOURCE_DIR, $2 = PROJECT_BINARY_DIR, $3 = this directory, $4 = Mathematica kernel
+# $1 = PROJECT_SOURCE_DIR, $2 = PROJECT_BINARY_DIR, $3 = this directory
+# Remaining arguments specify the initializer command.
 #
 # The superconducting SIAM twice: the discretized BCS Gamma through mixchain and the SPSU2 template, and the same
 # physics through nrginit, which puts a flat band and a constant gap (bcsgap) into the chain. The two baths are
@@ -14,14 +15,14 @@ set -euo pipefail
 source_dir=$1
 build_dir=$2
 test_dir=$3
-kernel=$4
+initializer=$4
+shift 4
 shared_dir=$(cd "$(dirname "$test_dir")" && pwd)
 
 export PATH="$build_dir/tools:$build_dir/c++:$PATH"
 
-nrginit="$source_dir/nrginit/nrginit"
-if [[ -e "${nrginit}.local" ]]; then
-  nrginit="${nrginit}.local"
+if [[ "$initializer" == "$source_dir/nrginit/nrginit" && -e "${initializer}.local" ]]; then
+  initializer="${initializer}.local"
 fi
 
 # The bath, as mixchain_spsu2/make_input.sh writes it, and the coupling that matches it on the nrginit side.
@@ -58,7 +59,7 @@ case "$CHAIN_TEST_BACKEND" in
   rkpw) grep -q '^tri=rkpw$' param; grep -q '^tridiag_method=rkpw$' param ;;
   *) exit 1 ;;
 esac
-"$nrginit" "$kernel"
+"$initializer" "$@"
 [ -f data ] || { echo "nrginit wrote no data"; exit 1; }
 if ! "$build_dir/c++/nrg" 2>&1 | tee log; then echo "nrginit: abnormal termination"; exit 1; fi
 [ -f DONE ] || { echo "nrginit: no DONE"; exit 1; }

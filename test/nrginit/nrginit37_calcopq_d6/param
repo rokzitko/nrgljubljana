@@ -18,5 +18,3 @@ keep=100
 ops=AC_d
 
 bcsgap=0.05
-
-options=WRITE

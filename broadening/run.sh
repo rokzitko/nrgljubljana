@@ -20,7 +20,9 @@ export MKL_NUM_THREADS=${MKL_NUM_THREADS:-1}
 export OMP_NUM_THREADS=${OMP_NUM_THREADS:-1}
 export OPENBLAS_NUM_THREADS=${OPENBLAS_NUM_THREADS:-1}
 initialize=("${NRGINIT:-nrginit}")
-if [[ -n ${NRG_MATH_KERNEL:-} ]]; then initialize+=("$NRG_MATH_KERNEL"); fi
+if [[ ${initialize[0]##*/} != nrginit++ && -n ${NRG_MATH_KERNEL:-} ]]; then
+  initialize+=("$NRG_MATH_KERNEL")
+fi
 work=${WORK:-runs/$model-$preset-B$field-T$temperature}
 mkdir -p "$work"
 cd "$work"

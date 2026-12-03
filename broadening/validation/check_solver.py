@@ -34,6 +34,10 @@ def run(directory, executable, *args, reject=None, log=None):
     return result.stdout
 
 
+def run_initializer(directory, initializer, kernel=None, **kwargs):
+    return run(directory, initializer, *((kernel,) if kernel is not None else ()), **kwargs)
+
+
 def array(path, dataset, dtype=np.float64):
     with tempfile.TemporaryDirectory() as tmp:
         binary = Path(tmp) / "values"
@@ -124,7 +128,7 @@ def derivative_case(args, work, tag, z, *, tri="rkpw", absolute=False, complex_s
         elif complex_seed:
             (case / "model.m").write_text(PHASED_MODEL)
         write_parameters(case, config)
-        run(case, args.nrginit, args.kernel)
+        run_initializer(case, args.nrginit, args.kernel)
         command = ["--checkpoint-dir", case / "checkpoint"] if adaptive and resume else []
         run(case, args.nrg, *command)
         assert (case / "DONE").is_file(), case
@@ -204,7 +208,7 @@ def check_instantiate(args, work):
                              specd="A_d-A_d", data_has_rescaled_energies="false")
     # Template generation keeps the seed matrix symbolic and leaves tridiagonalization to instantiate.
     write_parameters(case, p | dict(options="GENERATE_TEMPLATE", tri="old"))
-    run(case, args.nrginit, args.kernel)
+    run_initializer(case, args.nrginit, args.kernel)
     write_parameters(case, p | dict(adaptive_broadening="true"))
     run(case, args.instantiate, "--template-dir", ".")
     run(case, args.nrg)
@@ -224,25 +228,42 @@ def check_instantiate(args, work):
                                    atol=3e-6, rtol=3e-5, err_msg=f"instantiate {pair}")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    for option in ("nrg", "nrginit", "kernel", "instantiate", "broaden", "binavg", "mats", "bw", "specmoments", "work-root"):
-        parser.add_argument(f"--{option}", type=lambda s: Path(s).resolve(), required=True)
-    args = parser.parse_args()
-    args.work_root.mkdir(parents=True, exist_ok=True)
-    work = Path(tempfile.mkdtemp(prefix="derivatives-", dir=args.work_root))
-    print(work, flush=True)
-    base = derivative_case(args, work, "interior", 0.64, algorithms=True, resume=True)
-    derivative_case(args, work, "upper-edge", 1.0, tri="cpp", absolute=True, complex_seed=True)
-    derivative_case(args, work, "lower-edge", 0.00005, tri="old", multichannel=True)
-    reader_compatibility(args, base)
-    check_instantiate(args, work)
+def check_invalid_parameters(args, work, base):
     invalid = work / "invalid"
     invalid.mkdir()
     shutil.copyfile(base / "data", invalid / "data")
     write_parameters(invalid, parameters(1.0) | dict(adaptive_broadening="true", savebins="false"))
-    for tool, argv in ((args.nrginit, (args.kernel,)), (args.nrg, ()), (args.instantiate, ())):
-        run(invalid, tool, *argv, reject="requires savebins=true")
+    run_initializer(invalid, args.nrginit, args.kernel, reject="requires savebins=true")
+    for tool in (args.nrg, args.instantiate):
+        run(invalid, tool, reject="requires savebins=true")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for option in ("nrg", "nrginit", "work-root"):
+        parser.add_argument(f"--{option}", type=lambda s: Path(s).resolve(), required=True)
+    readers = ("broaden", "binavg", "mats", "bw", "specmoments")
+    for option in ("kernel", "instantiate", *readers):
+        parser.add_argument(f"--{option}", type=lambda s: Path(s).resolve())
+    parser.add_argument("--case", choices=("all", "instantiate", "interior", "upper-edge", "lower-edge"), default="all")
+    args = parser.parse_args()
+    if args.case in ("all", "instantiate", "interior") and args.instantiate is None:
+        parser.error(f"--case {args.case} requires --instantiate")
+    if args.case in ("all", "interior") and any(getattr(args, name) is None for name in readers):
+        parser.error(f"--case {args.case} requires " + ", ".join(f"--{name}" for name in readers))
+    args.work_root.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix="derivatives-", dir=args.work_root))
+    print(work, flush=True)
+    if args.case in ("all", "interior"):
+        base = derivative_case(args, work, "interior", 0.64, algorithms=True, resume=True)
+        reader_compatibility(args, base)
+        check_invalid_parameters(args, work, base)
+    if args.case in ("all", "upper-edge"):
+        derivative_case(args, work, "upper-edge", 1.0, tri="cpp", absolute=True, complex_seed=True)
+    if args.case in ("all", "lower-edge"):
+        derivative_case(args, work, "lower-edge", 0.00005, tri="old", multichannel=True)
+    if args.case in ("all", "instantiate"):
+        check_instantiate(args, work)
 
 
 if __name__ == "__main__":

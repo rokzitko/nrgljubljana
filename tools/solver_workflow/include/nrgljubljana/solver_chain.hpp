@@ -80,14 +80,16 @@ ChainCoefficients diagonal_coefficients(const WilsonChain &chain);
 
 // The coefficients nrgchain computes for options.parameter_file in options.calculation_directory, from the FSOL.dat and
 // FSOLNEG.dat that discretize writes there (or analytically for band=flat): what instantiate(options) uses, with the same
-// parameter checks. nmax replaces Nmax; template_directory is not used. Under the workflow guard; no files are left.
+// parameter checks. nmax replaces Nmax. For an nrginit++ QS SIAM template, template_directory selects its flat-band settings.
+// Under the workflow guard; no files are left.
 ChainCoefficients nrgchain_coefficients(const InitializerOptions &options, const std::string &diagnostic_file = {});
 
 // instantiate with the given coefficients instead of computing them with nrgchain; everything else as the instantiate
 // of solver_workflow.hpp, allowing real one- or two-channel unpolarized QS. Rungs are disabled. The coefficients must cover the sites
 // 0..options.nmax (a longer chain is cut), match the coefficient channels of the template, and have the z, Lambda and
 // bandrescale of the parameter file (to 1e-12 relative, with the solver's defaults 1, 2 and 1). The chain keys of the
-// file (dos, band, adapt, tridiag_method, ...) are not read.
+// file (dos, band, adapt, tridiag_method, ...) are not read for legacy templates. An nrginit++ QS SIAM template
+// checks that the parameter file describes a flat band and that the supplied chain has zero site-zero onsite energy.
 InitializerResult instantiate(const InitializerOptions &options, const ChainCoefficients &coefficients,
                               const std::string &diagnostic_file = {});
 

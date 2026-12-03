@@ -2,8 +2,6 @@
 symtype=SPSU2
 model=SIAM
 
-options=EPSCLIP
-
 U=0.02
 Gamma=0.06
 delta=0

@@ -1,0 +1,23 @@
+foreach(model IN ITEMS prelude siam clean zero zero3ch one side su4 sl3 3ch1 kondo onekondo2ch twokondo observables)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS models/${model}.m)
+  string(TOUPPER ${model} name)
+  file(READ models/${model}.m NRGINIT_${name})
+endforeach()
+configure_file(models.hpp.in models.hpp @ONLY)
+
+add_library(nrginit_wolfram OBJECT parser.cc evaluator.cc)
+target_compile_features(nrginit_wolfram PRIVATE cxx_std_20)
+target_compile_options(nrginit_wolfram PRIVATE ${NRG_CXX_OPT})
+target_include_directories(nrginit_wolfram SYSTEM PRIVATE third_party/lexy/include)
+target_link_libraries(nrginit_wolfram PRIVATE nrgljubljana_c project_warnings)
+nrgljubljana_apply_strict_floating_point(nrginit_wolfram)
+
+add_executable(nrginit++ nrginit.cc dmft.cc model.cc seed.cc)
+target_compile_features(nrginit++ PRIVATE cxx_std_20)
+target_compile_options(nrginit++ PRIVATE ${NRG_CXX_OPT})
+target_include_directories(nrginit++ PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${PROJECT_BINARY_DIR}/tools/generated)
+target_link_libraries(nrginit++ PRIVATE nrgljubljana_c gsl project_warnings nrginit_wolfram)
+target_sources(nrginit++ PRIVATE $<TARGET_OBJECTS:nrgchain_core>)
+nrgljubljana_apply_strict_floating_point(nrginit++)
+
+install(TARGETS nrginit++ RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
