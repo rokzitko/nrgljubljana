@@ -91,6 +91,47 @@ TEST_F(SnegPrimitives, CurrentAndPairTransferSigns) {
   EXPECT_EQ(AS::matrix_element(15, pair, 15), 0.0);
 }
 
+TEST_F(SnegPrimitives, SpinFlipPhaseAndCurrent) {
+  const auto op = fermionic("spinfliphopphi[f[0], d[], Pi/3]");
+  const auto slope = fermionic("D[spinfliphopphi[f[0], d[], phi/2], phi] /. phi -> 2 Pi/3");
+  const auto phase = std::polar(1.0, std::acos(-1.0) / 3.0);
+  const WL::Complex imaginary_half(0.0, 0.5);
+  for (const auto &[left, right] : {std::pair{left_up, right_down}, std::pair{left_down, right_up}}) {
+    EXPECT_NEAR(std::abs(AS::matrix_element(left, op, right) - phase), 0.0, 1e-14);
+    EXPECT_NEAR(std::abs(AS::matrix_element(right, op, left) - std::conj(phase)), 0.0, 1e-14);
+    EXPECT_NEAR(std::abs(AS::matrix_element(left, slope, right) - imaginary_half * phase), 0.0, 1e-14);
+    EXPECT_NEAR(std::abs(AS::matrix_element(right, slope, left) - std::conj(imaginary_half * phase)), 0.0, 1e-14);
+  }
+  EXPECT_EQ(AS::matrix_element(left_up, op, right_up), 0.0);
+}
+
+TEST_F(SnegPrimitives, StateActionAndOrbitalReplacement) {
+  const auto model = evaluate(R"(
+    def1ch[1];
+    two = ap[nc[d[CR,UP], f[CR,0,UP]], vacuum[]];
+    reverse = ap[nc[f[CR,0,UP], d[CR,UP]], vacuum[]];
+    MyAssert[nc[conj[two], reverse] == -1];
+    MyAssert[nc[conj[two], ap[number[f[0]], two]] == 1];
+    H = nc[f[CR,0,UP], d[AN,DO]] /. f[t_,ch_,s_] :> f[t,ch,1-s];
+  )");
+  const auto &op = std::get<WL::Operator>(model.hamiltonian);
+  EXPECT_EQ(AS::matrix_element(left_down, op, right_down), 1.0);
+  EXPECT_EQ(AS::matrix_element(left_up, op, right_down), 0.0);
+}
+
+TEST_F(SnegPrimitives, ChargeLadderStopsAtItsEdges) {
+  const auto op = std::get<WL::TensorOperator>(evaluate("H = chargeplus[1] + chargeminus[1] + chargenumber[1];").hamiltonian);
+  ::Eigen::Matrix3cd matrix = ::Eigen::Matrix3cd::Zero();
+  for (const auto &term : op) {
+    const auto coefficient = AS::matrix_element(0, term.fermions, 0);
+    if (term.local[0].size() == 0) matrix.diagonal().array() += coefficient;
+    else matrix += term.local[0] * coefficient;
+  }
+  ::Eigen::Matrix3cd expected;
+  expected << -1, 1, 0, 1, 0, 1, 0, 1, 1;
+  EXPECT_TRUE(matrix.isApprox(expected));
+}
+
 TEST_F(SnegPrimitives, FastPowerUsesOrderedProducts) {
   const auto identity = fermionic("fastpow[number[d[]], 0]");
   const auto number = fermionic("fastpow[number[d[]], 1]");

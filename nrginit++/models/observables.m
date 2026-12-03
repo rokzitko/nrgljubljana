@@ -87,6 +87,12 @@ If[HASTWOSPINKETS,
     mtSingletOp["S1Z2", pow[sz1, 2]];
     mtSingletOp["S2Z", sz2];
     mtSingletOp["S2Z2", pow[sz2, 2]];
+    If[SYMTYPE == "U1",
+      mtSingletOp["S1X", spinketbraX[SPINKET1, {1,0}]];
+      mtSingletOp["S1P", spinketbraP[SPINKET1, {1,0}]];
+      mtSingletOp["S1M", spinketbraM[SPINKET1, {1,0}]];
+      mtSingletOp["S2X", spinketbraX[SPINKET2, {0,1}]];
+    ];
     If[SYMTYPE == "SU2",
       up = exchangeCreationUp[SPINKET1, {1,0}, f[0]];
       down = exchangeCreationDown[SPINKET1, {1,0}, f[0]];
@@ -167,6 +173,7 @@ If[NRDOTS > 0,
   ];
   mtSingletOp["q_d^2", pow[number[d[]] - 1, 2]];
   mtSingletOp["hop0", hop[f[0], d[]]];
+  If[CHANNELS >= 2, mtSingletOp["hop1", hop[f[1], d[]]]];
   mtSingletOp["hop0-n_d", nc[hop[f[0], d[]], number[d[]]]];
   If[SUPERCONDUCTING,
     mtSingletOp["pair_d", isospinplus[d[]]];
@@ -182,6 +189,9 @@ If[NRDOTS > 0,
     If[FERMIONBLOCKS == 1,
       mtDoubletOp["A_d", d[]];
       If[ValueQ[selfopd], mtDoubletOp["self_d", selfopd, nnop[d[]]]];
+      If[SYMTYPE == "QS" && HASSPINKET && SPINKETTOTALSPIN,
+        mtDoubletOp["O_d", {exchangeCreationUp[MAKESPINKET, {1}, d[]], exchangeCreationDown[MAKESPINKET, {1}, d[]]}];
+      ];
       If[SUPERCONDUCTING, mtDoubletOp["Ac_d", anomalousDoublet[d[]]]];
       If[SYMTYPE == "SPU1",
         If[ValueQ[selfopd],

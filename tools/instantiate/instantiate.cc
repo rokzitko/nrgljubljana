@@ -162,7 +162,8 @@ NativeSiamTemplate native_siam_template(const std::filesystem::path &filename) {
   if (!std::filesystem::is_regular_file(filename)) return NativeSiamTemplate::none;
   std::ifstream input(filename);
   std::string line;
-  if (!std::getline(input, line) || (trim(line) != SIAM::template_marker && trim(line) != SIAM::pairing_template_marker))
+  if (!std::getline(input, line) || (trim(line) != SIAM::template_marker && trim(line) != SIAM::pairing_template_marker &&
+                                     trim(line) != SIAM::spin_template_marker))
     return NativeSiamTemplate::none;
   if (std::getline(input, line) && trim(line) == SIAM::template_onsite_marker) return NativeSiamTemplate::symbolic_onsite;
   return NativeSiamTemplate::fixed_onsite;
@@ -551,6 +552,7 @@ struct NrgChainInvocation {
   ResolvedNrgChainConfiguration configuration;
   std::optional<NRG::Tools::NrgChain::FlatBandDiscretization> flat_band_discretization;
   std::optional<std::filesystem::path> manual_directory{};
+  bool native_asymode = false;
 };
 
 std::map<std::string, std::string> read_nrgchain_parameters(const std::string &filename) {
@@ -684,6 +686,13 @@ NrgChainInvocation make_native_siam_invocation(const NRG::ParameterSection &sett
   parameters["bandrescale"] = SIAM::setting(settings, "bandrescale", "1.0");
   const bool manual = params.tri.value() == "manual";
   if (manual) parameters["band"] = "manual";
+  const auto band = SIAM::setting(settings, "band", "flat");
+  if (band == "asymode") {
+    parameters["band"] = band;
+    SIAM::copy_asymode_settings(settings, parameters);
+    auto configuration = resolve_nrgchain_configuration(parameters, NrgChainTableMode::Calculate);
+    return {std::move(parameters), std::move(configuration), std::nullopt, std::nullopt, true};
+  }
   auto configuration = resolve_nrgchain_configuration(parameters, NrgChainTableMode::Calculate);
   if (manual)
     return {std::move(parameters), std::move(configuration), std::nullopt, std::filesystem::path(parameter_file).parent_path()};
@@ -694,6 +703,11 @@ NRG::Tools::NrgChain::WilsonData calculate_template_wilson(const NrgChainInvocat
                                                           const std::filesystem::path &directory) {
   if (invocation.manual_directory) {
     auto wilson = NRG::Tools::NrgChain::load_manual_chain(*invocation.manual_directory, 1, invocation.configuration.Nmax);
+    SIAM::scale_chain(wilson.channels.front(), invocation.configuration.bandrescale, false);
+    return wilson;
+  }
+  if (invocation.native_asymode) {
+    auto wilson = NRG::Tools::NrgChain::calculate_asymode_from_params(invocation.parameters, directory);
     SIAM::scale_chain(wilson.channels.front(), invocation.configuration.bandrescale, false);
     return wilson;
   }
@@ -1149,8 +1163,10 @@ NRG::Spawn::MatrixEvaluator make_matrix_evaluator(const ParamSections &sections,
     context.variables["delta"] = model.delta;
     const auto correction = SIAM::hybridization_correction(*flat_siam_params);
     const auto &channel = wilson.channels.front();
+    const bool asymode = SIAM::setting(sections.values.at("param"), "band") == "asymode";
     const auto weight = flat_siam_params->tri.value() == "manual" ? channel.theta : 2.0;
-    const auto hybridization = SIAM::hybridization(model.Gamma, flat_siam_params->bandrescale, correction, weight);
+    const auto hybridization = asymode ? SIAM::asymode_hybridization(channel.theta)
+        : SIAM::hybridization(model.Gamma, flat_siam_params->bandrescale, correction, weight);
     context.variables[std::string(SIAM::hybridization_symbol)] = hybridization;
     if (pairing_gap) context.flat_hybridization = hybridization;
     context.variables[std::string(SIAM::bath_onsite_symbol)] = channel.zeta.front();

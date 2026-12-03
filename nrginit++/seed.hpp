@@ -33,9 +33,13 @@ struct SeedLayout {
   std::optional<std::size_t> singly_occupied_orbital{}; // Orbital in seed order selected by BASISRULE.
   std::array<std::optional<int>, 2> local_spin{}; // Doubled angular momenta of the neutral impurity factors.
   bool second_spin_ket = false; // Both factors contribute to the spin projection when MAKESPINKET is a list.
+  bool spectator_spin = false; // The local spin is a tensor factor with the original sector labels.
   bool spin_up_only = false; // The legacy QS seed retains only fully spin-up configurations.
   std::array<std::optional<int>, 2> phonon_cutoffs{};
+  bool phonon_tensor = false; // The first oscillator follows a local spin.
   std::optional<int> floquet_cutoff{};
+  std::optional<int> charge_cutoff{};
+  std::optional<std::size_t> parity_matched_orbital{};
 
   bool operator==(const SeedLayout &) const = default;
   std::size_t wilson_orbital(std::size_t channel, std::size_t site) const { return site * channels + channel; }
@@ -44,7 +48,7 @@ struct SeedLayout {
   std::size_t basis_orbital(std::size_t orbital) const { return mirror_positions.empty() ? orbital : mirror_positions.at(orbital); }
   bool has_spin_kets() const { return local_spin[0] || local_spin[1]; }
   bool has_phonons() const { return phonon_cutoffs[0] || phonon_cutoffs[1]; }
-  bool has_neutral_factors() const { return has_phonons() || floquet_cutoff; }
+  bool has_neutral_factors() const { return has_phonons() || floquet_cutoff || charge_cutoff; }
 };
 
 struct SeedWilsonChannel {

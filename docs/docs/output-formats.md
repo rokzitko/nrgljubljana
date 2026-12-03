@@ -867,6 +867,13 @@ For a doublet or triplet the label is the ordered pair of bra and ket sectors.
 `instantiate` uses the current `param` to compute the chain length and
 seed energy scale for `data`.
 
+Native single-channel QS templates for a spinful dot and localized spin
+use a `# nrginit++ QS local spin model` marker. They use the same sector
+and companion layouts. The local couplings are numerical in the recipes.
+For an `asymode` chain, `instantiate` evaluates `hybridization`
+as $\sqrt{\theta/\pi}$ using the integrated hybridization weight
+$\theta$, and reads `zeta0` from the generated Wilson chain.
+
 Native SPSU2 one-mode phonon templates use a `# nrginit++ SPSU2 phonon model`
 marker and `ham_SS` recipes. The model's `omega` and `g` values and the
 site-zero pairing coefficient `pairing0` remain symbolic until instantiation.

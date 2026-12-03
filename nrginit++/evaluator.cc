@@ -204,7 +204,7 @@ TensorOperator chop_operator(const TensorOperator &op, const double tolerance) {
           changed = true;
           if (has_outer) remaining(i, j) = 0.0;
           if (chopped->isZero(0.0)) continue;
-          TensorTerm kept{{{1.0, fermion.ops}}, {}};
+          TensorTerm kept{{{1.0, fermion.ops}}, {}, term.spaces};
           kept.local[inner] = std::move(*chopped);
           if (has_outer) {
             kept.local[outer] = ::Eigen::MatrixXcd::Zero(rows, columns);
@@ -215,13 +215,13 @@ TensorOperator chop_operator(const TensorOperator &op, const double tolerance) {
       if (!changed) {
         unmodified.push_back(fermion);
       } else if (has_outer && !remaining.isZero(0.0)) {
-        TensorTerm kept{{fermion}, {}};
+        TensorTerm kept{{fermion}, {}, term.spaces};
         kept.local[inner] = matrix;
         kept.local[outer] = std::move(remaining);
         result.push_back(std::move(kept));
       }
     }
-    if (!unmodified.empty()) result.push_back({std::move(unmodified), term.local});
+    if (!unmodified.empty()) result.push_back({std::move(unmodified), term.local, term.spaces});
   }
   return result;
 }
@@ -251,14 +251,17 @@ TensorOperator tensor_product(const TensorOperator &left, const TensorOperator &
   TensorOperator result;
   for (const auto &a : left)
     for (const auto &b : right) {
-      TensorTerm term{AbelianShell::product(a.fermions, b.fermions), a.local};
+      TensorTerm term{AbelianShell::product(a.fermions, b.fermions), a.local, a.spaces};
       for (const auto i : boost::irange(std::size_t{0}, term.local.size())) {
         if (b.local[i].size() == 0) continue;
         if (term.local[i].size() == 0) term.local[i] = b.local[i];
         else {
-          if (term.local[i].cols() != b.local[i].rows()) location.fail("Inconsistent spin dimensions in nc");
+          if (a.spaces[i] != LocalSpace::unspecified && b.spaces[i] != LocalSpace::unspecified && a.spaces[i] != b.spaces[i])
+            location.fail("Use ketbratensorproduct to place spin and oscillator operators on independent coordinates");
+          if (term.local[i].cols() != b.local[i].rows()) location.fail("Inconsistent local dimensions in nc");
           term.local[i] = term.local[i] * b.local[i];
         }
+        if (b.spaces[i] != LocalSpace::unspecified) term.spaces[i] = b.spaces[i];
       }
       result.push_back(std::move(term));
     }
@@ -372,6 +375,11 @@ Evaluator::Evaluator() {
     if (args.size() != 1 || !std::holds_alternative<bool>(args[0])) location.fail("Not expects a Boolean operand");
     return !std::get<bool>(args[0]);
   });
+  add_builtin("MemberQ", [](const Location &location, const Arguments args) -> Value {
+    const auto *list = args.size() == 2 ? get_call(args.front(), "List") : nullptr;
+    if (!list) location.fail("MemberQ expects a list and a value");
+    return std::ranges::any_of(list->arguments, [&](const auto &item) { return same_literal(item, args[1]); });
+  }, BuiltinArguments::symbolic);
   const auto compare = [this](const std::string &name, auto operation) {
     add_builtin(name, [name, operation](const Location &location, const Arguments args) -> Value {
       if (args.size() != 2) location.fail(name + " expects two arguments");
@@ -398,6 +406,14 @@ void Evaluator::bind(std::string name, Value value) {
 
 void Evaluator::add_builtin(std::string name, Builtin builtin, const BuiltinArguments arguments) {
   builtins.emplace(std::move(name), BuiltinDefinition{std::move(builtin), arguments});
+}
+
+void Evaluator::remove_builtin(const std::string_view name) {
+  if (const auto found = builtins.find(name); found != builtins.end()) builtins.erase(found);
+}
+
+void Evaluator::set_fermion_arguments(FermionArguments describe) {
+  fermion_arguments = std::move(describe);
 }
 
 bool Evaluator::has_value(const std::string_view name) const {
@@ -524,6 +540,31 @@ Value Evaluator::evaluate(const Expression &expression, const Bindings &locals, 
     else define(left, result, locals, depth);
     return result;
   }
+  if (name == "AddTo" || name == "AppendTo") {
+    if (arguments.size() != 2 || arguments[0].kind != Kind::symbol || locals.contains(arguments[0].text))
+      location.fail(std::string(name) + " expects an assignable symbol and a value");
+    auto left = evaluate(arguments[0], locals, depth + 1);
+    auto right = evaluate(arguments[1], locals, depth + 1);
+    Value result;
+    if (name == "AddTo") {
+      result = apply("Plus", location, {std::move(left), std::move(right)}, depth + 1);
+    } else {
+      const auto *list = get_call(left, "List");
+      if (!list) location.fail("AppendTo expects a symbol with a list value");
+      auto entries = list->arguments;
+      entries.push_back(std::move(right));
+      result = make_call("List", location, std::move(entries));
+    }
+    bind(arguments[0].text, result);
+    return result;
+  }
+  if (name == "D") {
+    if (arguments.size() != 2) location.fail("D expects an expression and an unassigned symbol");
+    const auto variable = evaluate(arguments[1], locals, depth + 1);
+    const auto *symbol = std::get_if<Symbol>(&variable);
+    if (!symbol) arguments[1].location.fail("D expects an unassigned symbol");
+    return derivative(evaluate(arguments[0], locals, depth + 1), symbol->name, location, depth + 1);
+  }
   if (name == "SetDelayed") {
     if (arguments.size() != 2) location.fail("SetDelayed expects two arguments");
     const auto &left = arguments[0];
@@ -646,6 +687,43 @@ Value Evaluator::evaluate(const Expression &expression, const Bindings &locals, 
   return apply(name, location, std::move(evaluated), depth);
 }
 
+Value Evaluator::derivative(const Value &value, const std::string_view variable, const Location &location, const std::size_t depth) {
+  if (depth >= 128) location.fail("Wolfram evaluation recursion limit exceeded");
+  if (const auto *symbol = std::get_if<Symbol>(&value)) return Exact(symbol->name == variable ? 1 : 0);
+  const auto *expression = std::get_if<CallPtr>(&value);
+  if (!expression) return Exact(0);
+  const auto &[head, source, args] = **expression;
+  std::vector<std::pair<std::size_t, Value>> nonzero;
+  for (const auto i : boost::irange(std::size_t{0}, args.size())) {
+    auto term = derivative(args[i], variable, source, depth + 1);
+    if (const auto *number = std::get_if<Exact>(&term); number && *number == 0) continue;
+    nonzero.emplace_back(i, std::move(term));
+  }
+  if (nonzero.empty()) return Exact(0);
+  std::vector<Value> terms;
+  if (head == "Plus" || head == "Times" || head == "nc" || head == "NonCommutativeMultiply") {
+    for (auto &[index, term] : nonzero) {
+      if (head == "Plus") {
+        terms.push_back(std::move(term));
+      } else {
+        auto factors = args;
+        factors[index] = std::move(term);
+        terms.push_back(apply(head, source, std::move(factors), depth + 1));
+      }
+    }
+    return apply("Plus", source, std::move(terms), depth + 1);
+  }
+  if (head == "Exp")
+    return apply("Times", source, {value, std::move(nonzero.front().second)}, depth + 1);
+  if (head == "Power" && args.size() == 2 && numeric(args[1]) && nonzero.size() == 1 && nonzero.front().first == 0) {
+    if (complex(args[1], source) == Complex{}) return Exact(0);
+    const auto exponent = apply("Plus", source, {args[1], Exact(-1)}, depth + 1);
+    const auto factor = apply("Power", source, {args[0], exponent}, depth + 1);
+    return apply("Times", source, {args[1], factor, std::move(nonzero.front().second)}, depth + 1);
+  }
+  source.fail("D does not support a variable in " + head);
+}
+
 Value Evaluator::iterate(const std::string_view operation, const Expression &term, const std::span<const Expression> iterators,
                          const Bindings &locals, const std::size_t depth) {
   if (depth >= 128) term.location.fail("Wolfram evaluation recursion limit exceeded");
@@ -675,6 +753,43 @@ Value Evaluator::iterate(const std::string_view operation, const Expression &ter
 }
 
 Value Evaluator::replace(const Value &value, const Arguments rules, const std::size_t depth) {
+  const auto delayed_function = [](const Value &entry) {
+    const auto *rule = std::get_if<DelayedRulePtr>(&entry);
+    return rule && (*rule)->call;
+  };
+  if (fermion_arguments && std::ranges::any_of(rules, delayed_function)) {
+    if (const auto *op = std::get_if<Operator>(&value)) {
+      std::vector<Value> sum;
+      for (const auto &[coef, factors] : *op) {
+        if (coef == Complex{}) continue;
+        std::vector<Value> product{machine_number(coef, {})};
+        for (const auto &factor : factors) {
+          std::optional<Value> replacement;
+          for (const auto &entry : rules) {
+            if (!delayed_function(entry)) continue;
+            const auto &rule = *std::get<DelayedRulePtr>(entry);
+            const auto arguments = fermion_arguments(factor, rule.name, rule.patterns.size());
+            auto bindings = rule.locals;
+            if (arguments && match_arguments(rule.patterns, *arguments, bindings)) {
+              replacement = evaluate(rule.body, bindings, depth + 1);
+              break;
+            }
+          }
+          product.push_back(replacement ? std::move(*replacement) : Value(Operator{{1.0, {factor}}}));
+        }
+        sum.push_back(apply("nc", {}, std::move(product), depth + 1));
+      }
+      return apply("Plus", {}, std::move(sum), depth + 1);
+    }
+    if (const auto *op = std::get_if<TensorOperator>(&value)) {
+      std::vector<Value> sum;
+      for (const auto &term : *op) {
+        TensorOperator local{{AbelianShell::unity(), term.local, term.spaces}};
+        sum.push_back(apply("nc", {}, {replace(term.fermions, rules, depth + 1), std::move(local)}, depth + 1));
+      }
+      return apply("Plus", {}, std::move(sum), depth + 1);
+    }
+  }
   const auto *symbol = std::get_if<Symbol>(&value);
   const auto *expression = std::get_if<CallPtr>(&value);
   for (const auto &entry : rules) {

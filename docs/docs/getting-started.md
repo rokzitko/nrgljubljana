@@ -376,6 +376,12 @@ with manual scalar tables for the one-channel QS SIAM. See
 For adaptive broadening with a flat band, run `instantiate` with
 `adaptive_broadening=true` to also prepare `dhdz.in`.
 
+For a local one-channel QS Kondo-lattice model with a spinful dot and
+one localized spin at `Ninit=0`, use
+`options=GENERATE_TEMPLATE GENERATE_TEMPLATE_ALL` with the local
+coefficients supplied in `[extra]`. The resulting template can be
+instantiated for a fixed-mesh `asymode` bath as well.
+
 For the particle–hole-symmetric spin-1 Kondo model, `instantiate --spin1-kondo`
 generates `data` directly for `SP2KSU2` or `SP2KSZ`. See the
 [example parameter file and commands](howto-multichannel.md#spin-1-kondo-model-with-symplectic-symmetry).

@@ -196,7 +196,7 @@ Expression binary(const std::string_view name, Expression left, Expression right
   return call(name, location, std::move(operands));
 }
 
-constexpr auto plus = dsl::not_followed_by(LEXY_LIT("+"), LEXY_LIT("+"));
+constexpr auto plus = dsl::not_followed_by(LEXY_LIT("+"), dsl::lit_c<'+'> / dsl::lit_c<'='>);
 constexpr auto minus = dsl::not_followed_by(LEXY_LIT("-"), dsl::lit_c<'-'> / dsl::lit_c<'>'>);
 
 // A sign binds outside a power on its left, and can begin the exponent.
@@ -245,7 +245,7 @@ struct Product {
 struct Operators : lexy::expression_production {
   enum class Op {
     plus, minus, greater, less, ge, le, equal, same, logical_not, logical_and, logical_or, condition, rule, rule_delayed, replace_all, function,
-    postfix_application, set, delayed
+    postfix_application, set, add_to, delayed
   };
   static constexpr auto atom = dsl::p<Product>;
   struct Sum : dsl::infix_op_left {
@@ -290,7 +290,8 @@ struct Operators : lexy::expression_production {
     using operand = Function;
   };
   struct Assignment : dsl::infix_op_right {
-    static constexpr auto op = dsl::op<Op::delayed>(LEXY_LIT(":=")) / dsl::op<Op::set>(dsl::not_followed_by(LEXY_LIT("="), LEXY_LIT("=")));
+    static constexpr auto op = dsl::op<Op::delayed>(LEXY_LIT(":=")) / dsl::op<Op::add_to>(LEXY_LIT("+=")) /
+      dsl::op<Op::set>(dsl::not_followed_by(LEXY_LIT("="), LEXY_LIT("=")));
     using operand = PostfixApplication;
   };
   using operation = Assignment;
@@ -327,6 +328,7 @@ struct Operators : lexy::expression_production {
         case Op::logical_not:
         case Op::function: break;
         case Op::set: return binary("Set", std::move(left), std::move(right));
+        case Op::add_to: return binary("AddTo", std::move(left), std::move(right));
         case Op::delayed: return binary("SetDelayed", std::move(left), std::move(right));
       }
       throw std::logic_error("Unknown expression operator");

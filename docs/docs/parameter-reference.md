@@ -595,7 +595,7 @@ than ordinary physical parameters:
 | --- | --- | --- | --- |
 | `disccheck` | presence flag | absent | Print Wilson-coefficient checks when the key is present. |
 | `Hcsimpl` | Mathematica file | empty | Load code while simplifying/checking the conduction Hamiltonian. |
-| `hook_basis` | Mathematica file | empty | Load code during basis construction. |
+| `hook_basis` | Wolfram Language file | empty | Load code during basis construction. Native direct seeds support the basis operations described below. |
 | `hook_pre_lanczosinit` | Mathematica file | empty | Load code before Wilson-chain initialization. |
 | `hook_post_lanczosinit` | Mathematica file | empty | Load code after Wilson-chain initialization. |
 | `hook_bcs` | Mathematica file | empty | Load code while applying superconducting coefficient changes. |
@@ -619,6 +619,11 @@ initializers require exactly one `Ncut=value` token with a non-negative
 decimal integer for Floquet models.
 The native Floquet `hook_basis` supports basis conversion and zero-cutoff
 phonon factors before the final Floquet coordinate.
+Other native direct seeds accept `basisSpectatorSpin[j]`,
+`basisChargeLadder[cutoff]`, or `basisParityMatch[orbital]` in the hook.
+These operations preserve the solver's sector labels. See the
+[native basis hooks](nrginit-workflow.md#native-basis-hooks) for their input and
+operator conventions.
 Native local phonon models accept `Nph=value` for one occupation cutoff
 or `Nph1=value Nph2=value` for two independent cutoffs. The model reads
 each value by name with `optionvalue`, such as `optionvalue["Nph1"]`.
@@ -644,6 +649,13 @@ flat band with `tri=old` or `tri=rkpw`, or `band=manual` with `tri=manual`.
 The bundle stores the requested `ops`. When creating `data` from the bundle,
 `instantiate` resolves `U`, `delta`, and `Gamma` with `[extra]` precedence
 and uses the current Wilson-chain and energy-scaling settings.
+
+A local single-channel QS model with one spinful impurity orbital and one
+localized spin accepts `options=GENERATE_TEMPLATE GENERATE_TEMPLATE_ALL`.
+Use `Ninit=0` and provide its numerical model coefficients in `[extra]`
+when preparing the bundle. This bundle fixes the local parameters, spin and
+observable definitions. It leaves the site-zero bath coefficients symbolic
+and can be instantiated with a flat, manual, or fixed-mesh `asymode` chain.
 
 `CHOP` and `EPSCLIP` are rejected at `maketable` whenever RKPW is active,
 including `tri=cpp`/`none` with `tridiag_method=rkpw`. Clipping would invalidate

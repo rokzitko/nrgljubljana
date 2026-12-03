@@ -3,6 +3,7 @@ pow[op_, 0] := 1;
 pow[op_, 1] := op;
 pow[op_, i_Integer] /; i>1 := nc[pow[op, i-1], op];
 fastpow[op_, i_Integer] := pow[op, i];
+calcopq[op_] := MemberQ[lops, op];
 
 (* SNEG accepts bare impurity symbols for the total occupation. *)
 number[d] := orbitalNumber[d[]];
@@ -42,6 +43,9 @@ spinKetDot[first_, second_] := spinketbraspinspin[{first, second}];
 hopphi[a_, b_, spin_, phi_] := Exp[I phi] nc[creation[a, spin], annihilation[b, spin]]
   + Exp[-I phi] nc[creation[b, spin], annihilation[a, spin]];
 hopphi[a_, b_, phi_] := hopphi[a, b, UP, phi] + hopphi[a, b, DO, phi];
+spinfliphopphi[a_, b_, phi_] := Exp[I phi] (nc[creation[a, UP], annihilation[b, DO]]
+  + nc[creation[a, DO], annihilation[b, UP]]) + Exp[-I phi] (nc[creation[b, UP], annihilation[a, DO]]
+  + nc[creation[b, DO], annihilation[a, UP]]);
 
 (* SNEG current flows from b to a. The order of the fermions in twohop fixes its sign. *)
 current[a_, b_, spin_] := I (nc[creation[b, spin], annihilation[a, spin]] - nc[creation[a, spin], annihilation[b, spin]]);
@@ -95,6 +99,10 @@ hybridizationTerm[ch_] := If[POLARIZED,
   gammaPolCh[ch] hop[fop[ch-1, 0], d[], UP] + gammaPolCh[ch+CHANNELS] hop[fop[ch-1, 0], d[], DO],
   gammaPolCh[ch] hop[fop[ch-1, 0], d[]]
 ];
+gammaPol := gammaPolCh[1];
+gammaPolch1 := gammaPolCh[1];
+gammaPolch2 := gammaPolCh[2];
+gammaPolch3 := gammaPolCh[3];
 
 andersonDot[op_] := delta number[op] + U/2 pow[number[op]-1, 2];
 

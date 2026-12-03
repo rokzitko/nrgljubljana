@@ -287,6 +287,36 @@ occupation cutoffs. The two-argument forms such as
 `phononnumber[2, {nph1, nph2}]` act on the specified mode, numbered from one.
 Use `options=Nph1=1 Nph2=2` to provide separate cutoffs to the local model.
 
+For a local spin followed by one oscillator, declare `MAKESPINKET = j`
+and `MAKEPHONONTENSOR = 1` and give the occupation cutoff as `nph`.
+Use `ketbratensorproduct[spinketbraZ[j], phononx[nph]]` for the
+longitudinal interaction. The spin supplies its usual contribution to the
+sector labels. The oscillator multiplies the number of states per sector.
+`phononid[nph]` is the oscillator identity. In a two-coordinate oscillator
+basis, `nc[ket[m,p], bra[n,q]]` acts as the matrix unit
+$|m,p\rangle\langle n,q|$.
+
+A local QS model can put one localized spin next to a spinful dot at
+`Ninit=0` in a single channel. For example, use `def1ch[1]`,
+`MAKESPINKET = 1/2` and
+`spinKetExchange[1/2, {1}, d[]]` in the exchange term.
+Spin constructors accept integer and half-integer $S$ up to 6.
+In `modeloperators.m`, `calcopq["name"]` checks the requested `ops`
+list and `mtDoubletOp` accepts a creation/annihilation callback returning a
+local tensor operator.
+Legacy U1 hooks can append a doublet header `{"dname"}` and join
+`ireducTable[callback, UP]` or `ireducTable[callback, DO]` to the export list.
+The same real QS model can generate a reusable bath template with
+`options=GENERATE_TEMPLATE GENERATE_TEMPLATE_ALL`. Supply the numerical
+local parameters at generation time, and run `instantiate --template-dir .`
+with the current bath and twist to obtain `data`. Regenerate the bundle when
+changing the local model.
+
+The spin-flip hopping term `spinfliphopphi[a, b, phi]` carries
+$e^{i\phi}$ from orbital `b` to `a` with the opposite spin.
+For a phase current, take `D[Hc, phi]` with `phi` still symbolic,
+then substitute the numerical `params` in the observable.
+
 To instantiate an archived real, single-channel SPSU2 template, specify
 `band=flat` with a real `bcsgap` and run `instantiate --template-dir DIR`
 with the saved `data.in` and recipes in `DIR`.
@@ -489,6 +519,32 @@ the impurity level, interaction, and hybridization.
 
 The build-tree executable is `build/nrginit++/nrginit++`.
 
+### Native basis hooks
+
+Set `hook_basis=basis.m` for direct seed generation and put the basis
+operation in that file. For example, a spectator spin can be declared
+with `basisSpectatorSpin[1/2];`. Its spin matrices use the local factor
+in the model, and both of its states carry the electronic sector label.
+The charge operators `chargenumber[NQ]`, `chargeplus[NQ]`, and
+`chargeminus[NQ]` use a local charge ladder from `-NQ` to `NQ`.
+`basisChargeLadder[NQ];` declares that factor in the hook when the
+Hamiltonian leaves it implicit. The raising and lowering operators
+vanish at the ends of the ladder.
+
+For two oscillator coordinates with cutoffs `{Nph, 1}`,
+`basisParityMatch[f[0]];` retains states whose last coordinate matches
+the fermion parity of `f[0]`. Hopping into that orbital must flip the
+parity coordinate. The initializer applies the same parity flip to the
+boundary fermion when that orbital is the boundary site.
+The Hamiltonian must preserve the matched space.
+
+For explicit electronic states, `vacuum[]` makes the empty Fock ket,
+`ap[op, state]` applies an ordered fermionic operator, and
+`nc[conj[left], right]` forms the overlap of two kets.
+Delayed replacement rules can address elementary fermion factors by
+orbital. For example, `H /. f[t_, ch_, s_] :> f[t, ch, 1-s]` flips the
+spin index of site-zero Wilson fermions.
+
 ### Native orbital-projection models
 
 Declare the channel count with `def3ch`. Wilson orbitals `f[1]`, `f[0]`,
@@ -599,7 +655,7 @@ Use a local model with `Ninit=0` and a flat unpolarized band to add
 neutral impurity states. Declare zero fermionic impurities with
 `def1ch[0]`, `def2ch[0]`, or `def3ch[0]` for one, two, or three channels.
 Set `MAKESPINKET` and `MAKEORBKET` to exact integer or half-integer angular
-momenta between `0` and `2` for the local spin and orbital factors. QST
+momenta between `0` and `6` for the local spin and orbital factors. QST
 uses integer orbital momentum. For two impurity spins, use
 `MAKESPINKET = {spin1, spin2}` in a spin-projection or spin-independent
 symmetry. Both spins contribute to any conserved spin projection.

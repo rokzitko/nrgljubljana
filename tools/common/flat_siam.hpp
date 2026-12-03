@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <complex>
+#include <iterator>
 #include <numbers>
 #include <sstream>
 #include <stdexcept>
@@ -21,6 +22,7 @@
 namespace NRG::Tools::FlatSIAM {
 
 inline constexpr std::string_view template_marker = "# nrginit++ QS SIAM";
+inline constexpr std::string_view spin_template_marker = "# nrginit++ QS local spin model";
 inline constexpr std::string_view pairing_template_marker = "# nrginit++ SPSU2 phonon model";
 inline constexpr std::string_view template_onsite_marker = "# nrginit++ symbolic bath onsite";
 inline constexpr std::string_view hybridization_symbol = "hybridization";
@@ -173,15 +175,18 @@ inline void validate_scope(const ParameterSection &settings, const Params &param
   if (!prec.empty())
     require_setting(parse_parameter_int(prec, "prec") > 0, "prec", "omission or a positive legacy precision");
   for (const auto &[key, value] : settings)
-    if (key.starts_with("hook_") && !(params.floquet && key == "hook_basis")) require_setting(value.empty(), key, "omission");
+    if (key.starts_with("hook_") && key != "hook_basis") require_setting(value.empty(), key, "omission");
   require_setting(parse_parameter_double(setting(settings, "gap", "0"), "gap") == 0.0, "gap", "0");
   if (!std::isfinite(params.bandrescale.value()) || params.bandrescale <= 0.0)
     throw std::invalid_argument("param: bandrescale must be finite and positive");
 }
 
 inline void validate_template_scope(const ParameterSection &settings, const Params &params) {
+  require_setting(setting(settings, "hook_basis").empty(), "hook_basis", "direct seed generation");
   const auto options = setting(settings, "options");
   const bool paired = params.symtype.value() == "SPSU2";
+  const auto model = setting(settings, "model", "SIAM");
+  const bool local_qs = !paired && model.ends_with(".m");
   if (paired) {
     std::istringstream tokens(options);
     bool generate = false;
@@ -197,6 +202,13 @@ inline void validate_template_scope(const ParameterSection &settings, const Para
     }
     require_setting(options.empty() || (generate && cutoff), "SPSU2 templates", "GENERATE_TEMPLATE and one Nph option");
     require_setting(setting(settings, "model").ends_with(".m") && settings.contains("bcsgap"), "SPSU2 templates", "a local model and bcsgap");
+  } else if (local_qs) {
+    std::istringstream input(options);
+    std::vector<std::string> tokens(std::istream_iterator<std::string>{input}, {});
+    std::ranges::sort(tokens);
+    require_setting(tokens.empty() || tokens == std::vector<std::string>{"GENERATE_TEMPLATE", "GENERATE_TEMPLATE_ALL"},
+                    "options", "GENERATE_TEMPLATE GENERATE_TEMPLATE_ALL for a local QS model");
+    require_setting(params.symtype.value() == "QS", "local templates", "symtype=QS or SPSU2");
   } else {
     require_setting(options.empty() || options == "GENERATE_TEMPLATE", "options", "GENERATE_TEMPLATE alone");
     require_setting(setting(settings, "model", "SIAM") == "SIAM", "options=GENERATE_TEMPLATE", "model=SIAM");
@@ -206,11 +218,11 @@ inline void validate_template_scope(const ParameterSection &settings, const Para
   require_setting(variant.empty() || (!paired && variant == "EPS"), "options=GENERATE_TEMPLATE",
                   paired ? "an omitted variant" : "an omitted variant or variant=EPS");
   const auto band = setting(settings, "band", "flat");
-  require_setting(band == "flat" || (!paired && band == "manual"), "options=GENERATE_TEMPLATE",
-                  paired ? "band=flat" : "band=flat or band=manual");
+  require_setting(band == "flat" || (!paired && band == "manual") || (local_qs && band == "asymode"), "options=GENERATE_TEMPLATE",
+                  paired ? "band=flat" : "band=flat, band=manual, or band=asymode with a local QS model");
   const auto &tri = params.tri.value();
   require_setting(band == "manual" ? tri == "manual" : tri == "old" || tri == "rkpw",
-                  "options=GENERATE_TEMPLATE", "a flat band with tri=old or tri=rkpw, or band=manual with tri=manual");
+                  "options=GENERATE_TEMPLATE", "tri=old or tri=rkpw, or band=manual with tri=manual");
   require_setting(params.Ninit.value() == 0, "options=GENERATE_TEMPLATE", "Ninit=0");
   require_setting(!params.substeps && !params.rungs, "options=GENERATE_TEMPLATE", "substeps=false and rungs=false");
   require_setting(!params.adaptive_broadening || (!paired && band == "flat"), "adaptive_broadening=true", "a flat QS template");
@@ -250,6 +262,10 @@ inline double hybridization(const double gamma, const double bandrescale, const 
   return value;
 }
 
+inline double asymode_hybridization(const double weight) {
+  return std::sqrt(1.0 / std::numbers::pi_v<double>) * std::sqrt(weight);
+}
+
 inline double seed_scale(const Params &params) {
   const auto scale = params.data_has_rescaled_energies ? params.SCALE(static_cast<int>(params.Ninit.value())) : 1.0;
   if (!std::isfinite(scale) || scale <= 0.0) throw std::runtime_error("Invalid seed energy scale");
@@ -267,6 +283,11 @@ inline ParameterSection chain_parameters(const ParameterSection &settings, const
   return {{"band", "flat"}, {"Nmax", std::to_string(prefix ? params.Ninit.value() : nmax)}, {"mMAX", std::to_string(mmax)},
           {"Lambda", setting(settings, "Lambda", "2.0")}, {"z", setting(settings, "z", "1.0")},
           {"preccpp", setting(settings, "preccpp", "2000")}, {"tridiag_method", method}};
+}
+
+inline void copy_asymode_settings(const ParameterSection &settings, ParameterSection &parameters) {
+  for (const auto *key : {"dos", "solpath", "xmax", "bandrescale", "density_interpolation", "hardgap", "boundary"})
+    if (const auto found = settings.find(key); found != settings.end()) parameters.insert_or_assign(key, found->second);
 }
 
 template <typename S>

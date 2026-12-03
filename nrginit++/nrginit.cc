@@ -136,8 +136,7 @@ SeedChain prepare_chain(const ParameterSection &settings, const ParameterSection
   auto *star_out = deferred ? &star : nullptr;
 
   if (band == "asymode") {
-    for (const auto *key : {"dos", "solpath", "xmax", "bandrescale", "density_interpolation", "hardgap", "boundary"})
-      if (const auto found = settings.find(key); found != settings.end()) chain_parameters.insert(*found);
+    SIAM::copy_asymode_settings(settings, chain_parameters);
     for (const auto index : range1(channels)) {
       auto wilson = Chain::calculate_asymode_from_params(chain_parameters, staging, star_out, index);
       result.coefficients.push_back(finalize_channel(std::move(wilson.channels.at(0)), 1.0));

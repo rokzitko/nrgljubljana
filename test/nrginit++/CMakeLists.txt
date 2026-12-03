@@ -16,7 +16,10 @@ add_test(NAME nrginit_cpp_sneg_primitives COMMAND nrginit_sneg_primitives_test)
 add_test(NAME nrginit_cpp_custom_model
          COMMAND ${PERL_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/custom-model.pl $<TARGET_FILE:nrginit++>
                  ${PROJECT_SOURCE_DIR}/test/nrginit/nrginit0_minimal/param $<BOOL:${SYM_ALL}>)
-set_tests_properties(nrginit_cpp_wolfram nrginit_cpp_sneg_primitives nrginit_cpp_custom_model PROPERTIES
+add_test(NAME nrginit_cpp_legacy_sneg_hooks
+         COMMAND ${PERL_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/legacy-sneg-hooks.pl $<TARGET_FILE:nrginit++> $<TARGET_FILE:instantiate>
+                 ${PROJECT_SOURCE_DIR}/test/c++/test46_adapt $<BOOL:${SYM_ALL}> $<BOOL:${SYM_MORE}>)
+set_tests_properties(nrginit_cpp_wolfram nrginit_cpp_sneg_primitives nrginit_cpp_custom_model nrginit_cpp_legacy_sneg_hooks PROPERTIES
                      ENVIRONMENT "${TEST_BUILD_ENV}" LABELS nrginit-cpp)
 
 add_test(NAME nrginit_cpp_retired_settings

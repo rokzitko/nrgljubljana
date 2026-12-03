@@ -20,10 +20,13 @@ using Exact = boost::multiprecision::cpp_rational;
 using Complex = AbelianShell::cmpl;
 using Operator = AbelianShell::Operator;
 
+enum class LocalSpace { unspecified, spin, oscillator };
+
 struct TensorTerm {
   Operator fermions;
   // Independent local spin, orbital, or phonon factors. An empty matrix acts as identity.
   std::array<::Eigen::MatrixXcd, 2> local;
+  std::array<LocalSpace, 2> spaces{};
 };
 using TensorOperator = std::vector<TensorTerm>;
 
@@ -42,6 +45,11 @@ struct SpinState {
   bool operator==(const SpinState &) const = default;
 };
 
+struct FockState {
+  std::map<AbelianShell::State, Complex> amplitudes;
+  bool bra = false;
+};
+
 struct Symbol {
   std::string name;
   Location location;
@@ -53,7 +61,7 @@ struct DelayedRule;
 using DelayedRulePtr = std::shared_ptr<const DelayedRule>;
 struct PureFunction;
 using PureFunctionPtr = std::shared_ptr<const PureFunction>;
-using Value = std::variant<std::monostate, Exact, double, Complex, bool, std::string, Orbital, Operator, TensorOperator, SpinState,
+using Value = std::variant<std::monostate, Exact, double, Complex, bool, std::string, Orbital, Operator, TensorOperator, SpinState, FockState,
                            Symbol, CallPtr, DelayedRulePtr, PureFunctionPtr>;
 using Arguments = std::span<const Value>;
 
@@ -74,11 +82,14 @@ struct Call {
 class Evaluator {
  public:
   using Builtin = std::function<Value(const Location &, Arguments)>;
+  using FermionArguments = std::function<std::optional<std::vector<Value>>(const AbelianShell::Fermion &, std::string_view, std::size_t)>;
   enum class BuiltinArguments { concrete, symbolic };
 
   Evaluator();
   void bind(std::string name, Value value);
   void add_builtin(std::string name, Builtin builtin, BuiltinArguments arguments = BuiltinArguments::concrete);
+  void remove_builtin(std::string_view name);
+  void set_fermion_arguments(FermionArguments describe);
   [[nodiscard]] bool has_value(std::string_view name) const;
   [[nodiscard]] std::optional<Value> lookup(std::string_view name);
   Value evaluate(const Expression &expression);
@@ -115,6 +126,7 @@ class Evaluator {
   std::map<std::string, SymbolBinding, std::less<>> values;
   std::map<std::string, BuiltinDefinition, std::less<>> builtins;
   std::map<std::string, std::vector<std::shared_ptr<const Definition>>, std::less<>> definitions;
+  FermionArguments fermion_arguments;
   std::size_t module_serial = 0;
 
   std::vector<Pattern> parse_patterns(std::span<const Expression> signature, const Bindings &locals, std::size_t depth);
@@ -127,6 +139,7 @@ class Evaluator {
                 const Bindings &locals, std::size_t depth);
   Value apply(std::string_view name, const Location &location, std::vector<Value> arguments, std::size_t depth);
   Value replace(const Value &value, Arguments rules, std::size_t depth);
+  Value derivative(const Value &value, std::string_view variable, const Location &location, std::size_t depth);
 };
 
 } // namespace NRG::Initializer::Wolfram

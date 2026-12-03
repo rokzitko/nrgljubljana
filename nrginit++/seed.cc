@@ -123,6 +123,7 @@ struct TensorSeed {
   Matrix highest_weights; // Empty when the full product basis represents the sectors directly.
   std::vector<Sector> sectors;
   std::array<Index, 2> oscillator_dimensions{};
+  std::vector<bool> retained{};
 
   Index local_dimension(const std::size_t factor) const {
     return oscillator_dimensions[factor] ? oscillator_dimensions[factor] : two_j[factor] + 1;
@@ -135,6 +136,7 @@ template <typename Bath> inline constexpr bool is_tensor_seed<TensorSeed<Bath>> 
 
 TensorSeed<SU2Shell::Shell> couple_spin_kets(const SU2Shell::Shell &bath, const SeedLayout &layout, const std::string_view symtype) {
   TensorSeed<SU2Shell::Shell> seed{bath, {layout.local_spin[0].value_or(0), layout.local_spin[1].value_or(0)}, {}, {}};
+  if (layout.phonon_tensor) seed.oscillator_dimensions[1] = *layout.phonon_cutoffs[0] + 1;
   const auto [spin, orbital] = seed.two_j;
   const bool couple_orbital = symtype == "QST";
   const auto size = static_cast<Index>(bath.size()) * seed.local_size();
@@ -144,18 +146,19 @@ TensorSeed<SU2Shell::Shell> couple_spin_kets(const SU2Shell::Shell &bath, const 
     const auto [bath_spin, bath_orbital, unused] = multiplet.twoj;
     for (const auto s : range0(std::min(spin, bath_spin) + 1)) {
       const auto total_spin = std::abs(spin - bath_spin) + 2 * s;
-      const auto orbitals = couple_orbital ? std::min(orbital, bath_orbital) + 1 : orbital + 1;
+      const auto orbitals = couple_orbital ? std::min(orbital, bath_orbital) + 1 : seed.local_dimension(1);
       for (const auto t : range0(orbitals)) {
         const auto total_orbital = std::abs(orbital - bath_orbital) + 2 * t;
         auto &state = states.emplace_back(::Eigen::VectorXd::Zero(size));
         for (const auto &projection : multiplet.m) {
           const auto ms = total_spin - projection[0];
-          const auto mt = couple_orbital ? total_orbital - projection[1] : orbital - 2 * t;
-          if (std::abs(ms) > spin || std::abs(mt) > orbital) continue;
+          const auto mt = total_orbital - projection[1];
+          if (std::abs(ms) > spin || (couple_orbital && std::abs(mt) > orbital)) continue;
           const auto spin_cg = SU2Shell::clebsch_gordan(bath_spin, projection[0], spin, ms, total_spin, total_spin);
           const auto orbital_cg = couple_orbital
               ? SU2Shell::clebsch_gordan(bath_orbital, projection[1], orbital, mt, total_orbital, total_orbital) : 1.0;
-          const auto row = multiplet.index(projection) * seed.local_size() + (spin - ms) / 2 * (orbital + 1) + (orbital - mt) / 2;
+          const auto local_index = couple_orbital ? (orbital - mt) / 2 : t;
+          const auto row = multiplet.index(projection) * seed.local_size() + (spin - ms) / 2 * seed.local_dimension(1) + local_index;
           state[row] = spin_cg * orbital_cg;
         }
         auto twoj = multiplet.twoj;
@@ -176,7 +179,7 @@ template <scalar S, typename Bath>
 Subspaces<S> make_subspaces(const TensorSeed<Bath> &seed, const std::string_view, const SeedLayout &) {
   Subspaces<S> subspaces;
   for (const auto i : range0(seed.sectors.size()))
-    subspaces[seed.sectors[i]].basis_states.push_back(static_cast<Index>(i));
+    if (seed.retained.empty() || seed.retained[i]) subspaces[seed.sectors[i]].basis_states.push_back(static_cast<Index>(i));
   return subspaces;
 }
 
@@ -309,9 +312,12 @@ Subspaces<S> make_subspaces(const AbelianShell::Shell &shell, const std::string_
 template <typename Bath>
 TensorSeed<Bath> product_tensor_kets(const Bath &bath, const SeedLayout &layout, const std::string_view symtype) {
   TensorSeed<Bath> seed{bath, {layout.local_spin[0].value_or(0), layout.local_spin[1].value_or(0)}, {}, {}};
-  if (layout.has_phonons())
+  if (layout.phonon_tensor)
+    seed.oscillator_dimensions[1] = *layout.phonon_cutoffs[0] + 1;
+  else if (layout.has_phonons())
     for (const auto i : range0(layout.phonon_cutoffs.size())) seed.oscillator_dimensions[i] = layout.phonon_cutoffs[i].value_or(0) + 1;
   if (layout.floquet_cutoff) seed.oscillator_dimensions[1] = 2 * *layout.floquet_cutoff + 1;
+  if (layout.charge_cutoff) seed.oscillator_dimensions[0] = 2 * *layout.charge_cutoff + 1;
   const auto local_size = seed.local_size();
   constexpr bool reduced_bath = std::is_same_v<Bath, SU2Shell::Shell>;
   if constexpr (reduced_bath)
@@ -320,11 +326,11 @@ TensorSeed<Bath> product_tensor_kets(const Bath &bath, const SeedLayout &layout,
     for (const auto local : range0(local_size)) {
       if constexpr (reduced_bath)
         seed.highest_weights(bath_index * local_size + local, seed.sectors.size()) = 1;
-      if (layout.has_neutral_factors()) {
+      if (!layout.has_spin_kets() || layout.spectator_spin) {
         seed.sectors.push_back(sector);
         continue;
       }
-      const auto spin_index = static_cast<int>(local) / (seed.two_j[1] + 1);
+      const auto spin_index = static_cast<int>(local / seed.local_dimension(1));
       auto two_m = seed.two_j[0] - 2 * spin_index;
       if (layout.second_spin_ket) {
         const auto second_index = static_cast<int>(local) % (seed.two_j[1] + 1);
@@ -412,6 +418,9 @@ Matrix_traits<Complex> in_uncoupled_basis(const WL::TensorOperator &op, const Te
     auto factors = term.local;
     for (const auto i : range0(factors.size())) {
       const auto dimension = seed.local_dimension(i);
+      if (term.spaces[i] != WL::LocalSpace::unspecified &&
+          (term.spaces[i] == WL::LocalSpace::oscillator) != (seed.oscillator_dimensions[i] != 0))
+        throw std::invalid_argument("Local operator acts on the wrong tensor coordinate");
       if (factors[i].size() == 0) factors[i] = ::Eigen::MatrixXcd::Identity(dimension, dimension);
       if (factors[i].rows() != dimension || factors[i].cols() != dimension)
         throw std::invalid_argument("Local tensor operator dimensions do not match the seed basis");
@@ -420,6 +429,52 @@ Matrix_traits<Complex> in_uncoupled_basis(const WL::TensorOperator &op, const Te
     result += ::Eigen::kroneckerProduct(in_basis<Complex>(term.fermions, seed.bath, layout), local);
   }
   return result;
+}
+
+template <typename Bath>
+void select_matching_parity(TensorSeed<Bath> &seed, const std::string_view symtype, const SeedLayout &layout) {
+  const auto orbital = *layout.parity_matched_orbital;
+  using namespace AbelianShell;
+  const auto odd = number(orbital) + (-2.0) * product(number(orbital, Spin::up), number(orbital, Spin::down));
+  const auto even = unity() + (-1.0) * odd;
+  ::Eigen::Matrix2cd p_even, p_odd;
+  p_even << 1, 0, 0, 0;
+  p_odd << 0, 0, 0, 1;
+  const Matrix raw = in_uncoupled_basis(
+      WL::TensorOperator{{even, {::Eigen::MatrixXcd{}, p_even}}, {odd, {::Eigen::MatrixXcd{}, p_odd}}}, seed, layout).real();
+  const auto projector = project_highest_weights<double>(raw, seed);
+  const auto retain = [&](const Index i, const double eigenvalue) {
+    if (std::abs(eigenvalue) > symmetry_tolerance && std::abs(eigenvalue - 1.0) > symmetry_tolerance)
+      throw std::invalid_argument("Parity matching does not define a projector within the seed sectors");
+    seed.retained[i] = eigenvalue > 0.5;
+  };
+  if (projector.isDiagonal(symmetry_tolerance)) {
+    seed.retained.resize(seed.sectors.size());
+    for (const auto i : range0(projector.rows())) retain(i, projector(i, i));
+    return;
+  }
+  for (const auto i : range0(projector.rows()))
+    for (const auto j : range0(i))
+      if (seed.sectors[i] != seed.sectors[j] && std::abs(projector(i, j)) > symmetry_tolerance)
+        throw std::invalid_argument("Parity matching mixes distinct seed sectors");
+  if (seed.highest_weights.size() == 0) seed.highest_weights = Matrix::Identity(raw.rows(), raw.cols());
+  // Keep the entire adapted basis so Hamiltonian validation can check transitions out of the selected space.
+  auto selected = seed.highest_weights;
+  const auto subspaces = make_subspaces<double>(seed, symtype, layout);
+  seed.retained.resize(seed.sectors.size());
+  for (const auto &[sector, space] : subspaces) {
+    const auto &indices = space.basis_states;
+    auto block = project(projector, space, space);
+    const auto diagonalized = diagonalise_dsyev(block);
+    for (const auto i : range0(indices.size())) {
+      const auto col = indices[i];
+      retain(col, diagonalized.val[i]);
+      selected.col(col).setZero();
+      for (const auto j : range0(indices.size()))
+        selected.col(col) += diagonalized.vec(i, j) * seed.highest_weights.col(indices[j]);
+    }
+  }
+  seed.highest_weights = std::move(selected);
 }
 
 template <scalar S>
@@ -557,7 +612,7 @@ Matrix_traits<S> represent_tensor_hamiltonian(const WL::Value &value, const Tens
     };
     for (const auto g : range0(spec.groups.size())) {
       const auto &group = spec.groups[g];
-      if (layout.has_spin_kets() && spin_ket_total_spin(symtype)) {
+      if (layout.has_spin_kets() && spin_ket_total_spin(symtype) && !layout.spectator_spin) {
         WL::TensorTerm local{AbelianShell::unity(), {}};
         local.local[g] = spin_matrix(seed.two_j[g], SpinComponent::z);
         check({{group.z, {}}, local});
@@ -577,7 +632,10 @@ Matrix_traits<S> represent_tensor_hamiltonian(const WL::Value &value, const Tens
       for (const auto j : range0(i)) {
         const auto &bra = seed.sectors[i];
         const auto &ket = seed.sectors[j];
-        if (bra == ket || std::abs(projected(i, j) / magnitude) <= symmetry_tolerance) continue;
+        if (std::abs(projected(i, j) / magnitude) <= symmetry_tolerance) continue;
+        if (!seed.retained.empty() && seed.retained[i] != seed.retained[j])
+          throw std::invalid_argument("H changes the matched local parity");
+        if (bra == ket) continue;
         const auto last = bra.size() - 1;
         if (symtype.ends_with("LR") && bra.getqn(last) != ket.getqn(last))
           throw std::invalid_argument("H does not conserve mirror parity for symtype=" + std::string(symtype));
@@ -843,18 +901,34 @@ void write_fermion(std::ostream &out, const Shell &shell, const Subspaces<S> &su
     return;
   }
   const auto ops = fermion_components(layout, symtype, orbital);
+  const auto emit = [&](const std::size_t block, const std::span<const AbelianShell::Operator> components) {
+    const auto name = header + std::to_string(block);
+    if constexpr (is_tensor_seed<Shell>) {
+      if (layout.parity_matched_orbital == orbital) {
+        ::Eigen::Matrix2cd flip;
+        flip << 0, 1, 1, 0;
+        std::vector<Matrix_traits<S>> represented;
+        for (const auto &op : components)
+          represented.push_back(project_tensor_operator<S>(
+              in_uncoupled_basis({{op, {::Eigen::MatrixXcd{}, flip}}}, shell, layout), shell, name));
+        write_tensor<Shell, S>(out, name, TensorRank::doublet, represented, subspaces, symtype, diagonalized, nullptr, {});
+        return;
+      }
+    }
+    write_operator(out, name, TensorRank::doublet, components, shell, subspaces, symtype, layout, diagonalized);
+  };
   const auto blocks = perchannel(symtype);
   if (blocks == 1) {
-    write_operator(out, header + "0", TensorRank::doublet, ops, shell, subspaces, symtype, layout, diagonalized);
+    emit(0, ops);
   } else if (Tools::FlatSIAM::has_isospin(symtype)) {
     for (const auto i : range0(blocks)) {
       const std::array components{ops[i], ops[i + blocks]};
-      write_operator(out, header + std::to_string(i), TensorRank::doublet, components, shell, subspaces, symtype, layout, diagonalized);
+      emit(i, components);
     }
   } else {
     const std::span components(ops);
     for (const auto i : range0(blocks))
-      write_operator(out, header + std::to_string(i), TensorRank::doublet, components.subspan(i, 1), shell, subspaces, symtype, layout, diagonalized);
+      emit(i, components.subspan(i, 1));
   }
 }
 
@@ -1055,8 +1129,9 @@ void write_seed_impl(std::ostream &out, const WL::Value &hamiltonian, const doub
     const auto spec = seed_spec(layout, symtype);
     const SU2Shell::Shell shell(layout.orbital_count(), spec);
     if (layout.has_spin_kets() || layout.has_neutral_factors()) {
-      const auto seed = layout.has_spin_kets() && spin_ket_total_spin(symtype)
+      auto seed = layout.has_spin_kets() && spin_ket_total_spin(symtype) && !layout.spectator_spin
           ? couple_spin_kets(shell, layout, symtype) : product_tensor_kets(shell, layout, symtype);
+      if (layout.parity_matched_orbital) select_matching_parity(seed, symtype, layout);
       write(seed, [&](const WL::Value &op) { return represent_tensor_hamiltonian<S>(op, seed, spec, symtype, layout); });
       return;
     }
@@ -1066,7 +1141,8 @@ void write_seed_impl(std::ostream &out, const WL::Value &hamiltonian, const doub
     const auto kind = AbelianShell::kind_from_name(symtype == "SL3" ? "SL" : std::string(symtype));
     const AbelianShell::Shell shell(kind, layout.orbital_count());
     if (layout.has_spin_kets() || layout.has_neutral_factors()) {
-      const auto seed = product_tensor_kets(shell, layout, symtype);
+      auto seed = product_tensor_kets(shell, layout, symtype);
+      if (layout.parity_matched_orbital) select_matching_parity(seed, symtype, layout);
       write(seed, [&](const WL::Value &op) { return represent_tensor_hamiltonian<S>(op, seed, {}, symtype, layout); });
       return;
     }
@@ -1094,11 +1170,11 @@ void write_derivative_stars(std::ostream &out, const ZStencil &stencil,
 
 std::vector<std::string> write_template(const fs::path &directory, const WL::Value &hamiltonian, const double scale, const unsigned nmax,
                                         const std::string_view symtype, const SeedLayout &layout, const std::vector<Observable> &observables) {
-  if (layout.channels != 1 || layout.impurities != 1 || layout.ninit != 0 || layout.has_spin_kets())
+  if (layout.channels != 1 || layout.impurities != 1 || layout.ninit != 0)
     throw std::invalid_argument("Templates require a single channel and impurity with a site-zero fermionic cluster");
   const auto spec = seed_spec(layout, symtype);
   const SU2Shell::Shell shell(layout.orbital_count(), spec);
-  const auto seed = product_tensor_kets(shell, layout, symtype);
+  const auto seed = layout.has_spin_kets() ? couple_spin_kets(shell, layout, symtype) : product_tensor_kets(shell, layout, symtype);
   const auto subspaces = make_subspaces<double>(seed, symtype, layout);
   std::map<std::string, WL::TensorOperator> operators;
   collect_template_operators(hamiltonian, {}, operators);
@@ -1108,7 +1184,8 @@ std::vector<std::string> write_template(const fs::path &directory, const WL::Val
 
   const std::string main_file = "data.in";
   auto out = open_template_output(directory / main_file);
-  const auto marker = symtype == "SPSU2" ? Tools::FlatSIAM::pairing_template_marker : Tools::FlatSIAM::template_marker;
+  const auto marker = symtype == "SPSU2" ? Tools::FlatSIAM::pairing_template_marker
+      : layout.has_spin_kets() ? Tools::FlatSIAM::spin_template_marker : Tools::FlatSIAM::template_marker;
   out << marker << '\n' << Tools::FlatSIAM::template_onsite_marker << "\n# Input file for NRG Ljubljana\n# symtype " << symtype << "\n#!9\n"
       << "1 " << nmax << ' ' << subspaces.size() << "\n# SCALE " << scale << '\n';
   std::vector<std::string> files;
