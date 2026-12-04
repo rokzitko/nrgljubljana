@@ -42,7 +42,11 @@ TEST(NrginitWolfram, ComplexArithmetic) {
   WL::Evaluator evaluator;
   const auto calculate = [&](const std::string &text) { return evaluator.evaluate(WL::parse("test.m", text)); };
   EXPECT_EQ(WL::complex(calculate("Conjugate[Complex[2, 3]] + I"), {}), WL::Complex(2.0, -2.0));
+  EXPECT_DOUBLE_EQ(WL::real(calculate("I^0"), {}), 1.0);
   EXPECT_DOUBLE_EQ(WL::real(calculate("I^2"), {}), -1.0);
+  EXPECT_DOUBLE_EQ(WL::real(calculate("I^-2"), {}), -1.0);
+  EXPECT_EQ(WL::complex(calculate("(1+I)^2"), {}), WL::Complex(0.0, 2.0));
+  EXPECT_EQ(WL::complex(calculate("(1+I)^-1"), {}), WL::Complex(0.5, -0.5));
   EXPECT_DOUBLE_EQ(WL::real(calculate("Conjugate[1+2 I] (1+2 I)"), {}), 5.0);
   const auto phase = WL::complex(calculate("Exp[I Pi/2]"), {});
   EXPECT_NEAR(phase.real(), 0.0, 1e-14);

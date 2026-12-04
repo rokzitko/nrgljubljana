@@ -124,25 +124,31 @@ Value arithmetic(const Arithmetic operation, const Value &left, const Value &rig
   location.fail("Times requires scalar factors and at most one operator; use nc for an ordered operator product");
 }
 
+template <typename T>
+T integer_power(T factor, unsigned count) {
+  T result = 1;
+  for (; count > 0; count >>= 1) {
+    if (count & 1U) result *= factor;
+    if (count > 1) factor *= factor;
+  }
+  return result;
+}
+
 Value power(const Value &base, const Value &exponent, const Location &location) {
-  if (const auto *exact = std::get_if<Exact>(&base); exact && integer(exponent)) {
+  if (integer(exponent)) {
     auto exp = numerator(std::get<Exact>(exponent));
     const bool reciprocal = exp < 0;
     if (reciprocal) exp = -exp;
-    if (exp > std::numeric_limits<unsigned>::max()) location.fail("Integer exponent out of range");
-    if (*exact == 0 && reciprocal) location.fail("Division by zero");
-    Exact factor = reciprocal ? Exact(1 / *exact) : *exact;
-    Exact result = 1;
-    for (auto count = exp.convert_to<unsigned>(); count > 0; count >>= 1) {
-      if (count & 1U) result *= factor;
-      if (count > 1) factor *= factor;
+    if (const auto *exact = std::get_if<Exact>(&base)) {
+      if (exp > std::numeric_limits<unsigned>::max()) location.fail("Integer exponent out of range");
+      if (*exact == 0 && reciprocal) location.fail("Division by zero");
+      return integer_power(reciprocal ? Exact(1 / *exact) : *exact, exp.convert_to<unsigned>());
     }
-    return result;
-  }
-  if (std::holds_alternative<Complex>(base) && integer(exponent)) {
-    const auto exp = numerator(std::get<Exact>(exponent));
-    const auto bound = std::numeric_limits<int>::max();
-    if (exp >= -bound && exp <= bound) return machine_number(std::pow(complex(base, location), exp.convert_to<int>()), location);
+    if (std::holds_alternative<Complex>(base) && exp <= std::numeric_limits<int>::max()) {
+      // libc++ can evaluate pow(complex, int) via log/exp, leaving I^2 with a nonzero imaginary part.
+      const auto z = complex(base, location);
+      return machine_number(integer_power(reciprocal ? 1.0 / z : z, exp.convert_to<unsigned>()), location);
+    }
   }
   if (std::holds_alternative<Complex>(base) || std::holds_alternative<Complex>(exponent))
     return machine_number(std::pow(complex(base, location), complex(exponent, location)), location);
