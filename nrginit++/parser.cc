@@ -128,7 +128,8 @@ struct Slot {
 struct Compound;
 
 struct Arguments {
-  static constexpr auto rule = dsl::square_bracketed.opt_list(dsl::recurse<Compound>, dsl::sep(dsl::comma));
+  static constexpr auto brackets = dsl::brackets(dsl::not_followed_by(LEXY_LIT("["), LEXY_LIT("[")), LEXY_LIT("]"));
+  static constexpr auto rule = brackets.opt_list(dsl::recurse<Compound>, dsl::sep(dsl::comma));
   static constexpr auto value = lexy::as_list<Expressions>;
 };
 
@@ -151,12 +152,37 @@ Expression application(Expression head, Expressions arguments) {
   return {Kind::call, location, {}, std::move(arguments)};
 }
 
-struct Application {
+struct FunctionApplication {
   static constexpr auto rule = (dsl::p<Number> | dsl::p<String> | dsl::p<SymbolOrPattern> | dsl::p<Slot> | dsl::p<List> |
                                 dsl::parenthesized(dsl::recurse<Compound>)) + dsl::opt(dsl::p<Arguments>);
   static constexpr auto value = lexy::callback<Expression>(
     [](Expression head, lexy::nullopt) { return head; },
     application);
+};
+
+struct PartIndices {
+  static constexpr auto brackets = dsl::brackets(LEXY_LIT("[["), LEXY_LIT("]]"));
+  static constexpr auto rule = brackets.list(dsl::recurse<Compound>, dsl::sep(dsl::comma));
+  static constexpr auto value = lexy::as_list<Expressions>;
+};
+
+struct Parts {
+  static constexpr auto rule = dsl::list(dsl::p<PartIndices>);
+  static constexpr auto value = lexy::as_list<std::vector<Expressions>>;
+};
+
+struct Application {
+  static constexpr auto rule = dsl::p<FunctionApplication> + dsl::opt(dsl::p<Parts>);
+  static constexpr auto value = lexy::callback<Expression>(
+    [](Expression term, lexy::nullopt) { return term; },
+    [](Expression term, std::vector<Expressions> parts) {
+      const auto location = term.location;
+      for (auto &indices : parts) {
+        indices.insert(indices.begin(), std::move(term));
+        term = call("Part", location, std::move(indices));
+      }
+      return term;
+    });
 };
 
 struct PrefixApplication : lexy::expression_production {

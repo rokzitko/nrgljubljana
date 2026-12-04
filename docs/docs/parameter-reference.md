@@ -121,6 +121,10 @@ The [native `nrginit++` workflow](nrginit-workflow.md#native-qs-anderson-initial
 accepts finite numeric literals for `U`, `Gamma`, and `delta` and uses the
 same `[extra]` precedence and defaults. Local models also accept numeric
 expressions prefixed with `!` in `[extra]`, such as `phi=!Pi/4`.
+See [models and local operators](nrginit-workflow.md#models-and-local-operators)
+for the model language, including matrix hopping, pairing, list indexing,
+and `Simplify` for scalar coefficients and fermion operators.
+
 Direct generation supports
 `symtype=QS` or `QSZ` with a flat band or a tabulated
 `asymode` band. QSZ also supports

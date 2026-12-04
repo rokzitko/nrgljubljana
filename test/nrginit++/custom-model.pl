@@ -69,6 +69,15 @@ write_text('custom.m', "def1ch[1];\nH = H0 + H1 + Hc;\n");
 is(run_init(), 0, 'equivalent local model succeeds') or die read_text('init.log');
 is(read_text('data'), $builtin, 'built-in and local model use the same path');
 
+write_text('param', "$params\n[extra]\nweight=!1/3\n");
+write_text('custom.m', <<'MODEL');
+def1ch[1];
+anti = antikomutator[f[AN,0,UP], d[CR,UP]];
+H = H0 + H1 + Hc + Simplify[I weight anti];
+MODEL
+is(run_init(), 0, 'Simplify cancels imaginary terms after parameter replacement') or die read_text('init.log');
+is(read_text('data'), $builtin, 'the simplified real seed agrees with the original seed');
+
 write_text('param', "$params\n[extra]\nLevelShift=2\n");
 write_text('custom.m', <<'MODEL');
 def1ch[1];

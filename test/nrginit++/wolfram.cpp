@@ -64,6 +64,18 @@ TEST(NrginitWolfram, SineAndCosine) {
   EXPECT_THROW(calculate("Cos[1, 2]"), std::runtime_error);
 }
 
+TEST(NrginitWolfram, SimplifyCollectsScalarTermsAndMatchesTrigSquares) {
+  WL::Evaluator evaluator;
+  const auto calculate = [&](const std::string &text) { return evaluator.evaluate(WL::parse("test.m", text)); };
+  EXPECT_EQ(std::get<WL::Exact>(calculate("Simplify[x + x - 2 x]")), 0);
+  EXPECT_TRUE(std::get<bool>(calculate("Simplify[x y + y x - (2/3) y x] === (4/3) x y")));
+  EXPECT_EQ(std::get<WL::Exact>(calculate("Simplify[Sin[phi]^2 + Cos[phi]^2]")), 1);
+  EXPECT_TRUE(std::get<bool>(calculate("Simplify[3 Cos[phi]^2 + 3 Sin[phi]^2 + beta - 3] === beta")));
+  EXPECT_EQ(std::get<WL::Exact>(calculate("Simplify[{x - x, (x - x + 2)^3}][[2]]")), 8);
+  EXPECT_DOUBLE_EQ(std::get<double>(calculate("Simplify[1. x] /. x -> 2")), 2.0);
+  EXPECT_DOUBLE_EQ(std::get<double>(calculate("Simplify[1.*^-14]")), 1e-14);
+}
+
 TEST(NrginitWolfram, ChopRemovesSmallApproximateComponents) {
   WL::Evaluator evaluator;
   const auto calculate = [&](const std::string &text) { return evaluator.evaluate(WL::parse("test.m", text)); };
@@ -346,6 +358,19 @@ TEST(NrginitWolfram, PostfixApplicationAndBooleanNegationRespectPrecedence) {
     If[!value == 9 && !!True, value, 0]
   )"));
   EXPECT_EQ(std::get<WL::Exact>(result), 10);
+}
+
+TEST(NrginitWolfram, SelectsNestedListParts) {
+  WL::Evaluator evaluator;
+  const auto calculate = [&](const std::string &text) { return evaluator.evaluate(WL::parse("parts.m", text)); };
+  EXPECT_EQ(std::get<WL::Exact>(calculate("Table[{i, i^2}, {i, 3}][[-1, 2]]")), 9);
+  EXPECT_EQ(std::get<WL::Exact>(calculate("{{1,2},{3,4}}[[1]][[2]]")), 2);
+  EXPECT_EQ(std::get<WL::Exact>(calculate("Length[{{1,2}}[[1]]]")), 2);
+  EXPECT_EQ(std::get<WL::Exact>(calculate("Length[{a, b}]")), 2);
+  EXPECT_EQ(std::get<WL::Symbol>(calculate("{a, b}[[2]]")).name, "b");
+  EXPECT_EQ(std::get<WL::Exact>(calculate("{a, 2}[[i]] /. i -> 2")), 2);
+  EXPECT_THROW(calculate("{1}[[0]]"), std::runtime_error);
+  EXPECT_THROW(calculate("{1}[[2]]"), std::runtime_error);
 }
 
 TEST(NrginitWolfram, ReportsSourceLocation) {

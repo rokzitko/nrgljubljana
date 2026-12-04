@@ -555,16 +555,54 @@ WL::Value vector_matrix_vector(ModelOrbitals &orbitals, const WL::Location &loca
   const auto is_spin_state = [](const auto &entry) { return std::holds_alternative<WL::SpinState>(entry); };
   if (std::ranges::any_of(left, is_spin_state) || std::ranges::any_of(right, is_spin_state))
     return spin_vector_matrix_vector(orbitals, location, left, matrix, right);
+  const auto is_tensor = [](const auto &entry) { return std::holds_alternative<WL::TensorOperator>(entry); };
+  const bool tensor = std::ranges::any_of(left, is_tensor) || std::ranges::any_of(right, is_tensor);
+  WL::TensorOperator tensor_result;
   Operator result;
   for (const auto i : range0(left.size())) {
     const auto row = list_arguments(matrix[i], location);
     for (const auto j : range0(right.size())) {
       const auto coefficient = WL::complex(row[j], location);
-      if (coefficient != cmpl{})
+      if (coefficient == cmpl{}) continue;
+      if (tensor) {
+        auto terms = WL::tensor_product(WL::as_tensor_operator(left[i], location), WL::as_tensor_operator(right[j], location), location);
+        for (auto &term : terms) term.fermions = coefficient * std::move(term.fermions);
+        std::ranges::move(terms, std::back_inserter(tensor_result));
+      } else {
         result = std::move(result) + coefficient * product(WL::as_operator(left[i], location), WL::as_operator(right[j], location));
+      }
     }
   }
+  if (tensor) return tensor_result;
   return result;
+}
+
+WL::Value sparse_spin_matrix(const WL::Location &location, const WL::Arguments args) {
+  if (args.size() < 2 || args.size() > 3) location.fail("SparseArray expects rules, dimensions {2,2} and an optional default value");
+  const auto dimensions = list_arguments(args[1], location);
+  if (dimensions.size() != 2) location.fail("Expected SparseArray dimensions {2,2}");
+  for (const auto &dimension : dimensions)
+    static_cast<void>(checked_index(dimension, 2, 2, location, "Expected SparseArray dimensions {2,2}"));
+  const auto background = args.size() == 3 ? args[2] : WL::Value(WL::Exact(0));
+  static_cast<void>(WL::complex(background, location));
+  std::array<std::vector<WL::Value>, 2> rows{std::vector<WL::Value>(2, background), std::vector<WL::Value>(2, background)};
+  std::array<std::array<bool, 2>, 2> assigned{};
+  const auto *list = std::get_if<WL::CallPtr>(&args[0]);
+  const auto rules = list && (*list)->head == "List" ? WL::Arguments((*list)->arguments) : args.first(1);
+  for (const auto &value : rules) {
+    const auto *rule = std::get_if<WL::CallPtr>(&value);
+    if (!rule || (*rule)->head != "Rule" || (*rule)->arguments.size() != 2) location.fail("Expected a SparseArray entry {row, column} -> value");
+    const auto indices = list_arguments((*rule)->arguments[0], location);
+    if (indices.size() != 2) location.fail("Expected a SparseArray entry {row, column} -> value");
+    const auto row = checked_index(indices[0], 1, 2, location, "SparseArray row must be 1 or 2") - 1;
+    const auto col = checked_index(indices[1], 1, 2, location, "SparseArray column must be 1 or 2") - 1;
+    const auto &entry = (*rule)->arguments[1];
+    static_cast<void>(WL::complex(entry, location));
+    if (!assigned[row][col]) rows[row][col] = entry;
+    assigned[row][col] = true;
+  }
+  return WL::make_call("List", location, {WL::make_call("List", location, std::move(rows[0])),
+                                          WL::make_call("List", location, std::move(rows[1]))});
 }
 
 int default_isospin_index(const SeedLayout &layout, const std::size_t site, const std::string_view symtype) {
@@ -767,6 +805,9 @@ WL::Evaluator make_model_evaluator(ModelOrbitals &orbitals, const std::string_vi
   evaluator.bind("DO", WL::Exact(0));
   evaluator.bind("CR", WL::Exact(0));
   evaluator.bind("AN", WL::Exact(1));
+  for (const auto *name : {"number", "hop", "anhop", "genanhop", "anomaloushop", "vev", "normalorder",
+                           "spinxyz", "spinall", "spinss", "isospinxyz", "isospin"})
+    evaluator.set_listable(name);
   evaluator.add_builtin("declareModelOrbitals", [&orbitals, spinless, orbital_labels, angular_momentum](
                                                      const WL::Location &location, const WL::Arguments args) -> WL::Value {
     orbitals.declare(args, location, spinless);
@@ -864,13 +905,11 @@ WL::Evaluator make_model_evaluator(ModelOrbitals &orbitals, const std::string_vi
     const auto site = orbital(args[0], location);
     return product(number(site, Spin::up), number(site, Spin::down));
   });
-  evaluator.add_builtin("hop", [](const WL::Location &location, const WL::Arguments args) -> WL::Value {
-    if (args.size() != 2 && args.size() != 3) location.fail("hop expects two orbitals and optionally UP or DO");
-    const auto left = orbital(args[0], location);
-    const auto right = orbital(args[1], location);
-    if (args.size() == 2) return hop(left, right);
-    return hop(left, right, spin_argument(args[2], location));
-  });
+  evaluator.add_builtin("orbitalQ", [](const WL::Location &location, const WL::Arguments args) -> WL::Value {
+    if (args.size() != 1) location.fail("orbitalQ expects one value");
+    if (const auto *name = std::get_if<WL::Symbol>(&args[0])) return name->name == "d" || name->name == "a" || name->name == "b";
+    return std::holds_alternative<WL::Orbital>(args[0]) || std::holds_alternative<WL::PureFunctionPtr>(args[0]);
+  }, WL::Evaluator::BuiltinArguments::symbolic);
   evaluator.add_builtin("nc", [](const WL::Location &location, const WL::Arguments args) -> WL::Value {
     if (args.size() == 2) {
       const auto *left = std::get_if<WL::FockState>(&args[0]);
@@ -920,6 +959,18 @@ WL::Evaluator make_model_evaluator(ModelOrbitals &orbitals, const std::string_vi
     if (!args.empty()) location.fail("vacuum expects no arguments");
     return WL::FockState{{{0, 1.0}}};
   });
+  evaluator.add_builtin("vev", [](const WL::Location &location, const WL::Arguments args) -> WL::Value {
+    if (args.size() != 1) location.fail("vev expects one fermion operator or scalar");
+    if (const auto *op = std::get_if<Operator>(&args[0])) {
+      for (const auto &term : *op)
+        if (std::ranges::any_of(term.ops, [](const auto &factor) { return factor.mode >= std::numeric_limits<State>::digits; }))
+          location.fail("Fock state mode index is out of range");
+      return WL::machine_number(matrix_element(State{}, *op, State{}), location);
+    }
+    if (std::holds_alternative<WL::Exact>(args[0]) || std::holds_alternative<double>(args[0]) ||
+        std::holds_alternative<WL::Complex>(args[0])) return args[0];
+    location.fail("vev expects a fermion operator or scalar in the empty Fock vacuum");
+  });
   evaluator.add_builtin("ap", [](const WL::Location &location, const WL::Arguments args) -> WL::Value {
     const auto *state = args.size() == 2 ? std::get_if<WL::FockState>(&args[1]) : nullptr;
     if (!state || state->bra) location.fail("ap expects a fermion operator and a Fock ket");
@@ -965,19 +1016,19 @@ WL::Evaluator make_model_evaluator(ModelOrbitals &orbitals, const std::string_vi
     if (args.size() != 1) location.fail("defaultIsospinIndex expects an orbital");
     return WL::Exact(default_isospin_index(orbitals.layout, orbital(args[0], location), symtype));
   });
-  for (const auto *name : {"Expand", "Simplify"})
-    evaluator.add_builtin(name, [name](const WL::Location &location, const WL::Arguments args) -> WL::Value {
-      if (args.size() != 1) location.fail(std::string(name) + " expects one scalar or operator expression");
-      // Arithmetic and nc already evaluate the native operator expression.
-      if (std::holds_alternative<Operator>(args[0]) || std::holds_alternative<WL::TensorOperator>(args[0])) return args[0];
-      static_cast<void>(WL::complex(args[0], location));
-      return args[0];
-    });
+  evaluator.add_builtin("Expand", [](const WL::Location &location, const WL::Arguments args) -> WL::Value {
+    if (args.size() != 1) location.fail("Expand expects one scalar or operator expression");
+    // Arithmetic and nc already expand the native operator expression.
+    if (std::holds_alternative<Operator>(args[0]) || std::holds_alternative<WL::TensorOperator>(args[0])) return args[0];
+    static_cast<void>(WL::complex(args[0], location));
+    return args[0];
+  });
   // Model parameters are resolved as numerical values.
   evaluator.add_builtin("snegrealconstants", [](const WL::Location &, const WL::Arguments) -> WL::Value { return {}; });
   evaluator.add_builtin("VMV", [&orbitals](const WL::Location &location, const WL::Arguments args) {
     return vector_matrix_vector(orbitals, location, args);
   });
+  evaluator.add_builtin("SparseArray", sparse_spin_matrix);
   add_spin_ket_builtins(evaluator, orbitals);
   add_phonon_builtins(evaluator, orbitals);
   add_charge_builtins(evaluator, orbitals);

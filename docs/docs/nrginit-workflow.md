@@ -423,14 +423,17 @@ seed, the selected orbital must be fixed by the reflection.
 
 The subset supports numeric arithmetic, quoted strings, and immediate
 assignments to symbols. Function definitions accept literal arguments
-and named blanks such as `n_Integer`. Delayed definitions also accept
-numeric conditions. `If` evaluates the selected branch of a Boolean
+and named blanks such as `n_Integer`, `basis_List`, or `orbital_Function`.
+Delayed definitions also accept numeric conditions.
+`If` evaluates the selected branch of a Boolean
 condition. Use `!` to negate a condition, `&&` and `||` to combine conditions
 with short-circuit evaluation, and `===` for strict equality.
 `MyAssert[expr]` requires `expr` to evaluate to `True`. A pure function written `expr &`
 uses `#` or `#1` for its first argument and `#2`, `#3`, and so on for
 later arguments. Use `Function[{x, y}, expr]` to name the arguments.
 `Sum` evaluates finite iterators over exact integer ranges or explicit lists.
+`Length[list]` counts list entries. Use `list[[i]]` to select an entry
+or `list[[i,j]]` to index nested lists. Negative indices count from the end.
 `Module[{locals}, expr]` provides scoped variables. The forms `f @ x`
 and `x // f` apply `f` to one argument. Use `x ~ f ~ y` for two arguments.
 `param[name, section]` reads a string from `[param]` or `[extra]`.
@@ -488,6 +491,13 @@ retained Wilson sites of their channel.
 `projector0` through `projector2` build operators.
 `number[orbital, UP]` and `number[orbital, DO]` select a single spin.
 `hop[a,b,spin]` also selects a single spin.
+`number` and `hop` accept bare impurity names such as `d` and orbitals
+defined by pure functions. The function returns the creation operator
+for its `CR` and spin arguments. The initializer
+uses the adjoint to obtain the annihilation operator. For example,
+`even = (d[#1,#2] + f[#1,0,#2])/Sqrt[2]&` defines an even orbital for
+`number[even]` or `hop[even, d[]]`. These constructors thread over lists.
+A scalar argument is used for each element of a list argument.
 `chargecharge[a,b]` multiplies the unshifted occupations.
 `spinspinz[a,b]` and `spinspinxy[a,b]` give the longitudinal and
 transverse terms of the spin exchange. `twohop[a,b]` transfers an
@@ -497,9 +507,45 @@ powers.
 `U`, `Gamma`, and `delta` are available as numeric model parameters.
 The local pairing operators are `isospinplus[orbital]` for pair creation
 and `2 isospinx[orbital]` for the sum of pair creation and annihilation.
+
+`matrixhop[T, a, b]` forms $a^\dagger T b$ plus its adjoint. Supply a
+$2\times 2$ matrix with row and column order `{UP, DO}`. A dense list
+of rows or `SparseArray[{{row, column} -> value, ...}, {2, 2}]` works.
+`bcs[orbital]` gives unit on-site pairing. Use `bcs[orbital, phase]`
+for a phase or `bcs[Delta, orbital]` for an explicit amplitude.
+`anhop[a,b]` is the spin-singlet interorbital pairing term, and
+`genanhop[t,a,b]` multiplies the creation term by `t` and the
+annihilation term by its conjugate. An optional final `UP` or `DO`
+argument selects one pair component.
+
+`spinxyz[orbital]` and `isospinxyz[orbital, index]` return the three
+components. The isospin index supplies the transverse phase $(-1)^{\mathrm{index}}$
+and defaults to zero. `spinss[orbital]` builds the squared spin.
+`spinall[orbital]`, `manyspin[orbitals]`, and
+`manyisospin[orbitals, indices]` return the three components followed
+by their squared total. Omit `indices` to use zero indices on all orbitals.
+
+`vev[op]` evaluates the empty-vacuum expectation of a numerical
+fermionic operator or scalar. `normalorder[op]` subtracts this expectation
+from the expression. For example, `normalorder[nc[d[AN,UP], d[CR,UP]]]`
+has the matrix elements of `-number[d[],UP]`.
 The model layer expands operator sums and products during evaluation.
 It accepts `Expand[expr]` for these expressions and `snegrealconstants`
 declarations for real parameters.
+
+`Simplify[expr]` uses the fermion anticommutation relations to put
+creation operators before annihilation operators, with increasing mode
+indices within each group. It combines identical strings, discards
+exactly zero coefficients, and returns a scalar when only the identity
+contributes. For example,
+`Simplify[nc[d[AN,UP], d[CR,UP]] + number[d[],UP]]` gives `1`.
+For tensor operators, the same rules apply to the fermion factor of
+each term. Use `Chop` for tolerance-based cleanup.
+
+`Simplify` also collects matching scalar terms, including products of
+the same factors, and reduces pairs such as `Sin[phi]^2 + Cos[phi]^2`.
+It applies to each entry of a list. A deferred operator expression is
+simplified when its numerical parameters are substituted.
 
 Numeric entries in `[extra]` also produce `name -> value` rules in the
 list `params` and bind `extraname` to the same value. A leading `!`
@@ -702,8 +748,7 @@ The `legacy_qst_benchmark1` and `legacy_spsu2-3ch-*` fixtures provide
 three-channel exchange models.
 
 Local anisotropy terms can use products such as `pow[spinketbraZ[2], 2]`
-and `nc[spinketbraX[1], spinketbraZ[1]]`. The evaluator accepts
-`Simplify` on these numerical operator expressions. Request
+and `nc[spinketbraX[1], spinketbraZ[1]]`. Request
 `options=COMPLEX` for `SY` or `SYtot`. For an example with global `SXtot`,
 `SYtot`, and `SZtot`, see the `legacy_su2_aniso3` fixture's
 `modeloperators.m`.

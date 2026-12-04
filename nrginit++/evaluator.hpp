@@ -11,6 +11,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <span>
 #include <variant>
 
@@ -89,6 +90,7 @@ class Evaluator {
   void bind(std::string name, Value value);
   void add_builtin(std::string name, Builtin builtin, BuiltinArguments arguments = BuiltinArguments::concrete);
   void remove_builtin(std::string_view name);
+  void set_listable(std::string name);
   void set_fermion_arguments(FermionArguments describe);
   [[nodiscard]] bool has_value(std::string_view name) const;
   [[nodiscard]] std::optional<Value> lookup(std::string_view name);
@@ -101,8 +103,9 @@ class Evaluator {
   friend struct PureFunction;
 
   struct Pattern {
+    enum class Blank { any, integer, function, list };
     std::string name;
-    bool integer_only = false;
+    Blank blank = Blank::any;
     std::optional<Value> literal;
   };
   using DefinitionBody = std::variant<Expression, Value>;
@@ -126,6 +129,7 @@ class Evaluator {
   std::map<std::string, SymbolBinding, std::less<>> values;
   std::map<std::string, BuiltinDefinition, std::less<>> builtins;
   std::map<std::string, std::vector<std::shared_ptr<const Definition>>, std::less<>> definitions;
+  std::set<std::string, std::less<>> listable;
   FermionArguments fermion_arguments;
   std::size_t module_serial = 0;
 
@@ -139,6 +143,8 @@ class Evaluator {
                 const Bindings &locals, std::size_t depth);
   Value apply(std::string_view name, const Location &location, std::vector<Value> arguments, std::size_t depth);
   Value replace(const Value &value, Arguments rules, std::size_t depth);
+  Value simplify_arithmetic(const Value &value, std::size_t depth);
+  Value simplify(const Value &value, const Location &location, std::size_t depth);
   Value derivative(const Value &value, std::string_view variable, const Location &location, std::size_t depth);
 };
 

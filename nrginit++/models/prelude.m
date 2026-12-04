@@ -5,12 +5,23 @@ pow[op_, i_Integer] /; i>1 := nc[pow[op, i-1], op];
 fastpow[op_, i_Integer] := pow[op, i];
 calcopq[op_] := MemberQ[lops, op];
 
-(* SNEG accepts bare impurity symbols for the total occupation. *)
-number[d] := orbitalNumber[d[]];
-number[a] := orbitalNumber[a[]];
-number[b] := orbitalNumber[b[]];
-number[orbital_] := orbitalNumber[orbital];
-number[orbital_, spin_] := orbitalNumber[orbital, spin];
+(* SNEG accepts bare impurity symbols as orbital arguments. *)
+orbitalReference[orbital_] := orbital;
+orbitalReference[d] := d[];
+orbitalReference[a] := a[];
+orbitalReference[b] := b[];
+
+number[orbital_] := orbitalNumber[orbitalReference[orbital]];
+number[orbital_, spin_] := orbitalNumber[orbitalReference[orbital], spin];
+number[orbital_Function, spin_] := Module[{cr},
+  cr = orbital[CR, spin];
+  nc[cr, conj[cr]]
+];
+number[orbital_Function] := If[SPINLESS, number[orbital, UP], number[orbital, UP] + number[orbital, DO]];
+
+orbitalCreation[orbital_, spin_] := creation[orbitalReference[orbital], spin];
+orbitalCreation[orbital_Function, spin_] := orbital[CR, spin];
+
 phononx[cutoff_] := phononplus[cutoff] + phononminus[cutoff];
 phononx[mode_, cutoffs_] := phononplus[mode, cutoffs] + phononminus[mode, cutoffs];
 floquetid[cutoff_] := floquetshift[0, cutoff];
@@ -27,10 +38,44 @@ projectorDO[op_] := nc[number[op, DO], 1 - number[op, UP]];
 
 komutator[a_, b_] := nc[a, b] - nc[b, a];
 antikomutator[a_, b_] := nc[a, b] + nc[b, a];
+normalorder[op_] := op - vev[op];
 chargecharge[a_, b_] := nc[number[a], number[b]];
 spinspinz[a_, b_] := nc[spinz[a], spinz[b]];
 spinspinxy[a_, b_] := (nc[spinplus[a], spinminus[b]] + nc[spinminus[a], spinplus[b]])/2;
 spinspin[a_, b_] := spinspinz[a, b] + spinspinxy[a, b];
+
+spinxyz[orbital_] := Module[{site},
+  site = orbitalReference[orbital];
+  {spinx[site], spiny[site], spinz[site]}
+];
+spinxyz[orbital_Function] := Module[{up, down, p, m},
+  up = orbital[CR, UP];
+  down = orbital[CR, DO];
+  p = nc[up, conj[down]];
+  m = conj[p];
+  {(p+m)/2, (p-m)/(2 I), (nc[up, conj[up]] - nc[down, conj[down]])/2}
+];
+spinSquare[xyz_] := Sum[pow[component, 2], {component, xyz}];
+withSpinSquare[xyz_] := Join[xyz, {spinSquare[xyz]}];
+sumSpinVectors[vectors_] := Table[Sum[vector[[i]], {vector, vectors}], {i, 3}];
+spinss[orbital_] := spinSquare[spinxyz[orbital]];
+spinall[orbital_] := withSpinSquare[spinxyz[orbital]];
+manyspin[orbitals_List] := withSpinSquare[sumSpinVectors[Table[spinxyz[orbital], {orbital, orbitals}]]];
+
+isospinxyz[orbital_, index_] := Module[{site},
+  site = orbitalReference[orbital];
+  {isospinx[site, index], isospiny[site, index], isospinz[site, index]}
+];
+isospinxyz[orbital_] := isospinxyz[orbital, 0];
+isospin[orbital_] := isospinxyz[orbital];
+isospin[orbital_, index_] := isospinxyz[orbital, index];
+manyisospin[orbitals_List] := withSpinSquare[sumSpinVectors[Table[isospinxyz[orbital], {orbital, orbitals}]]];
+manyisospin[orbitals_List, indices_] /; indices === Null := manyisospin[orbitals];
+manyisospin[orbitals_List, indices_List] := If[Length[orbitals] == Length[indices],
+  withSpinSquare[sumSpinVectors[Table[isospinxyz[orbitals[[i]], indices[[i]]], {i, Length[orbitals]}]]],
+  MyError["manyisospin requires one site index per orbital"]
+];
+
 projectedKondo[exchange_] := (
   BASISRULE = "projector1[d[]]";
   H1 = 0;
@@ -63,26 +108,40 @@ su3g[6] := {{0, 0, 0}, {0, 0, 1}, {0, 1, 0}};
 su3g[7] := {{0, 0, 0}, {0, 0, -I}, {0, I, 0}};
 su3g[8] := {{1/Sqrt[3], 0, 0}, {0, 1/Sqrt[3], 0}, {0, 0, -2/Sqrt[3]}};
 
-pairingTerm[site_, gap_] := gap nc[creation[site, UP], creation[site, DO]]
-  + Conjugate[gap] nc[annihilation[site, DO], annihilation[site, UP]];
+withAdjoint[t_, term_] := t term + Conjugate[t] conj[term];
 
-singletPairingTerm[a_, b_, gap_] := Module[{pair},
-  pair = nc[creation[a, UP], creation[b, DO]] - nc[creation[a, DO], creation[b, UP]];
-  gap pair + Conjugate[gap] conj[pair]
+pairCreation[a_, b_, spinA_, spinB_] := nc[orbitalCreation[a, spinA], orbitalCreation[b, spinB]];
+pairingTerm[site_, gap_] := withAdjoint[gap, pairCreation[site, site, UP, DO]];
+singletPairingTerm[a_, b_, gap_] := withAdjoint[gap, pairCreation[a, b, UP, DO] - pairCreation[a, b, DO, UP]];
+bcs[orbital_] := pairingTerm[orbital, 1];
+bcs[gap_, orbital_] := pairingTerm[orbital, gap];
+bcs[orbital_, phase_] /; orbitalQ[orbital] := Module[{pair},
+  pair = pairCreation[orbital, orbital, UP, DO];
+  Exp[I phase] pair + Exp[-I phase] conj[pair]
 ];
 
-(* Anomalous hopping from nrginit/sneg.m. *)
-pairHopping[a_, b_, spinA_, spinB_] := nc[creation[a, spinA], creation[b, spinB]]
-  + nc[annihilation[b, spinB], annihilation[a, spinA]];
+(* Pair hopping conventions from nrginit/sneg.m. *)
+genanhop[t_, a_, b_, spin_] := withAdjoint[t, pairCreation[a, b, spin, 1-spin]];
+genanhop[t_, a_, b_] := singletPairingTerm[a, b, t];
+anhop[a_, b_, spin_] := genanhop[1, a, b, spin];
+anhop[a_, b_] := genanhop[1, a, b];
+pairHopping[a_, b_, spinA_, spinB_] := withAdjoint[1, pairCreation[a, b, spinA, spinB]];
 anomaloushop[a_, b_, spin_] := pairHopping[a, b, spin, 1-spin];
 anomaloushop[a_, b_] := anomaloushop[a, b, UP] + anomaloushop[a, b, DO];
 
 nnop[op_] := defaultIsospinIndex[op];
 
 (* Normal-band terms from nrginit/hamiltonian.m. *)
-genhop[t_, a_, b_, spin_] := t nc[creation[a, spin], annihilation[b, spin]]
-  + Conjugate[t] nc[creation[b, spin], annihilation[a, spin]];
+genhop[t_, a_, b_, spin_] := withAdjoint[t, nc[orbitalCreation[a, spin], conj[orbitalCreation[b, spin]]]];
 genhop[t_, a_, b_] := If[SPINLESS, genhop[t, a, b, UP], genhop[t, a, b, UP] + genhop[t, a, b, DO]];
+hop[a_, b_, spin_] := genhop[1, a, b, spin];
+hop[a_, b_] := genhop[1, a, b];
+matrixhop[t_, a_, b_] := withAdjoint[1, VMV[
+  {orbitalCreation[a, UP], orbitalCreation[a, DO]},
+  t,
+  {conj[orbitalCreation[b, UP]], conj[orbitalCreation[b, DO]]}
+]];
+
 rungChannel[ch_, spin_] := If[POLARIZED && spin == DO, ch + CHANNELS, ch];
 fop[c_Integer, i_Integer] := If[ORBITALLABELS, f[1-c, i], f[c, i]];
 HBANDonsite[ch_, i_] := If[POLARIZED,
