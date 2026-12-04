@@ -1,10 +1,11 @@
+#include "initialize.hpp"
+
 #include "dmft.hpp"
 #include "model.hpp"
 
 #include "chain-length.hpp"
 #include "common/flat_siam.hpp"
 #include "common/scalar-derivative.hpp"
-#include "common/version.hpp"
 #include "nrgchain/nrgchain.hpp"
 #include "parameter_sections.hpp"
 #include "read-input.hpp"
@@ -204,7 +205,9 @@ void publish_outputs(const fs::path &staged, const std::vector<std::string> &fil
   }
 }
 
-void initialize() {
+} // namespace
+
+std::string initialize() {
   const auto sections = read_parameter_sections(read_text("param"));
   if (!sections.contains("param")) throw std::invalid_argument("param: missing [param] section");
   const auto &settings = sections.at("param");
@@ -264,9 +267,10 @@ void initialize() {
   const auto directory = fs::path(staging.get());
   if (template_mode) {
     const auto model = evaluate_model(settings, extra, params);
-    publish_outputs(directory, write_template(directory, model.hamiltonian, SIAM::seed_scale(params), nmax,
-                                              symtype, model.layout, model.observables));
-    return;
+    const auto files = write_template(directory, model.hamiltonian, SIAM::seed_scale(params), nmax, symtype, model.layout,
+                                      model.observables);
+    publish_outputs(directory, files);
+    return files.back();
   }
   if (params.adaptive_broadening) {
     const auto band = SIAM::setting(settings, "band", "flat");
@@ -321,7 +325,7 @@ void initialize() {
   if (!params.adaptive_broadening) {
     stage_seed(nullptr);
     fs::rename(staged, "data");
-    return;
+    return "data";
   }
 
   const auto z = params.z.value();
@@ -353,25 +357,7 @@ void initialize() {
     Tools::write_scalar_chain_derivatives(derivative_file, nmax, stencil, chain.coefficients, first_chain.coefficients, second_chain.coefficients);
   derivative_file.close();
   publish_outputs(directory, {"dhdz.in", "data"});
+  return "data";
 }
 
-} // namespace
 } // namespace NRG::Initializer
-
-int main(const int argc, char *argv[]) {
-  if (NRG::Tools::report_version_if_requested(argc, argv, "nrginit++")) return EXIT_SUCCESS;
-  if (argc == 2 && (std::string_view(argv[1]) == "--help" || std::string_view(argv[1]) == "-h")) {
-    std::cout << "Usage: nrginit++\nRead param in the current calculation directory and generate data,\n"
-                 "or data.in and its companion matrices with options=GENERATE_TEMPLATE.\n";
-    return EXIT_SUCCESS;
-  }
-  try {
-    if (argc != 1) throw std::invalid_argument("Expected no arguments. Use --help for usage.");
-    NRG::Initializer::initialize();
-    std::cout << "Success!\n";
-    return EXIT_SUCCESS;
-  } catch (const std::exception &error) {
-    std::cerr << "nrginit++: " << error.what() << '\n';
-    return EXIT_FAILURE;
-  }
-}

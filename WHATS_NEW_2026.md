@@ -64,6 +64,10 @@ This release summarizes changes since the `2024.12` release, with major improvem
 - `solve` is now tested from an MPI host running independent calculations on different ranks, and for forward-only runs.
 - `workflow_api_version` is 3. Existing calls are unchanged; consumers that check for exactly 2 need `>= 2`.
 
+## Library Workflow (API Level 5)
+
+- `generate_seed` runs `nrginit++` in a calculation directory from a host program, under the same guard as `instantiate`; the files are those of the executable.
+
 ## Installation
 
 NRG Ljubljana is available from conda-forge:

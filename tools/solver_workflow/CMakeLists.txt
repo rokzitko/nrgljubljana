@@ -1,5 +1,6 @@
 add_library(nrgljubljana_workflow SHARED workflow.cc discretize.cc chain.cc fdm.cc output.cc preparation.cc ../instantiate/instantiate.cc
-  $<TARGET_OBJECTS:nrgchain_core>)
+  $<TARGET_OBJECTS:nrgchain_core> $<TARGET_OBJECTS:nrginit_core> $<TARGET_OBJECTS:nrginit_model>
+  $<TARGET_OBJECTS:nrginit_wolfram>)
 add_library(nrgljubljana::workflow ALIAS nrgljubljana_workflow)
 target_compile_features(nrgljubljana_workflow PUBLIC cxx_std_20)
 target_compile_definitions(nrgljubljana_workflow PRIVATE NRG_INSTANTIATE_NO_MAIN)
@@ -17,7 +18,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 set_target_properties(nrgljubljana_workflow PROPERTIES
   EXPORT_NAME workflow VERSION ${PROJECT_VERSION}
-  WORKFLOW_API_VERSION 4 EXPORT_PROPERTIES WORKFLOW_API_VERSION
+  WORKFLOW_API_VERSION 5 EXPORT_PROPERTIES WORKFLOW_API_VERSION
   BUILD_RPATH "${PROJECT_BINARY_DIR}/c++")
 if(APPLE)
   set_target_properties(nrgljubljana_workflow PROPERTIES INSTALL_RPATH "@loader_path/nrgljubljana/workflow")
@@ -115,6 +116,17 @@ if(NRGLJUBLJANA_BUILD_TESTS_ENABLED)
   add_test(NAME solver_workflow_vs_nrgchain COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/vs_nrgchain_test ${PROJECT_BINARY_DIR}/tools
     ${CMAKE_CURRENT_BINARY_DIR}/vs_nrgchain $<TARGET_FILE:workflow_vs_nrgchain>)
   set_tests_properties(solver_workflow_vs_nrgchain PROPERTIES TIMEOUT 300 ENVIRONMENT "${workflow_test_env}")
+
+  # generate_seed against the nrginit++ executable: a built-in model, a custom model, a template with phonons
+  add_executable(workflow_seed tests/seed.cc)
+  add_dependencies(workflow_seed nrginit++)
+  target_compile_features(workflow_seed PRIVATE cxx_std_20)
+  target_link_libraries(workflow_seed PRIVATE nrgljubljana::workflow project_warnings
+    $<$<BOOL:${ASAN}>:asan> $<$<BOOL:${UBSAN}>:ubsan>)
+  add_test(NAME solver_workflow_seed COMMAND workflow_seed $<TARGET_FILE:nrginit++> ${CMAKE_CURRENT_BINARY_DIR}/seed
+    ${PROJECT_SOURCE_DIR}/test/nrginit/nrginit0_minimal ${PROJECT_SOURCE_DIR}/test/c++/test42_model_1orb
+    ${PROJECT_SOURCE_DIR}/test/nrginit/nrginit50_GENERATE_TEMPLATE)
+  set_tests_properties(solver_workflow_seed PROPERTIES TIMEOUT 300 ENVIRONMENT "${workflow_test_env}")
 
   # instantiate with supplied coefficients against the instantiate that computes them
   add_executable(workflow_instantiate_chain tests/instantiate_chain.cc)

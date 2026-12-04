@@ -32,9 +32,11 @@ Level 3 adds `read_parameter_sections` and, in `<nrgljubljana/solver_chain.hpp>`
 `instantiate` overload and `validate_preparation_parameters` with `ChainSource`, and
 the output readers of `<nrgljubljana/solver_output.hpp>` (see output-formats.md).
 
+Level 5 adds `generate_seed`, which runs `nrginit++` in a calculation
+directory (see [Seeds From nrginit++](#seeds-from-nrginit)).
+
 The build-tree and exported `nrgljubljana::workflow` targets also expose the
-custom `WORKFLOW_API_VERSION` property, currently `4` for two-orbital matrix
-support. Read it with `get_target_property` at configure time. Consumers of the
+custom `WORKFLOW_API_VERSION` property, currently `5`. Read it with `get_target_property` at configure time. Consumers of the
 new overloads must link a library that provides them.
 
 Build in the upstream root using the same configuration as the core, especially
@@ -137,6 +139,26 @@ exceptions. The CLI's other existing modes remain available through the CLI.
 `InitializerResult.data_file` is the absolute published `data` path;
 `ground_energy` is returned directly from seed diagonalization in the same
 absolute units as the generated `e` block, not extracted from stdout.
+
+## Seeds From nrginit++
+
+```cpp
+#include <nrgljubljana/solver_workflow.hpp>
+
+using namespace NRG::Workflow;
+const auto seed = generate_seed({"/work/case"});
+solve("/work/case", "/work/scratch");
+```
+
+`generate_seed` does what `nrginit++` does when run in the calculation
+directory: it reads `param` there, together with the model files it names
+(`model=X.m`, `modeloperators.m`, `hook_basis`), and writes `data` (and
+`dhdz.in` with `adaptive_broadening=true`), or `data.in` and its companion
+matrices with `options=GENERATE_TEMPLATE`. Its scope is that of `nrginit++`
+([nrginit workflow](nrginit-workflow.md#native-qs-anderson-initialization)), and
+the files are the executable's byte for byte (test `solver_workflow_seed`).
+`SeedResult.data_file` is the absolute path of `data`, or of `data.in` for a
+template. Errors are thrown as exceptions with the message `nrginit++` prints.
 
 ## Discretization From Gamma In Memory
 
