@@ -4,6 +4,7 @@ use File::Copy qw(copy);
 use File::Spec;
 use File::Temp qw(tempdir);
 use FindBin qw($Bin);
+use List::Util qw(max);
 use lib $Bin;
 use NativeData qw(read_data);
 use Test::More;
@@ -64,6 +65,13 @@ sub levels {
         $result{$sector} = \@energies;
     }
     return \%result;
+}
+
+sub operator_block {
+    my ($data, $tag) = @_;
+    my ($block) = $data =~ /^\Q$tag\E\n(.*?)(?=^[A-Za-z]|\z)/ms;
+    die "Missing operator $tag" unless defined $block;
+    return $block;
 }
 
 my $base = "[param]\nNmax=4\nLambda=2\nz=0.37\ntri=old\nmodel=model.m\n";
@@ -176,6 +184,86 @@ MODEL
         $states += $multiplicity * scalar(@{$sectors->{$sector}});
     }
     is($states, 64, 'the tensor basis retains both phonon states for each selected fermion state');
+};
+
+subtest 'stock single-oscillator observables' => sub {
+    my @tags = qw(sacr saan snph snph^2 sph0 sph2 sph9 sdispl sdispl^2 sdisplq sdisplhop0 dM_d dN_d);
+    my @names = map { substr($_, 1) } @tags;
+    my $operators = join ' ', @names, map { "ref$_" } @names;
+    write_file('model.m', <<'MODEL');
+def1ch[1];
+MAKEPHONON = 1;
+H = H0 + H1 + Hc + (1/3) phononnumber[2] + (1/10) nc[phononx[2], number[d[]]-1];
+MODEL
+    write_file('modeloperators.m', <<'OPERATORS');
+xref = phononplus[2] + phononminus[2];
+mtSingletOp["refacr", phononplus[2]];
+mtSingletOp["refaan", phononminus[2]];
+mtSingletOp["refnph", phononnumber[2]];
+mtSingletOp["refnph^2", nc[phononnumber[2], phononnumber[2]]];
+mtSingletOp["refph0", nc[ket[0], bra[0]]];
+mtSingletOp["refph2", nc[ket[2], bra[2]]];
+mtSingletOp["refph9", 0];
+mtSingletOp["refdispl", xref];
+mtSingletOp["refdispl^2", nc[xref, xref]];
+mtSingletOp["refdisplq", nc[xref, number[d[]]-1]];
+mtSingletOp["refdisplhop0", nc[xref, hop[d[], f[0]]]];
+mtDoubletOp["refM_d", (nc[xref, d[#1, #2]])&];
+mtDoubletOp["refN_d", (nc[xref, f[#1, 0, #2]])&];
+OPERATORS
+    write_file('param', $base . "symtype=QS\nops=$operators neven n_d\n");
+    my $data = initialize('stock oscillator operators use the resolved cutoff');
+    for my $tag (@tags) {
+        my $name = substr($tag, 1);
+        my $reference = substr($tag, 0, 1) . "ref$name";
+        is(operator_block($data, $tag), operator_block($data, $reference), "$name matches its explicit definition");
+    }
+    is(operator_block($data, 'sneven'), operator_block($data, 'sn_d'), 'neven equals n_d for one impurity');
+    unlink 'modeloperators.m' or die "unlink modeloperators.m: $!";
+
+    subtest 'SPSU2 template carries the oscillator operators' => sub {
+        plan skip_all => 'requires SYM_MORE' unless $pairing;
+        my $param = $base . "symtype=SPSU2\nband=flat\nbcsgap=0.08\nops=@names\n";
+        write_file('param', $param);
+        write_file('phonon-direct.data', initialize('direct SPSU2 oscillator seed'));
+        write_file('param', $param . "options=GENERATE_TEMPLATE Nph=2\n");
+        is(run($initializer), 0, 'write the SPSU2 oscillator template') or BAIL_OUT(read_file('run.log'));
+        is(run($instantiate, '--template-dir', '.'), 0, 'instantiate the oscillator template') or BAIL_OUT(read_file('run.log'));
+        is(system($^X, "$Bin/../nrginit/compare-degenerate-data.pl", '--sector-fields', '1', 'phonon-direct.data', 'data'),
+            0, 'template reproduces the direct oscillator seed and matrices');
+    };
+};
+
+subtest 'stock two-impurity observables' => sub {
+    write_file('model.m', 'def1ch[2]; H = H0 + number[d[]]/5 - hop[d[], a[]]/4;');
+    write_file('modeloperators.m', <<'OPERATORS');
+even = ((d[#1, #2] + a[#1, #2])/Sqrt[2])&;
+odd = ((d[#1, #2] - a[#1, #2])/Sqrt[2])&;
+mtSingletOp["evenRef", number[even]];
+mtSingletOp["oddRef", number[odd]];
+mtTripletOp["spinRef", a[]];
+OPERATORS
+    write_file('param', $base . "symtype=QS\nops=neven nodd n_d n_a evenRef oddRef sigma_a spinRef\n");
+    my $data = initialize('two-impurity occupations and spin triplet');
+    is(operator_block($data, 'tsigma_a'), operator_block($data, 'tspinRef'), 'sigma_a uses the second impurity');
+    my ($even, $odd, $dot, $side, $even_ref, $odd_ref) =
+        map { [split ' ', operator_block($data, "s$_")] } qw(neven nodd n_d n_a evenRef oddRef);
+    is_deeply([map { scalar @$_ } ($odd, $dot, $side, $even_ref, $odd_ref)], [(scalar @$even) x 5],
+        'the singlets have matching matrix block dimensions');
+    cmp_ok(max(map { abs($even->[$_] - $even_ref->[$_]) } 0 .. $#$even), '<', 1e-12, 'neven measures the symmetric orbital');
+    cmp_ok(max(map { abs($odd->[$_] - $odd_ref->[$_]) } 0 .. $#$odd), '<', 1e-12, 'nodd measures the antisymmetric orbital');
+    cmp_ok(max(map { abs($even->[$_] + $odd->[$_] - $dot->[$_] - $side->[$_]) } 0 .. $#$even),
+        '<', 1e-12, 'neven plus nodd equals the two impurity occupations');
+    unlink 'modeloperators.m' or die "unlink modeloperators.m: $!";
+
+    subtest 'second-impurity pairing' => sub {
+        plan skip_all => 'requires SYM_MORE' unless $pairing;
+        write_file('param', $base . "symtype=SPSU2\nbcsgap=0.08\nops=pair_a pairRef\n");
+        write_file('modeloperators.m', 'mtSingletOp["pairRef", nc[a[CR, UP], a[CR, DO]]];');
+        $data = initialize('second-impurity pair creator in SPSU2');
+        is(operator_block($data, 'spair_a'), operator_block($data, 'spairRef'), 'pair_a follows the legacy fermion order');
+        unlink 'modeloperators.m' or die "unlink modeloperators.m: $!";
+    };
 };
 
 subtest 'spin and oscillator tensor product' => sub {

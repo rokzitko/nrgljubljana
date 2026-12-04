@@ -1,9 +1,25 @@
 (* Operator definitions adapted from nrginit/operators.m (Rok Zitko). *)
 mtSingletOp["I", 1];
-If[ValueQ[MAKEPHONON] && MAKEPHONON == 1,
-  mtSingletOp["nph", phononnumber[nph]];
-  mtSingletOp["displ", phononx[nph]];
-  mtSingletOp["displ^2", pow[phononx[nph], 2]];
+If[ValueQ[PHONONCUTOFF],
+  Module[{displacement, projectorNames},
+    displacement := phononx[PHONONCUTOFF];
+    mtSingletOp["acr", phononplus[PHONONCUTOFF]];
+    mtSingletOp["aan", phononminus[PHONONCUTOFF]];
+    mtSingletOp["nph", phononnumber[PHONONCUTOFF]];
+    mtSingletOp["nph^2", pow[phononnumber[PHONONCUTOFF], 2]];
+    mtSingletOp["displ", displacement];
+    mtSingletOp["displ^2", pow[displacement, 2]];
+    projectorNames = {"ph0", "ph1", "ph2", "ph3", "ph4", "ph5", "ph6", "ph7", "ph8", "ph9"};
+    Do[mtSingletOp[projectorNames[[i+1]], If[i <= PHONONCUTOFF, nc[ket[i], bra[i]], 0]], {i, 0, 9}];
+    If[NRDOTS > 0,
+      mtSingletOp["displq", nc[displacement, number[d[]] - 1]];
+      mtSingletOp["displhop0", nc[displacement, hop[d[], f[0]]]];
+    ];
+    If[FERMIONBLOCKS == 1 && !ORBITALLABELS,
+      If[NRDOTS > 0, mtDoubletOp["M_d", (nc[displacement, d[#1, #2]])&, If[ISOSPIN, nnop[d[]], 0]]];
+      mtDoubletOp["N_d", (nc[displacement, f[#1, 0, #2]])&, If[ISOSPIN, nnop[f[0]], 0]];
+    ];
+  ];
 ];
 If[ValueQ[params],
   If[!ValueQ[Himp], Himp = H1];
@@ -312,6 +328,10 @@ If[NRDOTS == 3,
 ];
 mtSingletOp["ntot", ntot];
 mtSingletOp["ntot^2", pow[ntot, 2]];
+If[NRDOTS > 0,
+  mtSingletOp["neven", (ntot + If[NRDOTS >= 2, hop[d[], a[]], 0]
+    + If[NRDOTS == 3, hop[d[], b[]] + hop[a[], b[]], 0])/NRDOTS];
+];
 If[SPINCOMPONENTS,
   ntotUP = If[NRDOTS > 0, number[d[], UP], 0] + If[NRDOTS == 2, number[a[], UP], 0];
   ntotDO = If[NRDOTS > 0, number[d[], DO], 0] + If[NRDOTS == 2, number[a[], DO], 0];
@@ -371,6 +391,9 @@ If[NRDOTS >= 2,
   mtSingletOp["n_an_d", nc[number[a[]], number[d[]]]];
   mtSingletOp["q_aq_d", nc[number[a[]] - 1, number[d[]] - 1]];
   mtSingletOp["SaSd", spinspin[a[], d[]]];
+  mtSingletOp["nodd", (number[d[]] + number[a[]] - hop[d[], a[]])/2];
+  If[SUPERCONDUCTING, mtSingletOp["pair_a", isospinplus[a[]]]];
+  If[hasLocalImpurityDoublets && SPINSU2, mtTripletOp["sigma_a", a[]]];
   If[hasLocalImpurityDoublets && FERMIONBLOCKS == 1, mtDoubletOp["A_a", a[]]];
   If[SYMTYPE == "SPU1",
     If[ValueQ[selfopa],

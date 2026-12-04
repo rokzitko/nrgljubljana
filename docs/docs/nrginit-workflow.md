@@ -881,13 +881,16 @@ that supports that triplet.
 | Tensor rank | Names |
 | --- | --- |
 | Singlet | `I`, `n_d`, `n_d^2`, `n_d_ud`, `q_d`, `q_d^2`, `n_f`, `n_f^2`, `q_f`, `q_f^2`, `flm`, `P0`, `P1`, `P2`, `hop0`, `hop0-n_d`, `SdSd`, `SdSf`, `n_dn_f`, `q_dq_f`, `ntot`, `ntot^2`, `s^2` |
+| Impurity orbital occupation singlet | `neven`, `nodd` |
+| Single-oscillator singlet | `acr`, `aan`, `nph`, `nph^2`, `ph0` through `ph9`, `displ`, `displ^2`, `displq`, `displhop0` |
+| Single-oscillator doublet in compatible single-block symmetries | `M_d`, `N_d` |
 | `ONE/SDS` current singlet | `jc2` |
 | Hamiltonian parts in direct seeds | `Himp`, `Hhyb`, `Hpot` |
 | Doublet | `A_d`, `A_f` |
 | Composite doublet | `B_d` in QS and other single-fermion-block symmetries with an impurity doublet |
 | SPU1 anomalous doublet with positive coefficients for both spin components | `AC_d` |
 | Two reflected impurities doublet | `A_lr` |
-| QS and SPSU2 triplet | `sigma_d`, `sigma_f` |
+| QS and SPSU2 triplet | `sigma_d`, `sigma_a`, `sigma_f` |
 | QSLR and SPSU2LR triplet on a central impurity | `sigma_d` |
 | QS, QSLR, SPSU2, SPSU2LR, and QST triplet on a spin ket | `S` |
 | QSZ, QSZLR, SPU1, ISOSZ, ISOSZLR, DBLISOSZ, DBLQSZ, DBLSU2, SU2, U1, NONE, P, and PP spin ket singlets | `SX`, `SY`, `SZ`, `SX2`, `SY2`, `SZ2` |
@@ -899,7 +902,7 @@ that supports that triplet.
 | `ONEKONDO2CH` spin components in compatible sectors | `S1X`, `S1Y`, `S1Z`, `S1X2`, `S1Y2`, `S1Z2` |
 | Two-spin ket singlets | `S1Z`, `S1Z2`, `S2Z`, `S2Z2`, `S1S2` |
 | Two-spin SU2 composite isospin doublets | `O_fS1_u`, `O_fS1_d` |
-| Pairing singlet | `pair_f`, `pairing_f`, `pair_d`, `Ix_f`, `Ix_f^2`, `Iy_f^2`, `Iz_f`, `Iz_f^2`, `Ix_d`, `Ix_d^2`, `Iy_d^2`, `Iz_d`, `Iz_d^2`, `Ixy_d^2`, `Ix_f1` |
+| Pairing singlet | `pair_f`, `pairing_f`, `pair_d`, `pair_a`, `Ix_f`, `Ix_f^2`, `Iy_f^2`, `Iz_f`, `Iz_f^2`, `Ix_d`, `Ix_d^2`, `Iy_d^2`, `Iz_d`, `Iz_d^2`, `Ixy_d^2`, `Ix_f1` |
 | Complex pairing singlet | `Iy_f`, `Iy_d`, `Iy_f1` |
 | SPU1, SPSU2, SPZ4, and pairing LR doublet | `Ac_d`, `Ac_f`, `Ac_f1` |
 | U1, NONE, P, SU2, and DBLSU2 doublet | `A_d_u`, `A_d_d`, `A_f_u`, `A_f_d`, `A_f1_u`, `A_f1_d` |
@@ -936,11 +939,22 @@ fermion for the particle-hole-symmetric self-energy. Its creation
 component for spin $\sigma$ is $d^\dagger_\sigma(n_{\bar\sigma}-1/2)$.
 `O_fxx` is the ISO doublet of commutators of the unit Kondo exchange
 with the Wilson site-zero fermion components.
-The `sigma_d` and `sigma_f` blocks contain the reduced
-spin operators on those orbitals. Models with `a[]` additionally provide
+The `sigma_d`, `sigma_a`, and `sigma_f` blocks contain the reduced spin
+operators on those orbitals. `pair_d` and `pair_a` create a local pair on
+the respective impurity. Models with `a[]` additionally provide
 `n_a`, `n_a^2`, and the spin correlation `SaSd` as singlets. The
 totals `ntot`, `ntot^2`, and `s^2` include all impurity orbitals.
 The interdot charge correlation `q_aq_d` measures $(n_a-1)(n_d-1)$.
+`neven` measures the occupation of the normalized, equal-weight combination
+of all impurity orbitals. With at least two impurity orbitals, `nodd` measures
+the occupation of $(d-a)/\sqrt{2}$.
+
+In a model with one ordinary oscillator, `acr` and `aan` raise and lower
+its occupation. The `ph0` through `ph9` projectors use the oscillator cutoff
+resolved from the model. Projectors for occupations above that cutoff are
+zero. `displq` and `displhop0` multiply $b^\dagger+b$ by the impurity charge
+$n_d-1$ and the impurity–site-zero hopping, respectively. `M_d` and `N_d`
+dress the impurity and site-zero fermion doublets with the same displacement.
 
 A local QS or ISO2 model can declare a doublet in `modeloperators.m`
 using `mtDoubletOp[name, callback, nn]`. The callback receives the

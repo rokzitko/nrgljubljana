@@ -1619,6 +1619,8 @@ std::vector<Observable> prepare_observables(const std::string &requested, ModelO
   evaluator.bind("NRDOTS", WL::Exact(layout.impurities));
   evaluator.bind("SPINSU2", base == "QS" || base == "SPSU2" || base == "QSTZ");
   evaluator.bind("MIRROREDCHANNELS", !layout.mirror_positions.empty());
+  if (layout.phonon_cutoffs[0] && !layout.phonon_cutoffs[1] && !layout.phonon_tensor)
+    evaluator.bind("PHONONCUTOFF", WL::Exact(*layout.phonon_cutoffs[0]));
   evaluator.bind("HASSPINKET", layout.local_spin[0].has_value() && !layout.second_spin_ket);
   evaluator.bind("HASTWOSPINKETS", layout.second_spin_ket);
   if (layout.second_spin_ket) {
