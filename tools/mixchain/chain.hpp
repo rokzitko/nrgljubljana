@@ -208,6 +208,87 @@ template<typename S> void apply_nambu_gauge(Chain<S> &chain, const double tolera
 
 } // namespace detail
 
+// THE CHAIN IN SPIN MODES
+//
+// A chain in the nambu gauge, each block read as (particle, hole) with psi = (f_up, f_down^dag), written for spinful
+// fermions: block k is channel k, and the modes are ordered channel 1 up, channel 1 down, channel 2 up, ...
+//
+//   H = sum_ij ( V_ij d_i^dag f_{0j} + h.c. )
+//       + sum_n [ f_n^dag E_n f_n + ( f_{n+1}^dag T_n f_n + h.c. ) ]
+//       + sum_n [ 1/2 f_n^dag D_n (f_n^dag)^T + ( f_{n+1}^dag A_n (f_n^dag)^T + h.c. ) ],
+//
+// the form of version 2 of the chain file of nrg. With p_i and h_i the particle and hole channels of block i, the
+// Nambu blocks expand to
+//
+//   E(i up, j up)   = E_n(p_i, p_j)    E(i down, j down) = -E_n(h_j, h_i)          D(i up, j down) = E_n(p_i, h_j)
+//   T(i up, j up)   = T_n(p_i, p_j)    T(i down, j down) = -conj(T_n(h_i, h_j))
+//   A(i up, j down) = T_n(p_i, h_j)    A(i down, j up)   = -conj(T_n(h_i, p_j))
+//   V(i up, j up)   = V(p_i, p_j)      V(i down, j down) = -conj(V(h_i, h_j))
+//
+// with D antisymmetric. Normal ordering f_down f_down^dag = 1 - n_down leaves a constant, the trace of E_n(h, h) on
+// each site, which is not written. The impurity index of V is a Nambu component too: a particle-hole element of V is
+// an anomalous hybridization, which the chain file has no place for. It is refused when it exceeds the tolerance
+// relative to the largest element of V; below that it is left out, and its size is recorded in anomalous_coupling.
+template<typename S> struct SpinModeChain {
+  int modes{}; // two per block
+  unsigned int Nmax{};
+  Matrix<S> V;
+  std::vector<Matrix<S>> E, T, D, A;
+  double anomalous_coupling{}; // the largest particle-hole element of V left out, relative to the largest element of V
+};
+
+template<typename S> SpinModeChain<S> to_spin_modes(const Chain<S> &chain, const double tolerance) {
+  using Eigen::numext::conj;
+  if (chain.gauge != ChainGauge::nambu) throw std::invalid_argument("A chain in spin modes requires chain_gauge=nambu.");
+  std::vector<Eigen::Index> particle, hole;
+  for (const auto &block : chain.blocks) {
+    if (block.size() != 2)
+      throw std::invalid_argument("A chain in spin modes needs blocks of two channels, read as particle and hole, but "
+                                  + blocks_name({block}) + " has " + std::to_string(block.size()) + ".");
+    particle.push_back(block[0]);
+    hole.push_back(block[1]);
+  }
+  const auto channels = static_cast<Eigen::Index>(particle.size());
+  const auto up = [](const Eigen::Index i) { return 2 * i; };
+  const auto down = [](const Eigen::Index i) { return 2 * i + 1; };
+  const auto zero = [&] { return Matrix<S>::Zero(2 * channels, 2 * channels).eval(); };
+
+  SpinModeChain<S> result;
+  result.modes = static_cast<int>(2 * channels);
+  result.Nmax = chain.Nmax;
+  result.V = zero();
+  const auto scale = static_cast<double>(chain.V.cwiseAbs().maxCoeff());
+  for (Eigen::Index i = 0; i < channels; i++)
+    for (Eigen::Index j = 0; j < channels; j++) {
+      result.V(up(i), up(j)) = chain.V(particle[i], particle[j]);
+      result.V(down(i), down(j)) = -conj(chain.V(hole[i], hole[j]));
+      for (const auto &element : {chain.V(particle[i], hole[j]), chain.V(hole[i], particle[j])})
+        if (scale > 0) result.anomalous_coupling = std::max(result.anomalous_coupling, static_cast<double>(std::abs(element)) / scale);
+    }
+  if (result.anomalous_coupling > tolerance)
+    throw std::runtime_error("The impurity coupling V has a particle-hole element of " + std::to_string(result.anomalous_coupling)
+                             + " of its largest element: an anomalous hybridization, which a chain in spin modes cannot hold.");
+  for (unsigned int n = 0; n <= chain.Nmax; n++) {
+    auto E = zero(), T = zero(), D = zero(), A = zero();
+    for (Eigen::Index i = 0; i < channels; i++)
+      for (Eigen::Index j = 0; j < channels; j++) {
+        E(up(i), up(j)) = chain.E[n](particle[i], particle[j]);
+        E(down(i), down(j)) = -chain.E[n](hole[j], hole[i]);
+        D(up(i), down(j)) = chain.E[n](particle[i], hole[j]);
+        D(down(j), up(i)) = -chain.E[n](particle[i], hole[j]);
+        T(up(i), up(j)) = chain.T[n](particle[i], particle[j]);
+        T(down(i), down(j)) = -conj(chain.T[n](hole[i], hole[j]));
+        A(up(i), down(j)) = chain.T[n](particle[i], hole[j]);
+        A(down(i), up(j)) = -conj(chain.T[n](hole[i], particle[j]));
+      }
+    result.E.push_back(std::move(E));
+    result.T.push_back(std::move(T));
+    result.D.push_back(std::move(D));
+    result.A.push_back(std::move(A));
+  }
+  return result;
+}
+
 // The first site from which the chain samples the untabulated region of the input, the star's
 // untabulated_from < |omega| < untabulated_to above the accumulation point of the mesh. The chain resolves ever
 // smaller distances from the accumulation point as it goes; the scale of a site is taken as the norm of its hopping,

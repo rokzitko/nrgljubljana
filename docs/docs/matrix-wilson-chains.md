@@ -33,9 +33,10 @@ observables agree for the same Hamiltonian up to that constant.
 
 - The first line is `# mixchain Wilson chain`. The second line starts with
   `# ` and gives whitespace-separated `key=value` fields. Existing normal
-  `mixchain` files use `gauge=polar`. For general physical matrices use
-  `version=2 gauge=physical`. Convert `gauge=nambu` coefficients into the
-  physical basis before use.
+  `mixchain` files use `gauge=polar`. For general matrices in the spin
+  modes use `version=2`, which has no `gauge` field. `mixchain` writes a
+  superconducting (Nambu) chain in this form with `chain_gauge=nambu` and
+  `chain_version=2`; a version 1 file with `gauge=nambu` is refused.
 - The header's `channels` is the matrix dimension. For $K$ spinful channels
   use $K\times K$ normal matrices for identical up and down components, or
   $2K\times2K$ matrices in the order channel 1 up, channel 1 down, channel 2
@@ -169,7 +170,7 @@ chain_file=chain.dat
 PARAM
 cat > chain.dat <<'CHAIN'
 # mixchain Wilson chain
-# channels=2 Nmax=1 z=1 Lambda=3 bandrescale=1 complex=1 version=2 gauge=physical
+# channels=2 Nmax=1 z=1 Lambda=3 bandrescale=1 complex=1 version=2
 E 1 1 1 0.05 0
 E 1 1 2 0 0
 E 1 2 1 0 0

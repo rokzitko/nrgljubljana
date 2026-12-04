@@ -115,6 +115,7 @@ is the same.
 | `discretization_files` | `false` | chain | Also write the chain as one file per matrix element, beside `chain.dat`. |
 | `chain_gauge` | `polar` | chain | `polar` or `nambu`; see Gauge below. |
 | `nambu_tolerance` | `1e-8` | chain | How far a block may depart from the Nambu structure before `chain_gauge=nambu` refuses it. |
+| `chain_version` | `1` | chain | `1` writes `chain.dat` as built; `2` (with `chain_gauge=nambu`) writes it in spin modes; see `chain.dat` below. |
 | `rank_tolerance` | `1e-20` | chain | Square of a singular value of a hopping or of $V$, relative to that of the largest, below which the direction counts as lost. |
 | `sensitivity_tolerance` | `1e-10` | chain | Relative change of the chain under a change of the star by one unit in the last place above which a site is reported as not determined by the star; see Sensitivity below. |
 
@@ -343,6 +344,26 @@ multiplies $f_{n+1,i}^\dagger f_{nj}$. $E_n$ and $T_n$ are in the units of the i
 `bandrescale` back as the Band paragraph above describes. $V$ is in the normalization of the input,
 $V^2 = \Theta = \int\Gamma\,d\omega$; with the $\pi\rho$ convention of `adapt` the physical coupling is
 $V/\sqrt{\pi}$.
+
+**Version 2.** With `chain_version=2` and `chain_gauge=nambu`, each block of two channels (particle, hole), with
+$\psi = (f_\uparrow, f_\downarrow^\dagger)$, is written as one spinful channel. The header has `version=2` and no
+`gauge`, `channels` is the number of spin modes (two per block, ordered channel 1 up, channel 1 down, ...), and the
+rows carry `V`, `E`, `T`, `D` and `A` with the meaning of the
+[matrix Wilson chain guide](../../docs/docs/matrix-wilson-chains.md). With $p_i$, $h_i$ the particle and hole
+channels of block $i$:
+
+| Spin modes | From the Nambu blocks |
+| --- | --- |
+| $E(i\uparrow, j\uparrow)$, $E(i\downarrow, j\downarrow)$ | $E_n(p_i, p_j)$, $-E_n(h_j, h_i)$ |
+| $D(i\uparrow, j\downarrow) = -D(j\downarrow, i\uparrow)$ | $E_n(p_i, h_j)$ |
+| $T(i\uparrow, j\uparrow)$, $T(i\downarrow, j\downarrow)$ | $T_n(p_i, p_j)$, $-T_n(h_i, h_j)^*$ |
+| $A(i\uparrow, j\downarrow)$, $A(i\downarrow, j\uparrow)$ | $T_n(p_i, h_j)$, $-T_n(h_i, p_j)^*$ |
+| $V(i\uparrow, j\uparrow)$, $V(i\downarrow, j\downarrow)$ | $V(p_i, p_j)$, $-V(h_i, h_j)^*$ |
+
+The constant $\mathrm{tr}\,E_n(h, h)$ left by normal ordering is not written. A particle-hole element of $V$ is an
+anomalous hybridization, which has no place in the file: above `nambu_tolerance` of the largest element of $V$ it is
+refused, below it is left out, and the line after the header records its size as `anomalous_coupling`.
+`discretization_files` still writes the Nambu blocks.
 
 ### `V11.dat`, `E11.dat`, `T11.dat`, …
 

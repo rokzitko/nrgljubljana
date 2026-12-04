@@ -54,10 +54,15 @@ Header parse_header(std::istream &input, const std::string &file) {
       return it->second;
     };
     const auto version = keys.contains("version") ? from_string<unsigned>(get("version")) : 1;
-    const auto gauge = get("gauge");
-    if (gauge == "nambu") throw std::invalid_argument("convert Nambu data to physical E, T, D and A blocks first");
-    if (!(version == 1 && gauge == "polar") && !(version == 2 && gauge == "physical"))
-      throw std::invalid_argument("unsupported version or gauge");
+    if (version == 1) {
+      const auto gauge = get("gauge");
+      if (gauge == "nambu") throw std::invalid_argument("write Nambu chains as version 2 (mixchain chain_version=2)");
+      if (gauge != "polar") throw std::invalid_argument("unsupported gauge " + gauge);
+    } else if (version == 2) {
+      if (keys.contains("gauge")) throw std::invalid_argument("version 2 has no gauge field");
+    } else {
+      throw std::invalid_argument("unsupported version " + std::to_string(version));
+    }
     const auto modes = from_string<unsigned>(get("channels")), last = from_string<unsigned>(get("Nmax"));
     const auto complex = from_string<unsigned>(get("complex"));
     const double z = number(get("z")), lambda = number(get("Lambda")), band = number(get("bandrescale"));
