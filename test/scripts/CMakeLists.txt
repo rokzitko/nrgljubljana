@@ -3,7 +3,8 @@ add_test(
   COMMAND ${PERL_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/helpers.t
           ${PROJECT_SOURCE_DIR}/scripts $<TARGET_FILE_DIR:integ>
 )
-set_tests_properties(scripts_helpers PROPERTIES TIMEOUT 120)
+# Keep locale startup diagnostics out of the exact stdout and stderr checks.
+set_tests_properties(scripts_helpers PROPERTIES TIMEOUT 120 ENVIRONMENT "LC_ALL=C")
 
 add_test(
   NAME comparator_contract

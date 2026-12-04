@@ -28,9 +28,9 @@ unsigned resolve_length(const std::map<std::string, std::string> &param_section,
       throw std::runtime_error("Nmax must be an integer: " + nmax);
   }
 
-  const auto numeric = [&](const std::string &name, double fallback = 0.0) {
+  const auto numeric = [&](const std::string &name, double default_value = 0.0) {
     const auto entry = param_section.find(name);
-    if (entry == param_section.end()) return fallback;
+    if (entry == param_section.end()) return default_value;
     const auto text = strip_whitespace(entry->second);
     static const std::regex number(R"([+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)");
     std::istringstream input(text);
