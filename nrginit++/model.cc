@@ -1398,8 +1398,9 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
       SIAM::require_setting(Tools::parse_parameter_double(SIAM::setting(extra, "tpp", "0"), "tpp") == 0.0, "model=SL3", "tpp=0");
     bind_extra(evaluator, extra);
   }
+  const bool supplied_chain = params.matrix_chain_requested();
   if (chain_for) {
-    if (band == "flat") {
+    if (band == "flat" && !supplied_chain) {
       // These legacy symbols use Gamma1, Gamma2 or Gamma3 directly with the flat-band weight.
       for (const auto i : range1(3)) {
         const auto channel = std::to_string(i);
@@ -1472,7 +1473,7 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
       return WL::machine_number(pairing.kappa.at(channel).at(site), location);
     });
   }
-  const bool integrated_weight = band == "asymode" || band == "dmft" || band == "cosine" || band == "manual";
+  const bool integrated_weight = supplied_chain || band == "asymode" || band == "dmft" || band == "cosine" || band == "manual";
   evaluator.add_builtin("thetaCh", [&](const WL::Location &location, const WL::Arguments args) -> WL::Value {
     const auto channel = channel_argument(args, layout.channels * spin_blocks, location);
     if (integrated_weight) {
@@ -1484,6 +1485,7 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
   evaluator.add_builtin("gammaPolCh", [&](const WL::Location &location, const WL::Arguments args) -> WL::Value {
     const auto channel = channel_argument(args, layout.channels * spin_blocks, location);
     if (!chain_for) return WL::Symbol{std::string(SIAM::hybridization_symbol), location};
+    if (supplied_chain) return WL::machine_number(chain_for(layout.channels).coupling.at(channel), location);
     const auto weight = integrated_weight ? chain_for(layout.channels).coefficients.at(channel).theta : 2.0;
     if (band == "asymode") return SIAM::asymode_hybridization(weight);
     return SIAM::hybridization(gamma, params.bandrescale, correction, weight);

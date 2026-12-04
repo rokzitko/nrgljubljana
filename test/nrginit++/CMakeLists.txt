@@ -63,6 +63,13 @@ if(SYM_MORE)
   endforeach()
 endif()
 
+if(SYM_MORE)
+  add_test(NAME nrginit_cpp_chain_file_seed
+    COMMAND ${PERL_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/chain-file-seed.pl $<TARGET_FILE:nrginit++> $<TARGET_FILE:nrg>)
+  set_tests_properties(nrginit_cpp_chain_file_seed PROPERTIES LABELS nrginit-cpp
+    ENVIRONMENT "${TEST_BUILD_ENV};MKL_NUM_THREADS=1;OPENBLAS_NUM_THREADS=1;OMP_NUM_THREADS=1")
+endif()
+
 if(SYM_ALL)
   foreach(fixture IN ITEMS conv_rungs_2ch_QS conv_rungs_2ch_QSZ conv_rungs_2ch_QSZpol conv_rungs_spinflip_2ch_B conv_rungs_spinflip_2ch_Bflip
       conv_rungs_u0_2ch_aa conv_rungs_u0_2ch_ab conv_rungs_u0_2ch_bb)

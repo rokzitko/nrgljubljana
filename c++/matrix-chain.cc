@@ -234,13 +234,15 @@ Chain read_blocks(std::istream &input, const std::string &filename, Header heade
   if (input.bad()) throw std::runtime_error("Error reading " + filename);
 
   const auto extent = static_cast<std::size_t>(last) + 1;
-  Chain chain{header, std::vector<Matrix>(extent), std::vector<Matrix>(extent), std::vector<Matrix>(extent), std::vector<Matrix>(extent)};
+  Chain chain{header, std::vector<Matrix>(extent), std::vector<Matrix>(extent), std::vector<Matrix>(extent), std::vector<Matrix>(extent),
+              Matrix{}};
   for (auto &[key, block] : blocks) {
     const auto &[kind, n] = key;
     if (std::find(block.seen.begin(), block.seen.end(), false) != block.seen.end())
       throw std::invalid_argument(fmt::format("{}: incomplete {} block at site {}", filename, kind, n));
-    if (kind == 'V') continue; // Seed metadata.
-    auto &target = (kind == 'E' ? chain.onsite : kind == 'T' ? chain.hopping : kind == 'D' ? chain.pairing : chain.anomalous)[n];
+    // V 0 is not iterated by the solver; the seed generator uses it.
+    auto &target = kind == 'V' ? chain.coupling
+                               : (kind == 'E' ? chain.onsite : kind == 'T' ? chain.hopping : kind == 'D' ? chain.pairing : chain.anomalous)[n];
     if (dim == modes) {
       target = std::move(block.values);
     } else {

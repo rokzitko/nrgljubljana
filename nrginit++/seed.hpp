@@ -75,6 +75,8 @@ struct SeedChain {
   std::vector<Tools::NrgChain::StarData> stars;
   std::vector<MixingTables> rungs{};
   bool omit_coefficients = false;
+  // The impurity coupling of each block, V/sqrt(pi), when the chain is read from chain_file.
+  std::vector<AbelianShell::cmpl> coupling{};
 };
 
 struct PairingTables {

@@ -63,7 +63,9 @@ Use `model=ZERO3CH` or a local model declaring `def3ch[0]`. A local
 Use [`instantiate --spin1-kondo`](howto-multichannel.md#spin-1-kondo-model-with-symplectic-symmetry)
 to prepare the native `SP2KSU2` or `SP2KSZ` spin-1 Kondo model. With a
 [matrix Wilson chain](matrix-wilson-chains.md), prepare a matching seed
-for site `Ninit` and give `chain_file` to the solver.
+for site `Ninit` and give `chain_file` to the solver. With `tri=none` and
+`chain_file` in `param`, `nrginit++` takes the seed's coupling and site-zero
+energy from that file ([seeds from the chain](matrix-wilson-chains.md#seeds-from-the-chain)).
 
 The built-in SIAM has one channel and one impurity orbital. At
 `Ninit=0`, `1`, or `2`, the seed includes Wilson sites

@@ -24,6 +24,7 @@ struct Header {
 struct Chain {
   Header header;
   std::vector<Matrix> onsite, hopping, pairing, anomalous;
+  Matrix coupling; // V 0 in the physical modes, empty if the file has none
 };
 
 [[nodiscard]] Header read_header(const std::string &filename);

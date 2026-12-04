@@ -68,6 +68,10 @@ This release summarizes changes since the `2024.12` release, with major improvem
 
 - `generate_seed` runs `nrginit++` in a calculation directory from a host program, under the same guard as `instantiate`; the files are those of the executable.
 
+## Seeds From a Matrix Chain
+
+- With `tri=none` and `chain_file` in `param`, `nrginit++` takes the seed's hybridization from `V 0` and the site-zero energy from `E 0` of the chain, so `nrginit++` and `nrg` read the same file. Diagonal `V 0` and `E 0` for now; off-diagonal entries are refused by name.
+
 ## Installation
 
 NRG Ljubljana is available from conda-forge:

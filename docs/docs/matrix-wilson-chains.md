@@ -51,8 +51,9 @@ observables agree for the same Hamiltonian up to that constant.
   is required for sites `Ninit+1..Nmax` and `T` for bonds
   `Ninit..Nmax-1`, using the header's `Nmax`. Earlier matrices and a
   terminal `T Nmax` are optional. Missing `D` and `A` matrices represent
-  zero pairing. The optional `V 0` block carries seed metadata for
-  `mixchain` workflows.
+  zero pairing. The optional `V 0` block is the impurity coupling, with
+  $V V^\dagger=\int\Gamma(\omega)\,d\omega$. The solver does not read it;
+  `nrginit++` builds the seed from it ([below](#seeds-from-the-chain)).
 - Coefficients are physical energies in the input units, with the
   `bandrescale` factor already included. The solver applies the usual NRG
   rescaling. Header `z`, `Lambda`, and `bandrescale` must match `param`.
@@ -103,6 +104,47 @@ perl "$example/stage_QS.pl"
 printf '\nchain_file=chain.dat\n' >> param
 nrg
 ```
+
+## Seeds from the chain
+
+`nrginit++` takes site zero of the seed from the chain when `param` names
+`chain_file` and sets `tri=none`: the hybridization of each channel from `V 0`
+and the onsite energy of site zero from `E 0`. The same `param` then serves
+`nrginit++` and `nrg`, which read one file.
+
+```sh
+mixchain param-mixchain
+cat > param <<'PARAM'
+[param]
+symtype=QS
+model=SIAM
+U=0.5
+delta=-0.1
+discretization=Z
+Lambda=2
+z=1
+Nmax=20
+tri=none
+chain_file=chain.dat
+PARAM
+nrginit++
+nrg
+```
+
+- The model's coupling `gammaPolCh[ch]` is $V_{ch,ch}/\sqrt\pi$ and
+  `thetaCh[ch]` is $|V_{ch,ch}|^2$; `coefzeta[ch, 0]` is the diagonal entry
+  of `E 0`. Seeds write the site-zero term as `zeta*(n-1)`, so absolute
+  energies differ from the `E 0` convention by a constant.
+- `V 0` and `E 0` must be diagonal: an off-diagonal entry above $10^{-12}$
+  of the local scale is an error, which names the entry. The scale is the
+  largest entry of `V 0`, or for `E 0` the largest entry of `E 0` and `T 0`.
+  Without `polarized=true`, the two spins of a channel must agree to the same
+  tolerance. With `polarized=true`, the up and down entries of the
+  $2K\times2K$ form go to `gammaPolCh[ch]` and `gammaPolCh[ch+CHANNELS]`.
+- Header `z`, `Lambda`, and `bandrescale` must match `param`.
+- Not with `band`, `Gamma`, `globalB` or `globalh` in `[param]` (the chain
+  holds the bath), with `Ninit>0`, or with symmetry types with pairing.
+- A complex `V 0` requires `options=COMPLEX`.
 
 ## Complex superconducting example
 
