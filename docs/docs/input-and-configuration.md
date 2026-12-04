@@ -11,8 +11,10 @@ The native executable expects two files in the working directory:
 
 The split is intentional:
 
-- `param` controls both how `nrginit` generates the model and how `nrg` runs
-- `data` contains the precomputed initial Hamiltonian basis, operator blocks, and coefficient tables
+- `param` controls model preparation with `nrginit++` or the legacy `nrginit`
+  launcher and the calculation with `nrg`.
+- `data` contains the initialized Hamiltonian eigensystem, operator blocks,
+  and coefficient tables.
 
 `data` is a generated same-release hand-off rather than a user-edited result
 format. Regenerate it after changing model, symmetry, discretization, operator,
@@ -32,12 +34,10 @@ Lambda=2.0
 # Model-specific values
 ```
 
-Both parsers ignore blank lines and whole-line `#` comments when indentation
-uses ordinary ASCII spaces. Do not use tabs because the `nrginit` parser does
-not strip them. Inline comments, quoted strings, and duplicate keys should not
-be used. Initializer-only keys such as `model`, `band`, and `Nmax` remain in the
-file when `nrg` starts and are therefore printed as unused by the C++ parser.
-This is expected, but the same report also exposes misspelled runtime keys.
+Use ordinary ASCII spaces for indentation. The parsers accept blank lines and
+whole-line `#` comments. Write unique keys and literal values. The `nrg`
+startup report lists initializer-only keys such as `model` and `band` under
+unused settings. Misspelled runtime keys also appear in that report.
 
 The [parameter reference](parameter-reference.md#portable-file-syntax) defines
 the common syntax, boolean values, stage ownership, defaults, and constraints.

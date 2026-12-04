@@ -54,7 +54,7 @@ resolved by spin.
 
 ## Complex Gap And Phase Differences
 
-A complex gap is given as a Mathematica expression after `!`, with complex data (`options=COMPLEX`):
+To set a complex gap, use a Wolfram Language expression after `!` and set `options=COMPLEX`.
 
 ```ini
 options=COMPLEX

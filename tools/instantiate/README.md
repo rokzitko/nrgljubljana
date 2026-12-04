@@ -3,6 +3,9 @@
 `instantiate` generates solver `data` from symbolic template inputs and the
 selected Wilson-chain backend. `--diag-seed-only` stops after generating and
 diagonalizing the seed; `--wilson-only` generates chain files without a seed.
+Create native templates with `nrginit++` and `options=GENERATE_TEMPLATE`, then
+point `instantiate --template-dir DIR` at the bundle. For supported models and
+settings, see [native templates](../../docs/docs/nrginit-workflow.md#reusable-qs-anderson-templates).
 
 `instantiate --spin1-kondo` builds a native reduced seed for `SP2KSU2`
 or `SP2KSZ`. Use `--bath-only` with the same settings in a separate

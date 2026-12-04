@@ -1,6 +1,8 @@
 # Installing NRG Ljubljana with Conda
 
-NRG Ljubljana is available from **conda-forge** as the package `nrgljubljana`. Conda installs the compiled NRG executable, auxiliary tools, libraries, and the `nrginit` scripts together with their software dependencies.
+NRG Ljubljana is available from **conda-forge** as the package `nrgljubljana`.
+Version `2026.12` includes the native `nrginit++` model initializer, the `nrg`
+solver, numerical tools, and the legacy `nrginit` scripts.
 
 The recommended setup is to install NRG Ljubljana into its own Conda environment.
 
@@ -117,7 +119,7 @@ and verify that the main programs are available:
 
 ```bash
 command -v nrg
-command -v nrginit
+nrginit++ --version
 ```
 
 You can also check the installation prefix with
@@ -157,13 +159,20 @@ For an existing Conda installation that is not otherwise configured for conda-fo
 conda update --override-channels -c conda-forge nrgljubljana
 ```
 
-## Mathematica and `nrginit`
+## Model initialization without Mathematica
 
-The Conda package includes the `nrginit` scripts. **Wolfram Mathematica itself is not installed by Conda.**
+Use `nrginit++` to initialize a built-in model or a compatible local `.m` model.
+The initializer and solver run in the Conda environment without Mathematica.
+See the [first calculation](README.md#first-calculation) to generate `data`
+and run `nrg`.
 
-Mathematica is required for the `nrginit` part of the workflow, which generates the initial NRG problem. The numerically intensive C++ NRG executable can be run without Mathematica once the initialization files have been generated.
+If the native initializer is unavailable, check the installed version and use
+a [source build](docs/docs/getting-started.md#build) if your platform is still
+on an older package.
 
-Thus, on a computing cluster, Mathematica does not need to be installed on every compute node; initialization can be performed on a machine with Mathematica and the resulting files transferred to the compute system.
+The included legacy `nrginit` launcher uses a separately installed Wolfram
+kernel for models and hooks that need it. You can run that initialization on
+one machine and transfer the generated inputs to the compute system.
 
 ## Troubleshooting
 

@@ -1,5 +1,5 @@
 {% set name = "nrgljubljana" %}
-{% set version = "2026.09" %}
+{% set version = "2026.12" %}
 {% set git_url = environ.get("NRGLJUBLJANA_CONDA_GIT_URL", "https://github.com/rokzitko/nrgljubljana.git") %}
 {% set git_rev = environ.get("NRGLJUBLJANA_CONDA_GIT_REV", "master") %}
 {% set conda_target_platform = target_platform|default("", true) %}
@@ -23,7 +23,7 @@ source:
   git_depth: 1
 
 build:
-  number: 10
+  number: 0
   skip: true  # [win]
   ignore_run_exports_from:
     # fmt is used as a header-only library, so no libfmt runtime link is needed.
@@ -71,6 +71,7 @@ test:
     - ninja
   commands:
     - test -x "${PREFIX}/bin/nrg"  # [unix]
+    - '"${PREFIX}/bin/nrginit++" --version | grep -Fx "nrginit++ {{ version }}"'  # [unix]
     - test -x "${PREFIX}/bin/adapt"  # [unix]
     - test -x "${PREFIX}/bin/instantiate"  # [unix]
     - test -x "${PREFIX}/bin/integ"  # [unix]
@@ -97,19 +98,17 @@ test:
     - grep -q 'CONDA_PREFIX}/nrginit' "${PREFIX}/etc/conda/activate.d/nrgljubljana.sh"  # [unix]
 
 about:
-  home: https://github.com/rokzitko/nrgljubljana
+  home: https://nrgljubljana.ijs.si/
   summary: Numerical renormalization group framework for quantum impurity problems
   description: |
     NRG Ljubljana is a framework for numerical renormalization group calculations
-    for quantum impurity problems. This recipe builds the C++ runtime and the
-    standalone tools from conda-packaged dependencies.
-
-    The nrginit scripts are installed as part of the package. Using them
-    requires Mathematica at runtime.
+    for quantum impurity problems. The package includes the native nrginit++
+    initializer, the C++ solver, and tools for Wilson-chain construction and
+    spectral analysis. The legacy nrginit launcher uses a local Wolfram kernel.
   license: GPL-3.0-or-later
   license_file: COPYING
   dev_url: https://github.com/rokzitko/nrgljubljana
-  doc_url: http://auger.ijs.si/nrgljubljana/site/
+  doc_url: https://auger.ijs.si/nrgljubljana/site/
 
 extra:
   recipe-maintainers:

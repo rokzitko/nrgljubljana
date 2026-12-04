@@ -112,10 +112,12 @@ serialization boundaries.
 
 ## Seed Preparation
 
-The solver starts from a prepared `data` file. The Mathematica initializer builds the
-basis from the model, diagonalizes the initial Hamiltonian, constructs the seed operators,
-and writes the file. See the [nrginit workflow](nrginit-workflow.md).
+The solver starts from `data`. The native `nrginit++` initializer builds the
+symmetry-adapted basis from the model, diagonalizes the initial Hamiltonian,
+constructs the seed operators, and generates the scalar Wilson chain. The
+legacy `nrginit` launcher generates `data` using Mathematica. See
+[Model initialization](nrginit-workflow.md).
 
 For `SP2KSU2` and `SP2KSZ`, `instantiate --spin1-kondo` prepares the site-zero
-eigensystem, reduced chain-end tensor, and Wilson coefficients in C++. The solver uses
-the same entry point for both seed sources. See the [native spin-1 Kondo workflow](howto-multichannel.md#spin-1-kondo-model-with-symplectic-symmetry).
+eigensystem, reduced chain-end tensor, and Wilson coefficients in C++. See
+the [native spin-1 Kondo workflow](howto-multichannel.md#spin-1-kondo-model-with-symplectic-symmetry).

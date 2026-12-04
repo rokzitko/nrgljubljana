@@ -52,9 +52,9 @@ Please include the parts that are relevant to the calculation:
 
 Keep examples small enough to understand and run. Generated spectra and raw
 output can be large, so include only the compact reference data needed to show
-the expected result. If a model requires Mathematica or a particular symmetry,
-say so clearly. Maintainers can help identify the appropriate model and test
-files.
+the expected result. Include the initializer command, required symmetry, and
+any dependencies. See [model initialization](docs/docs/nrginit-workflow.md)
+for the native `.m` workflow and legacy launcher.
 
 ### Improve Documentation
 

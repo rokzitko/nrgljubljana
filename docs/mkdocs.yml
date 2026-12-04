@@ -1,13 +1,15 @@
 site_name: NRG Ljubljana
+site_url: https://auger.ijs.si/nrgljubljana/site/
 repo_url: https://github.com/rokzitko/nrgljubljana
 edit_uri: edit/master/docs/docs/
 nav:
   - Overview: index.md
+  - December 2026 release: release-2026-12.md
   - Research using NRG Ljubljana: publications.md
   - User Guide:
     - Getting started: getting-started.md
     - Input and configuration: input-and-configuration.md
-    - nrginit workflow: nrginit-workflow.md
+    - Model initialization: nrginit-workflow.md
     - Choosing a symmetry type: choosing-symmetry.md
     - Native solver workflow: solver-workflow.md
     - Parallelism: parallelism.md

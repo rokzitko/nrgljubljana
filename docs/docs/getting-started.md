@@ -1,5 +1,18 @@
 # Getting Started
 
+Install the `nrgljubljana` package in a Conda environment or build it from
+source. For the native workflow on this page, use version `2026.12` or newer.
+
+```sh
+conda create -n nrg -c conda-forge nrgljubljana
+conda activate nrg
+nrginit++ --version
+```
+
+If the native initializer is unavailable for your platform, follow the
+[source build instructions](#build). Once installed, go to the
+[first end-to-end calculation](#first-end-to-end-calculation).
+
 ## Dependencies
 
 Source builds require CMake 3.25 or newer and C and C++ compilers with
@@ -14,11 +27,10 @@ of how the remaining C++ dependencies are resolved:
 - HDF5 with the C and high-level components
 
 OpenMP is required only when application-level OpenMP regions are enabled or
-when the selected BLAS/LAPACK threading implementation requires it. It is not
-an unconditional dependency. The `nrginit` workflow additionally requires
-Wolfram Mathematica to generate the `data` file consumed by the C++ executable.
-Optional CUDA support requires a CUDA Toolkit that provides cuSOLVER, cuBLAS,
-and cuDART.
+when the selected BLAS/LAPACK threading implementation requires it. The native
+initializer `nrginit++` and `nrg` build and run without Mathematica. The legacy
+`nrginit` launcher and its integration tests use a Wolfram kernel. Optional
+CUDA support requires a CUDA Toolkit with cuSOLVER, cuBLAS, and cuDART.
 
 ### Dependency resolution
 
@@ -145,7 +157,8 @@ Useful configure options:
 - `-DANALYZE_SOURCES=ON` turns on static analysis hooks
 - `-DNRGLJUBLJANA_ENABLE_APP_OPENMP=ON|OFF` enables application-level OpenMP regions (default: `OFF`)
 - `-DNRGLJUBLJANA_ENABLE_CUDA=ON|OFF` requests CUDA/cuSOLVER support (default: `OFF`)
-- `-DNRGLJUBLJANA_ENABLE_MATHEMATICA=ON|OFF` controls `FindMathematica` (default: `OFF` on `aarch64`, `ON` otherwise)
+- `-DNRGLJUBLJANA_ENABLE_MATHEMATICA=ON|OFF` controls Wolfram kernel discovery for legacy tests (default `OFF` on `aarch64`, `ON` otherwise).
+- `-DNRGLJUBLJANA_INSTALL_NRGINIT=ON|OFF` controls installation of the legacy scripts (default `ON`). Native `nrginit++` is installed in either configuration.
 - `-DNRGLJUBLJANA_BLAS_ILP64=ON|OFF` selects the 64-bit or 32-bit BLAS/LAPACK integer ABI (default: `OFF`)
 - `-DNRGLJUBLJANA_INSTALL_NRGINIT=ON|OFF` controls installation of the `nrginit` scripts (default: `ON`)
 - `-DNRGLJUBLJANA_USE_SYSTEM_DEPS=ON|OFF` uses preinstalled dependencies instead of CPM downloads (default: `OFF`)
@@ -160,7 +173,9 @@ ctest --test-dir build --output-on-failure --timeout 3600 --no-tests=error
 
 Increase `--timeout` for slow machines or debug builds.
 
-Some tests depend on Mathematica and are only configured when Mathematica is available.
+The native initializer tests and solver regressions with prepared data run
+without Mathematica. CMake registers legacy initializer tests when it finds
+Mathematica and the required symmetry build options are enabled.
 
 Chain-producing tests have explicit `base_legacy`/`base_rkpw` names and
 independent workdirs. To omit legacy coverage, configure with
@@ -182,9 +197,8 @@ ctest --test-dir build --output-on-failure -R '^(test_dmnrg_only|test_fdm_only|t
 
 ## First End-To-End Calculation
 
-The following calculation uses the minimal single-impurity Anderson model
-from the `nrginit0_minimal` regression fixture. Prepare it with either
-the native `nrginit++` executable or the `nrginit` Wolfram launcher.
+Prepare the minimal single-impurity Anderson model with `nrginit++`. The
+initializer constructs the Hamiltonian and Wilson chain from `param`.
 
 Start in a new directory. The initializers and `nrg` read and write the current
 directory, and optional files left by an older calculation are not cleaned up
@@ -219,6 +233,59 @@ the native initializer.
 ```sh
 nrginit++ && test -s data
 ```
+
+### Run the solver
+
+Run the iterative solver after the initializer writes `data`.
+
+```sh
+nrg && test -f DONE
+```
+
+For this input, the main persistent results are:
+
+- `td`: one row of thermodynamic quantities for the seed problem and each NRG
+  shell
+- `custom`: expectation values for requested scalar operators, including
+  `n_d`
+- `DONE`: an empty completion marker created at the end of a successful fresh
+  run when `done=true`
+
+Inspect the headers and first data rows with:
+
+```sh
+sed -n '1,2p' td
+sed -n '1,3p' custom
+```
+
+The exact floating-point values can vary with the eigensolver and numerical
+libraries. Use the headers rather than fixed character offsets when parsing the
+tables. See [Output format reference](output-formats.md) for column meanings and
+file lifecycle details.
+
+The runtime also creates a uniquely named temporary workdir for eigenspectra
+and density matrices used between phases. `nrg -w DIR` or `NRG_WORKDIR=DIR`
+selects the parent of that temporary directory; neither setting relocates
+`td`, `custom`, spectra, or other persistent results. With the default
+`resume=false`, the temporary workdir is for this run only.
+
+For restartable calculations, set `resume=true` in `param` before the initial
+run and invoke `nrg --checkpoint-dir DIR`. Unlike `-w`, this option creates or
+reopens exactly `DIR`, locks it against concurrent solver processes, and
+preserves the directory after exit. Repeat the same command after an
+interruption; completed diagonalizations are loaded while all shells are
+replayed to reconstruct complete output files. The checkpoint files are native
+same-build artifacts and require unchanged `param` and `data` inputs. If `nrg`
+rejects an unsupported unitary format, rerun with a fresh checkpoint directory;
+there is no migration. Incompatible density files alone do not require a fresh
+directory: `nrg` rebuilds the affected family.
+
+It is normal for `nrg` to report initializer-only keys such as `model`, `U`,
+`Gamma`, `band`, and `Nmax` under `Unused settings`. Review the list because a
+misspelled runtime key appears in the same place. The complete ownership and
+syntax rules are in the [parameter reference](parameter-reference.md).
+
+## Model and chain variants
 
 Set `Ninit=1` or `Ninit=2` to include additional Wilson sites when preparing
 `data` with `nrginit++`. The solver starts from that cluster and continues
@@ -347,19 +414,9 @@ Set site-zero onsite energies in the first entry of the corresponding `zeta`
 tables. The initializer uses the chain length resolved from `Nmax` or `Tmin`.
 See [manual scalar chains](nrginit-workflow.md#manual-scalar-chains).
 
-The alternative `nrginit` launcher uses the command `math` by default. If
-`math` is unavailable on `PATH`, it tries the standard macOS application
-bundles, `/Applications/Wolfram.app` and then `/Applications/Mathematica.app`
-(`Contents/MacOS/wolfram`, then
-`WolframKernel`). To use another kernel, pass it as the only positional argument:
-
-```sh
-nrginit /path/to/WolframKernel
-```
-
-In this example, a successful initializer exits with status zero, prints
-`Success!`, and leaves `data` in the calculation directory. The `nrginit`
-launcher also leaves the Mathematica transcript `mmalog`.
+The initializer prints `Success!` and leaves `data` in the calculation
+directory on success. For specialized workflows that use the Wolfram kernel,
+see [legacy Mathematica initialization](nrginit-workflow.md#legacy-mathematica-initialization).
 
 For a calculation limited to the native site-zero seed, use `Ninit=0`
 and `Nmax=0` with `nrginit++`.
@@ -387,111 +444,43 @@ generates `data` directly for `SP2KSU2` or `SP2KSZ`. See the
 [example parameter file and commands](howto-multichannel.md#spin-1-kondo-model-with-symplectic-symmetry).
 
 For a three-channel `symtype=QSZTZ` model, declare the impurity orbital charges
-in the model before generating `data`. Changing those rules changes the seed
-sectors, so rerun `nrginit`; see [QSZTZ basis initialization](nrginit-workflow.md#qsztz-basis).
+in the model before generating `data`. Regenerate the seed when those rules
+change. See [native orbital-projection models](nrginit-workflow.md#native-orbital-projection-models).
 
-For `symtype=QJ`, group the impurity orbitals into triplets in the model before
-generating `data`. Both workflows require three matching normalized Wilson chains.
-See [QJ basis initialization](nrginit-workflow.md#qj-basis).
+For the native `QJ` bath, use three identical flat bands with `model=ZERO3CH`.
+The legacy `QJ` model can also group impurity orbitals into triplets. See
+[native QST and QJ baths](nrginit-workflow.md#native-qst-and-qj-baths) and
+[legacy QJ basis initialization](nrginit-workflow.md#qj-basis).
 
-### Optional scalar chain backend
+### Scalar chain backends { #optional-scalar-chain-backend }
 
-The example above retains the legacy defaults: `tri=old` and
-`tridiag_method=lanczos`. To opt into machine-arithmetic, unsquared
-Rutishauser/Gragg-Harrod reconstruction entirely in Mathematica, add this to
-the `[param]` block **before running `nrginit`**:
+The native initializer uses Lanczos with `tri=old`, the default. Set
+`tri=rkpw` before running `nrginit++` to write a complete scalar chain
+using machine-arithmetic Rutishauser/Gragg–Harrod reconstruction.
 
 ```ini
 tri=rkpw
 ```
 
-Alternatively, to use C++ reconstruction for the runtime chain and the
-matching machine RKPW algorithm for the initializer's `Ninit` seed, use:
+To reconstruct the chain during solver startup with the same method used
+for the seed, use the following settings.
 
 ```ini
 tri=cpp
 tridiag_method=rkpw
 ```
 
-Deferred reconstruction does not support nonzero all-site `gap` or active
-`globalh` onsite corrections. Use full initializer reconstruction for those
-settings and regenerate `data`; see the
-[handoff restrictions](nrginit-workflow.md#wilson-chain-reconstruction).
-
-These reconstruct scalar chains, not block chains. Full `tri=rkpw` additionally
-allows a narrow flat-band, explicit constant-pairing path in selected
-superconducting symmetries, including an explicitly zero gap; it is not general
-superconducting reconstruction, and deferred `cpp`/`none` pairing handoff is
-unsupported. See the [constant-pairing restrictions](nrginit-workflow.md#constant-pairing-in-superconducting-symmetries)
-before using that path.
-`prec` still controls the upstream high-precision discretization and normalized
-star amplitudes; selecting RKPW does not remove that stage. These settings
-affect generated `data`: regenerate with `nrginit` after changing either
-backend setting, rather than editing `param` only for an existing seed.
-RKPW requires a finite positive `bandrescale` and rejects rescaled
-coefficients that overflow or round a nonzero value to zero; representable
-subnormal coefficients and an exact terminal zero hopping are supported.
-Do not combine RKPW with `options=CHOP` or `options=EPSCLIP`: serialization
-rejects these options to preserve validated seed, chain, and star coefficients.
-See [Wilson-chain reconstruction](nrginit-workflow.md#wilson-chain-reconstruction)
-for support limits and diagnostics.
+Regenerate `data` after changing the backend. `preccpp` sets the native
+Lanczos precision. Use full chain generation for a nonzero all-site
+`globalh` shift with a compatible symmetry. The native initializer requires
+`gap=0` or omission. See [scalar chain settings](parameter-reference.md#discretization-and-wilson-chain)
+and [legacy chain reconstruction](nrginit-workflow.md#wilson-chain-reconstruction).
 
 To move beyond the ungapped example, initializer nonzero hard gaps require
 `band=asymode`, `adapt=false`, and complete fixed-mesh integral FSOL tables.
 `boundary` is normalized to the band, and finite table coverage and resolvable
 shells limit `mMAX`. See [Bounded hard gaps](nrginit-workflow.md#bounded-hard-gaps)
 before changing these generation inputs; regenerate tables and `data` together.
-
-### Run the solver
-
-Run the iterative solver after the initializer writes `data`.
-
-```sh
-nrg && test -f DONE
-```
-
-For this input, the main persistent results are:
-
-- `td`: one row of thermodynamic quantities for the seed problem and each NRG
-  shell
-- `custom`: expectation values for requested scalar operators, including
-  `n_d`
-- `DONE`: an empty completion marker created at the end of a successful fresh
-  run when `done=true`
-
-Inspect the headers and first data rows with:
-
-```sh
-sed -n '1,2p' td
-sed -n '1,3p' custom
-```
-
-The exact floating-point values can vary with the eigensolver and numerical
-libraries. Use the headers rather than fixed character offsets when parsing the
-tables. See [Output format reference](output-formats.md) for column meanings and
-file lifecycle details.
-
-The runtime also creates a uniquely named temporary workdir for eigenspectra
-and density matrices used between phases. `nrg -w DIR` or `NRG_WORKDIR=DIR`
-selects the parent of that temporary directory; neither setting relocates
-`td`, `custom`, spectra, or other persistent results. With the default
-`resume=false`, the temporary workdir is for this run only.
-
-For restartable calculations, set `resume=true` in `param` before the initial
-run and invoke `nrg --checkpoint-dir DIR`. Unlike `-w`, this option creates or
-reopens exactly `DIR`, locks it against concurrent solver processes, and
-preserves the directory after exit. Repeat the same command after an
-interruption; completed diagonalizations are loaded while all shells are
-replayed to reconstruct complete output files. The checkpoint files are native
-same-build artifacts and require unchanged `param` and `data` inputs. If `nrg`
-rejects an unsupported unitary format, rerun with a fresh checkpoint directory;
-there is no migration. Incompatible density files alone do not require a fresh
-directory: `nrg` rebuilds the affected family.
-
-It is normal for `nrg` to report initializer-only keys such as `model`, `U`,
-`Gamma`, `band`, and `Nmax` under `Unused settings`. Review the list because a
-misspelled runtime key appears in the same place. The complete ownership and
-syntax rules are in the [parameter reference](parameter-reference.md).
 
 ## Combining spectra from several z runs
 
@@ -501,8 +490,8 @@ spectrum basename, number of runs, broadening parameter, and temperature to
 `broaden`. For example, `broaden spec_FDM_dens_A_d-A_d.bin 4 0.25 0.001`.
 This command can combine `.bin` files written before and after an upgrade.
 
-To compute z derivatives for adaptive broadening, set
-`adaptive_broadening=true` before running `nrginit` or `instantiate`.
+To compute z derivatives for adaptive broadening in a supported scalar
+calculation, set `adaptive_broadening=true` before preparing the seed.
 `savebins` then defaults to true, and spectra with z sensitivities use the
 same basename with an `.h5` extension. Follow the
 [adaptive broadening guide](adaptive-broadening.md) for complete examples.

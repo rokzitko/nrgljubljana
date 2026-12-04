@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NRG Ljubljana | Numerical renormalization group software</title>
+  <meta name="description" content="NRG Ljubljana is open-source numerical renormalization group software for quantum impurity problems. Build and run impurity models without Mathematica using the native nrginit++ initializer.">
+  <meta name="verify-v1" content="SStg0Ew/lY1ucyf+X5xMu7hfyLWr2B0nOli7b2HR7lg=">
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+
+<body>
+<header>
+  <div class="hero">
+    <div>
+      <h1>NRG Ljubljana</h1>
+      <p class="intro"><strong>Open-source numerical renormalization group software for quantum impurity problems.</strong></p>
+
+      <p>A flexible, extensible framework for large-scale calculations of
+      thermodynamic quantities, spectral functions, and transport properties across
+      a wide range of energy and temperature scales.
+      <a href="desc.html">About the project</a>.</p>
+
+      <p><strong><a href="#news">December 2026 release</a></strong> ·
+      After roughly 20 years, standard impurity-model calculations can run
+      from model definition to results without Mathematica.</p>
+    </div>
+
+    <img class="hero-graphic" src="assets/nrg-chain.svg" width="320" height="180"
+      alt="Schematic of an impurity coupled to a Wilson chain with progressively weaker hopping.">
+  </div>
+
+  <nav aria-label="Main links">
+    <p><strong><a href="#licence">Get started</a></strong> |
+    <a href="https://auger.ijs.si/nrgljubljana/site/">Documentation</a> |
+    <a href="https://github.com/rokzitko/nrgljubljana">GitHub</a> |
+    <a href="#related-projects">Related tools</a> |
+    <a href="#citation">Cite</a></p>
+  </nav>
+</header>
+
+<hr>
+
+<main>
+  <h2 id="news">Latest release</h2>
+  <p><strong>NRG Ljubljana 2026.12</strong> introduces the native C++ model
+  initializer <code>nrginit++</code>. It prepares the impurity Hamiltonian,
+  symmetry-adapted basis, operator matrices, and Wilson chain for <code>nrg</code>.</p>
+  <ul>
+    <li><p>Initialize built-in Anderson, Kondo, and multiorbital models, or
+    write a local <code>model.m</code> using supported Wolfram Language and SNEG
+    operations. The native workflow covers superconducting and spin-polarized
+    baths, local spins and phonons, and many multichannel problems.</p></li>
+    <li><p>Use matrix-valued Wilson chains, derivative-based adaptive spectral
+    broadening, and a symplectic spin-1 Kondo workflow for up to five channels.</p></li>
+  </ul>
+  <p>Specialized models and hooks that need a Wolfram kernel can still use the
+  legacy <code>nrginit</code> launcher.</p>
+  <p><a href="https://auger.ijs.si/nrgljubljana/site/release-2026-12/">Read the release notes</a> |
+  <a href="https://github.com/rokzitko/nrgljubljana/releases">Download a release</a></p>
+
+  <h2 id="licence">Get started</h2>
+  <ol>
+    <li><p>Install version 2026.12 or later and check <code>nrginit++ --version</code>.
+    Use a source build if your platform is still on an older conda-forge package.
+    <a href="https://auger.ijs.si/nrgljubljana/site/getting-started/">Installation and source builds</a></p></li>
+    <li><p>Generate the seed and run the solver with <code>nrginit++ &amp;&amp; nrg</code>.
+    <a href="https://auger.ijs.si/nrgljubljana/site/getting-started/#first-end-to-end-calculation">First Anderson-model calculation</a></p></li>
+    <li><p>Adapt the Hamiltonian or define your own observables using a local model file.
+    <a href="https://auger.ijs.si/nrgljubljana/site/nrginit-workflow/#models-and-local-operators">Custom models and operators</a></p></li>
+  </ol>
+  <p class="browser-explorer">Adjust model parameters and explore spectral
+  functions, thermodynamics, and renormalization-group flow in your browser.
+  <a href="https://nrg.rok-zitko.workers.dev/">Try the Anderson impurity explorer</a></p>
+  <p>Download the <a id="download" href="https://github.com/rokzitko/nrgljubljana/archive/refs/heads/master.zip">development snapshot (ZIP)</a>
+  or browse historical releases, manuals, and tutorials in the
+  <a href="legacy.html">legacy archive</a>.</p>
+
+  <h2>Documentation and examples</h2>
+  <ul>
+    <li><p><a href="https://auger.ijs.si/nrgljubljana/site/">NRG Ljubljana documentation</a>:
+    installation, model setup, numerical parameters, observables, output formats,
+    and code internals.</p></li>
+    <li><p><a href="nrg_examples/">Legacy example library (2018–2019)</a>:
+    sample calculations and reference outputs from the 2.4.3 era, to explore
+    and adapt. For a current tutorial, start with
+    <a href="https://github.com/rokzitko/NRG_SIAM">NRG_SIAM</a>.</p></li>
+    <li><p><a href="nrg.nb">Mathematica implementation of NRG</a>:
+    an introductory notebook illustrating the algorithm for the single-impurity
+    Anderson model. It calculates thermodynamic quantities and expectation
+    values of arbitrary local operators.</p></li>
+    <li><p><a href="https://triqs.github.io/nrgljubljana_interface/latest/">TRIQS interface documentation and examples</a>:
+    C++ and Python bindings for using NRG Ljubljana with
+    <a href="https://triqs.github.io/triqs/latest/">TRIQS</a>, without Mathematica
+    at run time.</p></li>
+  </ul>
+
+  <section aria-labelledby="related-projects">
+    <h2 id="related-projects">Lattice models and transport</h2>
+    <p>Related tools for extending impurity calculations to correlated lattices
+    and their transport properties.</p>
+
+    <div class="project-grid">
+      <article class="project project-dmft" aria-labelledby="dmft-title">
+        <img class="project-graphic" src="assets/dmft-loop.svg" width="320" height="180" loading="lazy"
+          alt="Schematic DMFT self-consistency loop connecting a lattice and an NRG impurity problem.">
+        <h3 id="dmft-title"><a href="https://github.com/rokzitko/DMFT_NRG_KLM">DMFT_NRG_KLM</a></h3>
+        <p>An example dynamical mean-field theory (DMFT) workflow for the
+        spin-½ Kondo lattice model, using NRG Ljubljana as the impurity solver.
+        Includes self-consistency, spectral functions, and reference results,
+        with transport post-processing through <a href="https://github.com/rokzitko/bubble">bubble</a>.</p>
+      </article>
+
+      <article class="project project-bubble" aria-labelledby="bubble-title">
+        <img class="project-graphic" src="assets/bubble-diagram.svg" width="320" height="180" loading="lazy"
+          alt="Schematic bubble diagram with two Green-function propagators between current vertices.">
+        <h3 id="bubble-title"><a href="https://github.com/rokzitko/bubble">bubble</a></h3>
+        <p>A C++ tool that evaluates real-frequency bubble integrals from a
+        local DMFT self-energy for DC conductivity, optical response, and
+        thermoelectric transport. Analytic band-energy integration for common
+        kernels helps resolve narrow low-temperature spectral features efficiently.</p>
+      </article>
+    </div>
+  </section>
+
+  <h2>Help and feedback</h2>
+  <p>Questions, suggestions, and feedback are welcome on
+  <a href="https://github.com/rokzitko/nrgljubljana/discussions">GitHub Discussions</a>.
+  For other project inquiries, contact
+  <a href="mailto:nrgljubljana@ijs.si">nrgljubljana@ijs.si</a>.</p>
+
+  <h2 id="citation">Licence and citation</h2>
+  <p>NRG Ljubljana supports open access to scientific knowledge. It is free
+  software, distributed under the
+  <a href="https://www.gnu.org/licenses/gpl-3.0.html">GNU General Public License, version 3 or later</a>.
+  You may use, study, modify, and redistribute it under the terms of that licence.</p>
+
+  <p>If you publish results obtained with NRG Ljubljana, please cite both the
+  method paper and the software release:</p>
+  <ul>
+    <li><p>R. &#381;itko and T. Pruschke,
+    <a href="https://doi.org/10.1103/PhysRevB.79.085106">Energy resolution and discretization artifacts in the numerical renormalization group</a>,
+    <cite>Physical Review B</cite> <strong>79</strong>, 085106 (2009).
+    This paper introduces a discretization scheme that improves accuracy at high
+    frequencies and temperatures.</p></li>
+    <li><p>R. &#381;itko, <cite>NRG Ljubljana</cite>, citing the version used in
+    your calculation. The September 2026 archive applies to <code>2026.09</code>.
+    <a href="https://github.com/rokzitko/nrgljubljana/releases">Software releases</a>,
+    <a href="https://doi.org/10.5281/zenodo.22547803">September 2026 Zenodo record</a>.</p></li>
+  </ul>
+
+  <h2>Background and related tools</h2>
+  <ul>
+    <li><a href="NRG/">The numerical renormalization group method</a></li>
+    <li><a href="QIP/">Quantum impurity problems</a></li>
+    <li><a href="sneg/">SNEG library</a> for symbolic calculations with
+    second-quantized operators in Mathematica</li>
+  </ul>
+
+  <details>
+    <summary><strong>Earlier news (2020-2026)</strong></summary>
+    <ul>
+      <li><p><strong>6 September 2026</strong> · CUDA acceleration, reduced
+      memory use, multiple local phonon modes, and reusable model templates.
+      <a href="https://github.com/rokzitko/nrgljubljana/releases/tag/2026.09">Release 2026.09</a></p></li>
+
+      <li><p><strong>21 April 2026:</strong>
+      <a href="https://auger.ijs.si/nrgljubljana/site/about/">MkDocs documentation</a>
+      was introduced, covering data structures, code organization, and program
+      flow. The documentation now also covers user workflows and reference
+      material.</p></li>
+
+      <li><p><strong>20 December 2024:</strong>
+      <a href="https://github.com/rokzitko/nrgljubljana/releases/tag/2024.12">Release 2024.12</a>
+      brought together two years of development: improved dependency handling in
+      CMake (thanks to Don Rolih and Nils Wentzell), code cleanup, revised
+      parallelization of diagonalization, and bug fixes. This release introduced
+      the C++20 compiler requirement.</p></li>
+
+      <li><p><strong>14 September 2023:</strong>
+      A reference implementation of
+      <a href="https://journals.aps.org/prb/abstract/10.1103/PhysRevB.105.245132">F. B. Kugler's improved self-energy estimator</a>
+      was made available on GitHub:
+      <a href="https://github.com/donrolih/sigma-trick-reference">donrolih/sigma-trick-reference</a>.</p></li>
+
+      <li><p><strong>15 January 2022:</strong>
+      A funded position for NRG code development and related scientific research
+      was advertised.</p></li>
+
+      <li><p><strong>29 May 2021:</strong>
+      A <a href="https://zenodo.org/record/4841076">snapshot of NRG Ljubljana</a>
+      was archived on <a href="https://zenodo.org/">Zenodo</a> and assigned
+      <a href="https://doi.org/10.5281/zenodo.4841076">DOI 10.5281/zenodo.4841076</a>.
+      See <a href="#citation">Licence and citation</a> for the current software citation.</p></li>
+
+      <li><p><strong>24 February 2020:</strong>
+      The <a href="https://github.com/rokzitko/nrgljubljana">source code moved to GitHub</a>,
+      with a new CMake-based build system and partial modernization to C++17.
+      Current releases require C++20.</p></li>
+
+      <li><p><strong>24 February 2020:</strong>
+      An interface between NRG Ljubljana and
+      <a href="https://triqs.github.io/triqs/latest/">TRIQS</a> became available on
+      <a href="https://github.com/TRIQS/nrgljubljana_interface/">GitHub</a>.
+      It provides C++ and Python bindings and does not require Mathematica at run
+      time. See the
+      <a href="https://triqs.github.io/nrgljubljana_interface/latest/">interface documentation and examples</a>.</p></li>
+    </ul>
+  </details>
+</main>
+
+<hr>
+
+<footer>
+  <p><small>Maintained by <a href="https://auger.ijs.si/nano/">Rok &#381;itko</a>,
+  Jo&#382;ef Stefan Institute |
+  <a href="mailto:nrgljubljana@ijs.si">Contact</a> |
+  Updated December 2026</small></p>
+</footer>
+</body>
+</html>

@@ -58,7 +58,20 @@ smaller set of model and parameter combinations.
 
 `test/tools/` contains standalone tool coverage. These tests are useful when changing parsing, I/O, or command-line behavior in `tools/`.
 
-## Mathematica-Dependent Suites
+## Native initializer tests
+
+The `nrginit-cpp` suite covers the Wolfram evaluator, SNEG expressions,
+local model and basis hooks, and seed, template, and solver regressions.
+It runs without Mathematica, including comparisons to archived seeds
+from the legacy initializer. Enable `SYM_MORE` and `SYM_ALL` for the
+extended and full symmetry coverage.
+
+```sh
+cmake --build build --parallel 2
+ctest --test-dir build -L '^nrginit-cpp$' --output-on-failure --no-tests=error
+```
+
+## Legacy Mathematica suites { #mathematica-dependent-suites }
 
 Several suites depend on Mathematica being available during configuration:
 

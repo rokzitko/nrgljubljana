@@ -1,13 +1,15 @@
 # Floquet Model Construction
 
-The Mathematica initializer builds a finite one-frequency Floquet factor and
-appends it to the model basis. The model owns the drive Hamiltonian and the mode
-operators exported to the runtime.
+Floquet initialization builds a finite one-frequency Floquet factor and
+appends it to the model basis. The model defines the drive Hamiltonian and the
+mode operators exported to the runtime.
 
-`nrginit++` supports the same finite-mode operators for local SPU1 models.
-Use `floquet=true`, `options=Ncut=value`, and `MAKEFLOQUET=1` with the
+Use `nrginit++` for local SPU1 models with `floquet=true`,
+`options=Ncut=value`, and `MAKEFLOQUET=1` in the model alongside the
 Hamiltonian and mode operator declarations below.
 The seed stores quasi-energies with zero ground-state offset.
+The legacy `nrginit` launcher supports the basis transformation hooks
+described below for workflows that depend on Mathematica.
 
 ## Configuration
 

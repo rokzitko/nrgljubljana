@@ -1,89 +1,21 @@
-# nrginit Workflow
+# Model Initialization
 
-## Prepare adaptive spectra
+Run `nrginit++` from the directory containing `param`. It constructs the
+symmetry-adapted basis, diagonalizes the initial Hamiltonian, and writes the
+requested operators and Wilson-chain data for `nrg`. Built-in models and
+local `.m` models using the supported Wolfram Language and SNEG subset run
+without an external kernel. Start with the
+[first end-to-end calculation](getting-started.md#first-end-to-end-calculation).
 
-Set `adaptive_broadening=true` in `[param]` before preparing each numbered
-z directory. For a directly generated scalar chain, `nrginit` or
-scalar-template `instantiate` writes `dhdz.in` beside `data`. The derivative
-step defaults to `0.0001` and can be changed with `adaptive_dz`. The
-initializer keeps the seed basis, chain length, and star grid size fixed
-across the two nearby z evaluations. It uses a centered difference where
-both shifts fit in \(0<z\leq1\) and a second-order inward difference near
-either endpoint. For `tri=cpp`, `nrginit` stores the neighboring star tables
-for the solver's selected tridiagonalizer.
-For real or complex QS and QSZ calculations with `band=flat` or
-`asymode`, `nrginit++` writes `data` and `dhdz.in` together.
-It writes Wilson-coefficient derivatives with `tri=old` or `rkpw`.
-With `tri=cpp`, it writes the two neighboring star snapshots for
-runtime reconstruction.
-
-For native template preparation, run `nrginit++` with
-`options=GENERATE_TEMPLATE` for a flat QS SIAM. The template can use
-`variant=EPS` to take the impurity level from `[extra] eps`. Enable
-`adaptive_broadening=true` when running `instantiate` with that template.
-
-A prepared calculation may supply `dhdz.in` directly using the following
-whitespace-delimited records.
-
-1. `NRGLJUBLJANA-DHDZ 1`.
-2. The unsigned decimal 64-bit FNV-1a fingerprint of the exact `data` bytes,
-   followed by `z Lambda bandrescale symtype channels Nmax`.
-3. `seed <sector_count>` and then each seed sector's invariant quantum
-   numbers, dimension, and full Hermitian derivative matrix in the `data`
-   eigenbasis. Write every element as `real imag` in row-major order.
-4. `chain` and the `d(xi)/dz` tables followed by the `d(zeta)/dz` tables, one of
-   each per channel, or `stars z1 z2` for deferred reconstruction. Each
-   coefficient table starts with its last index and then includes the
-   coefficients from index 0. The two star snapshots use the order
-   `ep, em, u0p, u0m` from the `data` file. Use physical energy units for the
-   seed and chain derivatives.
-
-Keep `data`, `param`, and `dhdz.in` together. The solver checks the data
-fingerprint and chain metadata before iteration. [Adaptive broadening guide](adaptive-broadening.md)
-
-### Matrix chain derivatives
-
-With `chain_file`, the solver reads the following version 2 layout.
-
-1. `NRGLJUBLJANA-DHDZ 2`.
-2. The unsigned decimal 64-bit FNV-1a fingerprints of the exact `data` and
-   `chain_file` bytes in that order, then
-   `z Lambda bandrescale symtype channels Ninit last_site`.
-   `channels` is the channel count in the seed. `Ninit` and `last_site`
-   are physical Wilson sites, including when `substeps=true`. Derivatives
-   must cover the requested cutoff, and `last_site` can extend up to the
-   final site supplied by `chain_file`.
-3. The `seed` section as in version 1. Each full Hermitian block includes all
-   z dependence of the Hamiltonian through site `Ninit`, expressed in the
-   ordered eigenbasis of `data` at the base twist.
-4. `matrix` on its own line, then `block n i j Re Im` rows for Wilson
-   coefficients differentiated with respect to z. Use the same indexing and
-   conjugation conventions as [`chain_file`](matrix-wilson-chains.md) and
-   always provide the full physical mode dimension. Write the real and
-   imaginary columns even for real matrices. Include every entry of `T`
-   for bonds `Ninit..last_site-1` and `E` for sites `Ninit+1..last_site`.
-   Optional `A` and `D` on those bonds and sites default to zero.
-
-Write both seed and chain derivatives in physical energy units. Use a smooth
-common gauge across z and the same symmetry and orbital order as the base
-calculation. For a manually supplied chain, align nearby Hamiltonians in that
-basis before differencing their coefficients. The solver checks symmetry,
-matrix structure, and interleaving compatibility. A real calculation requires
-zero imaginary derivatives. For a complex derivative of an otherwise real
-Hamiltonian, select complex arithmetic in the base input.
-
-The `nrginit/` part of the repository is the Mathematica-side initialization layer that prepares the seed input for the C++ runtime.
-
-The native `instantiate --spin1-kondo` workflow prepares the site-zero Hamiltonian,
-reduced chain-end fermion, and Wilson coefficients for the
-[symplectic spin-1 Kondo model](howto-multichannel.md#spin-1-kondo-model-with-symplectic-symmetry).
+For models that need arbitrary Wolfram code, custom band scripts, or
+legacy basis and chain hooks beyond the native subset, use the
+[legacy `nrginit` launcher](#legacy-mathematica-initialization).
 
 ## Native initialization { #native-qs-anderson-initialization }
 
-Run `nrginit++` from a calculation directory containing `param`. It prepares
-real QS and QSZ seeds for a flat Wilson band with discretization
-`Y` (Yoshida), `C` (Campo–Oliveira), or `Z`, and for one-channel
-tabulated bands with `Z`. Builds with `SYM_MORE=ON` support real SPU1
+For normal bands, QS and QSZ support flat bands with discretization
+`Y` (Yoshida), `C` (Campo–Oliveira), or `Z`, and tabulated bands with `Z`.
+Builds with `SYM_MORE=ON` support real SPU1
 and SPSU2 seeds with the same flat-band discretizations and constant
 superconducting pairing. Use SPSU2 for a spin-rotation-invariant
 Hamiltonian with `polarized=false`. The same build supports `ISO`,
@@ -128,10 +60,15 @@ identical flat bands, `Ninit=0`, `polarized=false`, and `substeps=false`.
 Use `model=ZERO3CH` or a local model declaring `def3ch[0]`. A local
 `QST` or `SPSU2` model can also include neutral impurity states.
 
+Use [`instantiate --spin1-kondo`](howto-multichannel.md#spin-1-kondo-model-with-symplectic-symmetry)
+to prepare the native `SP2KSU2` or `SP2KSZ` spin-1 Kondo model. With a
+[matrix Wilson chain](matrix-wilson-chains.md), prepare a matching seed
+for site `Ninit` and give `chain_file` to the solver.
+
 The built-in SIAM has one channel and one impurity orbital. At
 `Ninit=0`, `1`, or `2`, the seed includes Wilson sites
 `0..Ninit`. Set `Nmax` or derive the chain length with `Tmin` or
-`Tmin_ratio`. The resulting `Nmax` must exceed `Ninit`.
+`Tmin_ratio`. For an iterative run, `Nmax` must exceed `Ninit`.
 
 Use `tri=old` for native Lanczos or `tri=rkpw` for native RKPW to write
 the full chain. With `tri=cpp`, `nrginit++` writes the coefficients
@@ -140,6 +77,9 @@ through `Ninit` and the star tables for reconstruction by `nrg` using
 for Mathematica. Use `preccpp` to set the native Lanczos precision.
 Use `tri=none` for a seed that will receive Wilson coefficients from an
 external source. `tridiag_method` still selects the backend through `Ninit`.
+Omit `gap` or set `gap=0`. `nrginit++` rejects a nonzero staggered onsite
+shift. Use `bcsgap` for constant superconducting pairing or `hardgap=true`
+and `boundary` for a supported tabulated hard-gap bath.
 
 The default model is `SIAM`. To include a local Zeeman term $B S_z$ on the
 impurity, set `variant=MAGFIELD` and supply a finite `B` in `[extra]`.
@@ -408,13 +348,24 @@ accepts `options=PARAMPRE` and resolves the parameters before building
 the numerical Hamiltonian.
 
 To supply a local Wolfram Language model, set `model=custom.m` and
-assign the Hamiltonian to `H`. This example starts from the default
-Anderson Hamiltonian and adds $n_d/3$.
+assign the Hamiltonian to `H`. Put the file next to `param`. The following
+example starts from the bath `H0` and hybridization `Hc` prepared by `def1ch[1]`
+and raises the Anderson level by one third in the input energy units.
 
 ```mathematica
 def1ch[1];
-H = H0 + H1 + Hc + (1/3) number[d[]];
+H1 = (delta + 1/3) number[d[]] + (U/2) isozsq[d[]];
+H = H0 + H1 + Hc;
 ```
+
+When adapting an existing definition, copy its channel declaration,
+Hamiltonian terms, and supporting functions into the local `.m` file.
+Put model-specific numbers in `[extra]` and any requested operator
+definitions in `modeloperators.m`. Keep `H1` and `Hc` available when an
+operator definition uses them. Run `nrginit++` with the intended symmetry
+and check the seed spectrum and requested observables before a parameter
+sweep. See [native observables](#native-qs-observables) for the operator
+registration forms.
 
 For a direct seed, assign a fermionic projector to `BASISRULE` as an
 expression or a string. For example, `BASISRULE = "projector1[d[]]"`
@@ -467,15 +418,16 @@ Use `ToExpression` to evaluate a string in the supported subset.
 Use semicolons to separate expressions.
 
 A local model defaults to one channel and one impurity orbital. Use
-`def1ch[n]`, `def2ch[n]`, or `def3ch[n]` to declare the channel and
-impurity counts before using orbitals. The argument `n` selects zero,
-one, or two impurity orbitals. Their names are `d[]` and `a[]`.
+`def1ch[n]`, `def2ch[n]`, `def3ch[n]`, or `def4ch[n]` to declare the
+channel and impurity counts before using orbitals. For a spinful seed,
+the argument `n` selects zero, one, or two impurity orbitals. Their names
+are `d[]` and `a[]`.
 `f[ch]` selects Wilson site zero and `f[ch,i]` selects site `i`. The orbital
 channel index `ch` starts at zero. The declarations set `H0` to the band
 Hamiltonian through `Ninit`. Coefficient functions `coefxi[ch,i]`,
 `coefzeta[ch,i]`, and `thetaCh[ch]` number their sets from one.
 With `polarized=true`, the spin-up sets precede the spin-down sets.
-The channels share the flat-band Wilson coefficients. A spinful seed can
+Channels share the coefficients in a flat band. A spinful seed can
 contain up to four orbitals, counting the impurity orbitals and all
 retained Wilson sites. A spinful seed with three channels can include
 one impurity at `Ninit=0`. Spinless models can use `b[]` as a third
@@ -1013,7 +965,7 @@ Wilson and impurity orbitals. The solver adds each new Wilson site.
 For the built-in `model=SIAM`, set `symtype=QS`, `Ninit=0`, and
 `options=GENERATE_TEMPLATE` in `[param]`. Leave `substeps=false`.
 Use an omitted `variant` for `delta` or `variant=EPS` for `eps`.
-Use `tri=old` or `tri=rkpw` for a flat band, or `band=manual` and
+Set `band=flat` with `tri=old` or `tri=rkpw` for a flat band, or `band=manual` and
 `tri=manual` for [imported scalar tables](#manual-scalar-chains).
 
 ```sh
@@ -1036,22 +988,86 @@ and rerun `instantiate` to reuse the bundle. This also applies when
 changing `discretization`, `z`, `Lambda`, `bandrescale`, or the chain
 length. Generate a new bundle when changing the variant or observable list.
 
-## Why It Exists
+## Prepare adaptive spectra
 
-The C++ solver reads the initial eigensystem and operator matrices from
-`data` before starting the iterative run.
+Set `adaptive_broadening=true` in `[param]` before preparing each numbered
+z directory. For a directly generated scalar chain, `nrginit` or
+scalar-template `instantiate` writes `dhdz.in` beside `data`. The derivative
+step defaults to `0.0001` and can be changed with `adaptive_dz`. The
+initializer keeps the seed basis, chain length, and star grid size fixed
+across the two nearby z evaluations. It uses a centered difference where
+both shifts fit in \(0<z\leq1\) and a second-order inward difference near
+either endpoint. For `tri=cpp`, `nrginit` stores the neighboring star tables
+for the solver's selected tridiagonalizer.
+For real or complex QS and QSZ calculations with `band=flat` or
+`asymode`, `nrginit++` writes `data` and `dhdz.in` together.
+It writes Wilson-coefficient derivatives with `tri=old` or `rkpw`.
+With `tri=cpp`, it writes the two neighboring star snapshots for
+runtime reconstruction.
 
-The initialization layer is responsible for:
+For native template preparation, run `nrginit++` with
+`options=GENERATE_TEMPLATE` for a flat QS SIAM. The template can use
+`variant=EPS` to take the impurity level from `[extra] eps`. Enable
+`adaptive_broadening=true` when running `instantiate` with that template.
 
-- parsing model parameters
-- constructing the initial basis
-- defining operators
-- diagonalizing the initial Hamiltonian
-- generating the `data` file consumed by the C++ runtime
+A prepared calculation may supply `dhdz.in` directly using the following
+whitespace-delimited records.
 
-## Entry Script
+1. `NRGLJUBLJANA-DHDZ 1`.
+2. The unsigned decimal 64-bit FNV-1a fingerprint of the exact `data` bytes,
+   followed by `z Lambda bandrescale symtype channels Nmax`.
+3. `seed <sector_count>` and then each seed sector's invariant quantum
+   numbers, dimension, and full Hermitian derivative matrix in the `data`
+   eigenbasis. Write every element as `real imag` in row-major order.
+4. `chain` and the `d(xi)/dz` tables followed by the `d(zeta)/dz` tables, one of
+   each per channel, or `stars z1 z2` for deferred reconstruction. Each
+   coefficient table starts with its last index and then includes the
+   coefficients from index 0. The two star snapshots use the order
+   `ep, em, u0p, u0m` from the `data` file. Use physical energy units for the
+   seed and chain derivatives.
 
-The installed entry point is the `nrginit` shell launcher. Run it from a
+Keep `data`, `param`, and `dhdz.in` together. The solver checks the data
+fingerprint and chain metadata before iteration. [Adaptive broadening guide](adaptive-broadening.md)
+
+### Matrix chain derivatives
+
+With `chain_file`, the solver reads the following version 2 layout.
+
+1. `NRGLJUBLJANA-DHDZ 2`.
+2. The unsigned decimal 64-bit FNV-1a fingerprints of the exact `data` and
+   `chain_file` bytes in that order, then
+   `z Lambda bandrescale symtype channels Ninit last_site`.
+   `channels` is the channel count in the seed. `Ninit` and `last_site`
+   are physical Wilson sites, including when `substeps=true`. Derivatives
+   must cover the requested cutoff, and `last_site` can extend up to the
+   final site supplied by `chain_file`.
+3. The `seed` section as in version 1. Each full Hermitian block includes all
+   z dependence of the Hamiltonian through site `Ninit`, expressed in the
+   ordered eigenbasis of `data` at the base twist.
+4. `matrix` on its own line, then `block n i j Re Im` rows for Wilson
+   coefficients differentiated with respect to z. Use the same indexing and
+   conjugation conventions as [`chain_file`](matrix-wilson-chains.md) and
+   always provide the full physical mode dimension. Write the real and
+   imaginary columns even for real matrices. Include every entry of `T`
+   for bonds `Ninit..last_site-1` and `E` for sites `Ninit+1..last_site`.
+   Optional `A` and `D` on those bonds and sites default to zero.
+
+Write both seed and chain derivatives in physical energy units. Use a smooth
+common gauge across z and the same symmetry and orbital order as the base
+calculation. For a manually supplied chain, align nearby Hamiltonians in that
+basis before differencing their coefficients. The solver checks symmetry,
+matrix structure, and interleaving compatibility. A real calculation requires
+zero imaginary derivatives. For a complex derivative of an otherwise real
+Hamiltonian, select complex arithmetic in the base input.
+
+## Legacy Mathematica initialization
+
+The legacy initializer runs models and extensions that require the Wolfram
+kernel and uses the bundled SNEG package for symbolic operator algebra.
+
+### Entry Script
+
+The entry point is the `nrginit` shell launcher. Run it from a
 calculation directory containing `param`:
 
 ```sh
@@ -1081,9 +1097,7 @@ Its top-level flow is compact and helpful to keep in mind:
 5. load `initial.m`
 6. call `makedata["data"]`
 
-In other words, `nrginit.m` is primarily the entrypoint and dispatcher; most of the actual initialization logic lives in the auxiliary Mathematica files it loads.
-
-## Working Directory And Results
+### Working Directory And Results
 
 `nrginit` preserves the caller's current directory. Its normal persistent
 artifacts are:
@@ -1107,7 +1121,9 @@ the process status before running `nrg`: a failed rerun does not remove an old
 `data` file. `mmalog` is diagnostic output and can vary with the Mathematica
 version.
 
-## QSTZ Basis
+### QSTZ Basis
+
+For the native workflow, see [native orbital-projection models](#native-orbital-projection-models).
 
 The installed `QSTZbasis.m` constructs highest-weight states labelled by
 `{Q, 2*S+1, Tz}`. `Q` is already relative to half filling; `Tz` is the sum
@@ -1161,7 +1177,7 @@ highest weights, and invalid-input paths. The C++ runtime requires
 identical normalized bath chains for QSTZ and QSZTZ; unequal impurity
 hybridization amplitudes alone do not violate that condition.
 
-## QSZTZ Basis
+### QSZTZ Basis
 
 Use `symtype=QSZTZ` when the Hamiltonian conserves charge, spin projection
 `Sz`, and orbital projection `Tz`, but need not conserve total spin. Unlike
@@ -1191,7 +1207,7 @@ accepts any number of orbitals with integer charges; `qsztzbasisvc[{}, {}]`
 returns the vacuum sector `{0, 1, 0}`. Arbitrary constructor charges do not
 extend the runtime's boundary-operator selection rules.
 
-### Doublet operators and spin-resolved spectra
+#### Doublet operators and spin-resolved spectra
 
 As for QSTZ, doublet callbacks have the signature `(creation, deltaTz, spin)`.
 The built-in `A_d` selects the charge of `d[]` in `qsztzImpurityCharges` (see
@@ -1218,7 +1234,7 @@ The outputs are `spec_FDM_dens_A_d-A_d-u.*` and `spec_FDM_dens_A_d-A_d-d.*`;
 `specd=A_d-A_d` is rejected. `test/c++sym_conventions/conv_spinresolved_3ch_*`
 checks them against `QSZ`.
 
-### Transverse spin operators
+#### Transverse spin operators
 
 Both `nrginit` and `nrginit++` accept `mtQSZTZLadderOps` in
 `modeloperators.m`. Supply the physical raising operator and two distinct
@@ -1248,7 +1264,7 @@ broaden=false
 Use same-name pairs: the first operator in an autocorrelator is adjointed
 by the solver. See the [signed-weight convention](output-formats.md#qsztz-transverse-spin).
 
-## QST Orbital-Triplet Operators
+### QST Orbital-Triplet Operators
 
 Define the vector components used by `mtOrbTripletOp` with
 `orbmomentz`, `orbmomentplus`, and `orbmomentminus`. The initializer uses
@@ -1261,7 +1277,7 @@ line. Older orbital-triplet blocks included an extra leading `t` in the
 stored name. Regenerate `data` to use the name from `ops` directly.
 [Orbital-triplet output](output-formats.md#qst-orbital-triplets)
 
-## QJ Basis
+### QJ Basis
 
 `QJbasis.m` constructs the highest-weight states of the total angular momentum
 $J = L + S$ of p-like orbital triplets, labelled by `{Q, 2*J+1}` with $J_z = J$.
@@ -1285,7 +1301,7 @@ how to write a $j=3/2$ tensor using `ireducTableQJ` and a `q` block, then reques
 its spectrum with `specq=A_q-A_q`.
 [`QJ` quadruplet example](https://github.com/rokzitko/nrgljubljana/blob/master/test/scientific/fixtures/tensor_spectra/qj/modeloperators.m)
 
-## Bundled SNEG
+### Bundled SNEG
 
 `nrginit/sneg.m` bundles SNEG 2.2.0, including matrix-valued hopping
 and its regression fixes. It filters exact, inexact and complex scalar
@@ -1295,7 +1311,7 @@ not clipped. Numerical composite operators no longer need rationalization
 merely to avoid `First[0.]`/`ReplacePart` errors; retaining exact coefficients
 can still be useful for symbolic symmetry identities.
 
-## Wilson-Chain Reconstruction
+## Legacy Wilson-Chain Reconstruction { #wilson-chain-reconstruction }
 
 The default remains `tri=old`, the existing high-precision recursion in
 `wilson.m`. The runtime method default remains `tridiag_method=lanczos`.
@@ -1514,7 +1530,7 @@ ctest --test-dir build -R '^nrginit_(dmft_empty|hardgap_mapping|serialization)_(
 
 ## Hand-Off To The C++ Runtime
 
-The key artifact produced by `nrginit` is `data`.
+Both initializers produce `data` for the C++ solver.
 
 From the C++ point of view, `data` contains:
 
@@ -1530,44 +1546,9 @@ symmetry, discretization, operator, or Wilson-chain settings.
 
 ## Relationship To `param`
 
-Both sides of the project look at `param`, but for different purposes:
-
-- Mathematica initialization uses it to define the model and generate `data`
-- the C++ runtime uses it to decide how to run the iterative solver and postprocessing phases
-
-This is why changes to parameter semantics often need to be checked in both `nrginit/` and `c++/params.hpp`.
-
-The [parameter reference](parameter-reference.md) identifies initializer-only,
-shared, and runtime settings. Initializer-only keys appearing as `Unused
-settings` in the later `nrg` startup report are expected.
-
-## Run A Minimal Model
-
-[Getting started](getting-started.md#first-end-to-end-calculation) contains a
-complete SIAM `param` file and commands that run `nrginit` followed by `nrg`.
-Use that example to verify a new installation before adding custom models,
-band files, or `[extra]` parameters.
-
-## Repository Role
-
-From a contributor perspective, `nrginit/` is the bridge between symbolic/high-level model specification and the low-level iterative runtime.
-
-If you are changing:
-
-- model definitions
-- initialization-stage operator content
-- `data` file layout
-- Mathematica-generated metadata needed by the runtime
-
-then this directory is part of the implementation, not just a frontend wrapper.
-
-## Recommended Companion Reading
-
-- `nrginit/nrginit.m`
-- `c++/read-input.hpp`
-- `c++/params.hpp`
-- [Input and configuration](input-and-configuration.md)
-- [Parameter reference](parameter-reference.md)
-- [Floquet model construction](floquet-nrginit.md)
-- [Output format reference](output-formats.md)
-- [Runtime flow](runtime-flow.md)
+The initializer uses `param` to construct the model and write `data`. The
+solver uses the same file to configure the iteration and postprocessing.
+The [parameter reference](parameter-reference.md) identifies shared,
+initializer-only, and runtime settings. The solver reports initializer-only
+keys under `Unused settings`. See [Input and configuration](input-and-configuration.md)
+and the [output format reference](output-formats.md) for the hand-off.

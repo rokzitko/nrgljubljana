@@ -127,7 +127,8 @@ class ZDerivative {
  public:
   ZDerivative(const Params &params, const InputData<S> &input) : P(params), coefficients(P), shells(P.Nmax + 1) {
     std::ifstream in("dhdz.in");
-    if (!in) throw std::runtime_error("Adaptive broadening requires dhdz.in. Regenerate with nrginit or instantiate, or supply derivatives.");
+    if (!in)
+      throw std::runtime_error("Adaptive broadening requires dhdz.in. Generate it with nrginit++, nrginit, or instantiate, or supply derivatives.");
     expect(in, "NRGLJUBLJANA-DHDZ");
     const auto &matrix = input.coef.matrix_chain;
     expect(in, matrix ? "2" : "1");

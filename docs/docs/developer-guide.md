@@ -50,12 +50,13 @@ Look at:
 
 - `c++/params.hpp`
 - `c++/read-input.hpp`
+- `nrginit++/`
 - `nrginit/`
 
 Update [Parameter reference](parameter-reference.md) in the same change when a
 key, default, accepted value, validation rule, parser behavior, or initializer
 ownership changes. If a generation-locked setting changes meaning, also update
-the first-run and `nrginit` workflow pages.
+the first-run and model initialization pages.
 
 ### Symmetry Work
 

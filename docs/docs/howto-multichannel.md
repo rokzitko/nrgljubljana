@@ -6,11 +6,13 @@ conduction bands, or an impurity in a degenerate orbital.
 
 ## Model Definition
 
-In `model.m`, call `def1ch[nd]`, `def2ch[nd]`, `def3ch[nd]`, `def4ch[nd]`, or `def5ch[nd]` first. This sets the
-number of channels, builds the bath Hamiltonian `H0` of all channels, and takes the first `nd` impurity orbitals
-from `d[]`, `a[]`, `b[]`, `e[]`, `g[]` (or the list `impuritybasis`, if the model sets it). The first site of
-channel $\alpha$ is `f[α]`. Write the coupling explicitly, for example a dot coupled to two leads with different
-hybridizations:
+In `model.m`, call `def1ch[nd]`, `def2ch[nd]`, `def3ch[nd]`, or `def4ch[nd]`
+for the native initializer. This sets the number of impurity orbitals and
+builds `H0` for all channels through `Ninit`. A spinful seed can contain up to
+four retained orbitals, including bath sites. Legacy `nrginit` also accepts
+`def5ch[nd]` and a custom `impuritybasis`. The first site of channel
+$\alpha$ is `f[α]`. The example couples a dot to two leads with different
+hybridizations supplied as `V1` and `V2` in `[extra]`.
 
 ```mathematica
 def2ch[1];
@@ -37,7 +39,8 @@ Symmetries between the channels reduce the cost further:
 - left-right mirror symmetry of two equivalent channels: the `*LR` types;
 - three equivalent orbital channels with a conserved orbital angular momentum or projection in `QST`,
   `QSTZ`, or `QSZTZ`, or conserved total angular momentum in `QJ`. See the
-  [QSTZ basis](nrginit-workflow.md#qstz-basis) and [QJ basis](nrginit-workflow.md#qj-basis).
+  [native orbital-projection models](nrginit-workflow.md#native-orbital-projection-models)
+  and [native QST and QJ baths](nrginit-workflow.md#native-qst-and-qj-baths).
 
 ## Spin-1 Kondo Model With Symplectic Symmetry
 

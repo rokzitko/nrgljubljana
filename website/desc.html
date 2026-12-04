@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>About the project | NRG Ljubljana</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/assets/site.css">
+</head>
+<body>
+<header>
+  <p><a href="index.html">NRG Ljubljana home</a></p>
+  <h1>About NRG Ljubljana</h1>
+  <p><img src="cond_siam_thumb.jpg" width="120" height="68" alt="NRG results for the single-impurity Anderson model"></p>
+</header>
+<main>
+  <p><strong>NRG Ljubljana</strong> is an open-source framework for
+  <a href="NRG/">numerical renormalization group (NRG)</a> calculations of
+  <a href="QIP/">quantum impurity problems</a>. It supports models such as
+  the Kondo exchange model and the single-impurity Anderson model, together
+  with multi-impurity and multichannel generalizations.</p>
+
+  <p>The framework computes thermodynamic quantities, including magnetic and
+  charge susceptibilities, entropy, and heat capacity; expectation values
+  of local operators; spectral functions; and transport properties. Its
+  annotated output supports inspection, post-processing, and plotting.</p>
+
+  <h2>Model preparation</h2>
+  <p>Since version 2026.12, the native <code>nrginit++</code> initializer
+  prepares the basis, operator matrices, starting eigensystem, and Wilson
+  chain in C++. Use a built-in model or define a Hamiltonian and observables
+  in local <code>.m</code> files using supported Wolfram Language and SNEG
+  operations. The C++ programs take the calculation from the model
+  definition to numerical results without Mathematica.</p>
+
+  <p>Generate reusable templates for supported models with <code>nrginit++</code>
+  and evaluate them with <code>instantiate</code> for parameter sweeps.
+  For specialized models that use a Wolfram kernel, the legacy <code>nrginit</code>
+  launcher includes <a href="sneg/">SNEG</a>.
+  <a href="https://auger.ijs.si/nrgljubljana/site/nrginit-workflow/">Model initialization guide</a></p>
+
+  <h2>Numerical calculations</h2>
+  <p>The NRG iteration is implemented in C++, using numerical linear-algebra
+  libraries for diagonalization and matrix operations. Current releases
+  require C++20 and support parallel CPU calculations. Optional NVIDIA CUDA
+  acceleration is available for diagonalization and selected
+  operator-recalculation matrix products in CUDA-enabled source builds.</p>
+
+  <p>Get started with a built-in Anderson model and run the calculation from
+  scratch. <a href="https://auger.ijs.si/nrgljubljana/site/getting-started/#first-end-to-end-calculation">First calculation</a></p>
+  <p><a href="https://github.com/rokzitko/nrgljubljana">Source code</a> |
+  <a href="https://auger.ijs.si/nrgljubljana/site/">Documentation</a> |
+  <a href="legacy.html">Legacy archive</a></p>
+</main>
+<hr>
+<footer>
+  <p><small>Updated December 2026 |
+  <a href="mailto:nrgljubljana@ijs.si">Contact</a></small></p>
+</footer>
+</body>
+</html>

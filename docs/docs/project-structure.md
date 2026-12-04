@@ -4,8 +4,8 @@
 
 - `c++/`: core solver, runtime orchestration, diagonalization wrappers, operator recalculation, stores, output handling, and symmetry abstraction
 - `tools/`: standalone preprocessing and postprocessing executables such as `adapt`, `nrgchain`, `instantiate`, `broaden`, `hilb`, `resample`, and `unitary`
-- `nrginit/`: Mathematica-side initialization code used to generate the initial `data` file and related model artifacts
-- `nrginit++/`: native initializer, Wolfram Language parser and evaluator, and flat-band QS and QSZ seed generation
+- `nrginit++/` builds native `data` and templates. `parser.cc` and `evaluator.cc` implement the Wolfram Language subset, `model.cc` and `models/` define the SNEG operations and models, and `seed.cc` writes symmetry-resolved matrices.
+- `nrginit/` contains the legacy Mathematica initializer and bundled SNEG library.
 - `nrgspawn/`: checked-in examples and reference outputs for the template-instantiation workflow implemented by `tools/instantiate/`
 - `test/`: unit tests, regression tests, tool tests, and Mathematica-driven integration suites
 - `share/`: installed package metadata and auxiliary CMake modules used by the build and downstream consumers

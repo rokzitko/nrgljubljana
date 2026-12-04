@@ -1,6 +1,8 @@
 # MkDocs documentation
 
-The new contributor-facing documentation lives in this directory and is built with MkDocs.
+This directory contains the user guide, reference, architecture documentation,
+and release notes. The MkDocs build is served at
+[auger.ijs.si/nrgljubljana/site](https://auger.ijs.si/nrgljubljana/site/).
 
 ## Local preview
 
@@ -31,4 +33,7 @@ cd docs
 make upload SITE=user@host:/path/to/nrgljubljana-docs/
 ```
 
-The legacy Sphinx documentation under `../doc/` is intentionally kept in parallel during the migration.
+The project homepage at [nrgljubljana.ijs.si](https://nrgljubljana.ijs.si/)
+is served separately from this MkDocs build. The
+[homepage](../website/index.html) and [project description](../website/desc.html)
+use the existing assets and historical pages on that host.

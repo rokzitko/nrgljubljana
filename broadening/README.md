@@ -1,11 +1,12 @@
 # Adaptive broadening examples
 
-From a directory where you want the results, run the script with the installed NRG Ljubljana tools on `PATH`.
-Set `NRGINIT=nrginit++` to prepare the inputs with the native initializer.
-The script also accepts absolute paths in `NRGINIT`, `NRG`, and `BROADEN` for a build-tree run.
+Run the examples with the installed tools on `PATH`. The script defaults to
+`nrginit++`. Set `NRGINIT=nrginit` for the legacy launcher or set
+`NRG_MATH_KERNEL` to select a Wolfram kernel. For a build-tree run, point
+`NRGINIT`, `NRG`, and `BROADEN` at the corresponding executables.
 
 ```sh
-NRGINIT=nrginit++ bash /path/to/nrgljubljana/broadening/run.sh resonant-level quick 0
+bash /path/to/nrgljubljana/broadening/run.sh resonant-level quick 0
 bash /path/to/nrgljubljana/broadening/run.sh resonant-level quick 0.001
 bash /path/to/nrgljubljana/broadening/run.sh siam quick 0
 bash /path/to/nrgljubljana/broadening/run.sh siam quick 0.001

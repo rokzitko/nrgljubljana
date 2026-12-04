@@ -19,8 +19,8 @@ The source-tree alias is also `nrgljubljana::workflow`. MPI, solver internals,
 BLAS integer-ABI definitions, Eigen and other implementation headers remain
 private. A consumer needs only the installed workflow header and target.
 
-The additive API level is independent of the date-based package/library version
-(`2026.09`). Require the diagnostic-routing overloads at compile time with:
+The additive API level is independent of the date-based package version.
+Require the diagnostic-routing overloads at compile time as follows.
 
 ```cpp
 #include <nrgljubljana/solver_workflow.hpp>
@@ -33,10 +33,9 @@ Level 3 adds `read_parameter_sections` and, in `<nrgljubljana/solver_chain.hpp>`
 the output readers of `<nrgljubljana/solver_output.hpp>` (see output-formats.md).
 
 The build-tree and exported `nrgljubljana::workflow` targets also expose the
-custom `WORKFLOW_API_VERSION` property, currently `4` (two-orbital matrix support), for configure-time checks
-with `get_target_property`. Existing option/result layouts and original function
-symbols remain unchanged; consumers must link a library providing the new
-overloads when using them. The project version has not been renumbered.
+custom `WORKFLOW_API_VERSION` property, currently `4` for two-orbital matrix
+support. Read it with `get_target_property` at configure time. Consumers of the
+new overloads must link a library that provides them.
 
 Build in the upstream root using the same configuration as the core, especially
 the BLAS/LAPACK integer ABI and MKL/OpenMP settings. An existing configured build

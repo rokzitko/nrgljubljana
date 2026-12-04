@@ -25,7 +25,7 @@ ctest --test-dir build --output-on-failure --timeout 3600 --no-tests=error
 ## Code Paths
 
 - Runtime flow: `c++/nrg.cc` -> `c++/nrg-lib.cc` -> `NRG_calculation` in `c++/nrg-general.hpp` -> iteration engine in `c++/core.hpp`. The shared library target is `nrgljubljana_c`; most solver implementation is in headers. Shared numerical changes must support both `double` and `std::complex<double>` instantiations.
-- `nrginit/` constructs model seeds with Mathematica. `instantiate --spin1-kondo` writes the native SP2K seed and Wilson chain. C++ reads `param` and `data` from the calculation directory. Prepared data allows solver regressions without Mathematica. Parameter handling spans `c++/params.hpp`, `c++/read-input.hpp`, and the initializer.
+- `nrginit++/` constructs model seeds and scalar Wilson chains in C++, including models written in its supported Wolfram Language and SNEG subset. `nrginit/` is the legacy Mathematica path. `instantiate --spin1-kondo` writes the native SP2K seed and Wilson chain. The solver reads `param` and `data` from the calculation directory. Parameter handling spans `c++/params.hpp`, `c++/read-input.hpp`, and the initializers.
 
 ## Focused Verification
 
@@ -37,7 +37,7 @@ ctest --test-dir build -R '^store$' --output-on-failure --no-tests=error
 ```
 
 - Unit tests under `test/unit/` get target/test names from their `.cpp` basenames. CMake globs them at configure time: reconfigure after adding files. Regression suites such as `test/c++/` register cases through `simple_tests` and `mpi_tests`; merely adding a directory does not register a test. Inputs are copied into the build tree during configuration.
-- Tool-focused run: `ctest --test-dir build -R '^(adapt|nrgchain)' --output-on-failure --no-tests=error`. More focused groups and sanitizer/static-analysis commands are in `CONTRIBUTING.md`.
+- Tool-focused run: `ctest --test-dir build -R '^(adapt|nrgchain)' --output-on-failure --no-tests=error`. Native initialization tests use `ctest --test-dir build -L '^nrginit-cpp$' --output-on-failure --no-tests=error` after building the relevant targets. More focused groups and sanitizer/static-analysis commands are in `CONTRIBUTING.md`.
 - `Build_Tests` defaults ON for a top-level build. Long suites require `-DTEST_LONG=ON` and `SYM_ALL`; Mathematica suites require detected Mathematica and `SYM_ALL`. Check enabled coverage rather than interpreting absent tests as passes.
 - Independent SIAM validation is opt-in: `-DTEST_SCIENTIFIC=ON`, Python >=3.10 and NumPy >=1.26,<3 in the selected `Python3_EXECUTABLE`. Run `ctest --test-dir build -L '^scientific$' --output-on-failure --no-tests=error`. See `test/scientific/README.md`; prepared fixtures need no Mathematica, but regeneration does.
 

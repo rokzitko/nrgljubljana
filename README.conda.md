@@ -1,6 +1,9 @@
 # Conda build notes
 
-This document describes how to build `nrgljubljana` with conda using dependencies from conda-forge. The `nrginit` scripts are installed by default; using them requires Mathematica at runtime.
+This document describes how to build `nrgljubljana` with conda using
+dependencies from conda-forge. The package builds and installs the native
+initializer `nrginit++` alongside `nrg` and the numerical tools. The legacy
+`nrginit` scripts are also installed and use a local Wolfram kernel.
 
 ## Recipe layout
 
@@ -153,11 +156,12 @@ printf '%s\n' "${PATH}" | tr ':' '\n' | grep -Fx "${CONDA_PREFIX}/nrginit"
 
 It should print the active conda prefix and show that `nrginit/` is on `PATH`.
 
-## Verify nrginit installation
+## Verify the initializers
 
-The `nrginit` scripts are installed by default. Verify the launcher is present and on `PATH` after activation:
+After activation, check the native executable and the legacy launcher.
 
 ```bash
+nrginit++ --version
 test -x "${CONDA_PREFIX}/nrginit/nrginit"
 command -v nrginit
 ```

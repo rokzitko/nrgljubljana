@@ -1,11 +1,12 @@
 # Choosing A Symmetry Type
 
 The symmetry type (`symtype`) decides which quantum numbers label the invariant subspaces. Use the largest symmetry
-that the complete Hamiltonian conserves: impurity, bath, coupling, and every field, anisotropy, or pairing term. A
-larger symmetry gives more and smaller blocks, which makes diagonalization faster and the kept multiplets larger
-for the same number of states. A term that breaks the chosen symmetry is not detected: the initializer builds and
-diagonalizes the Hamiltonian separately in each invariant subspace, so the matrix elements of such a term between
-different subspaces are silently lost.
+that the complete Hamiltonian conserves, including the impurity, bath, coupling,
+and any field, anisotropy, or pairing term. A larger symmetry gives more and
+smaller blocks and makes diagonalization faster. `nrginit++` checks that the
+seed Hamiltonian preserves the selected symmetry within numerical tolerance.
+With legacy `nrginit`, verify the symmetry of custom terms yourself because
+diagonalization in separate blocks omits intersector matrix elements.
 
 ## By Physical Problem
 
@@ -28,6 +29,10 @@ The superconducting types do not conserve charge; their pairing term is describe
 [Magnetic anisotropy](howto-anisotropy.md), and for several bath channels [Multi-channel problems](howto-multichannel.md).
 
 ## Capabilities
+
+The table gives the solver's capabilities. Use the
+[model initialization guide](nrginit-workflow.md) to check which model, bath,
+and initial-cluster choices can generate a seed for each symmetry.
 
 | Type | Quantum numbers | Channels | `substeps` | `polarized` | Pairing | Spin-resolved spectra | Build |
 | --- | --- | --- | --- | --- | --- | --- | --- |

@@ -18,9 +18,12 @@ not perform byte-for-byte comparison unless a test runner explicitly invokes
 
 ## Native initializer
 
-The `nrginit-cpp` label covers the Wolfram subset, local models, native
-QS and QSZ flat-band seed generation against existing references, and
-solver regressions on freshly generated data. The `nrginit3_QS_ops` and
+The `nrginit-cpp` label covers the Wolfram and SNEG subset, local models
+and basis hooks, comparisons to existing seed references, and solver
+regressions on freshly generated data across the supported symmetries.
+The `nrginit_cpp_sneg_primitives` and `nrginit_cpp_legacy_sneg_hooks` tests
+exercise operator algebra, hook behavior, and native observables. The
+`nrginit3_QS_ops` and
 `nrginit4_QS_ops_more` variants check the singlet, doublet, and triplet
 seed matrices. The `legacy_parser` pair checks numeric Wolfram expressions
 in the model parameters with a twisted Yoshida bath.
@@ -356,7 +359,7 @@ backends in separate build-tree directories.
 The tests are available with `NRGLJUBLJANA_ENABLE_MATHEMATICA=OFF`.
 
 ```sh
-cmake --build build --parallel 2 --target nrginit++ nrginit_wolfram_test instantiate nrg
+cmake --build build --parallel 2
 ctest --test-dir build -L '^nrginit-cpp$' --output-on-failure --no-tests=error
 ```
 

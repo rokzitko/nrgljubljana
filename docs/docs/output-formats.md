@@ -1,6 +1,6 @@
 # Output Format Reference
 
-This page describes files emitted by the current release of `nrginit` and
+This page describes files emitted by the native and legacy initializers and
 `nrg`. It is a description of current behavior, not a promise that every layout
 will remain byte-for-byte compatible across releases. In particular, native
 binary files, HDF5 trees, diagnostic dumps, Mathematica expressions, console
@@ -15,8 +15,8 @@ of floating-point values are not field boundaries.
 The initializers and solver use the process current directory for inputs and persistent
 results:
 
-- `nrginit` reads `param` and normally writes `data` and `mmalog`.
 - `nrginit++` reads `param` and writes `data` or a `data.in` bundle.
+- Legacy `nrginit` also writes the Mathematica transcript `mmalog`.
 - `nrg` reads `param` and `data` and writes result files beside them.
 - `nrg -w DIR` and `NRG_WORKDIR=DIR` select only the parent of a uniquely named
   temporary workdir. They do not relocate persistent results.

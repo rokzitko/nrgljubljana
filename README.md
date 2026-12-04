@@ -4,7 +4,7 @@
 # NRG Ljubljana
 
 NRG Ljubljana implements Wilson's numerical renormalization group (NRG) for
-equilibrium quantum impurity models. The continuum bath is logarithmically
+quantum impurity models. The continuum bath is logarithmically
 discretized and mapped to a Wilson chain, whose sites are added successively to
 the impurity. The Hamiltonian is diagonalized in symmetry sectors after each
 addition and high-energy states are discarded. The resulting flow of rescaled
@@ -13,12 +13,30 @@ span many decades of energy and temperature. For the single-impurity Anderson
 model, this resolves the free-orbital and local-moment regimes, Kondo screening,
 and the strong-coupling fixed point.
 
-The impurity Hamiltonian, symmetry-adapted basis, and local operators are
-constructed in Mathematica using [sneg](https://github.com/rokzitko/sneg). The
-numerically intensive iterative diagonalization and density-matrix calculations
-are performed in C++20. Additional programs carry out logarithmic bath
-discretization, Wilson-chain construction, Hilbert transforms, and spectral
-broadening.
+## December 2026 release · Native model initialization
+
+**After roughly 20 years, NRG Ljubljana can run the usual impurity-model
+calculations end to end without Mathematica.** The new C++ initializer
+`nrginit++` builds the impurity Hamiltonian, symmetry-adapted basis, local
+operator matrices, and Wilson chain. Run it in the calculation directory,
+then run `nrg` for the iterative solution.
+
+- Start with a built-in Anderson, Kondo, or multiorbital model. Native
+  initialization also covers superconducting and spin-polarized baths,
+  local spins and phonons, and several multichannel and spinless symmetries.
+- Define your own Hamiltonian in `model.m` and observables in
+  `modeloperators.m`. `nrginit++` evaluates a subset of Wolfram Language and
+  implements common [SNEG](https://github.com/rokzitko/sneg) operations
+  directly. Existing model definitions can often be copied into a local
+  model file, with neither a Wolfram kernel nor a SNEG installation.
+- The legacy `nrginit` launcher remains available for specialized workflows
+  that use broader Wolfram Language features or legacy initialization hooks.
+
+The December release also adds matrix-valued Wilson chains, derivative-based
+adaptive spectral broadening, and a native symplectic spin-1 Kondo workflow.
+See the [2026.12 release notes](docs/docs/release-2026-12.md) and the
+[model initialization guide](docs/docs/nrginit-workflow.md) for examples and
+supported configurations.
 
 ## Physical Quantities and NRG Schemes
 
@@ -45,16 +63,39 @@ Packages are available for Linux x86-64, Linux aarch64, macOS x86-64,
 and macOS arm64. See the [full Conda installation guide](README.conda-forge.md)
 for Miniforge setup, updating, and troubleshooting.
 
-The conda-forge distribution provides all programs needed for bath
-discretization, Wilson-chain construction, iterative diagonalization, and
-spectral analysis.
-The Mathematica launcher `nrginit` derives the symmetry-adapted Hamiltonian
-and operator matrices for impurity models. The native
-[`nrginit++` workflow](docs/docs/nrginit-workflow.md#native-qs-anderson-initialization)
-prepares single-channel QS Anderson models without a Wolfram kernel.
-The tutorial calculations below come with prepared matrix elements.
+The example below uses `nrginit++` from version `2026.12` or later. Check your
+installation with `nrginit++ --version`. If conda-forge still offers an older
+version on your platform, use a [source build](#advanced-compilation-from-source)
+for the native workflow.
 
 ## First Calculation
+
+Run a short single-impurity Anderson calculation in a fresh directory.
+`nrginit++` writes `data` from `param`. A successful solver run writes `td`
+for thermodynamics and `custom` for the requested impurity occupation.
+
+```sh
+cat > param <<'EOF'
+[param]
+symtype=QS
+model=SIAM
+band=flat
+U=1.0
+Gamma=0.1
+delta=0.1
+Lambda=2.0
+discretization=Z
+Nmax=4
+keep=100
+ops=n_d
+EOF
+nrginit++ && nrg
+```
+
+To adapt the Hamiltonian, start with the
+[local model example](docs/docs/nrginit-workflow.md#models-and-local-operators).
+
+### SIAM tutorial
 
 The [NRG Ljubljana SIAM tutorial](https://github.com/rokzitko/NRG_SIAM) is the
 recommended introduction. Its first calculation considers the
@@ -72,8 +113,8 @@ cd NRG_SIAM/01_minimal
 make
 ```
 
-All required Hamiltonian and operator matrix elements are supplied in
-symmetry-adapted form, so Mathematica is not needed. The calculation produces:
+The tutorial uses supplied Hamiltonian and operator matrix elements.
+The calculation produces the following files.
 
 - `run/td`: shell-by-shell thermodynamic quantities and thermal moments of total spin and charge
 - `run/custom`: the impurity occupancy `n_d` and double occupancy `n_d_ud`
@@ -144,7 +185,7 @@ or [open an issue](https://github.com/rokzitko/nrgljubljana/issues).
 
 ## Documentation
 
-The [current documentation](http://auger.ijs.si/nrgljubljana/site/) describes
+The [current documentation](https://auger.ijs.si/nrgljubljana/site/) describes
 the definition of an impurity problem, numerical parameters, observables,
 normalization conventions, and advanced numerical considerations. Useful
 starting points are:
@@ -153,7 +194,7 @@ starting points are:
 - [complete parameter reference](docs/docs/parameter-reference.md)
 - [physical quantities and output conventions](docs/docs/output-formats.md)
 - [bath discretization and spectral-analysis programs](docs/docs/tools.md)
-- [construction of Hamiltonian and operator matrix elements with `nrginit`](docs/docs/nrginit-workflow.md)
+- [native model initialization, custom Hamiltonians, and legacy compatibility](docs/docs/nrginit-workflow.md)
 - [single-frequency Floquet formalism, model construction, and truncation](docs/docs/floquet-formalism.md)
 - [compilation from source](docs/docs/getting-started.md)
 - [parallel execution and numerical-library threading](docs/docs/parallelism.md)
@@ -164,7 +205,7 @@ If you use results produced with NRG Ljubljana, please cite the method paper
 and the software release:
 
 - R. &#381;itko and T. Pruschke, "Energy resolution and discretization artifacts in the numerical renormalization group," *Physical Review B* **79**, 085106 (2009), [doi:10.1103/PhysRevB.79.085106](https://doi.org/10.1103/PhysRevB.79.085106).
-- R. &#381;itko, "NRG Ljubljana" (version 2026.09), Zenodo (6 September 2026), [doi:10.5281/zenodo.22547803](https://doi.org/10.5281/zenodo.22547803).
+- R. &#381;itko, "NRG Ljubljana", citing the version used in your calculation. The September 2026 archive applies to version `2026.09`. [Software releases](https://github.com/rokzitko/nrgljubljana/releases), [September 2026 Zenodo record](https://doi.org/10.5281/zenodo.22547803)
 
 [`CITATION.cff`](CITATION.cff) gives the software citation in a standard
 citation format.
@@ -178,7 +219,7 @@ citation format.
 - See [`CONTRIBUTING.md`](CONTRIBUTING.md) for ways to add a published
   application, example, model, benchmark, documentation improvement, or code
   change.
-- Visit the [project home page](http://nrgljubljana.ijs.si/) for additional background and examples.
+- Visit the [project home page](https://nrgljubljana.ijs.si/) for additional background and examples.
 - Contact Rok &#381;itko at [rok.zitko@ijs.si](mailto:rok.zitko@ijs.si) for project and research inquiries.
 
 ## Advanced: Compilation from Source
@@ -201,10 +242,10 @@ all dependency modes:
 - HDF5 with the C and high-level components
 
 OpenMP is required only when application-level OpenMP regions are enabled or
-when the selected BLAS/LAPACK threading implementation requires it. Wolfram
-Mathematica is required for `nrginit`, which constructs the initial Hamiltonian,
-symmetry-adapted basis, and operator matrix elements. CUDA support is optional
-and requires a CUDA Toolkit that provides cuSOLVER, cuBLAS, and cuDART.
+when the selected BLAS/LAPACK threading implementation requires it. The native
+initializer and solver build and run without a Wolfram kernel. Mathematica is
+used by the legacy `nrginit` launcher and its integration tests. CUDA support
+is optional and requires a CUDA Toolkit that provides cuSOLVER, cuBLAS, and cuDART.
 
 By default, `NRGLJUBLJANA_USE_SYSTEM_DEPS` is `OFF`. Configuration downloads
 CPM.cmake and uses it to obtain GoogleTest 1.15.2 when tests are enabled,
@@ -263,7 +304,7 @@ Useful CMake options:
 - `-DNRGLJUBLJANA_ENABLE_CUDA=ON|OFF` requests CUDA/cuSOLVER support (default: `OFF`)
 - `-DNRGLJUBLJANA_ENABLE_MATHEMATICA=ON|OFF` controls `FindMathematica` (default: `OFF` on `aarch64`, `ON` otherwise)
 - `-DNRGLJUBLJANA_BLAS_ILP64=ON|OFF` selects the 64-bit or 32-bit BLAS/LAPACK integer ABI (default: `OFF`)
-- `-DNRGLJUBLJANA_INSTALL_NRGINIT=ON|OFF` controls installation of the `nrginit` scripts (default: `ON`)
+- `-DNRGLJUBLJANA_INSTALL_NRGINIT=ON|OFF` controls installation of the legacy `nrginit` scripts (default: `ON`). `nrginit++` is installed in either configuration.
 - `-DNRGLJUBLJANA_USE_SYSTEM_DEPS=ON|OFF` uses preinstalled dependencies instead of CPM downloads (default: `OFF`)
 
 ### BLAS/LAPACK Integer ABI
@@ -297,9 +338,10 @@ For MKL builds that use the `mkl_rt` dispatcher, set `-DNRGLJUBLJANA_MKL_THREADI
 
 - `c++/`: iterative diagonalization, truncation, symmetries, operators, density matrices, and numerical routines
 - `tools/`: bath discretization, Wilson-chain construction, spectral analysis, and numerical transformations
-- `nrginit/`: Mathematica construction of the impurity Hamiltonian, basis, and operators
+- `nrginit++/`: native initializer, built-in models, and Wolfram Language and SNEG support for local model files
+- `nrginit/`: legacy Mathematica initializer and bundled SNEG library
 - `nrgspawn/`: example inputs and reference results prepared with `tools/instantiate/`
-- `test/`: numerical checks, reference calculations, and tests involving Mathematica
+- `test/`: numerical checks, native initialization and solver regressions, and optional Mathematica integration tests
 - `share/`: CMake and environment files installed with NRG Ljubljana
 - `scripts/`: utilities for inspecting and combining numerical results
 - `docs/`: current documentation

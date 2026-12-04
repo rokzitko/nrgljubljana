@@ -10,12 +10,10 @@ authors:
     orcid: "https://orcid.org/0000-0002-0525-4056"
 
 repository-code: "https://github.com/rokzitko/nrgljubljana"
-url: "http://nrgljubljana.ijs.si/"
+url: "https://nrgljubljana.ijs.si/"
 license: "GPL-3.0-or-later"
 
-version: "2026.09"
-doi: "10.5281/zenodo.22547803"
-date-released: 2026-09-06
+version: "2026.12"
 
 keywords:
   - numerical renormalization group

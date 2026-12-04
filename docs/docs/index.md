@@ -1,6 +1,11 @@
 # NRG Ljubljana
 
-NRG Ljubljana is a hybrid Mathematica and C++ framework for numerical renormalization group calculations on quantum impurity models. The repository contains the low-level iterative solver, the model initialization pipeline, a large collection of analysis tools, and a substantial regression and unit test suite.
+NRG Ljubljana is a numerical renormalization group framework for quantum
+impurity models. For the [December 2026 release](release-2026-12.md), the
+native `nrginit++` initializer brings model definition, seed construction,
+and Wilson-chain generation into the C++ workflow. Most impurity calculations
+can now start from a built-in model or a local `.m` definition and run end to
+end without Mathematica.
 
 This documentation set provides an end-user path from installation through a
 first calculation, references the supported configuration and current output
@@ -10,7 +15,7 @@ formats, and documents the architecture for contributors and advanced users.
 
 The project has three major layers:
 
-1. `nrginit/` prepares the initial Hamiltonian, basis, operators, and Wilson chain inputs.
+1. `nrginit++/` prepares the initial Hamiltonian, basis, operators, and Wilson chain inputs. The legacy `nrginit/` launcher uses Mathematica for specialized models and hooks.
 2. `c++/` runs the iterative NRG calculation, truncation, operator recalculation, and optional DM-NRG or FDM workflows.
 3. `tools/` provides standalone utilities for preprocessing and postprocessing data.
 
@@ -31,7 +36,7 @@ The input side is centered around the `param` and `data` files. The runtime side
 - [Iteration engine](iteration-engine.md): one iteration step in terms of the actual coordination functions in `core.hpp`
 - [Data structures](data-structures.md): the central C++ types worth understanding first
 - [State and persistence](state-and-persistence.md): what is stored on disk, what stays in memory, and how phases reuse state
-- [nrginit workflow](nrginit-workflow.md): where Mathematica-side initialization fits into the overall pipeline
+- [Model initialization](nrginit-workflow.md) covers native and legacy input, custom Hamiltonians, and local operators.
 - [Floquet formalism](floquet-formalism.md): periodic-drive notation, model construction, and quasienergy truncation
 - [Developer guide](developer-guide.md): where to make changes for common tasks
 
