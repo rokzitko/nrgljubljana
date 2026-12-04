@@ -4,8 +4,11 @@
 
 #include "common/flat_siam.hpp"
 
+#include <unsupported/Eigen/MatrixFunctions>
+
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -37,6 +40,12 @@ namespace WL = Wolfram;
 std::size_t orbital(const WL::Value &value, const WL::Location &location) {
   if (const auto *site = std::get_if<WL::Orbital>(&value)) return site->index;
   location.fail("Expected an impurity or Wilson orbital");
+}
+
+WL::Orbital orbital_reference(const std::size_t site, const std::string_view head, const WL::Arguments labels) {
+  WL::Orbital reference{site, std::string(head)};
+  for (const auto &label : labels) reference.labels.push_back(std::get<WL::Exact>(label));
+  return reference;
 }
 
 std::size_t checked_index(const WL::Value &value, const std::size_t first, const std::size_t last,
@@ -230,8 +239,28 @@ WL::Value matrix_list(const ::Eigen::MatrixXcd &matrix, const WL::Location &loca
   return WL::make_call("List", location, std::move(rows));
 }
 
+WL::Value matrix_exponential(const WL::Location &location, const WL::Arguments args) {
+  if (args.size() != 1) location.fail("MatrixExp expects one square matrix");
+  const auto rows = list_arguments(args.front(), location);
+  if (rows.empty()) location.fail("MatrixExp expects a nonempty square matrix");
+  ::Eigen::MatrixXcd matrix(rows.size(), rows.size());
+  for (const auto i : range0(rows.size())) {
+    const auto row = list_arguments(rows[i], location);
+    if (row.size() != rows.size()) location.fail("MatrixExp expects a square matrix");
+    for (const auto j : range0(row.size())) matrix(i, j) = WL::complex(row[j], location);
+  }
+  return matrix_list(matrix.exp().eval(), location);
+}
+
 void add_spin_ket_builtins(WL::Evaluator &evaluator, ModelOrbitals &orbitals) {
   using Kind = WL::SpinState::Kind;
+  evaluator.add_builtin("spinprojections", [](const WL::Location &location, const WL::Arguments args) {
+    if (args.size() != 1) location.fail("spinprojections expects one spin");
+    const auto two_j = twice_spin(args[0], location);
+    std::vector<WL::Value> projections;
+    for (const auto i : range0(two_j + 1)) projections.emplace_back(WL::Exact(WL::Exact(two_j - 2 * i) / 2));
+    return WL::make_call("List", location, std::move(projections));
+  });
   for (const auto &[name, kind] : std::array{std::pair{"spinket", Kind::ket}, std::pair{"spinbra", Kind::bra}}) {
     evaluator.add_builtin(name, [name = name, kind = kind](const WL::Location &location, const WL::Arguments args) {
       if (args.empty() || args.size() > 2) location.fail(std::string(name) + " expects a spin and optional position");
@@ -605,6 +634,71 @@ WL::Value sparse_spin_matrix(const WL::Location &location, const WL::Arguments a
                                           WL::make_call("List", location, std::move(rows[1]))});
 }
 
+WL::Value cluster_twist(const WL::Location &location, const WL::Arguments args) {
+  const auto *value = args.size() == 1 ? std::get_if<WL::CallPtr>(&args[0]) : nullptr;
+  if (!value || (*value)->head != "Rule" || (*value)->arguments.size() != 2) location.fail("Expected the clusterhop option \"Twist\" -> angles");
+  const auto &entries = (*value)->arguments;
+  const auto *name = std::get_if<std::string>(&entries[0]);
+  if (!name || *name != "Twist") location.fail("Expected the clusterhop option \"Twist\" -> angles");
+  if (const auto *symbol = std::get_if<WL::Symbol>(&entries[1]); symbol && symbol->name == "Automatic") return WL::Exact(0);
+  return entries[1];
+}
+
+WL::Value cluster_hopping(WL::Evaluator &evaluator, const WL::Location &location, const WL::Arguments args) {
+  if (args.size() != 6) location.fail("Expected a hopping amplitude, two site functions, a displacement, dimensions and a twist");
+  const auto dims = list_arguments(args[4], location);
+  if (dims.empty()) location.fail("clusterhop requires positive cluster dimensions");
+  const auto coordinates = [&](const WL::Value &value) {
+    const auto *list = std::get_if<WL::CallPtr>(&value);
+    return list && (*list)->head == "List" ? WL::Arguments((*list)->arguments) : WL::Arguments(&value, 1);
+  };
+  const auto displacement = coordinates(args[3]);
+  if (displacement.size() != dims.size()) location.fail("clusterhop displacement must match the dimensions");
+  const auto angles = coordinates(args[5]);
+  if (angles.size() != 1 && angles.size() != dims.size()) location.fail("clusterhop twist must be scalar or match the dimensions");
+  const auto *left = std::get_if<WL::PureFunctionPtr>(&args[1]);
+  const auto *right = std::get_if<WL::PureFunctionPtr>(&args[2]);
+  if (!left || !right) location.fail("clusterhop expects functions mapping sites to orbitals");
+  const auto *amplitude = std::get_if<WL::CallPtr>(&args[0]);
+  const bool matrix = amplitude && (*amplitude)->head == "List";
+  std::vector<std::int64_t> extents, shifts;
+  std::vector<double> twist;
+  for (const auto i : range0(dims.size())) {
+    extents.push_back(checked_integer(dims[i], 1, std::numeric_limits<int>::max(), location, "Expected a positive cluster dimension"));
+    shifts.push_back(checked_integer(displacement[i], std::numeric_limits<int>::min(), std::numeric_limits<int>::max(), location,
+                                     "Expected an integer cluster displacement"));
+    twist.push_back(WL::real(angles[angles.size() == 1 ? 0 : i], location));
+  }
+  const auto site_label = [&](const std::vector<std::int64_t> &site) -> WL::Value {
+    if (site.size() == 1) return WL::Exact(site.front());
+    std::vector<WL::Value> components;
+    for (const auto coordinate : site) components.emplace_back(WL::Exact(coordinate));
+    return WL::make_call("List", location, std::move(components));
+  };
+  std::vector<WL::Value> terms;
+  std::vector<std::int64_t> source(dims.size(), 0), target(dims.size());
+  while (true) {
+    double phase = 0.0;
+    for (const auto i : range0(dims.size())) {
+      const auto translated = source[i] + shifts[i];
+      target[i] = (translated % extents[i] + extents[i]) % extents[i];
+      phase += twist[i] * static_cast<double>((translated - target[i]) / extents[i]);
+    }
+    const auto scaled = evaluator.evaluate_call("Times", location, {WL::machine_number(std::polar(1.0, phase), location), args[0]});
+    const std::array from{site_label(source)}, to{site_label(target)};
+    terms.push_back(evaluator.evaluate_call(matrix ? "matrixhop" : "genhop", location,
+        {scaled, evaluator.evaluate_function(**left, from), evaluator.evaluate_function(**right, to)}));
+    auto axis = source.size();
+    while (axis > 0) {
+      --axis;
+      if (++source[axis] < extents[axis]) break;
+      source[axis] = 0;
+    }
+    if (axis == 0 && source[0] == 0) break;
+  }
+  return evaluator.evaluate_call("Plus", location, std::move(terms));
+}
+
 int default_isospin_index(const SeedLayout &layout, const std::size_t site, const std::string_view symtype) {
   const auto wilson_count = layout.wilson_orbital_count();
   if (site < wilson_count)
@@ -729,18 +823,32 @@ void resolve_basis_rule(WL::Evaluator &evaluator, ModelOrbitals &orbitals, const
   const auto value = evaluator.lookup("BASISRULE");
   if (!value) return;
   const auto *source = std::get_if<std::string>(&*value);
-  if (!source) location.fail("BASISRULE requires a string with projector1 on one impurity orbital");
-  if (source->empty()) return;
-  const auto rule = WL::parse("<BASISRULE>", *source);
-  if (!rule.is_call("projector1", 1) || SIAM::is_spinless_symmetry(symtype))
-    rule.location.fail("BASISRULE supports projector1 on one spinful impurity orbital");
   auto &layout = orbitals.layout;
-  const auto site = orbitals.seed_orbital(orbital(evaluator.evaluate(rule.parts[1]), rule.location), rule.location);
-  if (site < layout.wilson_orbital_count()) rule.location.fail("BASISRULE requires an impurity orbital");
-  const auto position = layout.basis_orbital(site);
-  if (!layout.mirror_positions.empty() && 2 * position + 1 != layout.orbital_count())
-    rule.location.fail("BASISRULE requires an impurity orbital fixed by reflection");
-  layout.singly_occupied_orbital = position;
+  auto projector = *value;
+  auto rule_location = location;
+  if (source) {
+    if (source->empty()) return;
+    const auto rule = WL::parse("<BASISRULE>", *source);
+    rule_location = rule.location;
+    if (rule.is_call("projector1", 1) && !SIAM::is_spinless_symmetry(symtype)) {
+      auto target = evaluator.evaluate_call("orbitalReference", rule_location, {evaluator.evaluate(rule.parts[1])});
+      if (const auto *selected = std::get_if<WL::Orbital>(&target)) {
+        const auto site = orbitals.seed_orbital(selected->index, rule_location);
+        if (site < layout.wilson_orbital_count()) rule_location.fail("BASISRULE requires an impurity orbital");
+        const auto position = layout.basis_orbital(site);
+        if (!layout.mirror_positions.empty() && 2 * position + 1 != layout.orbital_count())
+          rule_location.fail("BASISRULE requires an impurity orbital fixed by reflection");
+        if (!layout.has_neutral_factors() && !layout.has_spin_kets()) {
+          layout.singly_occupied_orbital = position;
+          return;
+        }
+      }
+      projector = evaluator.evaluate_call("projector1", rule_location, {std::move(target)});
+    } else projector = evaluator.evaluate(rule);
+  }
+  projector = evaluator.evaluate_call("ReplaceAll", rule_location, {std::move(projector), *evaluator.lookup("params")});
+  if (std::holds_alternative<WL::TensorOperator>(projector)) rule_location.fail("BASISRULE expects a fermion projector");
+  layout.basis_projection = BasisProjection{orbitals.to_seed_operator(projector, rule_location)};
 }
 
 WL::Expression load_model(const std::string &model) {
@@ -805,8 +913,11 @@ WL::Evaluator make_model_evaluator(ModelOrbitals &orbitals, const std::string_vi
   evaluator.bind("DO", WL::Exact(0));
   evaluator.bind("CR", WL::Exact(0));
   evaluator.bind("AN", WL::Exact(1));
-  for (const auto *name : {"number", "hop", "anhop", "genanhop", "anomaloushop", "vev", "normalorder",
-                           "spinxyz", "spinall", "spinss", "isospinxyz", "isospin"})
+  for (const auto *name : {"conj", "nc", "pow", "fastpow", "number", "hubbard", "isozsq", "hop", "anhop", "genanhop", "anomaloushop", "holehop",
+                           "twohop", "spinfliphop", "spinfliphopphi", "vev", "normalorder", "spinxyz", "spinall", "spinss", "spinx",
+                           "spiny", "spinz", "spinplus", "spinminus", "isospinxyz", "isospin", "isospinx", "isospiny", "isospinz",
+                           "isospinplus", "isospinminus", "nambu", "projector", "projector0", "projector1", "projector2", "projectorUP",
+                           "projectorDO", "projector02"})
     evaluator.set_listable(name);
   evaluator.add_builtin("declareModelOrbitals", [&orbitals, spinless, orbital_labels, angular_momentum](
                                                      const WL::Location &location, const WL::Arguments args) -> WL::Value {
@@ -854,7 +965,7 @@ WL::Evaluator make_model_evaluator(ModelOrbitals &orbitals, const std::string_vi
         location.fail(std::string("Invalid arguments for ") + name);
       }
       if (fermion) return fermion_operator(site, args.front(), args.back(), location);
-      return WL::Orbital{site};
+      return orbital_reference(site, name, args);
     });
   }
   evaluator.add_builtin("f", [&orbitals, orbital_labels](const WL::Location &location, const WL::Arguments args) -> WL::Value {
@@ -871,7 +982,7 @@ WL::Evaluator make_model_evaluator(ModelOrbitals &orbitals, const std::string_vi
     orbitals.used = true;
     const auto orbital = layout.wilson_orbital(channel, site);
     if (fermion) return fermion_operator(orbital, args.front(), args.back(), location);
-    return WL::Orbital{orbital};
+    return orbital_reference(orbital, "f", args);
   });
   if (symtype == "QST") {
     evaluator.add_builtin("orbitalMoment", [](const WL::Location &location, const WL::Arguments args) -> WL::Value {
@@ -899,11 +1010,6 @@ WL::Evaluator make_model_evaluator(ModelOrbitals &orbitals, const std::string_vi
     const auto site = orbital(args[0], location);
     if (args.size() == 1) return number(site);
     return number(site, spin_argument(args[1], location));
-  });
-  evaluator.add_builtin("hubbard", [](const WL::Location &location, const WL::Arguments args) -> WL::Value {
-    if (args.size() != 1) location.fail("hubbard expects an orbital");
-    const auto site = orbital(args[0], location);
-    return product(number(site, Spin::up), number(site, Spin::down));
   });
   evaluator.add_builtin("orbitalQ", [](const WL::Location &location, const WL::Arguments args) -> WL::Value {
     if (args.size() != 1) location.fail("orbitalQ expects one value");
@@ -991,22 +1097,12 @@ WL::Evaluator make_model_evaluator(ModelOrbitals &orbitals, const std::string_vi
     std::erase_if(result.amplitudes, [](const auto &entry) { return entry.second == WL::Complex{}; });
     return result;
   });
-  const std::array local_operators{std::pair{"spinz", &spinz}, std::pair{"spinx", &spinx}, std::pair{"spiny", &spiny},
-                                   std::pair{"spinplus", &spinplus}, std::pair{"spinminus", &spinminus},
-                                   std::pair{"isospinx", &isospinx}, std::pair{"isospiny", &isospiny}, std::pair{"isospinz", &isospinz},
-                                   std::pair{"isospinplus", &isospinplus}, std::pair{"isospinminus", &isospinminus}};
-  for (const auto &[name, component] : local_operators)
-    evaluator.add_builtin(name, [name = name, component = component](const WL::Location &location, const WL::Arguments args) -> WL::Value {
-      const auto operator_name = std::string_view(name);
-      if (operator_name.starts_with("isospin") && args.size() == 2) {
-        const auto index = checked_integer(args[1], std::numeric_limits<int>::min(), std::numeric_limits<int>::max(), location,
-                                           "Expected an integer isospin site index");
-        const auto sign = operator_name == "isospinz" || index % 2 == 0 ? 1.0 : -1.0;
-        return sign * component(orbital(args[0], location));
-      }
-      if (args.size() != 1) location.fail(std::string(name) + " expects an orbital");
-      return component(orbital(args[0], location));
-    });
+  evaluator.add_builtin("isospinPhase", [](const WL::Location &location, const WL::Arguments args) -> WL::Value {
+    if (args.size() != 1) location.fail("isospinPhase expects one site index");
+    const auto index = checked_integer(args[0], std::numeric_limits<int>::min(), std::numeric_limits<int>::max(), location,
+                                       "Expected an integer isospin site index");
+    return WL::Exact(index % 2 == 0 ? 1 : -1);
+  });
   for (const auto &[name, component] : std::array{std::pair{"creation", &cdag}, std::pair{"annihilation", &c}})
     evaluator.add_builtin(name, [name = name, component = component](const WL::Location &location, const WL::Arguments args) -> WL::Value {
       if (args.size() != 2) location.fail(std::string(name) + " expects an orbital and UP or DO");
@@ -1029,6 +1125,8 @@ WL::Evaluator make_model_evaluator(ModelOrbitals &orbitals, const std::string_vi
     return vector_matrix_vector(orbitals, location, args);
   });
   evaluator.add_builtin("SparseArray", sparse_spin_matrix);
+  evaluator.add_builtin("MatrixExp", matrix_exponential);
+  evaluator.add_builtin("clusterTwist", cluster_twist, WL::Evaluator::BuiltinArguments::symbolic);
   add_spin_ket_builtins(evaluator, orbitals);
   add_phonon_builtins(evaluator, orbitals);
   add_charge_builtins(evaluator, orbitals);
@@ -1094,14 +1192,17 @@ ObservableComponents tensor_components(const TensorRank rank, const WL::Value &v
   if (rank == TensorRank::doublet) {
     if (const auto *callback = std::get_if<WL::PureFunctionPtr>(&value)) {
       std::vector<WL::Value> components;
-      if (orbital_labels) {
+      if (SIAM::is_spinless_symmetry(symtype)) {
+        const std::array<WL::Value, 2> args{WL::Exact(0), WL::Exact(1)};
+        components.push_back(evaluator.evaluate_function(**callback, args));
+      } else if (orbital_labels) {
         for (const int tz : {1, 0, -1})
           for (const int spin : {1, 0}) {
             const std::array<WL::Value, 3> args{WL::Exact(0), WL::Exact(tz), WL::Exact(spin)};
             components.push_back(evaluator.evaluate_function(**callback, args));
           }
       } else {
-        if (blocks != 1 || symtype == "QJ" || SIAM::is_spinless_symmetry(symtype))
+        if (blocks != 1 || symtype == "QJ")
           location.fail("Spin doublet callbacks require a spinful symmetry with one fermion block per channel");
         const auto component = [&](const int action, const int spin) {
           const std::array<WL::Value, 2> args{WL::Exact(action), WL::Exact(spin)};
@@ -1136,6 +1237,12 @@ ObservableComponents tensor_components(const TensorRank rank, const WL::Value &v
     location.fail("This tensor requires a list of components");
   // Spherical components from m=+1 to m=-1, in the SNEG convention.
   const auto factor = 1.0 / std::sqrt(2.0);
+  if (rank == TensorRank::triplet) {
+    if (const auto *list = std::get_if<WL::CallPtr>(&value); list && (*list)->head == "List") {
+      if ((*list)->arguments.size() != 3) location.fail("Expected three spherical spin components in the order {+1, 0, -1}");
+      return operators((*list)->arguments);
+    }
+  }
   if (rank == TensorRank::triplet && orbitals.layout.local_spin[0] && std::holds_alternative<WL::Exact>(value)) {
     if (!spin_ket_total_spin(symtype)) location.fail("A spin ket triplet requires a total-spin symmetry");
     const auto two_j = twice_spin(value, location);
@@ -1158,6 +1265,53 @@ ObservableComponents tensor_components(const TensorRank rank, const WL::Value &v
 std::vector<Observable> prepare_observables(const std::string &requested, ModelOrbitals &orbitals, std::string_view symtype,
                                              WL::Evaluator &evaluator);
 
+void export_legacy_operator(WL::Evaluator &evaluator, const std::string &name, const WL::Call &table, const std::string_view symtype) {
+  const auto &location = table.location;
+  const auto &args = table.arguments;
+  const auto orbital_or_callback = evaluator.evaluate_call("orbitalReference", location, {args[0]});
+  if (table.head == "SpinTripletTable") {
+    evaluator.evaluate_call("mtTripletOp", location, {name, orbital_or_callback});
+    return;
+  }
+  const auto *callback = std::get_if<WL::PureFunctionPtr>(&orbital_or_callback);
+  if (!callback && !std::holds_alternative<WL::Orbital>(orbital_or_callback))
+    location.fail("ireducTable expects an orbital or callback");
+  const auto component = [&](const int action, const int spin) {
+    if (callback) {
+      const std::array<WL::Value, 2> inputs{WL::Exact(action), WL::Exact(spin)};
+      return evaluator.evaluate_function(**callback, inputs);
+    }
+    return evaluator.evaluate_call(action == 0 ? "creation" : "annihilation", location, {orbital_or_callback, WL::Exact(spin)});
+  };
+  const auto blocks = perchannel(symtype);
+  const bool isospin = SIAM::has_isospin(symtype);
+  if (blocks == 1) {
+    if (isospin && args.size() == 2) evaluator.evaluate_call("mtDoubletOp", location, {name, orbital_or_callback, args[1]});
+    else {
+      if (args.size() > 2) location.fail("ireducTable expects at most one optional index in this symmetry");
+      evaluator.evaluate_call("mtDoubletOp", location, {name, orbital_or_callback});
+    }
+    return;
+  }
+  if (args.size() < 2) location.fail("ireducTable requires an explicit spin or fermion block index in this symmetry");
+  if (blocks == 4) {
+    const auto block = checked_integer(args[1], 0, 3, location, "Expected an irreducible fermion block from 0 to 3");
+    evaluator.evaluate_call("mtDoubletOp", location, {name, component(block / 2, block % 2)});
+    return;
+  }
+  const auto spin = checked_integer(args[1], 0, 1, location, "Expected UP or DO");
+  if (!isospin) {
+    evaluator.evaluate_call("mtDoubletOp", location, {name, component(0, spin)});
+    return;
+  }
+  if (callback && args.size() != 3) location.fail("An isospin doublet callback requires a sublattice index");
+  const auto index = args.size() == 3 ? args[2] : evaluator.evaluate_call("nnop", location, {orbital_or_callback});
+  const auto sign = WL::real(evaluator.evaluate_call("isospinPhase", location, {index}), location) * (spin == 1 ? 1 : -1);
+  const auto annihilation = evaluator.evaluate_call("Times", location, {sign, component(1, 1 - spin)});
+  auto components = WL::make_call("List", location, {component(0, spin), annihilation});
+  evaluator.evaluate_call("mtDoubletOp", location, {name, std::move(components)});
+}
+
 } // namespace
 
 Model evaluate_model(const ParameterSection &settings, const ParameterSection &extra, const Params &params,
@@ -1174,6 +1328,9 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
   const std::size_t spin_blocks = params.polarized ? 2 : 1;
   const bool superconducting = traits.pairing;
   auto evaluator = make_model_evaluator(orbitals, symtype, settings);
+  evaluator.add_builtin("clusterHopping", [&evaluator](const WL::Location &location, const WL::Arguments args) {
+    return cluster_hopping(evaluator, location, args);
+  });
   if (floquet_cutoff) add_floquet_builtins(evaluator, *floquet_cutoff);
   for (const bool exists : {false, true}) {
     const std::string head = exists ? "paramexists" : "param";
@@ -1348,10 +1505,12 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
       script.location.fail("A local QS template requires one localized spin");
     if (local_qs_template) {
       resolve_basis_rule(evaluator, orbitals, symtype, script.location);
-      if (layout.singly_occupied_orbital || layout.charge_cutoff)
+      if (layout.singly_occupied_orbital || layout.basis_projection || layout.charge_cutoff)
         script.location.fail("A local QS template requires an unprojected spin and fermion basis");
     }
     if (symtype == "SPSU2") {
+      resolve_basis_rule(evaluator, orbitals, symtype, script.location);
+      if (layout.singly_occupied_orbital || layout.basis_projection) script.location.fail("SPSU2 templates require an unprojected fermion basis");
       const auto modes = evaluator.lookup("MAKEPHONON");
       if (!modes || !layout.phonon_cutoffs[0] || layout.phonon_cutoffs[1])
         script.location.fail("SPSU2 templates require a local phonon basis with one mode");
@@ -1483,6 +1642,10 @@ std::vector<Observable> prepare_observables(const std::string &requested, ModelO
                                       Registration{tz_doublet.data(), TensorRank::doublet},
                                       Registration{"mtTripletOp", TensorRank::triplet}, Registration{"mtGlobalOp", TensorRank::singlet, true},
                                       Registration{"mtOrbTripletComponents", TensorRank::orbital_triplet}};
+  const auto requested_operator = [&names](const WL::Value &value) {
+    const auto *name = std::get_if<std::string>(&value);
+    return !name || names.contains(*name);
+  };
   for (const auto &[head, rank, global] : registrations) {
     const bool tz = head == tz_doublet;
     if (tz && !SIAM::has_orbital_projection(symtype)) continue;
@@ -1506,7 +1669,7 @@ std::vector<Observable> prepare_observables(const std::string &requested, ModelO
             observables.push_back({name, rank, tensor_components(rank, args[1], location, orbitals, symtype, evaluator, index), global});
           }
           return WL::make_call("List", location, {});
-        }, WL::Evaluator::BuiltinArguments::symbolic);
+        }, WL::Evaluator::BuiltinArguments::symbolic, requested_operator);
   }
   if (symtype == "QJ") {
     evaluator.add_builtin("ireducTableQJ", [&evaluator](const WL::Location &location, const WL::Arguments args) -> WL::Value {
@@ -1554,14 +1717,15 @@ std::vector<Observable> prepare_observables(const std::string &requested, ModelO
     }
     return WL::make_call("List", location, {});
   });
-  if (symtype == "U1") {
-    evaluator.add_builtin("ireducTable", [](const WL::Location &location, const WL::Arguments args) -> WL::Value {
-      if (args.size() != 2 || !std::holds_alternative<WL::PureFunctionPtr>(args[0]))
-        location.fail("A U1 ireducTable expects a callback and explicit spin");
-      static_cast<void>(spin_argument(args[1], location));
-      return WL::make_call("List", location, {WL::make_call("U1DoubletTable", location, {args[0], args[1]})});
-    });
-  }
+  evaluator.add_builtin("ireducTable", [](const WL::Location &location, const WL::Arguments args) -> WL::Value {
+    if (args.empty() || args.size() > 3)
+      location.fail("ireducTable expects an orbital or callback and optional spin, block or sublattice indices");
+    return WL::make_call("List", location, {WL::make_call("FermionDoubletTable", location, std::vector<WL::Value>(args.begin(), args.end()))});
+  }, WL::Evaluator::BuiltinArguments::symbolic);
+  evaluator.add_builtin("ireducsigmaTable", [](const WL::Location &location, const WL::Arguments args) -> WL::Value {
+    if (args.size() != 1) location.fail("ireducsigmaTable expects one spin operator");
+    return WL::make_call("List", location, {WL::make_call("SpinTripletTable", location, {args.front()})});
+  }, WL::Evaluator::BuiltinArguments::symbolic);
   evaluator.evaluate(WL::parse("<nrginit++ observables>", model_observables));
   constexpr auto local_operators = "modeloperators.m";
   if (!names.empty() && std::filesystem::exists(local_operators)) {
@@ -1573,16 +1737,15 @@ std::vector<Observable> prepare_observables(const std::string &requested, ModelO
       const auto &entries = (*list)->arguments;
       for (const auto i : range0(entries.size())) {
         const auto *table = std::get_if<WL::CallPtr>(&entries[i]);
-        if (!table || (*table)->head != "U1DoubletTable") continue;
+        if (!table || ((*table)->head != "FermionDoubletTable" && (*table)->head != "SpinTripletTable")) continue;
         const auto &call = **table;
-        if (i == 0) call.location.fail("A U1 irreducible table requires a preceding {\"dname\"} header");
+        const auto prefix = call.head == "SpinTripletTable" ? 't' : 'd';
+        if (i == 0) call.location.fail("An irreducible table requires a preceding operator header");
         const auto header = list_arguments(entries[i - 1], call.location);
         const auto *tag = header.size() == 1 ? std::get_if<std::string>(&header.front()) : nullptr;
-        if (!tag || tag->size() <= 1 || tag->front() != 'd') call.location.fail("Expected a U1 irreducible table header {\"dname\"}");
-        const auto &callback = *std::get<WL::PureFunctionPtr>(call.arguments[0]);
-        const std::array<WL::Value, 2> args{WL::Exact(0), call.arguments[1]};
-        if (names.contains(tag->substr(1)))
-          evaluator.evaluate_call("mtDoubletOp", call.location, {tag->substr(1), evaluator.evaluate_function(callback, args)});
+        if (!tag || tag->size() <= 1 || tag->front() != prefix)
+          call.location.fail(std::string("Expected an irreducible table header {\"") + prefix + "name\"}");
+        if (const auto name = tag->substr(1); names.contains(name)) export_legacy_operator(evaluator, name, call, symtype);
       }
     }
   }

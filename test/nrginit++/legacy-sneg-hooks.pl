@@ -116,6 +116,68 @@ OPERATORS
     unlink 'modeloperators.m' or die "modeloperators.m: $!";
 };
 
+subtest 'user-defined operators and a composed basis projection' => sub {
+    my $param = $base . "symtype=QS\nops=A_f sigma_f probe probeSpin\n";
+    write_file('modeloperators.m', <<'OPERATORS');
+spinor[action_, s_, op_[j___]] := With[{v = {op[action,j,UP], op[action,j,DO]}},
+  (PauliZ . PauliZ . v)[[If[s == UP,1,2]]]];
+mtSingletOp["unrequested", number[f[2]]];
+texportable = Join[{{"dprobe"}}, ireducTable[spinor[#1,#2,f[0]]&],
+  {{"tprobeSpin"}}, ireducsigmaTable[f[0]]];
+OPERATORS
+    for my $phase ('1', 'I') {
+        write_file('param', $param . ($phase eq 'I' ? "options=COMPLEX\n" : ""));
+        write_file('model.m', "relative = $phase;\n" . <<'MODEL');
+def1ch[2];
+even = (d[#1,#2] + relative a[#1,#2])/Sqrt[2]&;
+odd = (d[#1,#2] - relative a[#1,#2])/Sqrt[2]&;
+BASISRULE = nc[projector0[even], projector1[odd]];
+H = H0 + spinspin[f[0],odd] + hop[f[0],even];
+MODEL
+        my $data = initialize("rotated basis with phase $phase");
+        cmp_ok(abs(ground($data) + 0.75), '<', 1e-12, 'projection retains the spin singlet and removes hopping to the empty orbital');
+        my $sectors = levels($data);
+        my $states = 0;
+        for my $sector (keys %$sectors) {
+            my (undef, $multiplicity) = split ' ', $sector;
+            $states += $multiplicity * scalar(@{$sectors->{$sector}});
+        }
+        is($states, 8, 'one spin doublet and the bath Fock space are retained');
+        for my $operators (['dprobe', 'dA_f'], ['tprobeSpin', 'tsigma_f']) {
+            my ($custom, $reference) = @$operators;
+            my ($custom_blocks) = $data =~ /^\Q$custom\E\n(.*?)(?=^[A-Za-z]|\z)/ms;
+            my ($reference_blocks) = $data =~ /^\Q$reference\E\n(.*?)(?=^[A-Za-z]|\z)/ms;
+            like($custom_blocks, qr/^[1-9]/, "$custom generates nonempty blocks");
+            is($custom_blocks, $reference_blocks, "$custom matches the reference operator in the projected basis");
+        }
+    }
+
+    my $data = read_data();
+    write_file('model.m', 'def1ch[1]; H = H0; BASISRULE = number[d[]];');
+    isnt(run($initializer), 0, 'a number operator with eigenvalue two is rejected as a projection');
+    like(read_file('run.log'), qr/BASISRULE must be a projector/, 'reports the invalid basis rule');
+    is(read_data(), $data, 'invalid basis rule preserves the previous seed');
+    unlink 'modeloperators.m' or die "unlink modeloperators.m: $!";
+
+    write_file('param', $base . "symtype=QS\n");
+    write_file('model.m', <<'MODEL');
+def1ch[2];
+rotated = (d[#1,#2] + a[#1,#2])/Sqrt[2]&;
+BASISRULE = "projector1[rotated]";
+MAKEPHONON = 1;
+H = (H0 - energy projector1[rotated] + phononnumber[1]) //. {energy -> strength, strength -> 1};
+MODEL
+    $data = initialize('string projector on a rotated orbital alongside a phonon');
+    cmp_ok(abs(ground($data) + 1), '<', 1e-12, 'projection applies in the tensor basis');
+    my $states = 0;
+    my $sectors = levels($data);
+    for my $sector (keys %$sectors) {
+        my (undef, $multiplicity) = split ' ', $sector;
+        $states += $multiplicity * scalar(@{$sectors->{$sector}});
+    }
+    is($states, 64, 'the tensor basis retains both phonon states for each selected fermion state');
+};
+
 subtest 'spin and oscillator tensor product' => sub {
     write_file('param', $base . "symtype=QSZ\noptions=Nph=1\nops=PRlast\n");
     write_file('model.m', <<'MODEL');

@@ -632,6 +632,14 @@ Native local phonon models accept `Nph=value` for one occupation cutoff
 or `Nph1=value Nph2=value` for two independent cutoffs. The model reads
 each value by name with `optionvalue`, such as `optionvalue["Nph1"]`.
 
+A local `model` file can assign an operator expression or string to
+`BASISRULE` for direct seed generation. The fermionic projector must
+preserve the chosen symmetry. Operators named in `ops` can be defined
+in `modeloperators.m` using the native operator declarations or
+supported irreducible export tables. See
+[models and local operators](nrginit-workflow.md#models-and-local-operators)
+and [native observables](nrginit-workflow.md#native-qs-observables).
+
 With an archived real SPSU2 template, set `band=flat` and `bcsgap` so
 `instantiate` resolves the current hybridization and pairing coefficients.
 For native one-mode SPSU2 templates, `GENERATE_TEMPLATE Nph=value` fixes

@@ -33,6 +33,8 @@ using TensorOperator = std::vector<TensorTerm>;
 
 struct Orbital {
   std::size_t index;
+  std::string head{};
+  std::vector<Exact> labels{};
 };
 
 struct SpinState {
@@ -73,6 +75,7 @@ struct Call {
 };
 
 [[nodiscard]] Value make_call(std::string_view head, const Location &location, std::vector<Value> arguments);
+[[nodiscard]] bool same_operator(const Operator &left, const Operator &right);
 [[nodiscard]] double real(const Value &value, const Location &location);
 [[nodiscard]] Complex complex(const Value &value, const Location &location);
 [[nodiscard]] Value machine_number(Complex value, const Location &location);
@@ -83,12 +86,13 @@ struct Call {
 class Evaluator {
  public:
   using Builtin = std::function<Value(const Location &, Arguments)>;
+  using ArgumentGuard = std::function<bool(const Value &)>;
   using FermionArguments = std::function<std::optional<std::vector<Value>>(const AbelianShell::Fermion &, std::string_view, std::size_t)>;
   enum class BuiltinArguments { concrete, symbolic };
 
   Evaluator();
   void bind(std::string name, Value value);
-  void add_builtin(std::string name, Builtin builtin, BuiltinArguments arguments = BuiltinArguments::concrete);
+  void add_builtin(std::string name, Builtin builtin, BuiltinArguments arguments = BuiltinArguments::concrete, ArgumentGuard guard = {});
   void remove_builtin(std::string_view name);
   void set_listable(std::string name);
   void set_fermion_arguments(FermionArguments describe);
@@ -103,19 +107,23 @@ class Evaluator {
   friend struct PureFunction;
 
   struct Pattern {
-    enum class Blank { any, integer, function, list };
+    enum class Blank { any, integer, function, list, symbol, string };
+    enum class Arity { one, nonempty_sequence, sequence };
     std::string name;
     Blank blank = Blank::any;
+    Arity arity = Arity::one;
     std::optional<Value> literal;
+    std::vector<Pattern> application; // Head pattern followed by argument patterns.
   };
   using DefinitionBody = std::variant<Expression, Value>;
+  using Bindings = std::map<std::string, Value, std::less<>>;
   struct Definition {
     std::vector<Pattern> patterns;
     std::optional<Expression> condition;
     DefinitionBody body;
+    Bindings locals;
     int specificity = 0;
   };
-  using Bindings = std::map<std::string, Value, std::less<>>;
   struct DelayedValue {
     Expression body;
     Bindings locals;
@@ -124,6 +132,7 @@ class Evaluator {
   struct BuiltinDefinition {
     Builtin invoke;
     BuiltinArguments arguments;
+    ArgumentGuard guard;
   };
 
   std::map<std::string, SymbolBinding, std::less<>> values;
@@ -134,6 +143,8 @@ class Evaluator {
   std::size_t module_serial = 0;
 
   std::vector<Pattern> parse_patterns(std::span<const Expression> signature, const Bindings &locals, std::size_t depth);
+  static bool bind_pattern(const std::string &name, const Value &value, Bindings &bindings);
+  static bool match_pattern(const Pattern &pattern, const Value &value, Bindings &bindings);
   static bool match_arguments(std::span<const Pattern> patterns, Arguments arguments, Bindings &bindings);
   void define(const Expression &left, DefinitionBody body, const Bindings &locals, std::size_t depth);
   std::optional<Value> lookup(std::string_view name, std::size_t depth);
@@ -141,7 +152,9 @@ class Evaluator {
   Value evaluate_function(const PureFunction &function, Arguments arguments, std::size_t depth);
   Value iterate(std::string_view operation, const Expression &term, std::span<const Expression> iterators,
                 const Bindings &locals, std::size_t depth);
+  Value invoke(const Value &callable, const Location &location, std::vector<Value> arguments, std::size_t depth);
   Value apply(std::string_view name, const Location &location, std::vector<Value> arguments, std::size_t depth);
+  Value substitute(const Value &body, Bindings bindings, const Location &location, std::size_t depth);
   Value replace(const Value &value, Arguments rules, std::size_t depth);
   Value simplify_arithmetic(const Value &value, std::size_t depth);
   Value simplify(const Value &value, const Location &location, std::size_t depth);

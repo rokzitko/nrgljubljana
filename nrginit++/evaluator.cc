@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <ctime>
 #include <iterator>
 #include <limits>
 #include <numbers>
@@ -32,6 +33,20 @@ const Call *get_call(const Value &value, const std::string_view head) {
   return nullptr;
 }
 
+bool contains_pattern(const Expression &value) {
+  if (value.kind != Kind::call) return false;
+  const auto &head = value.parts.front();
+  if (head.kind == Kind::symbol && (head.text == "Pattern" || head.text == "Blank" || head.text == "BlankSequence"
+                                   || head.text == "BlankNullSequence")) return true;
+  return std::ranges::any_of(value.parts, contains_pattern);
+}
+
+void append_arguments(std::vector<Value> &arguments, Value value) {
+  if (const auto *sequence = get_call(value, "Sequence")) {
+    for (const auto &entry : sequence->arguments) append_arguments(arguments, entry);
+  } else arguments.push_back(std::move(value));
+}
+
 const Symbol *unresolved_symbol(const Value &value) {
   if (const auto *symbol = std::get_if<Symbol>(&value)) return symbol;
   if (const auto *expression = std::get_if<CallPtr>(&value))
@@ -48,6 +63,19 @@ bool same_literal(const Value &left, const Value &right) {
   if (const auto *text = std::get_if<std::string>(&left)) return *text == std::get<std::string>(right);
   if (const auto *orbital = std::get_if<Orbital>(&left)) return orbital->index == std::get<Orbital>(right).index;
   if (const auto *spin = std::get_if<SpinState>(&left)) return *spin == std::get<SpinState>(right);
+  if (const auto *op = std::get_if<Operator>(&left)) return same_operator(*op, std::get<Operator>(right));
+  if (const auto *op = std::get_if<TensorOperator>(&left)) {
+    const auto same_matrix = [](const auto &a, const auto &b) { return a.rows() == b.rows() && a.cols() == b.cols() && a == b; };
+    return std::ranges::equal(*op, std::get<TensorOperator>(right), [&](const auto &a, const auto &b) {
+      return a.spaces == b.spaces && same_operator(a.fermions, b.fermions) && std::ranges::equal(a.local, b.local, same_matrix);
+    });
+  }
+  if (const auto *state = std::get_if<FockState>(&left)) {
+    const auto &other = std::get<FockState>(right);
+    return state->bra == other.bra && state->amplitudes == other.amplitudes;
+  }
+  if (const auto *rule = std::get_if<DelayedRulePtr>(&left)) return *rule == std::get<DelayedRulePtr>(right);
+  if (const auto *function = std::get_if<PureFunctionPtr>(&left)) return *function == std::get<PureFunctionPtr>(right);
   if (const auto *boolean = std::get_if<bool>(&left)) return *boolean == std::get<bool>(right);
   if (const auto *symbol = std::get_if<Symbol>(&left)) return symbol->name == std::get<Symbol>(right).name;
   if (const auto *call = std::get_if<CallPtr>(&left)) {
@@ -96,6 +124,17 @@ Value tensor_arithmetic(const Arithmetic operation, const Value &left, const Val
 }
 
 Value arithmetic(const Arithmetic operation, const Value &left, const Value &right, const Location &location) {
+  const auto *left_list = get_call(left, "List");
+  const auto *right_list = get_call(right, "List");
+  if (left_list || right_list) {
+    const auto size = (left_list ? left_list : right_list)->arguments.size();
+    if (left_list && right_list && right_list->arguments.size() != size) location.fail("List arithmetic requires lists of equal length");
+    std::vector<Value> result;
+    result.reserve(size);
+    for (const auto i : boost::irange(std::size_t{0}, size))
+      result.push_back(arithmetic(operation, left_list ? left_list->arguments[i] : left, right_list ? right_list->arguments[i] : right, location));
+    return make_call("List", location, std::move(result));
+  }
   if (std::holds_alternative<TensorOperator>(left) || std::holds_alternative<TensorOperator>(right))
     return tensor_arithmetic(operation, left, right, location);
   if (const auto *lhs = std::get_if<Exact>(&left)) {
@@ -124,6 +163,59 @@ Value arithmetic(const Arithmetic operation, const Value &left, const Value &rig
   location.fail("Times requires scalar factors and at most one operator; use nc for an ordered operator product");
 }
 
+struct ListDimensions {
+  std::size_t rows;
+  std::size_t columns;
+  bool vector;
+};
+
+ListDimensions list_dimensions(const Call &list, const Location &location) {
+  const auto *first_row = list.arguments.empty() ? nullptr : get_call(list.arguments.front(), "List");
+  const auto columns = first_row ? first_row->arguments.size() : 0;
+  const auto is_list = [](const auto &value) { return get_call(value, "List") != nullptr; };
+  for (const auto &entry : list.arguments) {
+    const auto *row = get_call(entry, "List");
+    if (bool(row) != bool(first_row) || (row && (row->arguments.size() != columns || std::ranges::any_of(row->arguments, is_list))))
+      location.fail("Expected a vector or rectangular matrix");
+  }
+  return {list.arguments.size(), columns, first_row == nullptr};
+}
+
+Value dot(const Value &left, const Value &right, const Location &location) {
+  const auto *lhs = get_call(left, "List");
+  const auto *rhs = get_call(right, "List");
+  if (!lhs || !rhs) location.fail("Dot expects vectors or matrices");
+  const auto a = list_dimensions(*lhs, location);
+  const auto b = list_dimensions(*rhs, location);
+  if ((a.vector ? a.rows : a.columns) != b.rows) location.fail("Dot dimensions do not match");
+
+  std::vector<Value> rows;
+  for (const auto i : boost::irange(std::size_t{0}, a.vector ? 1 : a.rows)) {
+    const auto &left_row = a.vector ? lhs->arguments : get_call(lhs->arguments[i], "List")->arguments;
+    std::vector<Value> row;
+    for (const auto j : boost::irange(std::size_t{0}, b.vector ? 1 : b.columns)) {
+      Value entry = Exact(0);
+      for (const auto k : boost::irange(std::size_t{0}, b.rows)) {
+        const auto &right_entry = b.vector ? rhs->arguments[k] : get_call(rhs->arguments[k], "List")->arguments[j];
+        entry = arithmetic(Arithmetic::add, entry, arithmetic(Arithmetic::multiply, left_row[k], right_entry, location), location);
+      }
+      row.push_back(std::move(entry));
+    }
+    if (a.vector && b.vector) return std::move(row.front());
+    if (a.vector) return make_call("List", location, std::move(row));
+    if (b.vector) rows.push_back(std::move(row.front()));
+    else rows.push_back(make_call("List", location, std::move(row)));
+  }
+  return make_call("List", location, std::move(rows));
+}
+
+void flatten_list(const Call &list, const std::size_t levels, std::vector<Value> &result) {
+  for (const auto &entry : list.arguments) {
+    if (const auto *nested = levels ? get_call(entry, "List") : nullptr) flatten_list(*nested, levels - 1, result);
+    else result.push_back(entry);
+  }
+}
+
 template <typename T>
 T integer_power(T factor, unsigned count) {
   T result = 1;
@@ -135,6 +227,22 @@ T integer_power(T factor, unsigned count) {
 }
 
 Value power(const Value &base, const Value &exponent, const Location &location) {
+  const bool tensor = std::holds_alternative<TensorOperator>(base);
+  if (tensor || std::holds_alternative<Operator>(base)) {
+    if (!integer(exponent) || std::get<Exact>(exponent) < 0 || std::get<Exact>(exponent) > std::numeric_limits<unsigned>::max())
+      location.fail("An operator power requires a nonnegative integer exponent");
+    const auto multiply = [&](const Value &left, const Value &right) -> Value {
+      if (tensor) return tensor_product(as_tensor_operator(left, location), as_tensor_operator(right, location), location);
+      return AbelianShell::product(as_operator(left, location), as_operator(right, location));
+    };
+    auto factor = base;
+    Value result = Exact(1);
+    for (auto count = std::get<Exact>(exponent).convert_to<unsigned>(); count > 0; count >>= 1) {
+      if (count & 1U) result = std::holds_alternative<Exact>(result) ? factor : multiply(result, factor);
+      if (count > 1) factor = multiply(factor, factor);
+    }
+    return result;
+  }
   if (integer(exponent)) {
     auto exp = numerator(std::get<Exact>(exponent));
     const bool reciprocal = exp < 0;
@@ -448,6 +556,12 @@ Value make_call(const std::string_view head, const Location &location, std::vect
   return std::make_shared<const Call>(Call{std::string(head), location, std::move(arguments)});
 }
 
+bool same_operator(const Operator &left, const Operator &right) {
+  return std::ranges::equal(left, right, [](const auto &a, const auto &b) {
+    return a.coef == b.coef && std::ranges::equal(a.ops, b.ops, same_fermion);
+  });
+}
+
 double real(const Value &value, const Location &location) {
   if (const auto *machine = std::get_if<double>(&value)) return finite(*machine, location);
   if (const auto *machine = std::get_if<Complex>(&value); machine && machine->imag() == 0.0) return finite(machine->real(), location);
@@ -498,6 +612,38 @@ Evaluator::Evaluator() {
     for (const auto &value : list->arguments) result = arithmetic(Arithmetic::add, result, value, location);
     return result;
   });
+  add_builtin("Dot", [](const Location &location, const Arguments args) -> Value {
+    if (args.size() < 2) location.fail("Dot expects at least two vectors or matrices");
+    auto result = args.front();
+    for (const auto &arg : args.subspan(1)) result = dot(result, arg, location);
+    return result;
+  });
+  add_builtin("Flatten", [](const Location &location, const Arguments args) -> Value {
+    const auto *list = !args.empty() && args.size() <= 2 ? get_call(args.front(), "List") : nullptr;
+    if (!list) location.fail("Flatten expects a list and optional nonnegative depth");
+    auto levels = std::numeric_limits<std::size_t>::max();
+    if (args.size() == 2) {
+      if (!integer(args[1]) || std::get<Exact>(args[1]) < 0 || std::get<Exact>(args[1]) > levels)
+        location.fail("Flatten expects a nonnegative integer depth");
+      levels = std::get<Exact>(args[1]).convert_to<std::size_t>();
+    }
+    std::vector<Value> result;
+    flatten_list(*list, levels, result);
+    return make_call("List", location, std::move(result));
+  });
+  add_builtin("Transpose", [](const Location &location, const Arguments args) -> Value {
+    const auto *matrix = args.size() == 1 ? get_call(args.front(), "List") : nullptr;
+    if (!matrix) location.fail("Transpose expects one matrix");
+    const auto dims = list_dimensions(*matrix, location);
+    if (dims.vector) location.fail("Transpose expects a matrix");
+    std::vector<Value> result;
+    for (const auto i : boost::irange(std::size_t{0}, dims.columns)) {
+      std::vector<Value> row;
+      for (const auto &entry : matrix->arguments) row.push_back(get_call(entry, "List")->arguments[i]);
+      result.push_back(make_call("List", location, std::move(row)));
+    }
+    return make_call("List", location, std::move(result));
+  });
   add_builtin("Length", [](const Location &location, const Arguments args) -> Value {
     if (args.size() != 1) location.fail("Length expects one list");
     if (const auto *list = get_call(args.front(), "List")) return Exact(list->arguments.size());
@@ -546,6 +692,19 @@ Evaluator::Evaluator() {
     if (args.size() != 1) location.fail("Sin expects one argument");
     return machine_number(std::sin(complex(args[0], location)), location);
   });
+  add_builtin("Abs", [](const Location &location, const Arguments args) -> Value {
+    if (args.size() != 1) location.fail("Abs expects one number");
+    if (const auto *exact = std::get_if<Exact>(&args[0])) return *exact < 0 ? Exact(-*exact) : *exact;
+    return finite(std::abs(complex(args[0], location)), location);
+  });
+  add_builtin("Factorial", [](const Location &location, const Arguments args) -> Value {
+    if (args.size() != 1 || !integer(args[0]) || std::get<Exact>(args[0]) < 0)
+      location.fail("Factorial expects a nonnegative integer");
+    const auto count = numerator(std::get<Exact>(args[0]));
+    boost::multiprecision::cpp_int result = 1;
+    for (boost::multiprecision::cpp_int i = 2; i <= count; ++i) result *= i;
+    return Exact(result);
+  });
   add_builtin("Complex", [](const Location &location, const Arguments args) {
     if (args.size() != 2) location.fail("Complex expects real and imaginary parts");
     return machine_number(Complex(real(args[0], location), real(args[1], location)), location);
@@ -580,10 +739,12 @@ Evaluator::Evaluator() {
   const auto compare = [this](const std::string &name, auto operation) {
     add_builtin(name, [name, operation](const Location &location, const Arguments args) -> Value {
       if (args.size() != 2) location.fail(name + " expects two arguments");
-      if (name == "Equal" && (std::holds_alternative<std::string>(args[0]) || std::holds_alternative<std::string>(args[1])))
-        return same_literal(args[0], args[1]);
-      if (name == "Equal" && (std::holds_alternative<Complex>(args[0]) || std::holds_alternative<Complex>(args[1])))
-        return complex(args[0], location) == complex(args[1], location);
+      if (name == "Equal" || name == "Unequal") {
+        const auto result = [&](const bool equal) { return name == "Equal" ? equal : !equal; };
+        if (std::holds_alternative<std::string>(args[0]) || std::holds_alternative<std::string>(args[1])) return result(same_literal(args[0], args[1]));
+        if (std::holds_alternative<Complex>(args[0]) || std::holds_alternative<Complex>(args[1]))
+          return result(complex(args[0], location) == complex(args[1], location));
+      }
       const auto *left = std::get_if<Exact>(&args[0]);
       const auto *right = std::get_if<Exact>(&args[1]);
       if (left && right) return operation(*left, *right);
@@ -595,14 +756,15 @@ Evaluator::Evaluator() {
   compare("GreaterEqual", std::greater_equal<>{});
   compare("LessEqual", std::less_equal<>{});
   compare("Equal", std::equal_to<>{});
+  compare("Unequal", std::not_equal_to<>{});
 }
 
 void Evaluator::bind(std::string name, Value value) {
   values.insert_or_assign(std::move(name), std::move(value));
 }
 
-void Evaluator::add_builtin(std::string name, Builtin builtin, const BuiltinArguments arguments) {
-  builtins.emplace(std::move(name), BuiltinDefinition{std::move(builtin), arguments});
+void Evaluator::add_builtin(std::string name, Builtin builtin, const BuiltinArguments arguments, ArgumentGuard guard) {
+  builtins.emplace(std::move(name), BuiltinDefinition{std::move(builtin), arguments, std::move(guard)});
 }
 
 void Evaluator::remove_builtin(const std::string_view name) {
@@ -636,51 +798,113 @@ std::optional<Value> Evaluator::lookup(const std::string_view name, const std::s
 
 std::vector<Evaluator::Pattern> Evaluator::parse_patterns(const std::span<const Expression> arguments, const Bindings &locals,
                                                          const std::size_t depth) {
-  std::vector<Pattern> patterns;
-  std::set<std::string> names;
-  for (const auto &argument : arguments) {
+  const auto check_sequences = [](const std::vector<Pattern> &patterns, const Location &location) {
+    if (std::ranges::count_if(patterns, [](const auto &p) { return p.arity != Pattern::Arity::one; }) > 1)
+      location.fail("Use at most one sequence blank in an argument list");
+  };
+  const auto parse_pattern = [&](auto &&self, const Expression &argument) -> Pattern {
+    Pattern pattern;
+    const auto *blank = &argument;
     if (argument.is_call("Pattern", 2)) {
       const auto &formal = argument.parts[1];
-      const auto &blank = argument.parts[2];
-      if (formal.kind != Kind::symbol || !names.insert(formal.text).second)
-        argument.location.fail("Pattern arguments must have distinct names");
-      auto type = Pattern::Blank::any;
-      if (blank.is_call("Blank", 1) && blank.parts[1].kind == Kind::symbol) {
-        const auto &head = blank.parts[1].text;
-        if (head == "Integer") type = Pattern::Blank::integer;
-        else if (head == "Function") type = Pattern::Blank::function;
-        else if (head == "List") type = Pattern::Blank::list;
-        else blank.location.fail("Only Integer, Function and List typed blanks are supported");
-      } else if (!blank.is_call("Blank", 0)) {
-        blank.location.fail("Expected a blank");
-      }
-      patterns.push_back({formal.text, type, {}});
-    } else {
-      auto literal = evaluate(argument, locals, depth + 1);
-      if (!numeric(literal) && !std::holds_alternative<bool>(literal) && !std::holds_alternative<std::string>(literal)
-          && !std::holds_alternative<Orbital>(literal) && !std::holds_alternative<Symbol>(literal))
-        argument.location.fail("Expected a numeric, boolean, string, orbital or symbol literal in the pattern");
-      patterns.push_back({{}, Pattern::Blank::any, std::move(literal)});
+      if (formal.kind != Kind::symbol) argument.location.fail("A named pattern requires a symbol");
+      pattern.name = formal.text;
+      blank = &argument.parts[2];
     }
-  }
+    const auto is_blank = [&](const std::string_view name) { return blank->is_call(name, 0) || blank->is_call(name, 1); };
+    if (is_blank("BlankSequence")) pattern.arity = Pattern::Arity::nonempty_sequence;
+    if (is_blank("BlankNullSequence")) pattern.arity = Pattern::Arity::sequence;
+    if (is_blank("Blank") || pattern.arity != Pattern::Arity::one) {
+      if (blank->parts.size() == 1) return pattern;
+      const auto &type = blank->parts[1];
+      if (type.kind != Kind::symbol) blank->location.fail("Expected a symbol as the type of the blank");
+      if (type.text == "Integer") pattern.blank = Pattern::Blank::integer;
+      else if (type.text == "Function") pattern.blank = Pattern::Blank::function;
+      else if (type.text == "List") pattern.blank = Pattern::Blank::list;
+      else if (type.text == "Symbol") pattern.blank = Pattern::Blank::symbol;
+      else if (type.text == "String") pattern.blank = Pattern::Blank::string;
+      else blank->location.fail("Unsupported blank type " + type.text);
+      return pattern;
+    }
+    if (!pattern.name.empty()) blank->location.fail("Expected a blank");
+    if (argument.kind == Kind::call && contains_pattern(argument)) {
+      const auto &head = argument.parts.front();
+      if (head.kind == Kind::symbol) {
+        Pattern literal_head;
+        literal_head.literal = Symbol{head.text, head.location};
+        pattern.application.push_back(std::move(literal_head));
+      } else {
+        auto matched_head = self(self, head);
+        if (matched_head.arity != Pattern::Arity::one) head.location.fail("A function head must match one value");
+        pattern.application.push_back(std::move(matched_head));
+      }
+      for (const auto &parameter : std::span(argument.parts).subspan(1)) pattern.application.push_back(self(self, parameter));
+      check_sequences(pattern.application, argument.location);
+      return pattern;
+    }
+    auto literal = evaluate(argument, locals, depth + 1);
+    if (!numeric(literal) && !std::holds_alternative<bool>(literal) && !std::holds_alternative<std::string>(literal)
+        && !std::holds_alternative<Orbital>(literal) && !std::holds_alternative<Symbol>(literal) && !std::holds_alternative<CallPtr>(literal)
+        && !std::holds_alternative<Operator>(literal) && !std::holds_alternative<TensorOperator>(literal))
+      argument.location.fail("Expected a literal or a supported pattern");
+    pattern.literal = std::move(literal);
+    return pattern;
+  };
+  std::vector<Pattern> patterns;
+  for (const auto &argument : arguments) patterns.push_back(parse_pattern(parse_pattern, argument));
+  if (!arguments.empty()) check_sequences(patterns, arguments.front().location);
   return patterns;
 }
 
-bool Evaluator::match_arguments(const std::span<const Pattern> patterns, const Arguments arguments, Bindings &bindings) {
-  if (patterns.size() != arguments.size()) return false;
-  for (std::size_t i = 0; i < arguments.size(); ++i) {
+bool Evaluator::bind_pattern(const std::string &name, const Value &value, Bindings &bindings) {
+  if (name.empty()) return true;
+  const auto [it, inserted] = bindings.try_emplace(name, value);
+  return inserted || same_literal(it->second, value);
+}
+
+bool Evaluator::match_pattern(const Pattern &pattern, const Value &value, Bindings &bindings) {
+  if (pattern.literal) return same_literal(*pattern.literal, value);
+  if (!pattern.application.empty()) {
+    const auto arguments = std::span(pattern.application).subspan(1);
+    const auto &head = pattern.application.front();
+    if (const auto *call = std::get_if<CallPtr>(&value))
+      return match_pattern(head, Symbol{(*call)->head, (*call)->location}, bindings) && match_arguments(arguments, (*call)->arguments, bindings);
+    if (const auto *orbital = std::get_if<Orbital>(&value); orbital && !orbital->head.empty()) {
+      if (!match_pattern(head, Symbol{orbital->head, {}}, bindings)) return false;
+      const std::vector<Value> labels(orbital->labels.begin(), orbital->labels.end());
+      return match_arguments(arguments, labels, bindings);
+    }
+    return false;
+  }
+  if (pattern.blank == Pattern::Blank::integer && !integer(value)) return false;
+  if (pattern.blank == Pattern::Blank::function && !std::holds_alternative<PureFunctionPtr>(value)) return false;
+  if (pattern.blank == Pattern::Blank::list && !get_call(value, "List")) return false;
+  if (pattern.blank == Pattern::Blank::symbol && !std::holds_alternative<Symbol>(value)) return false;
+  if (pattern.blank == Pattern::Blank::string && !std::holds_alternative<std::string>(value)) return false;
+  return bind_pattern(pattern.name, value, bindings);
+}
+
+bool Evaluator::match_arguments(const std::span<const Pattern> patterns, Arguments arguments, Bindings &bindings) {
+  const auto optional = std::ranges::any_of(patterns, [](const auto &p) { return p.arity == Pattern::Arity::sequence; });
+  if (arguments.size() + optional < patterns.size()) return false;
+  for (const auto i : boost::irange(std::size_t{0}, patterns.size())) {
     const auto &pattern = patterns[i];
-    const auto &value = arguments[i];
-    if (pattern.literal) {
-      if (!same_literal(*pattern.literal, value)) return false;
+    const auto remaining = patterns.size() - i - 1;
+    if (pattern.arity == Pattern::Arity::one) {
+      if (arguments.empty() || !match_pattern(pattern, arguments.front(), bindings)) return false;
+      arguments = arguments.subspan(1);
     } else {
-      if (pattern.blank == Pattern::Blank::integer && !integer(value)) return false;
-      if (pattern.blank == Pattern::Blank::function && !std::holds_alternative<PureFunctionPtr>(value)) return false;
-      if (pattern.blank == Pattern::Blank::list && !get_call(value, "List")) return false;
-      bindings.insert_or_assign(pattern.name, value);
+      const auto matches = arguments.first(arguments.size() - remaining);
+      auto element = pattern;
+      element.name.clear();
+      for (const auto &value : matches)
+        if (!match_pattern(element, value, bindings)) return false;
+      if (!pattern.name.empty() &&
+          !bind_pattern(pattern.name, make_call("Sequence", {}, std::vector<Value>(matches.begin(), matches.end())), bindings)) return false;
+      arguments = arguments.subspan(matches.size());
     }
   }
-  return true;
+  return arguments.empty();
 }
 
 void Evaluator::define(const Expression &left, DefinitionBody body, const Bindings &locals, const std::size_t depth) {
@@ -691,10 +915,10 @@ void Evaluator::define(const Expression &left, DefinitionBody body, const Bindin
     left.location.fail(delayed ? "SetDelayed expects a symbol or a function definition" : "Set expects a symbol or a literal function application");
   const auto &name = signature.parts.front().text;
   if (builtins.contains(name) || name == "Simplify") left.location.fail("Cannot assign to built-in function " + name);
-  Definition definition{parse_patterns(std::span(signature.parts).subspan(1), locals, depth), {}, std::move(body), 0};
+  Definition definition{parse_patterns(std::span(signature.parts).subspan(1), locals, depth), {}, std::move(body), delayed ? locals : Bindings{}, 0};
   if (conditional) definition.condition = left.parts[2];
   for (const auto &pattern : definition.patterns)
-    definition.specificity += pattern.literal ? 2 : int(pattern.blank != Pattern::Blank::any);
+    definition.specificity += pattern.literal ? 2 : int(pattern.blank != Pattern::Blank::any || !pattern.application.empty());
 
   auto &rules = definitions[name];
   const auto position = std::ranges::find_if(rules, [&](const auto &rule) { return rule->specificity <= definition.specificity; });
@@ -777,6 +1001,30 @@ Value Evaluator::evaluate(const Expression &expression, const Bindings &locals, 
     if (!symbol) arguments[1].location.fail("D expects an unassigned symbol");
     return derivative(evaluate(arguments[0], locals, depth + 1), symbol->name, location, depth + 1);
   }
+  if (name == "Series") {
+    if (arguments.size() != 2 || !arguments[1].is_call("List", 3)) location.fail("Series expects an expression and {variable, point, order}");
+    const auto &spec = arguments[1].parts;
+    const auto variable = evaluate(spec[1], locals, depth + 1);
+    const auto *variable_name = std::get_if<Symbol>(&variable);
+    if (!variable_name) spec[1].location.fail("Series requires an unassigned variable");
+    const auto point = evaluate(spec[2], locals, depth + 1);
+    const auto order = evaluate(spec[3], locals, depth + 1);
+    if (!integer(order) || std::get<Exact>(order) < 0 || std::get<Exact>(order) > std::numeric_limits<unsigned>::max())
+      spec[3].location.fail("Series requires a nonnegative integer order");
+    const auto count = std::get<Exact>(order).convert_to<unsigned>();
+    auto term = evaluate(arguments[0], locals, depth + 1);
+    const std::array rules{make_call("Rule", location, {variable, point})};
+    std::vector<Value> coefficients;
+    Exact inverse_factorial = 1;
+    for (unsigned i = 0;; ++i) {
+      auto at_point = simplify_arithmetic(replace(term, rules, depth + 1), depth + 1);
+      coefficients.push_back(apply("Times", location, {inverse_factorial, std::move(at_point)}, depth + 1));
+      if (i == count) break;
+      term = simplify_arithmetic(derivative(term, variable_name->name, location, depth + 1), depth + 1);
+      inverse_factorial /= i + 1;
+    }
+    return make_call("SeriesData", location, {variable, point, make_call("List", location, std::move(coefficients))});
+  }
   if (name == "SetDelayed") {
     if (arguments.size() != 2) location.fail("SetDelayed expects two arguments");
     const auto &left = arguments[0];
@@ -790,6 +1038,48 @@ Value Evaluator::evaluate(const Expression &expression, const Bindings &locals, 
     if (arguments.size() != 1 || arguments[0].kind != Kind::symbol) location.fail("ValueQ expects a symbol");
     const auto &symbol = arguments[0].text;
     return locals.contains(symbol) || has_value(symbol);
+  }
+  if (name == "ClearAll") {
+    for (const auto &argument : arguments) {
+      if (argument.kind != Kind::symbol || locals.contains(argument.text) || builtins.contains(argument.text))
+        argument.location.fail("ClearAll expects an assignable symbol or user-defined function");
+      values.erase(argument.text);
+      definitions.erase(argument.text);
+      listable.erase(argument.text);
+    }
+    return {};
+  }
+  if (name == "SetAttributes") {
+    if (arguments.size() != 2 || arguments[1].kind != Kind::symbol || arguments[1].text != "Listable")
+      location.fail("SetAttributes supports the Listable attribute");
+    const auto &target = arguments.front();
+    const auto symbols = target.kind == Kind::call && target.parts.front().kind == Kind::symbol && target.parts.front().text == "List"
+        ? std::span(target.parts).subspan(1) : arguments.first(1);
+    for (const auto &symbol : symbols) {
+      if (symbol.kind != Kind::symbol) symbol.location.fail("SetAttributes expects symbols");
+      set_listable(symbol.text);
+    }
+    return {};
+  }
+  if (name == "Timing") {
+    if (arguments.size() != 1) location.fail("Timing expects one expression");
+    const auto start = std::clock();
+    auto result = evaluate(arguments[0], locals, depth + 1);
+    const auto elapsed = static_cast<double>(std::clock() - start) / CLOCKS_PER_SEC;
+    return make_call("List", location, {elapsed, std::move(result)});
+  }
+  if (name == "With") {
+    if (arguments.size() != 2 || arguments[0].kind != Kind::call || arguments[0].parts.front().kind != Kind::symbol
+        || arguments[0].parts.front().text != "List")
+      location.fail("With expects a list of bindings and a body");
+    auto scoped = locals;
+    std::set<std::string> names;
+    for (const auto &binding : std::span(arguments[0].parts).subspan(1)) {
+      if (!binding.is_call("Set", 2) || binding.parts[1].kind != Kind::symbol || !names.insert(binding.parts[1].text).second)
+        binding.location.fail("With bindings must assign distinct symbols");
+      scoped.insert_or_assign(binding.parts[1].text, evaluate(binding.parts[2], locals, depth + 1));
+    }
+    return evaluate(arguments[1], scoped, depth + 1);
   }
   if (name == "Module" || name == "Modules") {
     if (arguments.size() != 2 || arguments[0].kind != Kind::call || arguments[0].parts.front().kind != Kind::symbol
@@ -831,6 +1121,41 @@ Value Evaluator::evaluate(const Expression &expression, const Bindings &locals, 
     auto patterns = parse_patterns(std::span(left.parts).subspan(1), locals, depth);
     return std::make_shared<const DelayedRule>(DelayedRule{left.parts.front().text, true, std::move(patterns), arguments[1], locals});
   }
+  if (name == "Cases") {
+    if (arguments.size() != 2) location.fail("Cases expects an expression and a level-one pattern or rule");
+    const auto input = evaluate(arguments.front(), locals, depth + 1);
+    if (std::holds_alternative<Operator>(input) || std::holds_alternative<TensorOperator>(input))
+      location.fail("Cases cannot inspect the terms of a native operator");
+    const auto *list = std::get_if<CallPtr>(&input);
+    const auto &match = arguments[1];
+    const bool immediate = match.is_call("Rule", 2);
+    const bool delayed = match.is_call("RuleDelayed", 2);
+    const auto &pattern = immediate || delayed ? match.parts[1] : match;
+    const auto parsed = parse_patterns(std::span(&pattern, 1), locals, depth);
+    Value body;
+    if (immediate) {
+      auto scoped = locals;
+      const auto mask = [&](auto &&self, const Pattern &item) -> void {
+        if (!item.name.empty()) scoped.insert_or_assign(item.name, Symbol{item.name, pattern.location});
+        for (const auto &part : item.application) self(self, part);
+      };
+      mask(mask, parsed.front());
+      body = evaluate(match.parts[2], scoped, depth + 1);
+    }
+    std::vector<Value> result;
+    if (list) {
+      for (const auto &entry : (*list)->arguments) {
+        Bindings bindings;
+        if (!match_pattern(parsed.front(), entry, bindings)) continue;
+        if (immediate) append_arguments(result, substitute(body, std::move(bindings), location, depth));
+        else if (delayed) {
+          bindings.insert(locals.begin(), locals.end());
+          append_arguments(result, evaluate(match.parts[2], bindings, depth + 1));
+        } else result.push_back(entry);
+      }
+    }
+    return make_call("List", location, std::move(result));
+  }
   if (name == "Function") {
     if (arguments.size() != 1 && arguments.size() != 2) location.fail("Function expects a body and optionally a list of parameters");
     std::optional<std::vector<std::string>> parameters;
@@ -851,11 +1176,19 @@ Value Evaluator::evaluate(const Expression &expression, const Bindings &locals, 
     std::erase_if(captured, [](const auto &binding) { return binding.first.starts_with('#'); });
     return std::make_shared<const PureFunction>(PureFunction{arguments.back(), std::move(captured), std::move(parameters)});
   }
-  if (name == "Slot") {
+  if (name == "Slot" || name == "SlotSequence") {
     if (arguments.size() != 1 || arguments[0].kind != Kind::integer) location.fail("Slot expects a positive integer index");
     const auto index = std::get<Exact>(parse_number(arguments[0]));
     if (index <= 0) location.fail("Slot expects a positive integer index");
-    const auto key = "#" + numerator(index).convert_to<std::string>();
+    auto position = numerator(index);
+    if (name == "SlotSequence") {
+      std::vector<Value> entries;
+      for (auto item = locals.find("#" + position.convert_to<std::string>()); item != locals.end();
+           item = locals.find("#" + (++position).convert_to<std::string>()))
+        entries.push_back(item->second);
+      return make_call("Sequence", location, std::move(entries));
+    }
+    const auto key = "#" + position.convert_to<std::string>();
     if (const auto it = locals.find(key); it != locals.end()) return it->second;
     location.fail("Missing argument for slot " + key);
   }
@@ -867,7 +1200,7 @@ Value Evaluator::evaluate(const Expression &expression, const Bindings &locals, 
     if (*decision) return evaluate(arguments[1], locals, depth + 1);
     return arguments.size() == 3 ? evaluate(arguments[2], locals, depth + 1) : Value{};
   }
-  if (name == "Sum" || name == "Table") {
+  if (name == "Sum" || name == "Table" || name == "Do") {
     if (arguments.size() < 2) location.fail(std::string(name) + " expects an expression and at least one iterator");
     return iterate(name, arguments.front(), arguments.subspan(1), locals, depth + 1);
   }
@@ -882,21 +1215,28 @@ Value Evaluator::evaluate(const Expression &expression, const Bindings &locals, 
     return !short_circuit_value;
   }
 
-  PureFunctionPtr function;
-  if (head.kind != Kind::symbol) {
-    const auto value = evaluate(head, locals, depth + 1);
-    const auto *callable = std::get_if<PureFunctionPtr>(&value);
-    if (!callable) head.location.fail("Expected a callable function");
-    function = *callable;
-  } else if (const auto it = locals.find(name); it != locals.end()) {
-    if (const auto *callable = std::get_if<PureFunctionPtr>(&it->second)) function = *callable;
-  }
-
   std::vector<Value> evaluated;
+  std::optional<Value> callable;
+  if (head.kind != Kind::symbol) callable = evaluate(head, locals, depth + 1);
+  else if (const auto it = locals.find(name); it != locals.end()) callable = it->second;
   evaluated.reserve(arguments.size());
-  for (const auto &argument : arguments) evaluated.push_back(evaluate(argument, locals, depth + 1));
-  if (function) return evaluate_function(*function, evaluated, depth + 1);
+  auto remaining = arguments;
+  if (!callable && !remaining.empty()) {
+    if (const auto found = builtins.find(name); found != builtins.end() && found->second.guard) {
+      append_arguments(evaluated, evaluate(remaining.front(), locals, depth + 1));
+      if (!evaluated.empty() && !found->second.guard(evaluated.front())) return make_call("List", location, {});
+      remaining = remaining.subspan(1);
+    }
+  }
+  for (const auto &argument : remaining) append_arguments(evaluated, evaluate(argument, locals, depth + 1));
+  if (callable) return invoke(*callable, location, std::move(evaluated), depth);
   return apply(name, location, std::move(evaluated), depth);
+}
+
+Value Evaluator::invoke(const Value &callable, const Location &location, std::vector<Value> arguments, const std::size_t depth) {
+  if (const auto *function = std::get_if<PureFunctionPtr>(&callable)) return evaluate_function(**function, arguments, depth + 1);
+  if (const auto *symbol = std::get_if<Symbol>(&callable)) return apply(symbol->name, location, std::move(arguments), depth + 1);
+  location.fail("Expected a callable function");
 }
 
 Value Evaluator::derivative(const Value &value, const std::string_view variable, const Location &location, const std::size_t depth) {
@@ -913,7 +1253,7 @@ Value Evaluator::derivative(const Value &value, const std::string_view variable,
   }
   if (nonzero.empty()) return Exact(0);
   std::vector<Value> terms;
-  if (head == "Plus" || head == "Times" || head == "nc" || head == "NonCommutativeMultiply") {
+  if (head == "Plus" || head == "Times" || head == "nc" || head == "Dot" || head == "NonCommutativeMultiply") {
     for (auto &[index, term] : nonzero) {
       if (head == "Plus") {
         terms.push_back(std::move(term));
@@ -927,6 +1267,10 @@ Value Evaluator::derivative(const Value &value, const std::string_view variable,
   }
   if (head == "Exp")
     return apply("Times", source, {value, std::move(nonzero.front().second)}, depth + 1);
+  if ((head == "Sin" || head == "Cos") && args.size() == 1) {
+    auto trig = apply(head == "Sin" ? "Cos" : "Sin", source, args, depth + 1);
+    return apply("Times", source, {Exact(head == "Sin" ? 1 : -1), std::move(trig), std::move(nonzero.front().second)}, depth + 1);
+  }
   if (head == "Power" && args.size() == 2 && numeric(args[1]) && nonzero.size() == 1 && nonzero.front().first == 0) {
     if (complex(args[1], source) == Complex{}) return Exact(0);
     const auto exponent = apply("Plus", source, {args[1], Exact(-1)}, depth + 1);
@@ -942,26 +1286,42 @@ Value Evaluator::iterate(const std::string_view operation, const Expression &ter
   if (iterators.empty()) return evaluate(term, locals, depth);
 
   const auto &iterator = iterators.front();
+  const bool repeat = iterator.is_call("List", 1);
   const bool from_one = iterator.is_call("List", 2);
-  if ((!from_one && !iterator.is_call("List", 3)) || iterator.parts[1].kind != Kind::symbol)
-    iterator.location.fail(std::string(operation) + " expects an iterator {i, max} or {i, min, max}");
-  const auto first = from_one ? Value(Exact(1)) : evaluate(iterator.parts[2], locals, depth + 1);
-  const auto last = evaluate(iterator.parts.back(), locals, depth + 1);
+  const bool stepped = iterator.is_call("List", 4);
+  if (!repeat && ((!from_one && !stepped && !iterator.is_call("List", 3)) || iterator.parts[1].kind != Kind::symbol))
+    iterator.location.fail(std::string(operation) + " expects {count}, {i, max}, {i, min, max, step} or {i, list}");
+  const auto first = repeat || from_one ? Value(Exact(1)) : evaluate(iterator.parts[2], locals, depth + 1);
+  const auto last = evaluate(iterator.parts[stepped ? 3 : iterator.parts.size() - 1], locals, depth + 1);
 
   Bindings scoped = locals;
   std::vector<Value> terms;
   const auto add_term = [&](const Value &value) {
-    scoped.insert_or_assign(iterator.parts[1].text, value);
-    terms.push_back(iterate(operation, term, iterators.subspan(1), scoped, depth + 1));
+    if (!repeat) scoped.insert_or_assign(iterator.parts[1].text, value);
+    auto result = iterate(operation, term, iterators.subspan(1), scoped, depth + 1);
+    if (operation != "Do") terms.push_back(std::move(result));
   };
   if (const auto *list = from_one ? get_call(last, "List") : nullptr) {
     for (const auto &value : list->arguments) add_term(value);
   } else {
-    if (!integer(first) || !integer(last)) iterator.location.fail(std::string(operation) + " expects exact integer bounds or a list of values");
-    const auto upper = numerator(std::get<Exact>(last));
-    for (auto index = numerator(std::get<Exact>(first)); index <= upper; ++index) add_term(Exact(index));
+    const auto step = stepped ? evaluate(iterator.parts[4], locals, depth + 1) : Value(Exact(1));
+    if ((repeat && !integer(last)) || !std::holds_alternative<Exact>(first) || !std::holds_alternative<Exact>(last)
+        || !std::holds_alternative<Exact>(step) || std::get<Exact>(step) == 0)
+      iterator.location.fail(std::string(operation) + " expects exact bounds and a nonzero exact step or a list of values");
+    const auto &upper = std::get<Exact>(last);
+    const auto &increment = std::get<Exact>(step);
+    for (auto index = std::get<Exact>(first); increment > 0 ? index <= upper : index >= upper; index += increment) add_term(index);
   }
+  if (operation == "Do") return {};
   return apply(operation == "Sum" ? "Plus" : "List", iterator.location, std::move(terms), depth);
+}
+
+Value Evaluator::substitute(const Value &body, Bindings bindings, const Location &location, const std::size_t depth) {
+  if (bindings.empty()) return body;
+  std::vector<Value> replacements;
+  for (auto &[parameter, value] : bindings)
+    replacements.push_back(make_call("Rule", location, {Symbol{parameter, location}, std::move(value)}));
+  return replace(body, replacements, depth + 1);
 }
 
 Value Evaluator::replace(const Value &value, const Arguments rules, const std::size_t depth) {
@@ -981,8 +1341,9 @@ Value Evaluator::replace(const Value &value, const Arguments rules, const std::s
             if (!delayed_function(entry)) continue;
             const auto &rule = *std::get<DelayedRulePtr>(entry);
             const auto arguments = fermion_arguments(factor, rule.name, rule.patterns.size());
-            auto bindings = rule.locals;
+            Bindings bindings;
             if (arguments && match_arguments(rule.patterns, *arguments, bindings)) {
+              bindings.insert(rule.locals.begin(), rule.locals.end());
               replacement = evaluate(rule.body, bindings, depth + 1);
               break;
             }
@@ -1014,8 +1375,11 @@ Value Evaluator::replace(const Value &value, const Arguments rules, const std::s
         continue;
       }
       if (expression && (*expression)->head == rule.name) {
-        auto bindings = rule.locals;
-        if (match_arguments(rule.patterns, (*expression)->arguments, bindings)) return evaluate(rule.body, bindings, depth + 1);
+        Bindings bindings;
+        if (match_arguments(rule.patterns, (*expression)->arguments, bindings)) {
+          bindings.insert(rule.locals.begin(), rule.locals.end());
+          return evaluate(rule.body, bindings, depth + 1);
+        }
       }
       if (const auto *op = std::get_if<Operator>(&value);
           op && std::ranges::any_of(*op, [](const auto &term) { return !term.ops.empty() && term.coef != Complex{}; }))
@@ -1027,7 +1391,7 @@ Value Evaluator::replace(const Value &value, const Arguments rules, const std::s
     if (depth >= 128) call.location.fail("Wolfram evaluation recursion limit exceeded");
     std::vector<Value> arguments;
     arguments.reserve(call.arguments.size());
-    for (const auto &argument : call.arguments) arguments.push_back(replace(argument, rules, depth + 1));
+    for (const auto &argument : call.arguments) append_arguments(arguments, replace(argument, rules, depth + 1));
     return apply(call.head, call.location, std::move(arguments), depth);
   }
   return value;
@@ -1079,14 +1443,64 @@ Value Evaluator::simplify(const Value &value, const Location &location, const st
 
 Value Evaluator::apply(const std::string_view name, const Location &location, std::vector<Value> arguments, const std::size_t depth) {
   if (depth >= 128) location.fail("Wolfram evaluation recursion limit exceeded");
-  if (name == "List") return make_call(name, location, std::move(arguments));
+  if (name == "List" || name == "Sequence" || name == "SeriesData") return make_call(name, location, std::move(arguments));
+  if (name == "Normal") {
+    if (arguments.size() != 1) location.fail("Normal expects one expression");
+    const auto *series = get_call(arguments.front(), "SeriesData");
+    if (!series) return std::move(arguments.front());
+    if (series->arguments.size() != 3 || !get_call(series->arguments[2], "List")) location.fail("Invalid finite series");
+    const auto &coefficients = get_call(series->arguments[2], "List")->arguments;
+    const auto negative_point = apply("Times", location, {Exact(-1), series->arguments[1]}, depth + 1);
+    const auto displacement = numeric(negative_point) && zero_scalar(negative_point, location) ? series->arguments.front()
+        : apply("Plus", location, {series->arguments.front(), negative_point}, depth + 1);
+    std::vector<Value> terms;
+    for (const auto i : boost::irange(std::size_t{0}, coefficients.size())) {
+      const auto &coef = coefficients[i];
+      if (numeric(coef) && zero_scalar(coef, location)) continue;
+      if (i == 0) terms.push_back(coef);
+      else {
+        const auto monomial = i == 1 ? displacement : apply("Power", location, {displacement, Exact(i)}, depth + 1);
+        terms.push_back(apply("Times", location, {coef, monomial}, depth + 1));
+      }
+    }
+    return apply("Plus", location, std::move(terms), depth + 1);
+  }
+  if (name == "Map" || name == "Apply") {
+    const bool map = name == "Map";
+    if (arguments.size() < 2 || arguments.size() > (map ? 2 : 3))
+      location.fail("Map and Apply expect a function and an expression");
+    const auto *expression = std::get_if<CallPtr>(&arguments[1]);
+    if (!expression) {
+      if (unresolved_symbol(arguments[1])) return make_call(name, location, std::move(arguments));
+      location.fail("Map and Apply expect a list or another expression with arguments");
+    }
+    const auto &entries = (*expression)->arguments;
+    if (!map && arguments.size() == 2) return invoke(arguments.front(), location, entries, depth);
+    if (!map) {
+      const auto *level = get_call(arguments[2], "List");
+      if (!level || level->arguments.size() != 1 || !same_literal(level->arguments.front(), Exact(1)))
+        location.fail("Apply supports the default level and level {1}");
+    }
+    std::vector<Value> result;
+    result.reserve(entries.size());
+    for (const auto &entry : entries) {
+      if (map) append_arguments(result, invoke(arguments.front(), location, {entry}, depth));
+      else {
+        const auto *subexpression = std::get_if<CallPtr>(&entry);
+        if (!subexpression) result.push_back(entry);
+        else append_arguments(result, invoke(arguments.front(), location, (*subexpression)->arguments, depth));
+      }
+    }
+    return apply((*expression)->head, (*expression)->location, std::move(result), depth + 1);
+  }
   if (name == "ReleaseHold") {
     if (arguments.size() != 1) location.fail("ReleaseHold expects one argument");
     return std::move(arguments[0]);
   }
-  if (name == "SameQ") {
-    if (arguments.size() != 2) location.fail("SameQ expects two arguments");
-    return same_literal(arguments[0], arguments[1]);
+  if (name == "SameQ" || name == "UnsameQ") {
+    if (arguments.size() != 2) location.fail(std::string(name) + " expects two arguments");
+    const auto equal = same_literal(arguments[0], arguments[1]);
+    return name == "SameQ" ? equal : !equal;
   }
   if (name == "Simplify") {
     if (arguments.size() != 1) location.fail("Simplify expects one expression");
@@ -1111,20 +1525,28 @@ Value Evaluator::apply(const std::string_view name, const Location &location, st
     }
     return make_call("List", location, std::move(joined));
   }
-  if (name == "ReplaceAll") {
-    if (arguments.size() != 2) location.fail("ReplaceAll expects an expression and rules");
+  if (name == "ReplaceAll" || name == "ReplaceRepeated") {
+    if (arguments.size() != 2) location.fail(std::string(name) + " expects an expression and rules");
     const auto *list = get_call(arguments[1], "List");
     const auto rules = list ? Arguments(list->arguments) : Arguments(arguments).subspan(1);
     for (const auto &value : rules) {
       if (std::holds_alternative<DelayedRulePtr>(value)) continue;
       const auto *rule = get_call(value, "Rule");
-      if (!rule) location.fail("ReplaceAll expects a rule or list of rules");
+      if (!rule) location.fail(std::string(name) + " expects a rule or list of rules");
       if (!std::holds_alternative<Symbol>(rule->arguments[0])) rule->location.fail("Immediate replacement rules require a symbol on the left");
     }
-    return replace(arguments[0], rules, depth + 1);
+    auto result = std::move(arguments[0]);
+    if (name == "ReplaceAll") return replace(result, rules, depth + 1);
+    for (int iteration = 0; iteration < 1024; ++iteration) {
+      auto next = replace(result, rules, depth + 1);
+      if (same_literal(result, next)) return next;
+      result = std::move(next);
+    }
+    location.fail("ReplaceRepeated did not converge");
   }
   if (const auto value = lookup(name, depth + 1)) {
-    if (const auto *function = std::get_if<PureFunctionPtr>(&*value)) return evaluate_function(**function, arguments, depth + 1);
+    if (std::holds_alternative<PureFunctionPtr>(*value) || std::holds_alternative<Symbol>(*value))
+      return invoke(*value, location, std::move(arguments), depth);
   }
   if (listable.contains(name)) {
     std::optional<std::size_t> length;
@@ -1165,6 +1587,7 @@ Value Evaluator::apply(const std::string_view name, const Location &location, st
   for (const auto &rule : rules) {
     Bindings bindings;
     if (!match_arguments(rule->patterns, arguments, bindings)) continue;
+    bindings.insert(rule->locals.begin(), rule->locals.end());
     if (rule->condition) {
       const auto condition = evaluate(*rule->condition, bindings, depth + 1);
       const auto *decision = std::get_if<bool>(&condition);
@@ -1172,13 +1595,8 @@ Value Evaluator::apply(const std::string_view name, const Location &location, st
       if (!*decision) continue;
     }
     if (const auto *body = std::get_if<Expression>(&rule->body)) return evaluate(*body, bindings, depth + 1);
-    const auto &body = std::get<Value>(rule->body);
-    if (bindings.empty()) return body;
     // Set has already evaluated the body. Resolve only the remaining symbolic arguments.
-    std::vector<Value> replacements;
-    for (auto &[parameter, value] : bindings)
-      replacements.push_back(make_call("Rule", location, {Symbol{parameter, location}, std::move(value)}));
-    return replace(body, replacements, depth + 1);
+    return substitute(std::get<Value>(rule->body), std::move(bindings), location, depth);
   }
   location.fail("No matching definition for " + std::string(name));
 }

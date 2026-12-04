@@ -25,6 +25,10 @@
 
 namespace NRG::Initializer {
 
+bool BasisProjection::operator==(const BasisProjection &other) const {
+  return Wolfram::same_operator(op, other.op);
+}
+
 std::vector<AbelianShell::Operator> fermion_components(const SeedLayout &layout, const std::string_view symtype, const std::size_t orbital,
                                                       const std::optional<int> sublattice_index) {
   using namespace AbelianShell;
@@ -496,7 +500,7 @@ void write_matrix(std::ostream &out, const M &matrix) {
 
 template <typename M>
 void validate_symmetry(const M &normalized, const SU2Shell::Shell &shell, const std::string_view symtype, const SeedLayout &,
-                       const SU2Shell::Spec &spec) {
+                       const SU2Shell::Spec &spec, const std::string_view subject = "H") {
   const auto base = Tools::FlatSIAM::without_mirror(symtype);
   const auto quantity = base == "QS" ? "charge and SU(2) spin"
       : base == "QSZ" ? "charge and spin projection"
@@ -513,7 +517,7 @@ void validate_symmetry(const M &normalized, const SU2Shell::Shell &shell, const 
       : base == "DBLQSZ" ? "the charge of each channel and spin projection"
                         : "isospin and SU(2) spin";
   const bool orbital_projection = Tools::FlatSIAM::has_orbital_projection(symtype);
-  const auto error = "H does not conserve " + std::string(quantity) + " for symtype=" + std::string(symtype);
+  const auto error = std::string(subject) + " does not conserve " + quantity + " for symtype=" + std::string(symtype);
   const auto check = [&](const AbelianShell::Operator &op) {
     const auto generator = in_basis<typename M::Scalar>(op, shell);
     if ((normalized * generator - generator * normalized).cwiseAbs().maxCoeff() > symmetry_tolerance)
@@ -537,12 +541,13 @@ void validate_symmetry(const M &normalized, const SU2Shell::Shell &shell, const 
     for (const auto &bra : shell.multiplets())
       for (const auto &ket : shell.multiplets())
         if (bra.twoj[index] != ket.twoj[index] && std::abs(normalized(bra.offset, ket.offset)) > symmetry_tolerance)
-          throw std::invalid_argument(spec.mirror ? "H does not conserve mirror parity for symtype=" + std::string(symtype) : error);
+          throw std::invalid_argument(spec.mirror ? std::string(subject) + " does not conserve mirror parity for symtype=" + std::string(symtype) : error);
   }
 }
 
 template <typename M>
-void validate_symmetry(const M &normalized, const AbelianShell::Shell &shell, const std::string_view symtype, const SeedLayout &layout) {
+void validate_symmetry(const M &normalized, const AbelianShell::Shell &shell, const std::string_view symtype, const SeedLayout &layout,
+                       const std::string_view subject = "H") {
   auto quantity = "the quantum numbers";
   switch (shell.kind()) {
     case AbelianShell::Kind::NONE: return;
@@ -560,7 +565,7 @@ void validate_symmetry(const M &normalized, const AbelianShell::Shell &shell, co
   for (const auto row : range0(shell.size()))
     for (const auto col : range0(shell.size()))
       if (sectors[row] != sectors[col] && std::abs(normalized(row, col)) > symmetry_tolerance)
-        throw std::invalid_argument("H does not conserve " + std::string(quantity) + " for symtype=" + std::string(symtype));
+        throw std::invalid_argument(std::string(subject) + " does not conserve " + quantity + " for symtype=" + std::string(symtype));
 }
 
 template <scalar S = double, typename Shell, typename... Generators>
@@ -597,18 +602,18 @@ Matrix_traits<S> project_tensor_operator(const Matrix_traits<Complex> &uncoupled
 
 template <scalar S, typename Bath>
 Matrix_traits<S> represent_tensor_hamiltonian(const WL::Value &value, const TensorSeed<Bath> &seed, const SU2Shell::Spec &spec,
-                                             const std::string_view symtype, const SeedLayout &layout) {
+                                             const std::string_view symtype, const SeedLayout &layout, const std::string_view subject = "H") {
   const auto represented = in_uncoupled_basis(WL::as_tensor_operator(value, {}), seed, layout);
-  if (!represented.allFinite()) throw std::invalid_argument("H has nonfinite matrix elements");
+  if (!represented.allFinite()) throw std::invalid_argument(std::string(subject) + " has nonfinite matrix elements");
   const auto magnitude = represented.cwiseAbs().maxCoeff();
   if (magnitude != 0.0) {
     const Matrix_traits<Complex> normalized = represented.unaryExpr([magnitude](const Complex z) { return z / magnitude; });
     if ((normalized - normalized.adjoint()).cwiseAbs().maxCoeff() > symmetry_tolerance)
-      throw std::invalid_argument("H is not Hermitian");
+      throw std::invalid_argument(std::string(subject) + " is not Hermitian");
     const auto check = [&](const WL::TensorOperator &op) {
       const auto generator = in_uncoupled_basis(op, seed);
       if ((normalized * generator - generator * normalized).cwiseAbs().maxCoeff() > symmetry_tolerance)
-        throw std::invalid_argument("H does not conserve the coupled quantum numbers for symtype=" + std::string(symtype));
+        throw std::invalid_argument(std::string(subject) + " does not conserve the coupled quantum numbers for symtype=" + std::string(symtype));
     };
     for (const auto g : range0(spec.groups.size())) {
       const auto &group = spec.groups[g];
@@ -625,7 +630,7 @@ Matrix_traits<S> represent_tensor_hamiltonian(const WL::Value &value, const Tens
       }
     }
   }
-  auto projected = project_tensor_operator<S>(represented, seed, "H");
+  auto projected = project_tensor_operator<S>(represented, seed, subject);
   // After verifying SU(2) conservation, the highest weights suffice to check the other labels.
   if (magnitude != 0.0) {
     for (const auto i : range0(seed.sectors.size()))
@@ -634,12 +639,12 @@ Matrix_traits<S> represent_tensor_hamiltonian(const WL::Value &value, const Tens
         const auto &ket = seed.sectors[j];
         if (std::abs(projected(i, j) / magnitude) <= symmetry_tolerance) continue;
         if (!seed.retained.empty() && seed.retained[i] != seed.retained[j])
-          throw std::invalid_argument("H changes the matched local parity");
+          throw std::invalid_argument(std::string(subject) + " changes the matched local parity");
         if (bra == ket) continue;
         const auto last = bra.size() - 1;
         if (symtype.ends_with("LR") && bra.getqn(last) != ket.getqn(last))
-          throw std::invalid_argument("H does not conserve mirror parity for symtype=" + std::string(symtype));
-        throw std::invalid_argument("H does not conserve the coupled quantum numbers for symtype=" + std::string(symtype));
+          throw std::invalid_argument(std::string(subject) + " does not conserve mirror parity for symtype=" + std::string(symtype));
+        throw std::invalid_argument(std::string(subject) + " does not conserve the coupled quantum numbers for symtype=" + std::string(symtype));
       }
   }
   return projected;
@@ -1035,22 +1040,67 @@ void write_star_tables(std::ostream &out, const std::span<const Tools::NrgChain:
 }
 
 template <scalar S, typename Shell>
+std::optional<Matrix_traits<S>> represent_basis_projection(const Shell &shell, const std::string_view symtype, const SeedLayout &layout,
+                                                           const SU2Shell::Spec &spec) {
+  if (!layout.basis_projection) return std::nullopt;
+  const auto &op = layout.basis_projection->op;
+  Matrix_traits<Complex> projector;
+  if constexpr (is_tensor_seed<Shell>) {
+    projector = represent_tensor_hamiltonian<Complex>(op, shell, spec, symtype, layout, "BASISRULE");
+  } else {
+    projector = in_basis<Complex>(op, shell, layout);
+    if (!projector.allFinite()) throw std::invalid_argument("BASISRULE has nonfinite matrix elements");
+    if ((projector - projector.adjoint()).cwiseAbs().maxCoeff() > symmetry_tolerance)
+      throw std::invalid_argument("BASISRULE is not Hermitian");
+    if constexpr (std::is_same_v<Shell, SU2Shell::Shell>) validate_symmetry(projector, shell, symtype, layout, spec, "BASISRULE");
+    else validate_symmetry(projector, shell, symtype, layout, "BASISRULE");
+  }
+  if constexpr (is_complex<S>::value) return projector;
+  else {
+    if (projector.imag().cwiseAbs().maxCoeff() != 0.0)
+      throw std::invalid_argument("BASISRULE with imaginary matrix elements requires options=COMPLEX");
+    return projector.real().eval();
+  }
+}
+
+template <scalar S, typename Shell>
 void write_diagonalized_seed(std::ostream &out, const Matrix_traits<S> &represented, const double scale, const std::string_view symtype,
                              const SeedLayout &layout, const SeedChain &chain, const PairingTables &pairing,
                              const std::vector<Observable> &observables, const Shell &shell,
-                             const std::optional<Matrix_traits<S>> &tangent, SeedDerivatives *derivatives) {
+                             const std::optional<Matrix_traits<S>> &tangent, SeedDerivatives *derivatives,
+                             const std::optional<Matrix_traits<S>> &projector) {
   auto subspaces = make_subspaces<S>(shell, symtype, layout);
+  const auto diagonalise = [](Matrix_traits<S> &matrix) {
+    if constexpr (is_complex<S>::value) return diagonalise_zheev(matrix);
+    else return diagonalise_dsyev(matrix);
+  };
 
   double ground = std::numeric_limits<double>::infinity();
   for (auto &[sector, subspace] : subspaces) {
     auto block = project(represented, subspace, subspace);
-    auto diagonalized = [&] {
-      if constexpr (is_complex<S>::value) return diagonalise_zheev(block);
-      else return diagonalise_dsyev(block);
-    }();
+    Matrix_traits<S> retained;
+    if (projector) {
+      auto restriction = project(*projector, subspace, subspace);
+      if (!restriction.isIdentity(symmetry_tolerance)) {
+        const auto selected = diagonalise(restriction);
+        Index count = 0;
+        for (const auto eigenvalue : selected.val) {
+          if (!std::isfinite(eigenvalue) || (std::abs(eigenvalue) > symmetry_tolerance && std::abs(eigenvalue - 1.0) > symmetry_tolerance))
+            throw std::invalid_argument("BASISRULE must be a projector within each symmetry sector");
+          if (eigenvalue > 0.5) ++count;
+        }
+        if (count == 0) continue;
+        if (count < block.rows()) {
+          retained = selected.vec.bottomRows(count);
+          block = (retained * block * retained.adjoint()).eval();
+        }
+      }
+    }
+    auto diagonalized = diagonalise(block);
     for (const auto energy : diagonalized.val)
       if (!std::isfinite(energy)) throw std::runtime_error("Seed diagonalization returned a nonfinite energy");
     ground = std::min(ground, diagonalized.val.front());
+    if (retained.size() != 0) diagonalized.vec = (diagonalized.vec * retained).eval();
     if constexpr (is_complex<S>::value) canonicalize_complex_eigenvectors(diagonalized.vec);
     else Spawn::canonicalize_seed_eigenvectors(diagonalized.vec);
     subspace.energies = std::move(diagonalized.val);
@@ -1059,6 +1109,10 @@ void write_diagonalized_seed(std::ostream &out, const Matrix_traits<S> &represen
       const auto rotated = rotate(project(*tangent, subspace, subspace), subspace, subspace);
       derivatives->blocks.emplace(sector, ((rotated + rotated.adjoint()) * 0.5).template cast<Complex>());
     }
+  }
+  if (projector) {
+    std::erase_if(subspaces, [](const auto &entry) { return entry.second.energies.empty(); });
+    if (subspaces.empty()) throw std::invalid_argument("BASISRULE removes every seed state");
   }
 
   const auto energy_origin = layout.floquet_cutoff ? 0.0 : ground;
@@ -1112,7 +1166,7 @@ template <scalar S>
 void write_seed_impl(std::ostream &out, const WL::Value &hamiltonian, const double scale, const std::string_view symtype,
                      const SeedLayout &layout, const SeedChain &chain, const PairingTables &pairing,
                      const std::vector<Observable> &observables, SeedDerivatives *derivatives) {
-  const auto write = [&](const auto &shell, const auto &represent) {
+  const auto write = [&](const auto &shell, const auto &represent, const SU2Shell::Spec &spec) {
     const auto represented = represent(hamiltonian);
     std::optional<Matrix_traits<S>> tangent;
     if (derivatives) {
@@ -1121,7 +1175,8 @@ void write_seed_impl(std::ostream &out, const WL::Value &hamiltonian, const doub
       const auto &stencil = derivatives->stencil;
       tangent.emplace(stencil.weight_first * (first - represented) + stencil.weight_second * (second - represented));
     }
-    write_diagonalized_seed<S>(out, represented, scale, symtype, layout, chain, pairing, observables, shell, tangent, derivatives);
+    const auto projector = represent_basis_projection<S>(shell, symtype, layout, spec);
+    write_diagonalized_seed<S>(out, represented, scale, symtype, layout, chain, pairing, observables, shell, tangent, derivatives, projector);
   };
   if (symtype == "QS" || symtype == "SPSU2" || Tools::FlatSIAM::has_isospin(symtype) || symtype.ends_with("LR")
       || Tools::FlatSIAM::has_channel_symmetries(symtype) || Tools::FlatSIAM::has_orbital_projection(symtype)
@@ -1132,10 +1187,10 @@ void write_seed_impl(std::ostream &out, const WL::Value &hamiltonian, const doub
       auto seed = layout.has_spin_kets() && spin_ket_total_spin(symtype) && !layout.spectator_spin
           ? couple_spin_kets(shell, layout, symtype) : product_tensor_kets(shell, layout, symtype);
       if (layout.parity_matched_orbital) select_matching_parity(seed, symtype, layout);
-      write(seed, [&](const WL::Value &op) { return represent_tensor_hamiltonian<S>(op, seed, spec, symtype, layout); });
+      write(seed, [&](const WL::Value &op) { return represent_tensor_hamiltonian<S>(op, seed, spec, symtype, layout); }, spec);
       return;
     }
-    write(shell, [&](const WL::Value &op) { return represent_hamiltonian<S>(std::get<WL::Operator>(op), shell, symtype, layout, spec); });
+    write(shell, [&](const WL::Value &op) { return represent_hamiltonian<S>(std::get<WL::Operator>(op), shell, symtype, layout, spec); }, spec);
   } else {
     // The SL Fock basis enumerates spinless states across all retained orbitals. SL3 assigns their charges by channel.
     const auto kind = AbelianShell::kind_from_name(symtype == "SL3" ? "SL" : std::string(symtype));
@@ -1143,10 +1198,10 @@ void write_seed_impl(std::ostream &out, const WL::Value &hamiltonian, const doub
     if (layout.has_spin_kets() || layout.has_neutral_factors()) {
       auto seed = product_tensor_kets(shell, layout, symtype);
       if (layout.parity_matched_orbital) select_matching_parity(seed, symtype, layout);
-      write(seed, [&](const WL::Value &op) { return represent_tensor_hamiltonian<S>(op, seed, {}, symtype, layout); });
+      write(seed, [&](const WL::Value &op) { return represent_tensor_hamiltonian<S>(op, seed, {}, symtype, layout); }, {});
       return;
     }
-    write(shell, [&](const WL::Value &op) { return represent_hamiltonian<S>(std::get<WL::Operator>(op), shell, symtype, layout); });
+    write(shell, [&](const WL::Value &op) { return represent_hamiltonian<S>(std::get<WL::Operator>(op), shell, symtype, layout); }, {});
   }
 }
 

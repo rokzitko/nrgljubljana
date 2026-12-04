@@ -21,6 +21,11 @@
 
 namespace NRG::Initializer {
 
+struct BasisProjection {
+  AbelianShell::Operator op;
+  bool operator==(const BasisProjection &other) const;
+};
+
 struct SeedLayout {
   std::size_t ninit;
   std::size_t channels = 1;
@@ -40,6 +45,7 @@ struct SeedLayout {
   std::optional<int> floquet_cutoff{};
   std::optional<int> charge_cutoff{};
   std::optional<std::size_t> parity_matched_orbital{};
+  std::optional<BasisProjection> basis_projection{};
 
   bool operator==(const SeedLayout &) const = default;
   std::size_t wilson_orbital(std::size_t channel, std::size_t site) const { return site * channels + channel; }

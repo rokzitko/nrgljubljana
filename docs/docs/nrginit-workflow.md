@@ -286,6 +286,8 @@ For two independent oscillators, set `MAKEPHONON=2` and supply both
 occupation cutoffs. The two-argument forms such as
 `phononnumber[2, {nph1, nph2}]` act on the specified mode, numbered from one.
 Use `options=Nph1=1 Nph2=2` to provide separate cutoffs to the local model.
+`phononbasis[nph]` or `phononbasis[{nph1, nph2}]` lists the occupation
+kets from zero through each cutoff.
 
 For a local spin followed by one oscillator, declare `MAKESPINKET = j`
 and `MAKEPHONONTENSOR = 1` and give the occupation cutoff as `nph`.
@@ -304,8 +306,6 @@ Spin constructors accept integer and half-integer $S$ up to 6.
 In `modeloperators.m`, `calcopq["name"]` checks the requested `ops`
 list and `mtDoubletOp` accepts a creation/annihilation callback returning a
 local tensor operator.
-Legacy U1 hooks can append a doublet header `{"dname"}` and join
-`ireducTable[callback, UP]` or `ireducTable[callback, DO]` to the export list.
 The same real QS model can generate a reusable bath template with
 `options=GENERATE_TEMPLATE GENERATE_TEMPLATE_ALL`. Supply the numerical
 local parameters at generation time, and run `instantiate --template-dir .`
@@ -416,26 +416,48 @@ def1ch[1];
 H = H0 + H1 + Hc + (1/3) number[d[]];
 ```
 
-Assign `BASISRULE = "projector1[d[]]"` to restrict the seed to one
-electron on the indicated spinful impurity orbital. The restriction
-applies to the Hamiltonian and all operator matrices. In a reflected
-seed, the selected orbital must be fixed by the reflection.
+For a direct seed, assign a fermionic projector to `BASISRULE` as an
+expression or a string. For example, `BASISRULE = "projector1[d[]]"`
+retains one electron on the indicated spinful impurity. Use `nc` to
+combine commuting projectors or use a creation callback to project
+onto the occupation of a rotated orbital. The projector must be
+Hermitian, idempotent, and preserve the selected symmetry. The
+initializer restricts the Hamiltonian, Wilson boundary operators,
+and observables to its unit-eigenvalue space.
 
 The subset supports numeric arithmetic, quoted strings, and immediate
 assignments to symbols. Function definitions accept literal arguments
-and named blanks such as `n_Integer`, `basis_List`, or `orbital_Function`.
-Delayed definitions also accept numeric conditions.
+and blanks such as `n_Integer`, `basis_List`, or `orbital_Function`.
+Use `__` to match one or more arguments and `___` to match zero or
+more arguments, with one sequence blank per argument list.
+For example, `op_[j___]` matches a native orbital such as `f[0]` and
+binds its head `op` and labels `j`. A definition can then form the creation
+operator with `op[CR, j, UP]`. Delayed definitions also accept numeric conditions.
 `If` evaluates the selected branch of a Boolean
 condition. Use `!` to negate a condition, `&&` and `||` to combine conditions
 with short-circuit evaluation, and `===` for strict equality.
 `MyAssert[expr]` requires `expr` to evaluate to `True`. A pure function written `expr &`
 uses `#` or `#1` for its first argument and `#2`, `#3`, and so on for
-later arguments. Use `Function[{x, y}, expr]` to name the arguments.
-`Sum` evaluates finite iterators over exact integer ranges or explicit lists.
+later arguments. `##` passes the argument sequence. Use
+`Function[{x, y}, expr]` to name the arguments.
+`Sum`, `Table`, and `Do` accept finite ranges over integers or exact
+rationals and iterators over explicit lists.
 `Length[list]` counts list entries. Use `list[[i]]` to select an entry
 or `list[[i,j]]` to index nested lists. Negative indices count from the end.
-`Module[{locals}, expr]` provides scoped variables. The forms `f @ x`
-and `x // f` apply `f` to one argument. Use `x ~ f ~ y` for two arguments.
+`Module[{locals}, expr]` provides scoped variables and `With[{x = val}, expr]`
+binds local constants. The forms `f @ x` and `x // f` apply `f` to
+one argument. Use `x ~ f ~ y` for two arguments.
+`Map` (`/@`), `Apply` (`@@`), and `Apply[f, expr, {1}]` (`f @@@ expr`)
+transform lists or other supported calls. Parenthesize a pure function
+before an infix mapping, as in `(#^2 &) /@ values`.
+`Cases[expr, pattern]` matches immediate elements of an expression and
+accepts replacement values via `pattern -> value` or `pattern :> value`.
+`SetAttributes[f, Listable]` makes a local function thread over lists.
+`Dot` (`.`) contracts vectors and matrices, including scalar matrices
+acting on operator vectors. Use `Transpose` to transpose a rectangular matrix and
+`MatrixExp` to exponentiate a numerical square matrix.
+Use `Normal[Series[expr, {x, x0, n}]]` to build a truncated Taylor
+polynomial for scalar expressions supported by `D`.
 `param[name, section]` reads a string from `[param]` or `[extra]`.
 `paramexists[name, section]` checks whether that section contains the key.
 `MyError[message]` stops generation and reports the message.
@@ -487,23 +509,36 @@ and `b[]` belong to channels 0, 1, and 2, respectively. If the model
 assigns `lrchain`, its three equal-sized groups each include the
 retained Wilson sites of their channel.
 
-`number`, `hubbard`, `hop`, `nc`, `komutator`, `pow`, `spinspin`, and
-`projector0` through `projector2` build operators.
-`number[orbital, UP]` and `number[orbital, DO]` select a single spin.
-`hop[a,b,spin]` also selects a single spin.
-`number` and `hop` accept bare impurity names such as `d` and orbitals
-defined by pure functions. The function returns the creation operator
-for its `CR` and spin arguments. The initializer
-uses the adjoint to obtain the annihilation operator. For example,
+`nc[a,b]`, `a ** b`, and `a \[CenterDot] b` preserve the product order.
+`conj[op]` gives the adjoint. `pow[op,n]`, `fastpow[op,n]`, and `op^n`
+use ordered multiplication for nonnegative integer powers of an operator.
+Most local constructors accept bare impurity names such as `d` and
+orbitals defined by pure functions. The function returns the creation
+operator for its `CR` and spin arguments. The initializer uses the
+adjoint to obtain the annihilation operator. For example,
 `even = (d[#1,#2] + f[#1,0,#2])/Sqrt[2]&` defines an even orbital for
-`number[even]` or `hop[even, d[]]`. These constructors thread over lists.
-A scalar argument is used for each element of a list argument.
-`chargecharge[a,b]` multiplies the unshifted occupations.
-`spinspinz[a,b]` and `spinspinxy[a,b]` give the longitudinal and
-transverse terms of the spin exchange. `twohop[a,b]` transfers an
-opposite-spin pair in either direction with the SNEG fermion sign.
-`fastpow[op,n]` uses the noncommutative product for nonnegative integer
-powers.
+`number[even]` or `hop[even, d[]]`. Listable constructors such as
+`number`, `hubbard`, `hop`, `conj`, and `spinxyz` thread over lists.
+
+`number[orbital, UP]` and `number[orbital, DO]` select a single spin.
+`hubbard[orbital]` measures double occupation, `chargecharge[a,b]`
+multiplies unshifted occupations, and `isozsq[orbital]` gives
+$(n-1)^2$. `projector[orbital, PROJ0]`, `PROJUP`, `PROJDO`, `PROJ2`,
+`PROJ1`, and `PROJ02` select the empty, spin-up, spin-down, doubly
+occupied, singly occupied, and even-charge subspaces. The corresponding
+standalone constructors are `projector0`, `projectorUP`, `projectorDO`,
+`projector2`, `projector1`, and `projector02`.
+`outofdiag20` and `outofdiag02` map between the empty and doubly occupied
+states. `projectorE` and `projectorO` project onto their symmetric and
+antisymmetric superpositions. `projectorEphi[orbital, phi]` and
+`projectorOphi[orbital, phi]` include a relative phase.
+
+`hop[a,b,spin]` selects one spin and `hop[a,b,sa,sb]` couples spin
+`sb` on `b` to spin `sa` on `a`, including the adjoint.
+`spinfliphop[a,b]` couples opposite spins.
+`holehop[hole,particle]` couples a hole and a particle orbital.
+`twohop[a,b]` transfers an opposite-spin pair in either direction
+with the SNEG fermion sign.
 `U`, `Gamma`, and `delta` are available as numeric model parameters.
 The local pairing operators are `isospinplus[orbital]` for pair creation
 and `2 isospinx[orbital]` for the sum of pair creation and annihilation.
@@ -511,6 +546,12 @@ and `2 isospinx[orbital]` for the sum of pair creation and annihilation.
 `matrixhop[T, a, b]` forms $a^\dagger T b$ plus its adjoint. Supply a
 $2\times 2$ matrix with row and column order `{UP, DO}`. A dense list
 of rows or `SparseArray[{{row, column} -> value, ...}, {2, 2}]` works.
+`clusterhop[T, a, b, delta, dimensions]` sums periodic bonds with
+displacement `delta` and scalar or spin-matrix amplitude `T`.
+Supply site functions `a` and `b` that return declared orbitals for a
+zero-based site index in one dimension or a list of indices in several
+dimensions. An optional final `"Twist" -> phases` sets the boundary
+phases as a list, or as a scalar shared by all dimensions.
 `bcs[orbital]` gives unit on-site pairing. Use `bcs[orbital, phase]`
 for a phase or `bcs[Delta, orbital]` for an explicit amplitude.
 `anhop[a,b]` is the spin-singlet interorbital pairing term, and
@@ -518,9 +559,25 @@ for a phase or `bcs[Delta, orbital]` for an explicit amplitude.
 annihilation term by its conjugate. An optional final `UP` or `DO`
 argument selects one pair component.
 
-`spinxyz[orbital]` and `isospinxyz[orbital, index]` return the three
-components. The isospin index supplies the transverse phase $(-1)^{\mathrm{index}}$
-and defaults to zero. `spinss[orbital]` builds the squared spin.
+`PauliX`, `PauliY`, `PauliZ`, `PauliPlus`, and `PauliMinus` are
+the SNEG spin matrices with `{UP, DO}` ordering.
+`spinmatrixX[j]`, `spinmatrixY[j]`, `spinmatrixZ[j]`,
+`spinmatrixP[j]`, `spinmatrixM[j]`, and `spinmatrixI[j]` give
+angular-momentum matrices in descending magnetic quantum number.
+`spinxyzgen[g]` accepts a creation callback `g[spin]`. The form
+`spinxyzgen[g,j]` passes magnetic quantum numbers from $j$ to $-j$.
+`spinxyz[orbital]` returns the three spin components and
+`spinss[orbital]` builds the squared spin. `spinspin[a,b]` gives the
+spin exchange. The `x`, `y`, `z`, `xy`, `pm`, and `mp` suffixes
+select individual Cartesian or ladder terms. `spinspinsymmetric[list]`
+averages the spin exchange over distinct pairs.
+
+`isospinxyz[orbital, index]` and `isospin[orbital, index]` return the
+three isospin components. The integer index supplies the transverse
+phase $(-1)^{\mathrm{index}}$ and defaults to zero. It also applies to
+the transverse component constructors and the Nambu spinor
+`nambu[orbital, index]`. `isoiso[a,b]` takes the scalar product of
+the two isospins with sublattice indices from `nnop`.
 `spinall[orbital]`, `manyspin[orbitals]`, and
 `manyisospin[orbitals, indices]` return the three components followed
 by their squared total. Omit `indices` to use zero indices on all orbitals.
@@ -552,7 +609,8 @@ list `params` and bind `extraname` to the same value. A leading `!`
 evaluates a numeric Wolfram expression, as in `phi=!Pi/4`. A model can append
 symbol rules using `Join[params, {...}]`. The initializer applies the
 resulting list to `H` before diagonalization. Use `expr /. rules` to
-apply such rules within a model. Delayed replacements `pattern :> expr`
+apply such rules within a model, or `expr //. rules` to repeat the
+replacement until the expression stabilizes. Delayed replacements `pattern :> expr`
 also match symbolic calls with literal arguments and named blanks.
 Use explicit orbital labels when constructing nonzero fermion operators.
 `thetaCh[ch]` is the normalized flat-band
@@ -781,7 +839,10 @@ A local model can use `hopphi[a,b,phi]` to multiply the hopping
 from `b` to `a` by $e^{i\phi}$ and the reverse hopping by
 $e^{-i\phi}$. The form `hopphi[a,b,spin,phi]` selects one spin.
 `current[a,b]` gives the current from `b` into `a` and
-`current[a,b,spin]` selects one spin component. These operators use
+`current[a,b,spin]` selects one spin component.
+`currentphi[a,b,phi]` uses the hopping phase `phi` and gives the
+negative phase derivative of `genhop[Exp[I phi],a,b]`.
+`currentphi[a,b,spin,phi]` selects one spin component. These operators use
 imaginary coefficients and can be registered in `modeloperators.m`
 with `options=COMPLEX`.
 The evaluator supports `I`, `Complex[re,im]`, `Exp`, `Sin`, `Cos`, and `Conjugate`.
@@ -801,7 +862,21 @@ For a name outside the standard list, place a declaration in
 `modeloperators.m` in the calculation directory. For example, the
 three-channel QSZ regression defines `SZdz` with
 `mtSingletOp["SZdz", spinz[d[]]]`. Local definitions can use the native
-operator primitives and orbital names.
+operator primitives and orbital names. The `mtSingletOp`, `mtDoubletOp`,
+and `mtTripletOp` declarations evaluate the operator expression when its
+name is requested.
+
+Legacy export lists can place `ireducTable[orbital]` or
+`ireducTable[callback]` after a header `{"dname"}` in
+`texportable`. A callback takes a creation or annihilation flag and a spin.
+In a single-block isospin symmetry, supply an explicit sublattice index
+as the second argument of `ireducTable` for a callback. In U1, the
+second argument selects `UP` or `DO`. In SU2 and DBLSU2, supply the spin
+followed by the sublattice index for a callback. With four fermion blocks, the
+second argument is a block index from zero through three.
+For a triplet, place `ireducsigmaTable[orbital]` after `{"tname"}`.
+It also accepts a list of spherical tensor components in a symmetry
+that supports that triplet.
 
 | Tensor rank | Names |
 | --- | --- |

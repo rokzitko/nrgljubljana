@@ -91,37 +91,44 @@ struct String {
     }), lexy::parse_state, lexy::_1, lexy::_2);
 };
 
-// Keep the underscore as a produced value so that a bare symbol and a named
-// blank remain distinct when there is no type after the underscore.
-struct SymbolOrPattern {
-  static constexpr auto rule = dsl::peek(symbol_start) >>
-    dsl::no_whitespace(symbol_token + dsl::opt(LEXY_LIT("_") >> (dsl::position + dsl::opt(symbol_token))));
+struct Blank {
+  static constexpr auto marker = LEXY_LIT("___") | LEXY_LIT("__") | LEXY_LIT("_");
+  static constexpr auto rule = dsl::peek(dsl::lit_c<'_'>) >> dsl::no_whitespace(dsl::capture(dsl::token(marker)) + dsl::opt(symbol_token));
+  static Expression make(const SourcePtr &source, const Token token, Expressions types) {
+    const auto head = token.size() == 1 ? "Blank" : token.size() == 2 ? "BlankSequence" : "BlankNullSequence";
+    return call(head, at(source, token.begin()), std::move(types));
+  }
   static constexpr auto value = lexy::bind(lexy::callback<Expression>(
-    [](const SourcePtr &source, const Token name, lexy::nullopt, lexy::nullopt) {
+    [](const SourcePtr &source, const Token token, lexy::nullopt) { return make(source, token, {}); },
+    [](const SourcePtr &source, const Token token, const Token type) {
+      return make(source, token, {symbol({type.data(), type.size()}, at(source, type.begin()))});
+    }), lexy::parse_state, lexy::_1, lexy::_2);
+};
+
+struct SymbolOrPattern {
+  static constexpr auto rule = dsl::peek(symbol_start) >> dsl::no_whitespace(symbol_token + dsl::opt(dsl::p<Blank>));
+  static constexpr auto value = lexy::bind(lexy::callback<Expression>(
+    [](const SourcePtr &source, const Token name, lexy::nullopt) {
       return symbol({name.data(), name.size()}, at(source, name.begin()));
     },
-    [](const SourcePtr &source, const Token name, const char *, lexy::nullopt) {
+    [](const SourcePtr &source, const Token name, Expression blank) {
       const auto location = at(source, name.begin());
-      return call("Pattern", location, {symbol({name.data(), name.size()}, location), call("Blank", location, {})});
-    },
-    [](const SourcePtr &source, const Token name, const char *, const Token type) {
-      const auto location = at(source, name.begin());
-      return call("Pattern", location, {symbol({name.data(), name.size()}, location),
-                                       call("Blank", location, {symbol({type.data(), type.size()}, at(source, type.begin()))})});
-    }), lexy::parse_state, lexy::_1, lexy::_2, lexy::_3.or_(lexy::nullopt{}));
+      return call("Pattern", location, {symbol({name.data(), name.size()}, location), std::move(blank)});
+    }), lexy::parse_state, lexy::_1, lexy::_2);
 };
 
 struct Slot {
-  static constexpr auto marker = dsl::not_followed_by(LEXY_LIT("#"), symbol_start / dsl::lit_c<'#'>);
-  static constexpr auto rule = dsl::peek(marker) >> dsl::no_whitespace(dsl::position(marker) + dsl::opt(dsl::capture(dsl::digits<>)));
+  static constexpr auto marker = dsl::not_followed_by(LEXY_LIT("##"), symbol_start / dsl::lit_c<'#'>)
+    | dsl::not_followed_by(LEXY_LIT("#"), symbol_start / dsl::lit_c<'#'>);
+  static constexpr auto rule = dsl::peek(marker) >> dsl::no_whitespace(dsl::capture(dsl::token(marker)) + dsl::opt(dsl::capture(dsl::digits<>)));
   static constexpr auto value = lexy::bind(lexy::callback<Expression>(
-    [](const SourcePtr &source, const char *position, lexy::nullopt) {
-      const auto location = at(source, position);
-      return call("Slot", location, {{Kind::integer, location, "1", {}}});
+    [](const SourcePtr &source, const Token token, lexy::nullopt) {
+      const auto location = at(source, token.begin());
+      return call(token.size() == 1 ? "Slot" : "SlotSequence", location, {{Kind::integer, location, "1", {}}});
     },
-    [](const SourcePtr &source, const char *position, const Token digits) {
-      const auto location = at(source, position);
-      return call("Slot", location, {{Kind::integer, location, {digits.data(), digits.size()}, {}}});
+    [](const SourcePtr &source, const Token token, const Token digits) {
+      const auto location = at(source, token.begin());
+      return call(token.size() == 1 ? "Slot" : "SlotSequence", location, {{Kind::integer, location, {digits.data(), digits.size()}, {}}});
     }), lexy::parse_state, lexy::_1, lexy::_2);
 };
 
@@ -153,7 +160,7 @@ Expression application(Expression head, Expressions arguments) {
 }
 
 struct FunctionApplication {
-  static constexpr auto rule = (dsl::p<Number> | dsl::p<String> | dsl::p<SymbolOrPattern> | dsl::p<Slot> | dsl::p<List> |
+  static constexpr auto rule = (dsl::p<Number> | dsl::p<String> | dsl::p<SymbolOrPattern> | dsl::p<Blank> | dsl::p<Slot> | dsl::p<List> |
                                 dsl::parenthesized(dsl::recurse<Compound>)) + dsl::opt(dsl::p<Arguments>);
   static constexpr auto value = lexy::callback<Expression>(
     [](Expression head, lexy::nullopt) { return head; },
@@ -188,7 +195,7 @@ struct Application {
 struct PrefixApplication : lexy::expression_production {
   static constexpr auto atom = dsl::p<Application>;
   struct Operation : dsl::infix_op_right {
-    static constexpr auto op = dsl::op(LEXY_LIT("@"));
+    static constexpr auto op = dsl::op(dsl::not_followed_by(LEXY_LIT("@"), dsl::lit_c<'@'>));
     using operand = dsl::atom;
   };
   using operation = Operation;
@@ -225,12 +232,31 @@ Expression binary(const std::string_view name, Expression left, Expression right
 constexpr auto plus = dsl::not_followed_by(LEXY_LIT("+"), dsl::lit_c<'+'> / dsl::lit_c<'='>);
 constexpr auto minus = dsl::not_followed_by(LEXY_LIT("-"), dsl::lit_c<'-'> / dsl::lit_c<'>'>);
 
+struct ListApplication : lexy::expression_production {
+  enum class Op { map, apply, apply_rows };
+  static constexpr auto atom = dsl::p<InfixApplication>;
+  struct Operation : dsl::infix_op_right {
+    static constexpr auto op = dsl::op<Op::map>(LEXY_LIT("/@")) / dsl::op<Op::apply_rows>(LEXY_LIT("@@@")) /
+      dsl::op<Op::apply>(dsl::not_followed_by(LEXY_LIT("@@"), dsl::lit_c<'@'>));
+    using operand = dsl::atom;
+  };
+  using operation = Operation;
+  static constexpr auto value = lexy::callback<Expression>(
+    [](Expression term) { return term; },
+    [](Expression left, const Op op, Expression right) {
+      if (op == Op::map) return binary("Map", std::move(left), std::move(right));
+      if (op == Op::apply) return binary("Apply", std::move(left), std::move(right));
+      const auto location = left.location;
+      return call("Apply", location, {std::move(left), std::move(right), call("List", location, {{Kind::integer, location, "1", {}}})});
+    });
+};
+
 // A sign binds outside a power on its left, and can begin the exponent.
 struct SignedPower {
   static constexpr auto rule =
     (dsl::position(minus) >> dsl::recurse<SignedPower>) |
     (plus >> (dsl::recurse<SignedPower> + dsl::nullopt)) |
-    (dsl::else_ >> (dsl::p<InfixApplication> + dsl::opt(LEXY_LIT("^") >> dsl::recurse<SignedPower>)));
+    (dsl::else_ >> (dsl::p<ListApplication> + dsl::opt(LEXY_LIT("^") >> dsl::recurse<SignedPower>)));
   static constexpr auto value = lexy::callback<Expression>(
     [](Expression term, lexy::nullopt) { return term; },
     [](const char *, Expression term) {
@@ -240,8 +266,29 @@ struct SignedPower {
     [](Expression base, Expression exponent) { return binary("Power", std::move(base), std::move(exponent)); });
 };
 
-struct Divide : lexy::expression_production {
+struct OrderedProduct : lexy::expression_production {
+  enum class Op { dot, ordered };
   static constexpr auto atom = dsl::p<SignedPower>;
+  struct NonCommutative : dsl::infix_op_left {
+    static constexpr auto op = dsl::op<Op::ordered>(LEXY_LIT("**"));
+    using operand = dsl::atom;
+  };
+  struct Dot : dsl::infix_op_left {
+    static constexpr auto op = dsl::op<Op::dot>(LEXY_LIT("."));
+    using operand = NonCommutative;
+  };
+  struct CenterDot : dsl::infix_op_left {
+    static constexpr auto op = dsl::op<Op::ordered>(LEXY_LIT("\\[CenterDot]")) / dsl::op<Op::ordered>(LEXY_LIT("·"));
+    using operand = Dot;
+  };
+  using operation = CenterDot;
+  static constexpr auto value = lexy::callback<Expression>(
+    [](Expression term) { return term; },
+    [](Expression left, const Op op, Expression right) { return binary(op == Op::dot ? "Dot" : "nc", std::move(left), std::move(right)); });
+};
+
+struct Divide : lexy::expression_production {
+  static constexpr auto atom = dsl::p<OrderedProduct>;
   struct Operation : dsl::infix_op_left {
     static constexpr auto op = dsl::op(dsl::not_followed_by(LEXY_LIT("/"), dsl::lit_c<';'> / dsl::lit_c<'.'> / dsl::lit_c<'/'>));
     using operand = dsl::atom;
@@ -256,7 +303,7 @@ struct Divide : lexy::expression_production {
 };
 
 struct Product {
-  static constexpr auto juxtaposition = dsl::peek(symbol_start / number_start / dsl::lit_c<'('> / dsl::lit_c<'#'>);
+  static constexpr auto juxtaposition = dsl::peek(symbol_start / number_start / dsl::lit_c<'('> / dsl::lit_c<'{'> / dsl::lit_c<'#'>);
   static constexpr auto times = dsl::not_followed_by(LEXY_LIT("*"), dsl::lit_c<'*'> / dsl::lit_c<'^'>);
   static constexpr auto rule = dsl::p<Divide> + dsl::opt(dsl::list((times >> dsl::p<Divide>) | (juxtaposition >> dsl::p<Divide>)));
   static constexpr auto value = lexy::as_list<Expressions> >> lexy::callback<Expression>(
@@ -270,8 +317,8 @@ struct Product {
 
 struct Operators : lexy::expression_production {
   enum class Op {
-    plus, minus, greater, less, ge, le, equal, same, logical_not, logical_and, logical_or, condition, rule, rule_delayed, replace_all, function,
-    postfix_application, set, add_to, delayed
+    plus, minus, greater, less, ge, le, equal, unequal, same, unsame, logical_not, logical_and, logical_or, condition, rule, rule_delayed, replace_all, function,
+    replace_repeated, postfix_application, set, add_to, delayed
   };
   static constexpr auto atom = dsl::p<Product>;
   struct Sum : dsl::infix_op_left {
@@ -280,7 +327,8 @@ struct Operators : lexy::expression_production {
   };
   struct Compare : dsl::infix_op_single {
     static constexpr auto op = dsl::op<Op::greater>(LEXY_LIT(">")) / dsl::op<Op::less>(LEXY_LIT("<")) /
-      dsl::op<Op::ge>(LEXY_LIT(">=")) / dsl::op<Op::le>(LEXY_LIT("<=")) / dsl::op<Op::equal>(LEXY_LIT("==")) / dsl::op<Op::same>(LEXY_LIT("==="));
+      dsl::op<Op::ge>(LEXY_LIT(">=")) / dsl::op<Op::le>(LEXY_LIT("<=")) / dsl::op<Op::equal>(LEXY_LIT("==")) /
+      dsl::op<Op::unequal>(LEXY_LIT("!=")) / dsl::op<Op::same>(LEXY_LIT("===")) / dsl::op<Op::unsame>(LEXY_LIT("=!="));
     using operand = Sum;
   };
   struct Not : dsl::prefix_op {
@@ -304,7 +352,7 @@ struct Operators : lexy::expression_production {
     using operand = Condition;
   };
   struct ReplaceAll : dsl::infix_op_left {
-    static constexpr auto op = dsl::op<Op::replace_all>(LEXY_LIT("/."));
+    static constexpr auto op = dsl::op<Op::replace_all>(LEXY_LIT("/.")) / dsl::op<Op::replace_repeated>(LEXY_LIT("//."));
     using operand = Rule;
   };
   struct Function : dsl::postfix_op {
@@ -343,13 +391,16 @@ struct Operators : lexy::expression_production {
         case Op::ge: return binary("GreaterEqual", std::move(left), std::move(right));
         case Op::le: return binary("LessEqual", std::move(left), std::move(right));
         case Op::equal: return binary("Equal", std::move(left), std::move(right));
+        case Op::unequal: return binary("Unequal", std::move(left), std::move(right));
         case Op::same: return binary("SameQ", std::move(left), std::move(right));
+        case Op::unsame: return binary("UnsameQ", std::move(left), std::move(right));
         case Op::logical_and: return binary("And", std::move(left), std::move(right));
         case Op::logical_or: return binary("Or", std::move(left), std::move(right));
         case Op::condition: return binary("Condition", std::move(left), std::move(right));
         case Op::rule: return binary("Rule", std::move(left), std::move(right));
         case Op::rule_delayed: return binary("RuleDelayed", std::move(left), std::move(right));
         case Op::replace_all: return binary("ReplaceAll", std::move(left), std::move(right));
+        case Op::replace_repeated: return binary("ReplaceRepeated", std::move(left), std::move(right));
         case Op::postfix_application: return application(std::move(right), {std::move(left)});
         case Op::logical_not:
         case Op::function: break;

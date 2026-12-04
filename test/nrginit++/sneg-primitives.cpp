@@ -202,6 +202,98 @@ TEST_F(SnegPrimitives, TotalSpinAndStaggeredIsospin) {
   EXPECT_THROW(fermionic("manyisospin[{f[0], d[]}, {0}][[4]]"), std::runtime_error);
 }
 
+TEST_F(SnegPrimitives, BuildsSpinorsUsingOrbitalHeadPatternsAndPauliMatrices) {
+  const auto model = evaluate(R"(
+    signedComponent[op_[j___], i_] := With[{cr = {op[CR,j,UP], op[CR,j,DO]}},
+      (PauliY . cr)[[i]]/2];
+    H = signedComponent[f[0], 2] \[CenterDot] d[AN,DO];
+    MyAssert[PauliPlus[[1,2]] == 2 && PauliMinus[[2,1]] == 2];
+    MyAssert[spinmatrixP[1/2][[1,2]] == 1 && spinmatrixM[1/2][[2,1]] == 1];
+    MyAssert[spinmatrixY[1/2][[1,2]] == -I/2];
+  )");
+  EXPECT_EQ(AS::matrix_element(left_up, std::get<WL::Operator>(model.hamiltonian), right_down), WL::Complex(0.0, 0.5));
+
+  const auto spin_one = fermionic(
+      "spinxyzgen[(If[# == 1, f[CR,0,UP], If[# == 0, f[CR,0,DO], d[CR,UP]]])&, 1][[2]]");
+  EXPECT_NEAR(std::abs(AS::matrix_element(left_up, spin_one, left_down) - WL::Complex(0, -std::sqrt(0.5))), 0.0, 1e-14);
+  const auto components = fermionic("spinspinpm[f[0], d] - spinspinmp[f[0], d]");
+  EXPECT_EQ(AS::matrix_element(left_up | right_down, components, left_down | right_up), 1.0);
+  EXPECT_EQ(AS::matrix_element(left_down | right_up, components, left_up | right_down), -1.0);
+  const auto derived = std::get<WL::Operator>(evaluate(R"(
+    dot = d[#1, #2]&;
+    H = Simplify[spinspin[dot, f[0]] - spinspinsymmetric[{f[0], d}]];
+  )").hamiltonian);
+  EXPECT_EQ(AS::matrix_element(left_up | right_down, derived, left_down | right_up), 0.0);
+}
+
+TEST_F(SnegPrimitives, UsesIsospinIndicesAndCoherentProjectors) {
+  const auto model = evaluate(R"(
+    nnop[d[]] = -1;
+    nnop[f[0]] = 0;
+    MyAssert[Simplify[projector[d, PROJ02] - isozsq[d]] === 0];
+    MyAssert[Simplify[Total[hubbard[{d, f[0]}]] - (projector2[d]+projector2[f[0]])] === 0];
+    MyAssert[Simplify[nambu[d,-1][[2]] + d[AN,DO]] === 0];
+    MyAssert[Simplify[projectorE[d] + projectorO[d] - projector02[d]] === 0];
+    H = isoiso[f[0], d];
+  )");
+  const auto &exchange = std::get<WL::Operator>(model.hamiltonian);
+  EXPECT_EQ(AS::matrix_element(left_up | left_down, exchange, right_up | right_down), -0.5);
+  const auto coherent = fermionic("projectorEphi[d, Pi/2]");
+  EXPECT_NEAR(std::abs(AS::matrix_element(right_up | right_down, coherent, 0) - WL::Complex(0, -0.5)), 0.0, 1e-14);
+  EXPECT_NEAR(std::abs(AS::matrix_element(0, coherent, right_up | right_down) - WL::Complex(0, 0.5)), 0.0, 1e-14);
+}
+
+TEST_F(SnegPrimitives, SpinFlipHoleAndPeriodicHoppingConventions) {
+  const auto cross = fermionic("hop[f[0], d, UP, DO]");
+  EXPECT_EQ(AS::matrix_element(left_up, cross, right_down), 1.0);
+  EXPECT_EQ(AS::matrix_element(left_down, cross, right_up), 0.0);
+  EXPECT_EQ(AS::matrix_element(left_down, fermionic("spinfliphop[f[0], d]"), right_up), 1.0);
+  EXPECT_EQ(AS::matrix_element(left_down | right_up, fermionic("holehop[f[0], d, UP]"), 0), -1.0);
+
+  const auto current = fermionic("currentphi[f[0], d, UP, Pi/2]");
+  EXPECT_NEAR(std::abs(AS::matrix_element(left_up, current, right_up) - 1.0), 0.0, 1e-14);
+  const auto identity = fermionic("(currentphi[f[0],d,UP,phi] + D[hopphi[f[0],d,UP,phi],phi]) /. phi -> Pi/3");
+  EXPECT_NEAR(std::abs(AS::matrix_element(left_up, identity, right_up)), 0.0, 1e-14);
+
+  const auto periodic = std::get<WL::Operator>(evaluate(R"(
+    site[n_Integer] := {f[0], d[]}[[n+1]];
+    H = clusterhop[1, site, site, 1, {2}, "Twist" -> Pi/2];
+  )").hamiltonian);
+  EXPECT_NEAR(std::abs(AS::matrix_element(left_up, periodic, right_up) - WL::Complex(1, -1)), 0.0, 1e-14);
+  const auto matrix = fermionic("matrixhop[MatrixExp[I theta PauliZ], f[0], d] /. theta -> Pi/2");
+  EXPECT_NEAR(std::abs(AS::matrix_element(left_up, matrix, right_up) - WL::Complex(0, 1)), 0.0, 1e-14);
+  EXPECT_NEAR(std::abs(AS::matrix_element(left_down, matrix, right_down) - WL::Complex(0, -1)), 0.0, 1e-14);
+}
+
+TEST_F(SnegPrimitives, PhononBasisAndTruncatedDisplacementExpansion) {
+  const auto model = evaluate(R"(
+    MAKEPHONON = 2;
+    states = phononbasis[{2,1}];
+    MyAssert[Length[states] === 6];
+    second = states[[2]];
+    displ = phononx[1,{2,1}];
+    count = 0;
+    power[op_, n_Integer] := power[op,n] = (count += 1; op^n);
+    power[displ, 2];
+    MyAssert[power[displ, 2] === displ^2 && count === 1];
+    H = nc[second, conj[second]] + (Normal[Series[Exp[x/2], {x,0,2}]] /. x -> displ);
+  )");
+  const auto &tensor = std::get<WL::TensorOperator>(model.hamiltonian);
+  const auto element = [&](const int i, const int j, const int k) {
+    WL::Complex result{};
+    for (const auto &term : tensor) {
+      const auto first = term.local[0].size() == 0 ? WL::Complex(i == j) : term.local[0](i,j);
+      const auto second = term.local[1].size() == 0 ? WL::Complex(1) : term.local[1](k,k);
+      result += first * second * AS::matrix_element(0, term.fermions, 0);
+    }
+    return result;
+  };
+  EXPECT_EQ(element(0, 0, 0), 1.125);
+  EXPECT_EQ(element(0, 0, 1), 2.125);
+  EXPECT_EQ(element(1, 0, 0), 0.5);
+  EXPECT_NEAR(std::abs(element(2, 0, 0) - std::sqrt(2.0)/8.0), 0.0, 1e-14);
+}
+
 TEST_F(SnegPrimitives, NormalOrderingSubtractsTheEmptyVacuumExpectation) {
   const auto model = evaluate(R"(
     Q = nc[f[AN,0,UP], f[CR,0,UP]];

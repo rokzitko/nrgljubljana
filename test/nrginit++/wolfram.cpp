@@ -306,7 +306,53 @@ TEST(NrginitWolfram, EvaluatesPureFunctionsWithScopedNumberedSlots) {
   EXPECT_EQ(exact("(# + (2 #&)[3]&)[4]"), 10);
   EXPECT_EQ(exact("f = (f = 0; #)&; f[5]"), 5);
   EXPECT_THROW(exact("((#2&)[1]&)[7, 13]"), std::runtime_error);
-  EXPECT_THROW(WL::parse("test.m", "##&"), std::runtime_error);
+  EXPECT_EQ(exact("(Plus[##2]&)[1, 2, 3]"), 5);
+}
+
+TEST(NrginitWolfram, MatrixListAndSequenceOperations) {
+  WL::Evaluator evaluator;
+  const auto calculate = [&](const std::string &text) { return evaluator.evaluate(WL::parse("test.m", text)); };
+  EXPECT_TRUE(std::get<bool>(calculate("1/2 {{2, 0},{0, 4}} . {3, 5} === {3, 10}")));
+  EXPECT_TRUE(std::get<bool>(calculate("{2, 3} . {{1, 2},{3, 4}} === {11, 16}")));
+  EXPECT_TRUE(std::get<bool>(calculate("Transpose[{{1, 2, 3},{4, 5, 6}}] === {{1,4},{2,5},{3,6}}")));
+  EXPECT_TRUE(std::get<bool>(calculate("Plus @@@ {{1,2},{3,4}} === {3,7} && ((2 #&) /@ {1,2}) === {2,4}")));
+  EXPECT_TRUE(std::get<bool>(calculate("f[head_[args___], last_] := {args, last}; f[{1,2},3] === {1,2,3}")));
+  EXPECT_TRUE(std::get<bool>(calculate("f[items__Integer] := Plus[items]; f[2,3,5] === 10")));
+  EXPECT_TRUE(std::get<bool>(calculate("Cases[{{1,1}, {2,3}, {4,4}}, {i_,i_} :> i] === {1,4}")));
+  EXPECT_TRUE(WL::parse("test.m", "x . y ** z").parts[2].is_call("nc", 2));
+  EXPECT_TRUE(WL::parse("test.m", R"(x \[CenterDot] y . z)").parts[2].is_call("Dot", 2));
+  EXPECT_THROW(calculate("{{1},{2,3}} . {2}"), std::runtime_error);
+  EXPECT_THROW(calculate("f[1, 2.5]"), std::runtime_error);
+}
+
+TEST(NrginitWolfram, WithCasesAndFiniteSeries) {
+  WL::Evaluator evaluator;
+  const auto calculate = [&](const std::string &text) { return evaluator.evaluate(WL::parse("test.m", text)); };
+  EXPECT_TRUE(std::get<bool>(calculate(R"(
+    offset = 8;
+    With[{offset = 2}, foo[n_Integer] := n + offset];
+    SetAttributes[foo, Listable];
+    (foo[{1,2,3}] === {3,4,5}) && (offset === 8)
+  )")));
+  EXPECT_TRUE(std::get<bool>(calculate("ClearAll[foo]; foo[v_] := v; foo[1] === 1")));
+  EXPECT_TRUE(std::get<bool>(calculate("Cases[{{1}, 3, {2,4}}, {items__Integer} :> Plus[items]] === {1,6}")));
+  EXPECT_TRUE(std::get<bool>(calculate(R"(
+    count = 0;
+    cases = Cases[{{1}, {4}, 2}, {i_} -> (count += 1; i + count)];
+    cases === {2,5} && count === 1
+  )")));
+  EXPECT_TRUE(std::get<bool>(calculate("Table[m, {m, 1/2, -1/2, -1}] === {1/2, -1/2} && \"A\" != \"B\" && 1 =!= 1.0")));
+  EXPECT_NEAR(WL::real(calculate("Normal[Series[Exp[x], {x,0,3}]] /. x -> 1/2"), {}), 79.0/48.0, 1e-14);
+  EXPECT_EQ(std::get<WL::Exact>(calculate("Normal[Series[(x-1)^2, {x,1,1}]] /. x -> 5")), 0);
+  EXPECT_THROW(calculate("Table[i, {i,1,2,0}]"), std::runtime_error);
+}
+
+TEST(NrginitWolfram, RepeatsReplacementsUntilStable) {
+  WL::Evaluator evaluator;
+  const auto calculate = [&](const std::string &text) { return evaluator.evaluate(WL::parse("test.m", text)); };
+  EXPECT_TRUE(std::get<bool>(calculate("((x + 1) //. {x -> y, y -> 2}) === 3")));
+  EXPECT_TRUE(std::get<bool>(calculate("({x, 2} /. x -> y) === {y, 2}")));
+  EXPECT_THROW(calculate("x //. {x -> y, y -> x}"), std::runtime_error);
 }
 
 TEST(NrginitWolfram, ChecksStrictEqualityAndShortCircuitsAssertions) {
