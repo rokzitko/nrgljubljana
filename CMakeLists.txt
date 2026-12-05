@@ -327,12 +327,22 @@ else()
 
   # fmt
   # Check if fmt is already a target; important when using as an outside library in nrgljubljana_interface
+  # CPM's shorthand marks headers SYSTEM. Use regular includes for bundled
+  # fmt and range-v3, as in the hook SDK, so a system copy cannot shadow them.
   if (NOT TARGET fmt::fmt)
-    CPMAddPackage("gh:fmtlib/fmt#12.2.0")
+    CPMAddPackage(
+      GITHUB_REPOSITORY fmtlib/fmt
+      GIT_TAG 12.2.0
+      EXCLUDE_FROM_ALL YES
+    )
   endif()
 
   # range-v3
-  CPMAddPackage("gh:ericniebler/range-v3#0.12.0")
+  CPMAddPackage(
+    GITHUB_REPOSITORY ericniebler/range-v3
+    GIT_TAG 0.12.0
+    EXCLUDE_FROM_ALL YES
+  )
 endif()
 
 # MPFR
