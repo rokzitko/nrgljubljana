@@ -73,8 +73,10 @@ SeedChain supplied_chain(const Params &params, const unsigned nmax, const std::s
     throw std::invalid_argument(filename + ": z, Lambda and bandrescale must match param");
   if (!chain.coupling.size()) throw std::invalid_argument(filename + ": the seed requires the coupling block V 0");
   if (!chain.onsite.at(0).size()) throw std::invalid_argument(filename + ": the seed requires the onsite block E 0");
-  if (chain.pairing.at(0).size() && chain.pairing.at(0).cwiseAbs().maxCoeff() != 0.0)
-    throw std::invalid_argument(filename + ": the seed does not take the pairing block D 0");
+  const bool paired = find_symmetry_traits(symtype)->pairing;
+  const auto pairing = chain.pairing.at(0).size() ? chain.pairing[0] : MatrixChain::Matrix::Zero(chain.onsite[0].rows(), chain.onsite[0].cols()).eval();
+  if (!paired && pairing.cwiseAbs().maxCoeff() != 0.0)
+    throw std::invalid_argument(filename + ": the pairing block D 0 requires a symtype with pairing");
 
   // Off-diagonal entries are refused rather than dropped: a small one may be physical. The scale is local, as in the
   // solver's validation: all of V 0, or E 0 with the first bond.
@@ -88,9 +90,16 @@ SeedChain supplied_chain(const Params &params, const unsigned nmax, const std::s
                                                   filename, kind, i + 1, j + 1, std::abs(block(i, j)), scale));
   };
   const auto coupling_scale = magnitude(chain.coupling);
-  const auto onsite_scale = std::max(magnitude(chain.onsite[0]), magnitude(chain.hopping.at(0)));
+  const auto onsite_scale = std::max({magnitude(chain.onsite[0]), magnitude(pairing), magnitude(chain.hopping.at(0))});
   require_diagonal(chain.coupling, 'V', coupling_scale);
   require_diagonal(chain.onsite[0], 'E', onsite_scale);
+  // Pairing within a channel only: D(up, down) and D(down, up) of the same channel.
+  for (::Eigen::Index i = 0; i < pairing.rows(); ++i)
+    for (::Eigen::Index j = 0; j < pairing.cols(); ++j)
+      if (!(spins == 2 && i / 2 == j / 2 && i != j) && std::abs(pairing(i, j)) > 1e-12 * onsite_scale)
+        throw std::invalid_argument(fmt::format("{}: D 0 entry ({},{}) pairs other modes than the two spins of one channel "
+                                                "({:.6g}, scale {:.6g})",
+                                                filename, i + 1, j + 1, std::abs(pairing(i, j)), onsite_scale));
 
   const std::size_t blocks = params.polarized ? 2 : 1;
   SeedChain result{nmax, {}, {}};
@@ -108,6 +117,12 @@ SeedChain supplied_chain(const Params &params, const unsigned nmax, const std::s
     }
     if (!complex_data && coupling.imag() != 0.0)
       throw std::invalid_argument(filename + ": a complex coupling V 0 requires options=COMPLEX");
+    if (paired) {
+      const auto channel = static_cast<::Eigen::Index>(index % channels);
+      const auto gap = pairing(2 * channel, 2 * channel + 1);
+      if (!complex_data && gap.imag() != 0.0) throw std::invalid_argument(filename + ": a complex pairing D 0 requires options=COMPLEX");
+      result.pairing.push_back(gap);
+    }
     result.coefficients.push_back(SeedWilsonChannel{std::norm(coupling), {}, std::vector<AbelianShell::cmpl>{onsite}});
     result.coupling.push_back(coupling / std::sqrt(std::numbers::pi_v<double>));
   }

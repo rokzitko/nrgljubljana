@@ -77,6 +77,8 @@ struct SeedChain {
   bool omit_coefficients = false;
   // The impurity coupling of each block, V/sqrt(pi), when the chain is read from chain_file.
   std::vector<AbelianShell::cmpl> coupling{};
+  // The onsite pairing D 0 (up, down) of the channel of each block, when the chain is read from chain_file.
+  std::vector<AbelianShell::cmpl> pairing{};
 };
 
 struct PairingTables {

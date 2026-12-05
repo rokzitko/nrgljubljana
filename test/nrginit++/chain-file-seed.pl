@@ -1,7 +1,8 @@
 #!/usr/bin/env perl
-# A seed from chain_file (V 0 and E 0 of the chain, tri=none) against the seed with the same coefficients from manual
-# tables (band=manual, tri=manual): the seeds agree up to the tables, and nrg gives the same thermodynamics with the
-# chain read from chain_file as with the tables. Then the settings and chains the seed from chain_file refuses.
+# A seed from chain_file (V 0, E 0 and D 0 of the chain, tri=none) against the seed with the same coefficients from
+# manual tables (band=manual, tri=manual or manual_nambu_new): the seeds agree up to the tables, and nrg gives the same
+# thermodynamics with the chain read from chain_file as with the tables. Then the settings and chains the seed from
+# chain_file refuses.
 use strict;
 use warnings;
 use File::Spec;
@@ -56,6 +57,28 @@ sub chain_file {
     $row->('V', 0, sub { $_[0]{V} }) unless $override{without_coupling};
     $row->('E', $_, sub { $_[0]{E}[$_] }) for 0 .. $nmax;
     $row->('T', $_, sub { $_[0]{T}[$_] }) for 0 .. $nmax - 1;
+    return $text;
+}
+
+# chain.dat in version 2 for one spinful channel with pairing: E, T and V the same for both spins, the onsite pairing
+# D(up, down) = delta and the anomalous hopping A(up, down) = kappa, both antisymmetric in the spins.
+sub paired_chain_file {
+    my ($b, $pairing, $band) = @_;
+    my $text = "# mixchain Wilson chain\n# version=2 channels=2 Nmax=$nmax z=1 Lambda=$lambda bandrescale=$band complex=0\n";
+    my $rows = sub {
+        my ($kind, $site, $diagonal, $antisymmetric) = @_;
+        $text .= sprintf "%s %d 1 1 %.17g\n%s %d 1 2 %.17g\n%s %d 2 1 %.17g\n%s %d 2 2 %.17g\n",
+            $kind, $site, $diagonal, $kind, $site, $antisymmetric, $kind, $site, -$antisymmetric, $kind, $site, $diagonal;
+    };
+    $rows->('V', 0, $b->{V}, 0);
+    for my $n (0 .. $nmax) {
+        $rows->('E', $n, $b->{E}[$n], 0);
+        $rows->('D', $n, 0, $pairing->{delta}[$n]);
+    }
+    for my $n (0 .. $nmax - 1) {
+        $rows->('T', $n, $b->{T}[$n], 0);
+        $rows->('A', $n, 0, $pairing->{kappa}[$n]);
+    }
     return $text;
 }
 
@@ -134,13 +157,20 @@ sub pair {
         write_file('param', common_param("$settings\nGamma=$case{gamma}\ntri=old"));
         is(run_in($reference, $initializer), 0, "$name: reference seed") or diag(read_file("$reference/log"));
         $modes = [flat_band_block(read_file("$reference/data"), $case{gamma})];
+    } elsif (my $pairing = $case{pairing}) {
+        manual_tables($modes, $band);
+        write_file('scdelta.dat', join('', map { sprintf "%.17g\n", $_ / $band } @{$pairing->{delta}}));
+        write_file('sckappa.dat', join('', map { sprintf "%.17g\n", $_ / $band } @{$pairing->{kappa}}, 0));
+        write_file('param', common_param("$settings\nband=manual\ntri=manual_nambu_new\nGamma=-1"));
+        is(run_in($reference, $initializer), 0, "$name: reference seed") or diag(read_file("$reference/log"));
     } else {
         manual_tables($modes, $band);
         write_file('param', common_param("$settings\nband=manual\ntri=manual\nGamma=-1"));
         is(run_in($reference, $initializer), 0, "$name: reference seed") or diag(read_file("$reference/log"));
     }
     chdir $chain or die "$chain: $!";
-    write_file('chain.dat', chain_file($modes, bandrescale => $band));
+    write_file('chain.dat', $case{pairing} ? paired_chain_file($modes->[0], $case{pairing}, $band)
+                                           : chain_file($modes, bandrescale => $band));
     write_file('param', common_param("$settings\ntri=none\nchain_file=chain.dat"));
     is(run_in($chain, $initializer), 0, "$name: seed from chain_file") or diag(read_file("$chain/log"));
 
@@ -163,6 +193,10 @@ pair('QS with bandrescale', settings => "symtype=QS\n$siam", modes => [$up], ban
 pair('QSZ polarized', settings => "symtype=QSZ\npolarized=true\n$siam", modes => [$up, $down]);
 # Isospin symmetry requires the flat band.
 pair('ISO', settings => "symtype=ISO\nmodel=SIAM\nU=0.5", reference => 'flat', gamma => 0.05);
+my $pairing = {delta => [map { 0.03 * (1 + 0.2 * cos($_)) * $lambda**(-$_ / 2) } 0 .. $nmax],
+               kappa => [map { 0.01 * sin($_ + 1) * $lambda**(-$_ / 2) } 0 .. $nmax - 1]};
+pair('SPSU2', settings => "symtype=SPSU2\n$siam", modes => [$up], pairing => $pairing);
+pair('SPSU2 with bandrescale', settings => "symtype=SPSU2\n$siam", modes => [$up], pairing => $pairing, bandrescale => 2);
 pair('CLEAN', settings => "symtype=QS\nmodel=CLEAN", modes => [$up]);
 pair('two-channel QS', settings => "symtype=QS\nmodel=model.m\nU=0.5\ndelta=0.1", model => $two_channel, modes => [$up, $second]);
 
@@ -176,7 +210,8 @@ my @refused = (
     ['a band setting', "$qs\nband=flat", chain_file([$up]), qr/chain_file requires no band or Gamma/],
     ['a Gamma setting', "$qs\nGamma=0.1", chain_file([$up]), qr/chain_file requires no band or Gamma/],
     ['Ninit other than zero', "$qs\nNinit=1", chain_file([$up]), qr/chain_file requires Ninit=0/],
-    ['a pairing symtype', "symtype=SPSU2\nmodel=SIAM\ntri=none\nchain_file=chain.dat", chain_file([$up]), qr/a symtype without pairing/],
+    ['a bcsgap setting', "symtype=SPSU2\nmodel=SIAM\ntri=none\nchain_file=chain.dat\nbcsgap=0.1",
+     paired_chain_file($up, $pairing, 1), qr/chain_file requires no bcsgap/],
     ['a z that does not match', "$qs\nz=0.5", chain_file([$up]), qr/z, Lambda and bandrescale must match param/],
     ['a chain without V 0', $qs, chain_file([$up], without_coupling => 1), qr/requires the coupling block V 0/],
     ['an off-diagonal V 0', "$qsz\npolarized=true", chain_file([$up, $down], offdiagonal => {'V 0 1 2' => 1e-9}),

@@ -1435,6 +1435,13 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
     if (pairing.delta.size() == count) return;
     const auto nmax = chain_for ? chain_for(layout.channels).nmax : layout.ninit;
     pairing = {};
+    if (supplied_chain) {
+      for (const auto gap : chain_for(layout.channels).pairing) {
+        pairing.delta.push_back({gap});
+        pairing.kappa.push_back({WL::Complex{}});
+      }
+      return;
+    }
     if (params.tri.value() == "manual_nambu_new") {
       for (const auto channel : range1(count)) {
         const auto suffix = count == 1 ? std::string(".dat") : std::to_string(channel) + ".dat";
