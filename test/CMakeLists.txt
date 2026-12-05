@@ -46,6 +46,14 @@ endif()
 
 add_subdirectory(unit)
 
+# Native C++ SDK acceptance: build from the installed headers and run the
+# standalone examples plus real/complex, replay and MPI lifecycle checks.
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(NAME installed_hooks COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/hooks/contract.py
+  ${PROJECT_BINARY_DIR} ${PROJECT_SOURCE_DIR} ${CMAKE_INSTALL_BINDIR} ${CMAKE_INSTALL_LIBDIR} ${CMAKE_INSTALL_DATADIR} $<CONFIG>
+  ${MPIEXEC_EXECUTABLE} ${MPIEXEC_PREFLAGS} ${MPIEXEC_NUMPROC_FLAG} 2)
+set_tests_properties(installed_hooks PROPERTIES TIMEOUT 600 PROCESSORS 2 ENVIRONMENT "${TEST_BUILD_ENV}")
+
 add_subdirectory(c++)
 add_subdirectory(nrginit++)
 add_subdirectory(c++sym_basic)

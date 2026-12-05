@@ -105,6 +105,7 @@ private:
   BackiterStore store_all;
   std::unique_ptr<ZDerivative<S>> z_derivative;
   MemTime mt; // memory and timing statistics
+  const Hooks<S> *hooks;
 
   void preflight_resume_checkpoints() {
     if (!P.laststored) return;
@@ -163,6 +164,17 @@ private:
 
     // Per-phase setup.
     auto oprecalc = Oprecalc<S>(runtype, operators, Sym, mt, P);
+    if (hooks) {
+      for (const auto &[family, name] : hooks->requested) {
+        const auto *ops = family == "s" ? &operators.ops : family == "p" ? &operators.opsp : family == "g" ? &operators.opsg :
+                          family == "d" ? &operators.opd : family == "t" ? &operators.opt : family == "q" ? &operators.opq :
+                          family == "ot" ? &operators.opot : nullptr;
+        if (!ops || !ops->contains(name))
+          throw std::invalid_argument("NRG hook requests missing seed operator: " + family + " " + name);
+        oprecalc.ops.insert({family, name});
+        if (family == "d") operators.doublet_masks.erase(name); // the probe may inspect nominally zero blocks too
+      }
+    }
     auto output = Output<S>(runtype, operators, stats, P);
     if (P.h5raw && P.h5all) {
       diag.h5save(*output.h5raw, std::to_string(P.first_iteration()) + "/eigen/");
@@ -176,7 +188,7 @@ private:
 
     // Main iteration loop.
     diag = nrg_loop(step, operators, coef, stats, std::move(diag), output, store, store_all, oprecalc, *Sym, eng.get(), mt, P,
-                    z_derivative.get());
+                    z_derivative.get(), hooks);
 
     // Per-phase finalization.
     color_print(P.pretty_out, fmt::emphasis::bold | fg(fmt::color::red), FMT_STRING("\nTotal energy: {:.18}\n"), stats.total_energy);
@@ -199,9 +211,9 @@ private:
   }
 
 public:
-  NRG_calculation(std::unique_ptr<Workdir> workdir, std::shared_ptr<DiagEngine<S>> _eng, const bool embedded) :
+  NRG_calculation(std::unique_ptr<Workdir> workdir, std::shared_ptr<DiagEngine<S>> _eng, const bool embedded, const Hooks<S> *hooks_ = nullptr) :
     P("param", "param", std::move(workdir), embedded), eng(_eng), input(P, "data"), Sym(input.Sym),
-    stats(P, Sym->get_td_fields(), input.GS_energy), store(P.first_iteration(), P.Nlen), store_all(P.first_iteration(), P.Nlen)
+    stats(P, Sym->get_td_fields(), input.GS_energy), store(P.first_iteration(), P.Nlen), store_all(P.first_iteration(), P.Nlen), hooks(hooks_)
   {
     if (P.adaptive_broadening) z_derivative = std::make_unique<ZDerivative<S>>(P, input);
     P.initialize_checkpointing();
@@ -223,6 +235,7 @@ public:
       run_dm_phase(operators_seed, coef_seed, diag_seed);
     }
 
+    if (hooks && hooks->finish) hooks->finish();
     if (P.done) {
       std::ofstream D("DONE"); // Indicate successful completion by creating a flag file
       if (!D) throw std::runtime_error("Can't create DONE");

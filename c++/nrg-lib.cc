@@ -14,6 +14,7 @@
 #include <gmp.h>
 
 #include "nrg-general.hpp"
+#include "hook-library.hpp"
 
 namespace NRG {
 
@@ -43,15 +44,33 @@ void clear_done_marker() {
 }
 
 template <scalar S>
-void run_nrg_master_impl(boost::mpi::environment &mpienv, boost::mpi::communicator &mpiw, std::unique_ptr<Workdir> workdir) {
+void run_nrg_master_impl(boost::mpi::environment &mpienv, boost::mpi::communicator &mpiw, std::unique_ptr<Workdir> workdir, const std::string &hook) {
   std::shared_ptr<DiagEngine<S>> eng = std::make_shared<DiagMPI<S>>(mpienv, mpiw);
   clear_done_marker();
   const bool embedded = false;
-  NRG_calculation<S> calc(std::move(workdir), eng, embedded);
+  if (hook.empty()) {
+    NRG_calculation<S> calc(std::move(workdir), eng, embedded);
+    return;
+  }
+  HookLibrary library(hook);
+  try {
+    Hooks<S> callbacks;
+    library.configure(callbacks);
+    NRG_calculation<S> calc(std::move(workdir), eng, embedded, &callbacks);
+  } catch (const std::exception &error) {
+    // Destroy even plugin-defined exception objects before unloading their code.
+    throw std::runtime_error("NRG with hook " + hook + ": " + error.what());
+  } catch (...) {
+    throw std::runtime_error("NRG with hook " + hook + ": unknown exception");
+  }
 }
 
 // Called from the NRG stand-alone executable (MPI version)
 void run_nrg_master(boost::mpi::environment &mpienv, boost::mpi::communicator &mpiw, std::unique_ptr<Workdir> workdir) {
+  run_nrg_master(mpienv, mpiw, std::move(workdir), "");
+}
+
+void run_nrg_master(boost::mpi::environment &mpienv, boost::mpi::communicator &mpiw, std::unique_ptr<Workdir> workdir, const std::string &hook) {
   int arithmetic = -1;
   try {
     arithmetic = calculation_uses_complex() ? 1 : 0;
@@ -61,9 +80,9 @@ void run_nrg_master(boost::mpi::environment &mpienv, boost::mpi::communicator &m
   }
   boost::mpi::broadcast(mpiw, arithmetic, 0);
   if (arithmetic == 1)
-    run_nrg_master_impl<std::complex<double>>(mpienv, mpiw, std::move(workdir));
+    run_nrg_master_impl<std::complex<double>>(mpienv, mpiw, std::move(workdir), hook);
   else
-    run_nrg_master_impl<double>(mpienv, mpiw, std::move(workdir));
+    run_nrg_master_impl<double>(mpienv, mpiw, std::move(workdir), hook);
 }
 
 template <scalar S>

@@ -34,6 +34,11 @@ Use the program's exit status as the primary success signal. With `done=true`,
 `nrg` removes a previous `DONE` marker at startup and creates an empty one only
 after the requested phases return.
 
+With `nrg --hook FILE`, the probe chooses its own output files and must finish
+successfully before `DONE` is written. The installed examples and their table
+formats are documented in `share/ljubljana/hooks/README.md`; their run scripts
+use a fresh directory to keep results from different probes separate.
+
 ## Artifact Summary
 
 | Artifact | Created when | Current role |

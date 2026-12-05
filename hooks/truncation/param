@@ -1,0 +1,15 @@
+[param]
+symtype=QS
+model=SIAM
+U=1
+Gamma=0.1
+delta=0.1
+band=flat
+discretization=Z
+Lambda=2
+z=1
+Nmax=8
+keep=40
+fixeps=1e-8
+safeguard=0.05
+safeguardmax=8

@@ -37,6 +37,7 @@ void run_nrg_master(const std::string &workdir);
 void run_nrg_master(const std::string &workdir, WorkdirMode mode);
 
 void run_nrg_master(boost::mpi::environment &mpienv, boost::mpi::communicator &mpiw, std::unique_ptr<Workdir> workdir);
+void run_nrg_master(boost::mpi::environment &mpienv, boost::mpi::communicator &mpiw, std::unique_ptr<Workdir> workdir, const std::string &hook);
 void run_nrg_slave(boost::mpi::environment &mpienv, boost::mpi::communicator &mpiw);
 
 } // namespace

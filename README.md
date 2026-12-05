@@ -94,6 +94,8 @@ nrginit++ && nrg
 
 To adapt the Hamiltonian, start with the
 [local model example](docs/docs/nrginit-workflow.md#models-and-local-operators).
+To extract additional observables from a running solver, see the
+[compiled C++ hook manual and SIAM examples](hooks/README.md).
 
 ### SIAM tutorial
 

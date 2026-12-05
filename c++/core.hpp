@@ -242,7 +242,8 @@ DiagInfo<S> required_states_for_truncation(const Step &step, const Operators<S> 
 template<scalar S>
 auto do_diag(const Step &step, Operators<S> &operators, const Coef<S> &coef, Stats<S> &stats, const DiagInfo<S> &diagprev,
              Output<S> &output, const TaskList &tasklist, const SubspaceStructure &substruct, Oprecalc<S> &oprecalc,
-             const Symmetry<S> &Sym, DiagEngine<S> *eng, MemTime &mt, const Params &P, std::optional<DiagInfo<S>> &all_values) {
+             const Symmetry<S> &Sym, DiagEngine<S> *eng, MemTime &mt, const Params &P, std::optional<DiagInfo<S>> &all_values,
+             TruncationDecision *decision = nullptr) {
   step.infostring();
   if (!coef.matrix_chain) Sym.show_coefficients(step, coef);
   auto DP = diag_params_for_step(step, P);
@@ -258,7 +259,7 @@ auto do_diag(const Step &step, Operators<S> &operators, const Coef<S> &coef, Sta
   fix_diag_splittings(diag, P);
   if (P.floquet)
     prepare_floquet_for_truncation(step, operators, stats, diag, substruct, oprecalc, P);
-  truncate_prepare(step, diag, Sym.multfnc(), P);
+  truncate_prepare(step, diag, Sym.multfnc(), P, decision);
   return diag;
 }
 
@@ -326,8 +327,10 @@ void archive_iteration_state(const Step &step, const DiagInfo<S> &diag, const Su
 template<scalar S>
 void recalculate_and_measure(const Step &step, Operators<S> &operators, Stats<S> &stats, DiagInfo<S> &diag,
                              Oprecalc<S> &oprecalc, Output<S> &output, const SubspaceStructure &substruct,
-                             const BackiterStore &store_all, const Symmetry<S> &Sym, MemTime &mt, const Params &P) {
+                             const BackiterStore &store_all, const Symmetry<S> &Sym, MemTime &mt, const Params &P, const Hooks<S> *hooks = nullptr) {
   oprecalc.recalculate_operators(operators, step, diag, substruct, P);
+  if (hooks && hooks->operators_recalculated)
+    hooks->operators_recalculated({{step, P, Sym, stats, diag, substruct}, operators, P.do_recalc_kept(step.get_runtype())});
   calculate_spectral_and_expv(step, stats, output, oprecalc, diag, operators, store_all, mt, Sym, P);
 }
 
@@ -339,16 +342,19 @@ void recalculate_and_measure(const Step &step, Operators<S> &operators, Stats<S>
 template<scalar S>
 void after_diag(const Step &step, Operators<S> &operators, Stats<S> &stats, DiagInfo<S> &diag, Output<S> &output,
                 const SubspaceStructure &substruct, ThermoStore<S> &store, BackiterStore &store_all, Oprecalc<S> &oprecalc, const Symmetry<S> &Sym,
-                MemTime &mt, Params &P, const DiagInfo<S> *all_values = nullptr) {
+                MemTime &mt, Params &P, const DiagInfo<S> *all_values = nullptr, const Hooks<S> *hooks = nullptr,
+                const TruncationDecision *decision = nullptr) {
   nrglog('@', "after_diag()");
   if (step.nrg()) {
     if (!diag.loaded_from_checkpoint())
       split_in_blocks(diag, substruct, true); // true = discard
     finalize_nrg_iteration_metadata(step, stats, diag, P);
+    if (hooks && hooks->spectrum_ready)
+      hooks->spectrum_ready({{step, P, Sym, stats, diag, substruct}, all_values, diag.loaded_from_checkpoint() ? nullptr : decision});
     persist_nrg_iteration_outputs(step, stats, diag, output, substruct, Sym, P, all_values);
   }
   if (P.do_recalc_all(step.get_runtype())) { // Either ...
-    recalculate_and_measure(step, operators, stats, diag, oprecalc, output, substruct, store_all, Sym, mt, P);
+    recalculate_and_measure(step, operators, stats, diag, oprecalc, output, substruct, store_all, Sym, mt, P, hooks);
   }
   nrglog('@', "truncate_perform()");
   diag.truncate_perform();                               // Actual truncation occurs at this point
@@ -359,7 +365,7 @@ void after_diag(const Step &step, Operators<S> &operators, Stats<S> &stats, Diag
     if (P.dump_f) operators.opch.dump();
   }
   if (P.do_recalc_kept(step.get_runtype())) { // ... or ...
-    recalculate_and_measure(step, operators, stats, diag, oprecalc, output, substruct, store_all, Sym, mt, P);
+    recalculate_and_measure(step, operators, stats, diag, oprecalc, output, substruct, store_all, Sym, mt, P, hooks);
   }
   if (step.nrg() && P.checksumrules) operator_sumrules(operators, Sym);
   if (P.h5raw && (P.h5all || (P.h5last && step.last())) && P.h5ops)
@@ -370,15 +376,16 @@ void after_diag(const Step &step, Operators<S> &operators, Stats<S> &stats, Diag
 template<scalar S>
 auto iterate(const Step &step, Operators<S> &operators, const Coef<S> &coef, Stats<S> &stats, const DiagInfo<S> &diagprev,
              Output<S> &output, ThermoStore<S> &store, BackiterStore &store_all, Oprecalc<S> &oprecalc, const Symmetry<S> &Sym,
-             DiagEngine<S> *eng, MemTime &mt, Params &P, ZDerivative<S> *z_derivative = nullptr) {
+             DiagEngine<S> *eng, MemTime &mt, Params &P, ZDerivative<S> *z_derivative = nullptr, const Hooks<S> *hooks = nullptr) {
   SubspaceStructure substruct{diagprev, Sym};
   TaskList tasklist{substruct, !P.silent}; // verbose = !P.silent
   if (P.h5raw && (P.h5all || (P.h5last && step.last())) && P.h5struct)
     substruct.h5save(*output.h5raw, std::to_string(step.ndx()+1) + "/structure");
   std::optional<DiagInfo<S>> all_values; // all eigenvalues, with partial diagonalisation
-  auto diag = do_diag(step, operators, coef, stats, diagprev, output, tasklist, substruct, oprecalc, Sym, eng, mt, P, all_values);
+  TruncationDecision decision;
+  auto diag = do_diag(step, operators, coef, stats, diagprev, output, tasklist, substruct, oprecalc, Sym, eng, mt, P, all_values, hooks ? &decision : nullptr);
   if (z_derivative && step.nrg()) z_derivative->propagate(step, operators.opch, substruct, Sym, diag);
-  after_diag(step, operators, stats, diag, output, substruct, store, store_all, oprecalc, Sym, mt, P, all_values ? &*all_values : nullptr);
+  after_diag(step, operators, stats, diag, output, substruct, store, store_all, oprecalc, Sym, mt, P, all_values ? &*all_values : nullptr, hooks, &decision);
   operators.trim_matrices(diag);
   diag.clear_eigenvectors();
   mt.brief_report();
@@ -401,10 +408,10 @@ void docalc0(Step &step, const Operators<S> &operators, const DiagInfo<S> &diag0
 template<scalar S>
 auto nrg_loop(Step &step, Operators<S> &operators, const Coef<S> &coef, Stats<S> &stats, DiagInfo<S> diag,
               Output<S> &output, ThermoStore<S> &store, BackiterStore &store_all, Oprecalc<S> &oprecalc, const Symmetry<S> &Sym,
-              DiagEngine<S> *eng, MemTime &mt, Params &P, ZDerivative<S> *z_derivative = nullptr) {
+              DiagEngine<S> *eng, MemTime &mt, Params &P, ZDerivative<S> *z_derivative = nullptr, const Hooks<S> *hooks = nullptr) {
   for (step.init(); !step.end(); step.next()) {
     if (z_derivative && step.dmnrg()) step.set_energy_slopes(&z_derivative->slopes(step.ndx()));
-    diag = iterate(step, operators, coef, stats, diag, output, store, store_all, oprecalc, Sym, eng, mt, P, z_derivative);
+    diag = iterate(step, operators, coef, stats, diag, output, store, store_all, oprecalc, Sym, eng, mt, P, z_derivative, hooks);
   }
   if (step.nrg() && !P.silent) Sym.report_coefficients();
   step.set(step.lastndx());

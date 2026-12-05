@@ -15,6 +15,7 @@
 #include "params.hpp"
 #include "symmetry.hpp"
 #include "debug.hpp" // nrgdump
+#include "hook-context.hpp"
 
 #include <fmt/format.h>
 
@@ -33,7 +34,7 @@ inline auto keepall(const Step &step, const Params &P) {
 }
 
 // Determine the number of states to be retained. Returns Emax - the highest energy (cost) to still be retained.
-template <scalar S> auto highest_retained(const Step &step, const DiagInfo<S> &diag, const Params &P) {
+template <scalar S> auto highest_retained(const Step &step, const DiagInfo<S> &diag, const Params &P, TruncationDecision *decision = nullptr) {
   std::vector<eigen_traits<S>> all;
   all.reserve(ranges::accumulate(diag, size_t{0}, {}, [](const auto &d) { return d.second.values.all_crit().size(); }));
   for (const auto &[I, eig] : diag)
@@ -44,6 +45,7 @@ template <scalar S> auto highest_retained(const Step &step, const DiagInfo<S> &d
   if (!P.floquet)
     my_assert(*min_it == 0.0); // check for the subtraction of Egs
 
+  if (decision) *decision = {totalnumber, 0};
   if (keepall(step, P))
       return *max_it;
 
@@ -53,6 +55,7 @@ template <scalar S> auto highest_retained(const Step &step, const DiagInfo<S> &d
       std::clamp<size_t>(1 + ranges::count_if(all, [keepenergy = P.keepenergy * step.unscale()](double e) { return e <= keepenergy; }), P.keepmin, P.keep);
   if (nrkeep >= totalnumber)
     return *max_it;
+  if (decision) decision->target = nrkeep;
 
   const auto sorted_prefix = std::min(totalnumber, std::max<size_t>(1, nrkeep) + (P.safeguard > 0.0 ? P.safeguardmax : 0));
   std::nth_element(all.begin(), all.begin() + sorted_prefix - 1, all.end());
@@ -65,6 +68,7 @@ template <scalar S> auto highest_retained(const Step &step, const DiagInfo<S> &d
       cnt_extra++;
     }
     if (cnt_extra) std::cout << "Safeguard: keep additional " << cnt_extra << " states" << std::endl;
+    if (decision) decision->safeguard = cnt_extra;
   }
   nrkeep = std::clamp<size_t>(nrkeep, 1, totalnumber);
   return all[nrkeep - 1];
@@ -88,8 +92,8 @@ struct truncate_stats {
 // Compute the number of states to keep in each subspace. With partial diagonalisation, the eigenpairs required by the
 // truncation have been computed (see required_states_for_truncation() in core.hpp).
 template <scalar S, typename MF>
-void truncate_prepare(const Step &step, DiagInfo<S> &diag, MF mult, const Params &P) {
-  const auto Cmax = highest_retained(step, diag, P);
+void truncate_prepare(const Step &step, DiagInfo<S> &diag, MF mult, const Params &P, TruncationDecision *decision = nullptr) {
+  const auto Cmax = highest_retained(step, diag, P, decision);
   for (auto &[I, eig] : diag)
     diag[I].truncate_prepare(step.last() && P.keep_all_states_in_last_step()
                              ? eig.getnrcomputed()

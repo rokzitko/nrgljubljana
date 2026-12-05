@@ -105,6 +105,7 @@ install(TARGETS nrgljubljana_c EXPORT nrgljubljana-targets
   RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES nrg-lib.hpp workdir.hpp portabil.hpp DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/nrgljubljana)
 install(TARGETS nrg RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+include(${PROJECT_SOURCE_DIR}/CMake/hooks.cmake)
 
 # ========= Static Analyzer Checks ==========
 
