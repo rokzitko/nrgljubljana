@@ -695,18 +695,25 @@ after a quench from the Hamiltonian of the `tdnrg=initial` run
 
 ```text
 # TDNRG O(t) after the quench, docs/docs/tdnrg.md. Static part 7.6177957452228e-01, trace of rho 9.999999999999990e-01
-# t O(t)
-0.0000000000e+00 8.9383997227714822e-01
-1.0000000000e-01 8.9330141006329034e-01
+# t O(t) O_KD(t) O_DD(t)
+0.0000000000e+00 8.9383997227714822e-01 3.1052409622339406e-01 5.8331587605375416e-01
+1.0000000000e-01 8.9330141006329034e-01 3.0995873219071862e-01 5.8334267787257172e-01
 ```
 
 The first row is $t=0$. It equals the full-density-matrix expectation
 value in the initial state, for any truncation. The header gives the static
 part, the $t\to\infty$ average, and the trace of the projected initial
-density matrix, which must be 1. `tdnrg_<op>.bin` lists the weights
-$\sum w$ per logarithmic frequency bin (`tdnrg_bins` per decade) at the
-weighted mean $|\omega|$; the first row, $\omega=0$, is the static
-part. $O(t)$ at other times is $\sum$ weight $\times\cos(\omega t)$.
+density matrix, which must be 1. The third and fourth columns split $O(t)$
+into the terms with one kept and one discarded state ($KD$ and $DK$) and the
+terms with two discarded states ($DD$), as in Nghiem and Costi, PRB 89,
+075118 (2014), Fig. 2. Without a quench $O_{KD}=0$. The $DD$ terms give the
+whole static part in the absence of degeneracies between kept and discarded
+states. `tdnrg_<op>.bin` lists the weights $\sum w$ per logarithmic frequency
+bin (`tdnrg_bins` per decade) at the mean $|\omega|$, weighted by $|w|$, and
+the energy scale $\omega_m$ of the shell, in three columns. The bins are kept
+separately for each shell, so that `tdnrg_alpha` or `tdnrgavg.py --alpha` can
+apply the damping $e^{-\alpha\omega_m t}$. The first row, $\omega=0$, is the
+static part of all shells (with $\omega_m=0$). $O(t)$ at other times is $\sum$ weight $\times\cos(\omega t)\,e^{-\alpha\omega_m t}$.
 `tdnrg_shells.dat` lists, per shell, the energy scale and the contribution to
 the trace.
 

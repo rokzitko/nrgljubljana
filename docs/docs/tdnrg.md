@@ -273,6 +273,19 @@ which damps the oscillation of a frequency \(\omega\) for
 smoothing is an approximation: it also distorts the dynamics on the time scale
 \(1/\omega\) at the level of \(b\).
 
+Anders and Schiller [PRB 74, 245113 (2006), Eq. (42)] instead damp the
+oscillating terms of shell \(m\),
+
+\[
+\cos[(E_r-E_s)t]\to\cos[(E_r-E_s)t]\,e^{-\alpha\,\omega_m t},
+\]
+
+with \(\omega_m\) the energy scale of the shell and \(\alpha\) of order one
+(`tdnrg_alpha`, or `tdnrgavg.py --alpha` on the binned weights). The damping
+imitates the continuum of the bath, which a Wilson chain lacks. It also damps
+physical oscillations, such as a precession, and must then be zero. Like the
+smoothing, it changes neither \(O(0)\) nor the static part.
+
 The \(t\to\infty\) limit of TDNRG, the static part, is given by the diagonal
 weights of the discarded states. It differs from the thermodynamic value
 \(O_f\) of the final Hamiltonian at the same \(T\) by a few percent (Anders and

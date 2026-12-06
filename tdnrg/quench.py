@@ -61,33 +61,15 @@ def _run(cmd, cwd, log=None):
 def run_one(root, setup, bindir, z=1.0):
     """Template, initial and final run for one twist z; returns the final-run directory.
 
-    LAPACK dsyevd (the default eigensolver) occasionally reports a convergence failure
-    (INFO > 0) for a particular matrix; the solver then stops. The pair of runs is then repeated
-    once with diag=dsyev, and a note is written to ROOT/diag_fallback.
-
     A completed calculation is reused if ROOT/done records the same setup and z."""
     signature = repr((setup, z))
     done = os.path.join(root, "done")
     if os.path.isfile(done) and open(done).read() == signature:
         return os.path.join(root, "f")
-    final = _run_one_with_fallback(root, setup, bindir, z)
+    final = _run_one(root, setup, bindir, z, {})
     with open(done, "w") as f:
         f.write(signature)
     return final
-
-
-def _run_one_with_fallback(root, setup, bindir, z):
-    try:
-        return _run_one(root, setup, bindir, z, {})
-    except RuntimeError as error:
-        logs = [os.path.join(root, sub, "log") for sub in ("i", "f")]
-        if not any(os.path.isfile(l) and "dsyevd failed" in open(l).read() for l in logs):
-            raise
-        print(f"{root}: dsyevd failed, repeated with diag=dsyev ({error})", flush=True)
-        final = _run_one(root, setup, bindir, z, {"diag": "dsyev"})
-        with open(os.path.join(root, "diag_fallback"), "w") as f:
-            f.write("dsyevd failed; this pair of runs used diag=dsyev\n")
-        return final
 
 
 def _run_one(root, setup, bindir, z, overrides):
@@ -123,7 +105,7 @@ def averaged(finals, op, times, broaden=0.0):
     """z-averaged O(t) from the binned weights of the final runs (tdnrgavg.py), and the static part."""
     from tdnrgavg import evaluate, read_bins
     import numpy as np
-    curves = [evaluate(*read_bins(os.path.join(d, f"tdnrg_{op}.bin")), times, broaden) for d in finals]
+    curves = [evaluate(*read_bins(os.path.join(d, f"tdnrg_{op}.bin"))[:2], times, broaden) for d in finals]
     static = np.mean([read_header(os.path.join(d, f"tdnrg_{op}.dat"))[0] for d in finals])
     return np.mean(curves, axis=0), static
 

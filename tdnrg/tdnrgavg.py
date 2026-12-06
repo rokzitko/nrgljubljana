@@ -19,6 +19,11 @@ The weights are unchanged, so O(0) is preserved. The smoothing damps the oscilla
 frequency omega for t >~ 1/(b omega): it removes the discrete, log-periodic structure of the
 Wilson chains at long times, at the price of a systematic error of order b in the time scales.
 
+With --alpha a, the oscillating terms of shell m are in addition damped by exp(-a omega_m t), with omega_m the
+energy scale of the shell [Anders and Schiller, PRB 74, 245113 (2006), Eq. (42)]; the solver parameter
+tdnrg_alpha applies the same damping to tdnrg_<op>.dat. The damping imitates the continuum of the bath, but it
+also damps physical oscillations: it should be used only where they are absent.
+
 Output: columns t, O(t); with --spread also the standard deviation of O(t) over the runs.
 Needs only NumPy.
 """
@@ -31,10 +36,13 @@ import numpy as np
 
 
 def read_bins(path):
-    """|omega| and weights. cos is even, so the sign of omega does not matter: abs() also accepts bins with a
-    slightly negative mean frequency, written by solver versions that weighted the mean by the signed weights."""
+    """|omega|, weights and the energy scale omega_m of the shell of each row (None for files without it).
+
+    cos is even, so the sign of omega does not matter: abs() also accepts bins with a slightly negative mean
+    frequency, written by solver versions that weighted the mean by the signed weights."""
     data = np.loadtxt(path, comments="#", ndmin=2)
-    return np.abs(data[:, 0]), data[:, 1]
+    scale = data[:, 2] if data.shape[1] > 2 else None
+    return np.abs(data[:, 0]), data[:, 1], scale
 
 
 def cutoff(b):
@@ -69,13 +77,27 @@ def broaden(omega, weight, b):
     return np.exp(grid[keep]), out[keep]
 
 
-def evaluate(omega, weight, times, b=0.0):
-    """O(t) = sum weight cos(omega t); with b > 0 the weights are first log-Gaussian broadened.
+def evaluate(omega, weight, times, b=0.0, scale=None, alpha=0.0):
+    """O(t) = sum weight cos(omega t) exp(-alpha omega_m t); with b > 0 the weights are first log-Gaussian broadened.
+
+    The damping exp(-alpha omega_m t) of the terms of shell m [Anders and Schiller, PRB 74, 245113 (2006),
+    Eq. (42)] needs the shell scales omega_m (scale); the static part is not damped. The rows of each shell are
+    broadened separately, so that the damping applies to the broadened weights of that shell.
 
     For the broadened weights, grid frequencies with omega' t > taper_start(b) are switched off
     smoothly (a cosine taper in ln(omega' t) up to twice that). Only kernels of frequencies with
     omega t > cutoff(b), where the smoothed cosine is negligible, are affected, while the finite
     grid would alias there. A smooth taper, unlike a sharp cut, leaves no oscillatory residual."""
+    if alpha > 0:
+        if scale is None:
+            raise ValueError("damping needs the shell scales: tdnrg_<op>.bin from a solver that writes three columns")
+        times = np.asarray(times, dtype=float)
+        static = omega == 0
+        out = np.full(len(times), weight[static].sum())
+        for value in np.unique(scale[~static]):
+            group = (~static) & (scale == value)
+            out += np.exp(-alpha * value * times) * evaluate(omega[group], weight[group], times, b)
+        return out
     static = omega == 0
     out = np.full(len(times), weight[static].sum())
     om, w = omega[~static], weight[~static]
@@ -106,11 +128,12 @@ def main(argv=None):
     p.add_argument("--tmax", type=float, default=1e5)
     p.add_argument("--ppd", type=int, default=20, help="times per decade")
     p.add_argument("--broaden", type=float, default=0.0, help="log-Gaussian width b (0: none)")
+    p.add_argument("--alpha", type=float, default=0.0, help="damping exp(-alpha omega_m t) of shell m (0: none)")
     p.add_argument("--spread", action="store_true", help="add the standard deviation over the runs")
     p.add_argument("--out", default=None, help="output file (default: tdnrg_<op>-avg.dat)")
     args = p.parse_args(argv)
-    if args.tmin <= 0 or args.tmax <= args.tmin or args.ppd < 1 or args.broaden < 0:
-        p.error("need 0 < tmin < tmax, ppd >= 1, broaden >= 0")
+    if args.tmin <= 0 or args.tmax <= args.tmin or args.ppd < 1 or args.broaden < 0 or args.alpha < 0:
+        p.error("need 0 < tmin < tmax, ppd >= 1, broaden >= 0, alpha >= 0")
     n = int(np.ceil(np.log10(args.tmax / args.tmin) * args.ppd)) + 1
     times = np.concatenate(([0.0], np.logspace(np.log10(args.tmin), np.log10(args.tmax), n)))
     curves = []
@@ -118,12 +141,13 @@ def main(argv=None):
         path = os.path.join(d, f"tdnrg_{args.op}.bin")
         if not os.path.isfile(path):
             sys.exit(f"tdnrgavg: missing {path}")
-        curves.append(evaluate(*read_bins(path), times, args.broaden))
+        omega, weight, scale = read_bins(path)
+        curves.append(evaluate(omega, weight, times, args.broaden, scale, args.alpha))
     curves = np.array(curves)
     avg = curves.mean(axis=0)
     out = args.out or f"tdnrg_{args.op}-avg.dat"
     with open(out, "w") as f:
-        f.write(f"# TDNRG z-average of {len(args.dirs)} runs, op={args.op}, broaden={args.broaden:g}\n")
+        f.write(f"# TDNRG z-average of {len(args.dirs)} runs, op={args.op}, broaden={args.broaden:g}, alpha={args.alpha:g}\n")
         f.write("# t O(t)" + (" std_over_runs" if args.spread else "") + "\n")
         for k, t in enumerate(times):
             f.write(f"{t:.10e} {avg[k]:.16e}" + (f" {curves[:, k].std():.6e}" if args.spread else "") + "\n")

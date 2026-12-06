@@ -159,6 +159,52 @@ class TDNRGSpectrum {
    }
 };
 
+// TDNRG weights kept separately for each shell m, with the energy scale omega_m of the shell, so that the terms of
+// shell m can be damped by exp(-alpha omega_m t) [Anders and Schiller, PRB 74, 245113 (2006), Eq. (42)]. The static
+// part (zero frequency) is not damped.
+class TDNRGShellSpectra {
+ private:
+   double per_decade;
+   std::map<size_t, std::pair<double, TDNRGSpectrum>> shells; // N -> (omega_N, weights)
+ public:
+   explicit TDNRGShellSpectra(const double per_decade_) : per_decade(per_decade_) {}
+   void add(const size_t N, const double scale, const double omega, const double w, const double zero_tol) {
+     auto it = shells.find(N);
+     if (it == shells.end()) it = shells.emplace(N, std::make_pair(scale, TDNRGSpectrum(per_decade))).first;
+     it->second.second.add(omega, w, zero_tol);
+   }
+   [[nodiscard]] double static_part() const {
+     double sum = 0;
+     for (const auto &sh : shells) sum += sh.second.second.static_part();
+     return sum;
+   }
+   [[nodiscard]] double total() const {
+     double sum = 0;
+     for (const auto &sh : shells) sum += sh.second.second.total();
+     return sum;
+   }
+   [[nodiscard]] double at(const double t, const double alpha = 0.0) const {
+     double sum = 0;
+     for (const auto &[N, sh] : shells) {
+       const auto &[scale, spec] = sh;
+       sum += spec.static_part() + std::exp(-alpha * scale * t) * (spec.at(t) - spec.static_part());
+     }
+     return sum;
+   }
+   // Rows |omega| weight omega_m; the first row is the static part (omega = 0, not damped, omega_m = 0).
+   void write_bins(std::ostream &F) const {
+     F << fmt::format("{:.10e} {:.16e} {:.10e}\n", 0.0, static_part(), 0.0);
+     for (const auto &[N, sh] : shells) {
+       std::ostringstream S;
+       sh.second.write_bins(S);
+       std::istringstream in(S.str());
+       std::string line;
+       std::getline(in, line); // the static part of the shell, included in the first row
+       while (std::getline(in, line)) F << line << fmt::format(" {:.10e}\n", sh.first);
+     }
+   }
+};
+
 template<scalar S>
 class TDNRG {
  private:
@@ -168,7 +214,8 @@ class TDNRG {
    ForeignCheckpoint initial;
    OverlapBlocks overlap;     // kept-kept overlap of the previous shell (at the start: the seed overlap)
    MatrixElements<S> forward; // F^{KK}(m-1) + X(m-1) on the kept final states of the previous shell
-   std::map<std::string, TDNRGSpectrum> spectra;
+   std::map<std::string, TDNRGShellSpectra> spectra;
+   std::map<std::string, TDNRGShellSpectra> spectra_kd; // the part from pairs with one kept and one discarded state
    double trace = 0;          // sum_m tr rho^{i->f}(m) over the discarded final states: must be 1
    std::ofstream shells;      // per-shell trace contributions
 
@@ -192,7 +239,10 @@ class TDNRG {
      }
      if (own.vectors.size() != other.vectors.size())
        throw std::runtime_error("The initial and final runs have different seed subspaces");
-     for (const auto &name : operators.ops | ranges::views::keys) spectra.emplace(name, TDNRGSpectrum(P.tdnrg_bins));
+     for (const auto &name : operators.ops | ranges::views::keys) {
+       spectra.emplace(name, TDNRGShellSpectra(P.tdnrg_bins));
+       spectra_kd.emplace(name, TDNRGShellSpectra(P.tdnrg_bins));
+     }
      shells.open("tdnrg_shells.dat");
      shells << "# N omega_N trace_contribution\n";
    }
@@ -261,11 +311,15 @@ class TDNRG {
            if (O.rows() != static_cast<long>(n_f) || O.cols() != static_cast<long>(n_f))
              throw std::runtime_error(fmt::format("TDNRG: operator {} is not available for all states of subspace {}", name, I.str()));
            auto &spec = spectra.at(name);
+           auto &spec_kd = spectra_kd.at(name);
            for (long r = 0; r < static_cast<long>(n_f); r++)
              for (long s = 0; s < static_cast<long>(n_f); s++) {
                if (r < boundary && s < boundary) continue;
                const auto w = mult * O(r, s) * rho(s, r);
-               if (w != 0.0) spec.add(eig.values.abs_zero(r) - eig.values.abs_zero(s), w, zero_tol);
+               if (w == 0.0) continue;
+               const auto omega = eig.values.abs_zero(r) - eig.values.abs_zero(s);
+               spec.add(N, step.scale(), omega, w, zero_tol);
+               if (r < boundary || s < boundary) spec_kd.add(N, step.scale(), omega, w, zero_tol);
              }
          }
        }
@@ -282,16 +336,22 @@ class TDNRG {
      const auto decades = std::log10(tmax / P.tdnrg_tmin);
      const auto n = static_cast<size_t>(std::ceil(std::max(decades, 0.0) * double(P.tdnrg_ppd))) + 1;
      for (const auto &[name, spec] : spectra) {
+       const auto &kd = spectra_kd.at(name);
        std::ofstream F("tdnrg_" + name + ".dat");
        F << "# TDNRG O(t) after the quench, docs/docs/tdnrg.md. Static part " << fmt::format("{:.16e}", spec.static_part())
-         << ", trace of rho " << fmt::format("{:.16e}", trace) << "\n# t O(t)\n";
-       F << fmt::format("{:.10e} {:.16e}\n", 0.0, spec.total());
+         << ", damping alpha " << P.tdnrg_alpha.value() << ", trace of rho " << fmt::format("{:.16e}", trace)
+         << "\n# t O(t) O_KD(t) O_DD(t)\n";
+       auto row = [&](const double t, const double total, const double part) {
+         F << fmt::format("{:.10e} {:.16e} {:.16e} {:.16e}\n", t, total, part, total - part);
+       };
+       row(0.0, spec.total(), kd.total());
        for (size_t k = 0; k < n; k++) {
          const auto t = P.tdnrg_tmin * std::pow(10.0, decades * double(k) / double(std::max<size_t>(n - 1, 1)));
-         F << fmt::format("{:.10e} {:.16e}\n", t, spec.at(t));
+         row(t, spec.at(t, P.tdnrg_alpha), kd.at(t, P.tdnrg_alpha));
        }
        std::ofstream B("tdnrg_" + name + ".bin");
-       B << "# |omega| weight; O(t) = sum weight cos(omega t)\n";
+       B << "# |omega| weight omega_m; O(t) = sum weight cos(omega t) exp(-alpha omega_m t), here alpha="
+         << P.tdnrg_alpha.value() << "\n";
        spec.write_bins(B);
        fmt::print("tdnrg {}: O(0)={:.12g} O(t->inf)={:.12g}\n", name, spec.total(), spec.static_part());
      }

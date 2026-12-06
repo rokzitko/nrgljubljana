@@ -170,15 +170,40 @@ def main():
         check(abs(data[0, 1] - fdm[name]) < 1e-10,
               f"truncated {name}: O(0) = {data[0, 1]:.15f}, initial FDM {fdm[name]:.15f}")
         check(abs(static - data[0, 1]) > 1e-3, f"truncated {name}: relaxes from {data[0, 1]:.4f} to {static:.4f}")
+        parts = np.max(np.abs(data[:, 2] + data[:, 3] - data[:, 1]))
+        check(parts < 1e-12 and np.ptp(data[:, 2]) > 1e-4,
+              f"truncated {name}: O = O_KD + O_DD ({parts:.1e}), O_KD varies by {np.ptp(data[:, 2]):.2e}")
     checker = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tdnrg", "diagnostics", "check_run.py")
     result = run([sys.executable, checker, os.path.join(root, "f")], work, expect_ok=False)
     check(result.returncode == 0 and "FAIL" not in result.stdout, "tdnrg/diagnostics/check_run.py accepts the run")
-    with open(os.path.join(root, "f", "tdnrg_n_d.dat"), "r+") as f:  # a corrupted trace must be reported
-        text = re.sub(r"trace of rho \S+", "trace of rho 2.0", f.read(), count=1)
-        f.seek(0)
+    corrupted = os.path.join(root, "f_corrupted")  # a corrupted trace must be reported
+    shutil.copytree(os.path.join(root, "f"), corrupted)
+    path = os.path.join(corrupted, "tdnrg_n_d.dat")
+    text = re.sub(r"trace of rho \S+", "trace of rho 2.0", open(path).read(), count=1)
+    with open(path, "w") as f:
         f.write(text)
-    result = run([sys.executable, checker, os.path.join(root, "f")], work, expect_ok=False)
+    result = run([sys.executable, checker, corrupted], work, expect_ok=False)
     check(result.returncode == 1 and "FAIL" in result.stdout, "check_run.py reports a wrong trace")
+
+    # Damping (tdnrg_alpha) in the solver agrees with tdnrgavg.py --alpha on the same weights, keeps O(0) and the static part.
+    damped = os.path.join(root, "f_damped")
+    shutil.copytree(os.path.join(root, "f"), damped)
+    with open(os.path.join(damped, "param")) as f:
+        text = f.read().replace("tdnrg=final\n", "tdnrg=final\ntdnrg_alpha=0.5\n")
+    with open(os.path.join(damped, "param"), "w") as f:
+        f.write(text)
+    run([nrg], damped)
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tdnrg"))
+    from tdnrgavg import evaluate, read_bins
+    for name in ("n_d", "n_d_ud"):
+        data, static, trace = read_tdnrg(root, name)
+        ddata = np.loadtxt(os.path.join(damped, f"tdnrg_{name}.dat"))
+        omega, weight, scale = read_bins(os.path.join(damped, f"tdnrg_{name}.bin"))
+        avg = evaluate(omega, weight, ddata[:, 0], 0.0, scale, 0.5)
+        check(abs(ddata[0, 1] - data[0, 1]) < 1e-14 and np.max(np.abs(ddata[:, 1] - avg)) < 1e-9 and
+              abs(ddata[-1, 1] - static) < abs(data[-1, 1] - static) + 1e-12,
+              f"damped {name}: O(0) kept, solver = tdnrgavg ({np.max(np.abs(ddata[:, 1] - avg)):.1e}), "
+              f"|O(t_max) - static| {abs(data[-1, 1] - static):.1e} -> {abs(ddata[-1, 1] - static):.1e}")
 
     # 3. No quench: O(t) is constant.
     root = quench_case(tools, work, "noquench", truncated, INITIAL)
@@ -186,6 +211,8 @@ def main():
         data, static, trace = read_tdnrg(root, name)
         spread = np.max(np.abs(data[:, 1] - data[0, 1]))
         check(spread < 1e-10 and abs(static - data[0, 1]) < 1e-10, f"no quench {name}: max |O(t) - O(0)| = {spread:.2e}")
+        # Without a quench the projected density matrix has no kept-discarded elements.
+        check(np.max(np.abs(data[:, 2])) < 1e-12, f"no quench {name}: O_KD = 0 ({np.max(np.abs(data[:, 2])):.1e})")
 
     # 4. Cut chain: truncation only where the discarded states are exact eigenstates.
     cut = dict(Lambda=2.0, Nmax=8, keep=500, keepenergy=-1, keepmin=0, T=0.05)

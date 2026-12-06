@@ -5,7 +5,8 @@ Usage: check_tdnrgavg.py WORKDIR
   - without smoothing, the result is the mean over the runs of sum W cos(omega t);
   - the log-Gaussian smoothing preserves O(0), agrees with direct numerical integration of the
     kernel, and damps the oscillating part at long times;
-  - the spread column is the standard deviation over the runs.
+  - the spread column is the standard deviation over the runs;
+  - the damping --alpha acts per shell and leaves the static part.
 Needs NumPy (exit 77 without it).
 """
 
@@ -78,6 +79,23 @@ def main():
     osc_plain = np.max(np.abs(plain[late, 1] - plain[late, 1].mean()))
     osc_smooth = np.max(np.abs(smooth[late, 1] - smooth[late, 1].mean()))
     check(osc_smooth < 0.2 * osc_plain, f"smoothing damps the fast oscillations at long times ({osc_smooth:.1e} vs {osc_plain:.1e})")
+    # Damping exp(-alpha omega_m t) per shell; the static part is not damped. Files with a third column (omega_m).
+    shells = {"z1": [(0.0, 0.1, 0.0), (0.5, 0.2, 1.0), (2.0, 0.3, 1.0), (3e-3, -0.05, 0.01)]}
+    os.makedirs(os.path.join(work, "damped"))
+    with open(os.path.join(work, "damped", "tdnrg_n_d.bin"), "w") as f:
+        f.write("# |omega| weight omega_m\n" + "".join(f"{om:.10e} {w:.16e} {sc:.10e}\n" for om, w, sc in shells["z1"]))
+    alpha = 0.7
+    out = os.path.join(work, "damped.dat")
+    subprocess.run([sys.executable, SCRIPT, "--out", out, "--tmin", "0.1", "--tmax", "1e4", "--ppd", "5", "--alpha", str(alpha),
+                    os.path.join(work, "damped")], check=True, stdout=subprocess.DEVNULL)
+    damped = np.loadtxt(out)
+    ref = np.array([sum(w * np.cos(om * tt) * (1 if om == 0 else np.exp(-alpha * sc * tt)) for om, w, sc in shells["z1"])
+                    for tt in damped[:, 0]])
+    check(np.max(np.abs(damped[:, 1] - ref)) < 1e-7, "damping exp(-alpha omega_m t) per shell")
+    check(abs(damped[-1, 1] - 0.1) < 1e-6, "the damped result tends to the static part")
+    r = subprocess.run([sys.executable, SCRIPT, "--out", out, "--alpha", "0.5", os.path.join(work, "z1")],
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    check(r.returncode != 0 and "shell scales" in r.stdout, "damping is refused for files without shell scales")
     print("tdnrgavg:", "FAILED" if failures else "OK")
     return 1 if failures else 0
 

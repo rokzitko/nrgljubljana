@@ -42,6 +42,7 @@ Run times with 8 parallel runs on an Apple M-series machine: example 01 about
 ```sh
 tdnrgavg.py --op n_d run/z*/f                      # average over z, writes tdnrg_n_d-avg.dat
 tdnrgavg.py --op n_d --broaden 0.4 --spread run/z*/f
+tdnrgavg.py --op n_d --alpha 1 run/z*/f            # damping exp(-alpha omega_m t) of shell m
 ```
 
 The z-average is computed from the binned weights `tdnrg_<op>.bin` of the
@@ -49,7 +50,15 @@ final runs. `--broaden b` replaces each frequency by a normalized
 log-Gaussian of width $b$, as for NRG spectral functions: oscillations at
 times $t\gtrsim1/(b\omega)$ are damped, $O(0)$ and the $t\to\infty$ limit are
 unchanged, and the dynamics on the scale $1/\omega$ is distorted at the level
-of $b$. `--spread` adds the standard deviation over the runs.
+of $b$. `--alpha` applies the damping $e^{-\alpha\omega_m t}$ of Anders and
+Schiller to the terms of shell $m$ (energy scale $\omega_m$). It also damps
+physical oscillations, so it should be used only where there are none. The
+same damping is available in the solver as `tdnrg_alpha`. `--spread` adds the
+standard deviation over the runs.
+
+Each `tdnrg_<op>.dat` also contains the parts $O_{KD}(t)$ and $O_{DD}(t)$ from
+pairs with one kept and one discarded state, and from two discarded states.
+Their sum is $O(t)$.
 
 ## Examples
 
@@ -235,13 +244,15 @@ particle-hole symmetry. As in the paper:
   frequency binning (including bins with cancelling weights), and the
   `seed.vec` reader;
 - `tdnrg_avg`: `tdnrgavg.py` against direct sums and direct numerical
-  integration of the smoothing kernel;
+  integration of the smoothing kernel, and the damping per shell;
 - `tdnrg_seed_vectors`: `instantiate --seed-vectors`, with orthonormality,
   consistency with `data`, and a common basis for two parameter sets;
 - `tdnrg_quench`, end to end:
   - an untruncated chain against exact diagonalization to $10^{-10}$;
   - with truncation, the exact identities (trace of the projected density
     matrix, $O(0)$ equal to the initial full-density-matrix value);
+  - $O=O_{KD}+O_{DD}$, and $O_{KD}=0$ without a quench;
+  - the damping `tdnrg_alpha` in the solver against `tdnrgavg.py --alpha`;
   - constant $O(t)$ without a quench;
   - `diagnostics/check_run.py`, which accepts a correct run and reports a
     corrupted trace;
@@ -251,12 +262,3 @@ particle-hole symmetry. As in the paper:
 `test/scientific/test_quench.py` checks the exact references themselves,
 including the wide-band resonant-level solution against a large discretized
 band.
-
-## Note on the Eigensolver
-
-With the default `dsyevd`, LAPACK occasionally reports a convergence failure
-(`dsyevd failed. INFO>0`) for the highly degenerate spectra of the $U=0$
-calculations with large `keep`. The failure is independent of TDNRG: an
-ordinary run with the same `data` fails in the same way. `quench.py` then
-repeats that pair of runs once with `diag=dsyev`, and leaves a file
-`diag_fallback` in its directory.

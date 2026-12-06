@@ -110,6 +110,39 @@ TEST(TDNRG, SpectrumCancellingWeights) { // NOLINT
   EXPECT_NEAR(w, 1e-12, 1e-15);
 }
 
+// Per-shell weights with the damping exp(-alpha omega_m t) of Anders and Schiller; the static part is not damped.
+TEST(TDNRG, ShellSpectraDamping) { // NOLINT
+  TDNRGShellSpectra spec(100000);
+  struct Term { size_t N; double scale, omega, w; };
+  const std::vector<Term> terms{{3, 0.5, 0.31, 0.2}, {3, 0.5, 0.0, 0.3}, {7, 0.05, 2.7e-2, -0.05}, {7, 0.05, 1e-3, 0.1}};
+  for (const auto &x : terms) spec.add(x.N, x.scale, x.omega, x.w, 1e-12);
+  EXPECT_NEAR(spec.static_part(), 0.3, 1e-15);
+  EXPECT_NEAR(spec.total(), 0.55, 1e-15);
+  for (const double alpha : {0.0, 0.7})
+    for (const double t : {0.0, 1.0, 37.0, 900.0}) {
+      double expected = 0;
+      for (const auto &x : terms) expected += x.w * std::cos(x.omega * t) * (x.omega == 0.0 ? 1.0 : std::exp(-alpha * x.scale * t));
+      EXPECT_NEAR(spec.at(t, alpha), expected, 1e-12) << "alpha=" << alpha << " t=" << t;
+    }
+  std::ostringstream S;
+  spec.write_bins(S);
+  std::istringstream in(S.str());
+  double omega = 0, w = 0, scale = 0, sum = 0;
+  size_t rows = 0;
+  while (in >> omega >> w >> scale) {
+    if (rows == 0) {
+      EXPECT_EQ(omega, 0.0);
+      EXPECT_EQ(scale, 0.0);
+    } else {
+      EXPECT_TRUE(scale == 0.5 || scale == 0.05);
+    }
+    sum += w;
+    rows++;
+  }
+  EXPECT_EQ(rows, 4u);
+  EXPECT_NEAR(sum, 0.55, 1e-15);
+}
+
 TEST(TDNRG, SeedVectorsFile) { // NOLINT
   const auto saved_invdim = Invar::invdim;
   Invar::invdim = 2; // two quantum numbers (Q, 2S+1), as set by the QS symmetry in the solver
