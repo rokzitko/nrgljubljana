@@ -71,7 +71,7 @@ This release summarizes changes since the `2024.12` release, with major improvem
 
 ## Seeds From a Matrix Chain
 
-- With `tri=none` and `chain_file` in `param`, `nrginit++` takes the seed's hybridization from `V 0`, the site-zero energy from `E 0` and, for symmetry types with pairing, the site-zero gap from `D 0` of the chain, so `nrginit++` and `nrg` read the same file. Diagonal `V 0` and `E 0` for now; off-diagonal entries are refused by name.
+- With `tri=none` and `chain_file` in `param`, `nrginit++` takes the seed's hybridization from `V 0`, the site-zero energy from `E 0` and, for symmetry types with pairing, the site-zero gap from `D 0` of the chain, so `nrginit++` and `nrg` read the same file. The blocks are taken as matrices (`hybV`, `E0`, `D0`), so spin and channel mixing at site zero reach the seed; `V 0` is checked against the symmetry type with the solver's projector.
 - `impuritybasis` in a `nrginit++` model can list several indexed impurity orbitals, `{d[1], d[2]}`, which take the places of `d[]` and `a[]` in its order, for every symmetry type.
 - Version 2 of `chain_file` has no `gauge` field (`version=2`; `gauge` in version 2 is refused). `mixchain` writes a superconducting chain in this form with `chain_gauge=nambu` and `chain_version=2`: each Nambu block becomes a spinful channel with `E`, `T`, `D`, `A` and `V`.
 

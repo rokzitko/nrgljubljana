@@ -317,4 +317,19 @@ Chain read_derivative(std::istream &input, Header header, const std::string &sym
   return read_blocks(input, "dhdz.in matrix section", header, symmetry, channels, spins, seed_site, substeps, true, allow_complex);
 }
 
+Matrix check_coupling(const Matrix &coupling, const std::string &filename, const std::string &symmetry, std::size_t channels,
+                      std::size_t spins, bool substeps) {
+  if (coupling.rows() != coupling.cols() || static_cast<std::size_t>(coupling.rows()) != channels * spins)
+    throw std::invalid_argument(fmt::format("{}: V 0 must be {} by {}", filename, channels * spins, channels * spins));
+  const Projector projector(symmetry, channels, spins, substeps);
+  Eigen::Index i{}, j{};
+  long double change{};
+  auto projected = projector.project(coupling, 'T', 0, i, j, change);
+  const auto scale = magnitude(coupling);
+  if (!projected.allFinite() || change > 1e-12L * scale)
+    throw std::invalid_argument(fmt::format("{}: V 0 entry ({},{}) violates symtype={} (correction {:.6g}, scale {:.6g})",
+                                           filename, i + 1, j + 1, symmetry, static_cast<double>(change), static_cast<double>(scale)));
+  return projected;
+}
+
 } // namespace NRG::MatrixChain

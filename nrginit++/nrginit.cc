@@ -78,54 +78,54 @@ SeedChain supplied_chain(const Params &params, const unsigned nmax, const std::s
   if (!paired && pairing.cwiseAbs().maxCoeff() != 0.0)
     throw std::invalid_argument(filename + ": the pairing block D 0 requires a symtype with pairing");
 
-  // Off-diagonal entries are refused rather than dropped: a small one may be physical. The scale is local, as in the
-  // solver's validation: all of V 0, or E 0 with the first bond.
+  const auto coupling = MatrixChain::check_coupling(chain.coupling, filename, symtype, channels, spins, params.substeps);
+  const auto &onsite = chain.onsite[0];
+  if (!complex_data)
+    for (const auto &[kind, block] : {std::pair{'V', &coupling}, std::pair{'E', &onsite}, std::pair{'D', &pairing}})
+      if (block->imag().cwiseAbs().maxCoeff() != 0.0)
+        throw std::invalid_argument(fmt::format("{}: a complex {} 0 requires options=COMPLEX", filename, kind));
+
+  // The per-channel symbols describe the chain when V 0 and E 0 are diagonal, D 0 pairs only the two spins of a channel,
+  // and, without polarized=true, the spins agree. Small entries count at 1e-12 of the local scale, as in the solver's
+  // validation: all of V 0, or E 0 with D 0 and the first bond.
   const auto magnitude = [](const MatrixChain::Matrix &block) { return block.size() ? block.cwiseAbs().maxCoeff() : 0.0; };
-  const auto require_diagonal = [&](const MatrixChain::Matrix &block, const char kind, const double scale) {
-    for (::Eigen::Index i = 0; i < block.rows(); ++i)
-      for (::Eigen::Index j = 0; j < block.cols(); ++j)
-        if (i != j && std::abs(block(i, j)) > 1e-12 * scale)
-          throw std::invalid_argument(fmt::format("{}: {} 0 entry ({},{}) is off-diagonal ({:.6g}, scale {:.6g}); "
-                                                  "the seed takes diagonal V 0 and E 0",
-                                                  filename, kind, i + 1, j + 1, std::abs(block(i, j)), scale));
-  };
-  const auto coupling_scale = magnitude(chain.coupling);
-  const auto onsite_scale = std::max({magnitude(chain.onsite[0]), magnitude(pairing), magnitude(chain.hopping.at(0))});
-  require_diagonal(chain.coupling, 'V', coupling_scale);
-  require_diagonal(chain.onsite[0], 'E', onsite_scale);
-  // Pairing within a channel only: D(up, down) and D(down, up) of the same channel.
-  for (::Eigen::Index i = 0; i < pairing.rows(); ++i)
-    for (::Eigen::Index j = 0; j < pairing.cols(); ++j)
-      if (!(spins == 2 && i / 2 == j / 2 && i != j) && std::abs(pairing(i, j)) > 1e-12 * onsite_scale)
-        throw std::invalid_argument(fmt::format("{}: D 0 entry ({},{}) pairs other modes than the two spins of one channel "
-                                                "({:.6g}, scale {:.6g})",
-                                                filename, i + 1, j + 1, std::abs(pairing(i, j)), onsite_scale));
+  const auto coupling_scale = magnitude(coupling);
+  const auto onsite_scale = std::max({magnitude(onsite), magnitude(pairing), magnitude(chain.hopping.at(0))});
+  const auto modes = static_cast<::Eigen::Index>(channels * spins);
+  bool diagonal = true;
+  for (::Eigen::Index i = 0; i < modes; ++i)
+    for (::Eigen::Index j = 0; j < modes; ++j) {
+      if (i == j) continue;
+      diagonal = diagonal && std::abs(coupling(i, j)) <= 1e-12 * coupling_scale && std::abs(onsite(i, j)) <= 1e-12 * onsite_scale;
+      if (!(spins == 2 && i / 2 == j / 2)) diagonal = diagonal && std::abs(pairing(i, j)) <= 1e-12 * onsite_scale;
+    }
+  if (!params.polarized && spins == 2)
+    for (::Eigen::Index i = 0; i < modes; i += 2)
+      diagonal = diagonal && std::abs(coupling(i, i) - coupling(i + 1, i + 1)) <= 1e-12 * coupling_scale &&
+                 std::abs(onsite(i, i) - onsite(i + 1, i + 1)) <= 1e-12 * onsite_scale;
+
+  const auto root_pi = std::sqrt(std::numbers::pi_v<double>);
+  SeedMatrices matrices{static_cast<std::size_t>(modes), spins, {}, {}, {}, diagonal};
+  for (::Eigen::Index i = 0; i < modes; ++i)
+    for (::Eigen::Index j = 0; j < modes; ++j) {
+      matrices.coupling.push_back(coupling(i, j) / root_pi);
+      matrices.onsite.push_back(onsite(i, j));
+      matrices.pairing.push_back(pairing(i, j));
+    }
 
   const std::size_t blocks = params.polarized ? 2 : 1;
   SeedChain result{nmax, {}, {}};
   result.omit_coefficients = true;
   for (const auto index : range0(channels * blocks)) {
     const auto mode = static_cast<::Eigen::Index>((index % channels) * spins + index / channels);
-    const auto coupling = chain.coupling(mode, mode);
-    const auto onsite = chain.onsite[0](mode, mode);
-    if (!params.polarized && spins == 2) {
-      const auto down = mode + 1;
-      if (std::abs(coupling - chain.coupling(down, down)) > 1e-12 * coupling_scale ||
-          std::abs(onsite - chain.onsite[0](down, down)) > 1e-12 * onsite_scale)
-        throw std::invalid_argument(fmt::format("{}: V 0 or E 0 differs between the spins of channel {}; set polarized=true",
-                                                filename, index + 1));
-    }
-    if (!complex_data && coupling.imag() != 0.0)
-      throw std::invalid_argument(filename + ": a complex coupling V 0 requires options=COMPLEX");
     if (paired) {
       const auto channel = static_cast<::Eigen::Index>(index % channels);
-      const auto gap = pairing(2 * channel, 2 * channel + 1);
-      if (!complex_data && gap.imag() != 0.0) throw std::invalid_argument(filename + ": a complex pairing D 0 requires options=COMPLEX");
-      result.pairing.push_back(gap);
+      result.pairing.push_back(pairing(2 * channel, 2 * channel + 1));
     }
-    result.coefficients.push_back(SeedWilsonChannel{std::norm(coupling), {}, std::vector<AbelianShell::cmpl>{onsite}});
-    result.coupling.push_back(coupling / std::sqrt(std::numbers::pi_v<double>));
+    result.coefficients.push_back(SeedWilsonChannel{std::norm(coupling(mode, mode)), {}, std::vector<AbelianShell::cmpl>{onsite(mode, mode)}});
+    result.coupling.push_back(coupling(mode, mode) / root_pi);
   }
+  result.matrices = std::move(matrices);
   return result;
 }
 

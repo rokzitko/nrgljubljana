@@ -70,6 +70,14 @@ struct MixingTables {
   std::vector<AbelianShell::cmpl> zeta;
 };
 
+// The site-zero blocks of a chain read from chain_file, row-major in its modes (channel-major, spin up first).
+struct SeedMatrices {
+  std::size_t modes = 0, spins = 2;
+  std::vector<AbelianShell::cmpl> coupling, onsite, pairing; // V/sqrt(pi), E 0, D 0
+  // Whether the per-channel symbols (gammaPolCh, thetaCh, coefzeta, coefdelta) describe the blocks exactly.
+  bool diagonal = true;
+};
+
 struct SeedChain {
   std::size_t nmax;
   // One block per channel, with all spin-up channels before spin-down for polarized bands.
@@ -81,6 +89,7 @@ struct SeedChain {
   std::vector<AbelianShell::cmpl> coupling{};
   // The onsite pairing D 0 (up, down) of the channel of each block, when the chain is read from chain_file.
   std::vector<AbelianShell::cmpl> pairing{};
+  std::optional<SeedMatrices> matrices{};
 };
 
 struct PairingTables {

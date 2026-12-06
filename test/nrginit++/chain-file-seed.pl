@@ -198,9 +198,14 @@ my $pairing = {delta => [map { 0.03 * (1 + 0.2 * cos($_)) * $lambda**(-$_ / 2) }
 pair('SPSU2', settings => "symtype=SPSU2\n$siam", modes => [$up], pairing => $pairing);
 pair('SPSU2 with bandrescale', settings => "symtype=SPSU2\n$siam", modes => [$up], pairing => $pairing, bandrescale => 2);
 pair('CLEAN', settings => "symtype=QS\nmodel=CLEAN", modes => [$up]);
+pair('two dots on one channel', settings => "symtype=QS\nmodel=model.m\nU=0.5\ndelta=0.1",
+     model => "def1ch[2];\nH = H0 + U hubbard[d[]] + delta number[d[]] + U/2 hubbard[a[]] + 3/10 hop[d[], a[]] + Hc;\n",
+     modes => [$up]);
 pair('two-channel QS', settings => "symtype=QS\nmodel=model.m\nU=0.5\ndelta=0.1", model => $two_channel, modes => [$up, $second]);
 
 # Refusals. Each starts from the accepted QS input and changes one thing.
+my $per_channel_one = "def1ch[1];\nH = H0 + U hubbard[d[]] + delta number[d[]] + gammaPolCh[1] hop[f[0], d[]];\n";
+my $per_channel_two = "def2ch[1];\nH = H0 + U hubbard[d[]] + delta number[d[]] + gammaPolCh[1] hop[f[0], d[]] + gammaPolCh[2] hop[f[1], d[]];\n";
 my $refusals = File::Spec->catdir($workdir, 'refusals');
 mkdir $refusals or die "$refusals: $!";
 my $qs = "symtype=QS\nmodel=SIAM\nU=0.5\ndelta=0.1\ntri=none\nchain_file=chain.dat";
@@ -214,24 +219,52 @@ my @refused = (
      paired_chain_file($up, $pairing, 1), qr/chain_file requires no bcsgap/],
     ['a z that does not match', "$qs\nz=0.5", chain_file([$up]), qr/z, Lambda and bandrescale must match param/],
     ['a chain without V 0', $qs, chain_file([$up], without_coupling => 1), qr/requires the coupling block V 0/],
-    ['an off-diagonal V 0', "$qsz\npolarized=true", chain_file([$up, $down], offdiagonal => {'V 0 1 2' => 1e-9}),
-     qr/V 0 entry \(1,2\) is off-diagonal/],
-    ['an off-diagonal E 0 between channels', "symtype=QS\nmodel=model.m\nU=0.5\ndelta=0.1\ntri=none\nchain_file=chain.dat",
-     chain_file([$up, $second], offdiagonal => {'E 0 1 2' => 1e-9, 'E 0 2 1' => 1e-9}), qr/E 0 entry \(1,3\) is off-diagonal/],
-    ['spins that differ without polarized=true', $qsz, chain_file([$up, $down]), qr/differs between the spins of channel 1/],
+    ['a spin-flip V 0 in QSZ', "$qsz\npolarized=true", chain_file([$up, $down], offdiagonal => {'V 0 1 2' => 1e-9}),
+     qr/V 0 entry \(1,2\) violates symtype=QSZ/],
+    ['gammaPolCh with an off-diagonal E 0', "symtype=QS\nmodel=model.m\nU=0.5\ndelta=0.1\ntri=none\nchain_file=chain.dat",
+     chain_file([$up, $second], offdiagonal => {'E 0 1 2' => 1e-9, 'E 0 2 1' => 1e-9}), qr/gammaPolCh needs diagonal V 0 and E 0/,
+     $per_channel_two],
+    ['V 0 between channels with one impurity orbital', "symtype=QS\nmodel=model.m\nU=0.5\ndelta=0.1\ntri=none\nchain_file=chain.dat",
+     chain_file([$up, $second], offdiagonal => {'V 0 1 2' => 1e-9, 'V 0 2 1' => 1e-9}),
+     qr/V 0 entry \(\d,\d\) couples channels \d and \d, but one impurity orbital serves every channel/],
+    ['gammaPolCh with spins that differ without polarized=true', "symtype=QSZ\nmodel=model.m\nU=0.5\ndelta=0.1\ntri=none\nchain_file=chain.dat",
+     chain_file([$up, $down]), qr/gammaPolCh needs diagonal V 0 and E 0 with equal spins/, $per_channel_one],
 );
 for my $case (@refused) {
-    my ($name, $settings, $chain, $message) = @$case;
+    my ($name, $settings, $chain, $message, $model) = @$case;
     my $directory = File::Spec->catdir($refusals, $name =~ s/\W+/_/gr);
     mkdir $directory or die "$directory: $!";
     chdir $directory or die "$directory: $!";
     write_file('chain.dat', $chain);
     write_file('param', common_param($settings));
-    write_file('model.m', $two_channel);
+    write_file('model.m', $model // $two_channel);
     isnt(run_in($directory, $initializer), 0, "refuses $name");
     like(read_file("$directory/log"), $message, "names the reason for $name");
     ok(!-e "$directory/data", "writes no data for $name");
 }
+
+# Accepted with the full blocks: the model's Hc and H0 carry them.
+my $accepted = File::Spec->catdir($workdir, 'accepted');
+mkdir $accepted or die "$accepted: $!";
+my %seed;
+for my $case (
+    ['off-diagonal E 0 between channels', "symtype=QS\nmodel=model.m\nU=0.5\ndelta=0.1\ntri=none\nchain_file=chain.dat",
+     chain_file([$up, $second], offdiagonal => {'E 0 1 2' => 1e-9, 'E 0 2 1' => 1e-9})],
+    ['spins that differ', $qsz, chain_file([$up, $down])],
+    ['spins that differ, polarized', "$qsz\npolarized=true", chain_file([$up, $down])],
+) {
+    my ($name, $settings, $chain) = @$case;
+    my $directory = File::Spec->catdir($accepted, $name =~ s/\W+/_/gr);
+    mkdir $directory or die "$directory: $!";
+    chdir $directory or die "$directory: $!";
+    write_file('chain.dat', $chain);
+    write_file('param', common_param($settings));
+    write_file('model.m', $two_channel);
+    is(run_in($directory, $initializer), 0, "accepts $name") or diag(read_file("$directory/log"));
+    $seed{$name} = -e "$directory/data" ? read_file("$directory/data") : '';
+}
+ok(length $seed{'spins that differ'} && $seed{'spins that differ'} eq $seed{'spins that differ, polarized'},
+   'the matrix seed does not depend on polarized');
 
 chdir File::Spec->rootdir;
 done_testing();

@@ -109,9 +109,9 @@ nrg
 ## Seeds from the chain
 
 `nrginit++` takes site zero of the seed from the chain when `param` names
-`chain_file` and sets `tri=none`: the hybridization of each channel from `V 0`,
-the onsite energy of site zero from `E 0`, and for symmetry types with pairing
-the onsite pairing of site zero from `D 0`. The same `param` then serves
+`chain_file` and sets `tri=none`: the hybridization from `V 0`, the onsite
+energies of site zero from `E 0`, and for symmetry types with pairing the onsite
+pairing of site zero from `D 0`, each as a matrix over the channels and spins. The same `param` then serves
 `nrginit++` and `nrg`, which read one file.
 
 ```sh
@@ -133,26 +133,42 @@ nrginit++
 nrg
 ```
 
-- The model's coupling `gammaPolCh[ch]` is $V_{ch,ch}/\sqrt\pi$ and
-  `thetaCh[ch]` is $|V_{ch,ch}|^2$: $\Gamma$ is taken as $\pi\rho|v|^2$, as
-  `Gamma` in `param`. A chain discretized from the density $\rho|v|^2$
-  instead needs that input multiplied by $\pi$; `coefzeta[ch, 0]` is the diagonal entry
-  of `E 0`. Seeds write the site-zero term as `zeta*(n-1)`, so absolute
-  energies differ from the `E 0` convention by a constant. `coefdelta[ch, 0]`
-  is $D(ch\uparrow, ch\downarrow)$ of `D 0`, the gap of
-  `pairingTerm` ($\Delta f_\uparrow^\dagger f_\downarrow^\dagger + \mathrm{H.c.}$).
-  `D 0` may pair only the two spins of one channel, and only with a symmetry
-  type with pairing.
-- `V 0` and `E 0` must be diagonal: an off-diagonal entry above $10^{-12}$
-  of the local scale is an error, which names the entry. The scale is the
-  largest entry of `V 0`, or for `E 0` the largest entry of `E 0` and `T 0`.
-  Without `polarized=true`, the two spins of a channel must agree to the same
-  tolerance. With `polarized=true`, the up and down entries of the
-  $2K\times2K$ form go to `gammaPolCh[ch]` and `gammaPolCh[ch+CHANNELS]`.
+- The seed takes `V 0`, `E 0` and `D 0` as matrices in the modes of the
+  file (channel-major, spin up first): `hybV[i, j]` is $V_{ij}/\sqrt\pi$,
+  `E0[i, j]` and `D0[i, j]` the entries of `E 0` and `D 0`. $\Gamma$ is taken
+  as $\pi\rho|v|^2$, as `Gamma` in `param`; a chain discretized from the
+  density $\rho|v|^2$ instead needs that input multiplied by $\pi$.
+- The band declarations (`def1ch[n]` to `def4ch[n]`) set `H0` to
+  $\sum_{ij} E_{ij} f_i^\dagger f_j - \tfrac12\operatorname{tr}E$
+  ($\operatorname{tr}E$ for spinless types, the constant of the `zeta*(n-1)`
+  convention of the coefficient seeds) plus
+  $\tfrac12\sum_{ij} D_{ij} f_i^\dagger f_j^\dagger + \mathrm{H.c.}$, and `Hc`
+  to $\sum_{ij} (V_{ij}/\sqrt\pi)\, d_i^\dagger f_{0j} + \mathrm{H.c.}$.
+  Impurity mode $i$ is the spin of mode $i$ on an impurity orbital: the
+  orbital of `impuritybasis` in the channel of mode $i$ when it lists one
+  orbital per channel, or its only orbital; without `impuritybasis`, `d[]` in
+  every channel, as the coefficient seeds couple it. An orbital that serves
+  several channels takes no `V 0` between channels: such an entry above
+  $10^{-12}$ of the largest entry is an error that points to `impuritybasis`.
+  `Hc` is evaluated when the model uses it, so an `impuritybasis` set after
+  the declaration counts. Absolute energies differ
+  from the `E 0` convention of `nrg` by the constant.
+- `V 0` must respect the symmetry type: it is projected as a hopping onto
+  site 0 with the solver's projector, and an entry that the projection
+  changes by more than $10^{-12}$ of the largest entry of `V 0` is an error,
+  which names it. `E 0` and `D 0` are checked by the reader, as every site.
+- The per-channel symbols remain for models that write their own terms:
+  `gammaPolCh[ch]` is $V_{ch,ch}/\sqrt\pi$, `thetaCh[ch]` is $|V_{ch,ch}|^2$,
+  `coefzeta[ch, 0]` the diagonal entry of `E 0`, and `coefdelta[ch, 0]` is
+  $D(ch\uparrow, ch\downarrow)$, the gap of `pairingTerm`; with
+  `polarized=true` the spin-down entries are `gammaPolCh[ch+CHANNELS]` and so
+  on. They require diagonal `V 0` and `E 0`, `D 0` within the spins of a
+  channel and, without `polarized=true`, equal spins (to $10^{-12}$ of the
+  local scale); otherwise using them is an error.
 - Header `z`, `Lambda`, and `bandrescale` must match `param`.
 - Not with `band`, `Gamma`, `bcsgap`, `globalB` or `globalh` in `[param]`
   (the chain holds the bath), or with `Ninit>0`.
-- A complex `V 0` or `D 0` requires `options=COMPLEX`.
+- A complex `V 0`, `E 0` or `D 0` requires `options=COMPLEX`.
 
 ## Complex superconducting example
 

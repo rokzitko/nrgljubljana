@@ -1,4 +1,6 @@
 #include "model.hpp"
+
+#include <fmt/format.h>
 #include "models.hpp"
 #include "spin-ket.hpp"
 
@@ -916,6 +918,7 @@ WL::Evaluator make_model_evaluator(ModelOrbitals &orbitals, const std::string_vi
   evaluator.bind("SPINCOMPONENTS", traits.field || traits.perchannel > 1);
   evaluator.bind("SPINMODULOFOUR", SIAM::has_spin_modulo_four(symtype));
   evaluator.bind("SPINLESS", spinless);
+  evaluator.bind("SEEDMATRIX", false);
   evaluator.bind("GLOBALSPINZ",
                  symtype == "U1" || symtype == "QSZ" || symtype == "QSZ4" || symtype == "SU2" || SIAM::has_channel_symmetries(symtype));
   evaluator.bind("UP", WL::Exact(1));
@@ -1408,6 +1411,62 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
     bind_extra(evaluator, extra);
   }
   const bool supplied_chain = params.matrix_chain_requested();
+  const bool seed_matrices = supplied_chain && static_cast<bool>(chain_for);
+  const auto matrices = [&]() -> const SeedMatrices & { return chain_for(layout.channels).matrices.value(); };
+  // The per-channel symbols hold the diagonal of the site-zero blocks; for any other chain they are refused.
+  const auto require_diagonal = [&](const WL::Location &location, const std::string_view symbol) {
+    if (seed_matrices && !matrices().diagonal)
+      location.fail(std::string(symbol) + " needs diagonal V 0 and E 0 with equal spins in chain_file; "
+                    "the Hc and H0 of the band declarations carry the full blocks");
+  };
+  evaluator.bind("SEEDMATRIX", seed_matrices);
+  if (seed_matrices) {
+    const auto mode = [&](const WL::Value &value, const WL::Location &location) {
+      return checked_index(value, 1, matrices().modes, location, "Expected a chain_file mode index in [1, modes]") - 1;
+    };
+    evaluator.add_builtin("seedModes", [&](const WL::Location &location, const WL::Arguments args) -> WL::Value {
+      if (!args.empty()) location.fail("seedModes expects no arguments");
+      return WL::Exact(matrices().modes);
+    });
+    evaluator.add_builtin("seedModeChannel", [&, mode](const WL::Location &location, const WL::Arguments args) -> WL::Value {
+      if (args.size() != 1) location.fail("seedModeChannel expects a mode index");
+      return WL::Exact(mode(args[0], location) / matrices().spins);
+    });
+    evaluator.add_builtin("seedSingleOrbital", [&](const WL::Location &location, const WL::Arguments args) -> WL::Value {
+      if (!args.empty()) location.fail("seedSingleOrbital expects no arguments");
+      const auto &m = matrices();
+      double scale = 0, largest = 0;
+      std::size_t row = 0, col = 0;
+      for (const auto i : range0(m.modes))
+        for (const auto j : range0(m.modes)) {
+          const auto value = std::abs(m.coupling[i * m.modes + j]);
+          scale = std::max(scale, value);
+          if (i / m.spins != j / m.spins && value > largest) {
+            largest = value;
+            row = i;
+            col = j;
+          }
+        }
+      if (largest > 1e-12 * scale)
+        location.fail(fmt::format("V 0 entry ({},{}) couples channels {} and {}, but one impurity orbital serves every channel; "
+                                  "give impuritybasis with one orbital per channel",
+                                  row + 1, col + 1, row / m.spins + 1, col / m.spins + 1));
+      return {};
+    });
+    evaluator.add_builtin("seedModeSpin", [&, mode](const WL::Location &location, const WL::Arguments args) -> WL::Value {
+      if (args.size() != 1) location.fail("seedModeSpin expects a mode index");
+      const auto down = matrices().spins == 2 && mode(args[0], location) % 2 == 1;
+      return WL::Exact(down ? 0 : 1);
+    });
+    for (const auto &[name, block] : std::array{std::pair{"hybV", &SeedMatrices::coupling}, std::pair{"E0", &SeedMatrices::onsite},
+                                                std::pair{"D0", &SeedMatrices::pairing}}) {
+      evaluator.add_builtin(name, [&, mode, name = name, block = block](const WL::Location &location, const WL::Arguments args) -> WL::Value {
+        if (args.size() != 2) location.fail(std::string(name) + " expects two mode indices [i, j]");
+        const auto &m = matrices();
+        return WL::machine_number((m.*block).at(mode(args[0], location) * m.modes + mode(args[1], location)), location);
+      });
+    }
+  }
   if (chain_for) {
     if (band == "flat" && !supplied_chain) {
       // These legacy symbols use Gamma1, Gamma2 or Gamma3 directly with the flat-band weight.
@@ -1428,6 +1487,7 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
   evaluator.add_builtin("coefzeta", [&](const WL::Location &location, const WL::Arguments args) -> WL::Value {
     const auto [channel, site] = coefficient_index(args, layout, spin_blocks, location);
     if (!chain_for) return WL::Symbol{std::string(SIAM::bath_onsite_symbol), location};
+    require_diagonal(location, "coefzeta");
     return WL::machine_number(chain_for(layout.channels).coefficients.at(channel).zeta.at(site), location);
   });
   if (params.rungs) {
@@ -1479,6 +1539,7 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
     evaluator.add_builtin("coefdelta", [&](const WL::Location &location, const WL::Arguments args) -> WL::Value {
       const auto [channel, site] = coefficient_index(args, layout, spin_blocks, location);
       if (!chain_for) return WL::Symbol{std::string(SIAM::bath_pairing_symbol), location};
+      require_diagonal(location, "coefdelta");
       prepare_pairing();
       return WL::machine_number(pairing.delta.at(channel).at(site), location);
     });
@@ -1494,6 +1555,7 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
     const auto channel = channel_argument(args, layout.channels * spin_blocks, location);
     if (integrated_weight) {
       if (!chain_for) location.fail("An integrated bath weight is available when generating the Wilson chain");
+      require_diagonal(location, "thetaCh");
       return chain_for(layout.channels).coefficients.at(channel).theta;
     }
     return WL::Exact(2); // Total weight of an unshifted or shifted flat band.
@@ -1501,7 +1563,10 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
   evaluator.add_builtin("gammaPolCh", [&](const WL::Location &location, const WL::Arguments args) -> WL::Value {
     const auto channel = channel_argument(args, layout.channels * spin_blocks, location);
     if (!chain_for) return WL::Symbol{std::string(SIAM::hybridization_symbol), location};
-    if (supplied_chain) return WL::machine_number(chain_for(layout.channels).coupling.at(channel), location);
+    if (supplied_chain) {
+      require_diagonal(location, "gammaPolCh");
+      return WL::machine_number(chain_for(layout.channels).coupling.at(channel), location);
+    }
     const auto weight = integrated_weight ? chain_for(layout.channels).coefficients.at(channel).theta : 2.0;
     if (band == "asymode") return SIAM::asymode_hybridization(weight);
     return SIAM::hybridization(gamma, params.bandrescale, correction, weight);
