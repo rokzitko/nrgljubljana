@@ -25,7 +25,9 @@ initial run (tdnrg=initial) keeps its checkpoints; the final run (tdnrg=final) c
 7. direct nrginit++ (no template; nrginit++ writes seed.vec when tdnrg is set): the real QS case 1, and a
    complex calculation (symtype=U1, options=COMPLEX) in which the local field is turned from x to the
    y-z plane, so that the impurity spin precesses (sine terms); against dense exact diagonalization
-   without truncation, and the exact identities with truncation.
+   without truncation, with truncation only after a cut of the chain (as in case 4, which tests the
+   kept-discarded, discarded-weight and forward terms in complex arithmetic), and the exact
+   identities with truncation.
 Also checks that tdnrg=initial needs a checkpoint directory. Needs NumPy (exit 77 without it).
 """
 
@@ -128,7 +130,7 @@ def quench_case(tools, work, name, settings, final, final_lines="", prepare=None
     return root
 
 
-def direct_case(tools, work, name, common, initial, final, final_lines=""):
+def direct_case(tools, work, name, common, initial, final, final_lines="", prepare=None):
     """Initial and final runs prepared directly by nrginit++ (which writes seed.vec since tdnrg is set)."""
     nrg, nrginit, _ = tools
     root = os.path.join(work, name)
@@ -138,7 +140,11 @@ def direct_case(tools, work, name, common, initial, final, final_lines=""):
     write_param(os.path.join(root, "f", "param"), common, final, "tdnrg=final\ntdnrg_initial=../i/ckpt\n" + final_lines)
     for sub in ("i", "f"):
         run([nrginit], os.path.join(root, sub))
-    run([nrg, "--checkpoint-dir", "ckpt"], os.path.join(root, "i"))
+        if prepare:
+            prepare(os.path.join(root, sub))
+    log = run([nrg, "--checkpoint-dir", "ckpt"], os.path.join(root, "i")).stdout
+    with open(os.path.join(root, "i", "log"), "w") as f:
+        f.write(log)
     run([nrg], os.path.join(root, "f"))
     return root
 
@@ -286,17 +292,17 @@ def main():
         deviation = np.max(np.abs(data[:, 1] - reference.expectation(name, data[:, 0])))
         check(abs(trace - 1) < 1e-12 and deviation < 1e-8, f"Gamma quench {name}: max |O(t) - ED| = {deviation:.2e}")
     full = model(INITIAL)
-    cut = dataclasses.replace(full, t=(full.t[0],) + (0.0,) * (len(full.t) - 1))
+    cut_model = dataclasses.replace(full, t=(full.t[0],) + (0.0,) * (len(full.t) - 1))
 
     def tables(sub, directory):  # band=manual: the final chain is cut beyond f_1
-        hoppings = (cut if sub == "f" else full).t + (0.0,)
+        hoppings = (cut_model if sub == "f" else full).t + (0.0,)
         for name, values in (("xi", hoppings), ("zeta", (0.0,) * len(hoppings)), ("theta", (2.0,))):
             with open(os.path.join(directory, f"{name}.dat"), "w") as f:
                 f.write("".join(f"{v!r}\n" for v in values))
 
     root = quench_case(tools, work, "chain", dict(exact, band="manual", tri="manual"), INITIAL, "tdnrg_bins=10000000\n",
                        inputs=tables)
-    reference = quench(full, cut, exact["T"])
+    reference = quench(full, cut_model, exact["T"])
     for name in ("n_d", "n_d_ud"):
         data, static, trace = read_tdnrg(root, name)
         ed = reference.expectation(name, data[:, 0])
@@ -334,6 +340,16 @@ def main():
         check(abs(trace - 1) < 1e-12 and deviation < 1e-8, f"complex {name}: max |O(t) - ED| = {deviation:.2e}, O changes by {np.ptp(ed):.3f}")
     sine = np.loadtxt(os.path.join(root, "f", "tdnrg_SZd.bin"), ndmin=2)[:, 3]
     check(np.max(np.abs(sine)) > 1e-3, f"complex: sine weights present (max {np.max(np.abs(sine)):.3f})")
+    # Complex with truncation after a cut of the chain beyond f_3 (U1: 4^5 states before the cut, all kept).
+    common = COMMON.format(**dict(settings, **dict(cut, keep=1100))) + "options=COMPLEX\n"
+    root = direct_case(tools, work, "complex_cut", common, field_i, field_f, "tdnrg_bins=10000000\n", prepare=lambda d: cut_chain(d, 3))
+    kept = [l for l in open(os.path.join(root, "i", "log")) if l.startswith("Kept:")]
+    check(all("ratio=1" in l for l in kept[:3]) and sum("ratio=1" not in l for l in kept) >= 3,
+          f"complex cut: no truncation before the cut, {sum('ratio=1' not in l for l in kept)} truncated shells after it")
+    for name in spin_ops:
+        data, static, trace = read_tdnrg(root, name)
+        deviation = np.max(np.abs(data[:, 1] - dense_quench(H_i, H_f, exact["T"], ops[name], data[:, 0])))
+        check(abs(trace - 1) < 1e-10 and deviation < 1e-8, f"complex cut {name}: max |O(t) - ED| = {deviation:.2e}")
     common = COMMON.format(**dict(settings, **truncated)) + "options=COMPLEX\n"
     root = direct_case(tools, work, "complex_truncated", common, field_i, field_f)
     fdm = read_customfdm(root)

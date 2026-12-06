@@ -66,17 +66,17 @@ def run_one(root, setup, bindir, z=1.0):
     done = os.path.join(root, "done")
     if os.path.isfile(done) and open(done).read() == signature:
         return os.path.join(root, "f")
-    final = _run_one(root, setup, bindir, z, {})
+    final = _run_one(root, setup, bindir, z)
     with open(done, "w") as f:
         f.write(signature)
     return final
 
 
-def _run_one(root, setup, bindir, z, overrides):
+def _run_one(root, setup, bindir, z):
     shutil.rmtree(root, ignore_errors=True)
     for sub in ("bundle", "i", "f"):
         os.makedirs(os.path.join(root, sub))
-    common = dict(setup.param, z=z, **overrides)
+    common = dict(setup.param, z=z)
     write_param(os.path.join(root, "bundle", "param"), dict(common, options="GENERATE_TEMPLATE"), setup.initial)
     write_param(os.path.join(root, "i", "param"), dict(common, tdnrg="initial", resume="true", fdmexpv="true",
                                                        fdmexpvn=0, prec_custom=17, **setup.extra_initial), setup.initial)

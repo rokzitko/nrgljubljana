@@ -694,7 +694,7 @@ after a quench from the Hamiltonian of the `tdnrg=initial` run
 ([formalism](tdnrg.md)).
 
 ```text
-# TDNRG O(t) after the quench, docs/docs/tdnrg.md. Static part 7.6177957452228e-01, trace of rho 9.999999999999990e-01
+# TDNRG O(t) after the quench, docs/docs/tdnrg.md. Static part 7.6177957452228e-01, damping alpha 0, trace of rho 9.999999999999990e-01
 # t O(t) O_KD(t) O_DD(t)
 0.0000000000e+00 8.9383997227714822e-01 3.1052409622339406e-01 5.8331587605375416e-01
 1.0000000000e-01 8.9330141006329034e-01 3.0995873219071862e-01 5.8334267787257172e-01

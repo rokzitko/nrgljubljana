@@ -80,11 +80,11 @@ energy reference of each shell drops out.
 ## Overlaps Between the Two Eigenbases
 
 Both runs build shell \(m\) from their kept states of shell \(m-1\) and the new
-site. With \(U(m)\) the matrix of eigenvectors of shell \(m\) in this product
-basis,
+site. With \(U(m)\) the matrix whose columns are the eigenvectors of shell
+\(m\) in this product basis,
 
 \[
-S(m)=U^f(m)^T\left[S^{KK}(m-1)\otimes 1_d\right]U^i(m),
+S(m)=U^f(m)^\dagger\left[S^{KK}(m-1)\otimes 1_d\right]U^i(m),
 \qquad
 S_{rl}(m)={}^f_m\langle r|l\rangle_m^i .
 \]
@@ -95,13 +95,13 @@ a row for every final state and a column for every initial state of shell
 from the seed overlap
 
 \[
-S(m_0)=V^{f}V^{i\,\dagger},
+S(m_0)=V^{f\,\dagger}V^{i},
 \]
 
-where the rows of \(V^{i,f}\) are the eigenvectors of the two seed
-Hamiltonians in a common seed basis, \(V_{rb}=\langle r|b\rangle\) (the
-recursion above, with \(U^T\) replaced by \(U^\dagger\), holds for complex
-calculations). They are stored in `seed.vec`, written by `nrginit++` when
+where the columns of \(V^{i,f}\) are the eigenvectors of the two seed
+Hamiltonians in a common seed basis. For real calculations the adjoints are
+transposes. The eigenvectors are stored (one per row, i.e. as
+\(V^\dagger\)) in `seed.vec`, written by `nrginit++` when
 `tdnrg` is set in `[param]`, or by `instantiate --seed-vectors` when both runs
 are instantiated from one template, with different `[extra]` values. Environment states are shared, so
 \({}^f_m\langle r e|l e'\rangle^i_m=S_{rl}(m)\,\delta_{ee'}\).
@@ -137,7 +137,7 @@ Together, with \(\varrho^i(m)=R^i(m)\oplus P^i(m)\) on all initial states of
 shell \(m\),
 
 \[
-\rho^{i\to f}(m)\;\ni\;S(m)\,\varrho^i(m)\,S(m)^T .
+\rho^{i\to f}(m)\;\ni\;S(m)\,\varrho^i(m)\,S(m)^\dagger .
 \]
 
 **Earlier shells, \(m'<m\).** A discarded state \(|l e'\rangle_{m'}^i\) has its
@@ -147,14 +147,14 @@ states of shell \(m\) in final states of shell \(m'\) gives a forward
 recursion. Define on \(K^f(m)\)
 
 \[
-X(m)=S^{K D}(m)\,P^i(m)\,S^{K D}(m)^T,
+X(m)=S^{K D}(m)\,P^i(m)\,S^{K D}(m)^\dagger,
 \]
 
 with \(S^{KD}(m)\) the block of kept final rows and discarded initial columns.
 Then
 
 \[
-F(m)=\frac{1}{d}\,U^f(m)^T\left\{\left[F^{KK}(m-1)+X(m-1)\right]\otimes 1_d\right\}U^f(m),
+F(m)=\frac{1}{d}\,U^f(m)^\dagger\left\{\left[F^{KK}(m-1)+X(m-1)\right]\otimes 1_d\right\}U^f(m),
 \qquad F(m_0)=0,
 \]
 
@@ -167,7 +167,7 @@ final run.
 In total,
 
 \[
-\rho^{i\to f}(m)=S(m)\,\varrho^i(m)\,S(m)^T+F(m).
+\rho^{i\to f}(m)=S(m)\,\varrho^i(m)\,S(m)^\dagger+F(m).
 \]
 
 ### Single-shell initial state
