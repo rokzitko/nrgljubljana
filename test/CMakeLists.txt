@@ -96,6 +96,15 @@ add_test(NAME diagnostics_chaincheck COMMAND ${Python3_EXECUTABLE}
   $<TARGET_FILE:adapt> $<TARGET_FILE:nrg> ${CMAKE_CURRENT_BINARY_DIR}/diagnostics_chaincheck)
 set_tests_properties(diagnostics_chaincheck PROPERTIES TIMEOUT 300 LABELS diagnostics SKIP_RETURN_CODE 77
   ENVIRONMENT "${TEST_BUILD_ENV}")
+# Time-dependent NRG (docs/docs/tdnrg.md): seed eigenvectors for the overlap recursion.
+add_test(NAME tdnrg_seed_vectors COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tdnrg/check_seed_vectors.py $<TARGET_FILE:nrginit++>
+  $<TARGET_FILE:instantiate> ${CMAKE_CURRENT_BINARY_DIR}/tdnrg_seed_vectors)
+set_tests_properties(tdnrg_seed_vectors PROPERTIES TIMEOUT 120 LABELS tdnrg SKIP_RETURN_CODE 77 ENVIRONMENT "${TEST_BUILD_ENV}")
+add_test(NAME tdnrg_quench COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tdnrg/check_quench.py $<TARGET_FILE:nrg> $<TARGET_FILE:nrginit++>
+  $<TARGET_FILE:instantiate> ${CMAKE_CURRENT_BINARY_DIR}/tdnrg_quench)
+set_tests_properties(tdnrg_quench PROPERTIES TIMEOUT 300 LABELS tdnrg SKIP_RETURN_CODE 77 ENVIRONMENT "${TEST_BUILD_ENV}")
 
 add_subdirectory(c++)
 add_subdirectory(nrginit++)

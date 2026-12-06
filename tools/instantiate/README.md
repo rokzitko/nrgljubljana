@@ -19,6 +19,15 @@ optional `vec*` files, including through the native workflow API. This removes
 arbitrary LAPACK sign choices without changing energies or physical observables;
 it does not fix rotations within degenerate eigenspaces or backend rounding.
 
+`--seed-vectors` (full template instantiation only) also writes `seed.vec`: for
+each seed subspace, in the order of `data`, the quantum numbers, the dimension,
+the eigenvalues as written to `data`, and the eigenvectors, one per row, in the
+template's seed basis. The header records a fingerprint of the seed basis (the
+quantum numbers, dimensions and Hamiltonian recipes) and of the generated
+`data`. Two instantiations of one template with different `[extra]` values have
+the same basis fingerprint, and their eigenvectors give the seed overlap
+\(V_fV_i^T\) of a quench for [time-dependent NRG](../../docs/docs/tdnrg.md).
+
 ## Scalar Star Inputs
 
 Wilson generation uses the shared [`nrgchain` pipeline](../nrgchain/README.md),

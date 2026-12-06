@@ -1,0 +1,116 @@
+#include <cmath>
+#include <fstream>
+#include <stdexcept>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include "test_common.hpp"
+#include <tdnrg.hpp>
+
+using namespace NRG;
+using Matrix = Matrix_traits<double>;
+
+namespace {
+
+const Invar A(1, 1), B(2, 1), I(3, 2);
+
+// Orthogonal matrix from the QR decomposition of a fixed matrix.
+Matrix orthogonal(const long n, const double seed) {
+  Matrix m(n, n);
+  for (long r = 0; r < n; r++)
+    for (long c = 0; c < n; c++) m(r, c) = std::sin(seed * (1 + r) + 0.7 * c * c + 0.3 * r * c);
+  ::Eigen::HouseholderQR<::Eigen::MatrixXd> qr(m);
+  return Matrix(qr.householderQ());
+}
+
+// Subspace I of shell m with eigenvectors U (rows) split in blocks of the given widths (ancestors A, B).
+DiagInfo<double> shell(const Matrix &U, const std::vector<long> &widths) {
+  DiagInfo<double> diag;
+  auto &eig = diag[I] = NRG::Eigen<double>(std::vector<double>(U.rows(), 0.0), 1.0);
+  eig.U.resize(widths.size());
+  long offset = 0;
+  for (size_t i = 0; i < widths.size(); i++) {
+    eig.U.set(i, Matrix(U.middleCols(offset, widths[i])));
+    offset += widths[i];
+  }
+  return diag;
+}
+
+const auto ancestor = [](const Invar &, const size_t i) { return i == 0 ? A : B; };
+
+} // namespace
+
+// Identical bases and identity overlaps of the ancestors give the identity.
+TEST(TDNRG, OverlapIdentity) { // NOLINT
+  const auto U = orthogonal(3, 0.37);
+  const auto diag = shell(U, {2, 1});
+  const OverlapBlocks prev{{A, Matrix::Identity(2, 2)}, {B, Matrix::Identity(1, 1)}};
+  const auto S = propagate_overlap(prev, diag, diag, 2, ancestor);
+  ASSERT_EQ(S.size(), 1u);
+  EXPECT_LT((S.at(I) - Matrix::Identity(3, 3)).norm(), 1e-14);
+}
+
+// Different kept spaces: S = U_f blockdiag(S_A, S_B) U_i^T with rectangular ancestor overlaps.
+TEST(TDNRG, OverlapAgainstDenseProduct) { // NOLINT
+  const auto Uf = orthogonal(3, 0.91);              // final: ancestors keep 2 and 1 states
+  const Matrix Ui = orthogonal(4, 1.73).topRows(2);  // initial: ancestors keep 3 and 1 states, 2 eigenstates computed
+  const auto diag_f = shell(Uf, {2, 1});
+  const auto diag_i = shell(Ui, {3, 1});
+  Matrix SA(2, 3), SB(1, 1);
+  SA << 0.3, -0.5, 0.8, 0.6, 0.1, -0.2;
+  SB << -0.9;
+  const OverlapBlocks prev{{A, SA}, {B, SB}};
+  Matrix block = Matrix::Zero(3, 4);
+  block.topLeftCorner(2, 3) = SA;
+  block.bottomRightCorner(1, 1) = SB;
+  const Matrix expected = Uf * block * Ui.transpose();
+  const auto S = propagate_overlap(prev, diag_f, diag_i, 2, ancestor);
+  EXPECT_EQ(S.at(I).rows(), 3);
+  EXPECT_EQ(S.at(I).cols(), 2);
+  EXPECT_LT((S.at(I) - expected).norm(), 1e-14);
+  // A missing ancestor contributes nothing.
+  const auto onlyA = propagate_overlap(OverlapBlocks{{A, SA}}, diag_f, diag_i, 2, ancestor);
+  block.bottomRightCorner(1, 1).setZero();
+  EXPECT_LT((onlyA.at(I) - Uf * block * Ui.transpose()).norm(), 1e-14);
+  // Subspaces present in only one run are skipped; inconsistent dimensions are rejected.
+  EXPECT_TRUE(propagate_overlap(prev, diag_f, DiagInfo<double>{}, 2, ancestor).empty());
+  EXPECT_THROW(propagate_overlap(OverlapBlocks{{A, Matrix::Identity(2, 2)}}, diag_f, diag_i, 2, ancestor), std::runtime_error);
+}
+
+// Binned weights reproduce sum w cos(omega t); near-zero frequencies form the static part.
+TEST(TDNRG, Spectrum) { // NOLINT
+  TDNRGSpectrum spec(100000);
+  const std::vector<std::pair<double, double>> terms{{0.31, 0.2}, {-0.31, 0.2}, {2.7e-3, -0.05}, {1e-14, 0.4}, {0.0, 0.1}};
+  for (const auto &[omega, w] : terms) spec.add(omega, w, 1e-12);
+  EXPECT_NEAR(spec.static_part(), 0.5, 1e-15);
+  EXPECT_NEAR(spec.total(), 0.85, 1e-15);
+  for (const double t : {0.0, 1.0, 37.0, 900.0}) {
+    double expected = 0;
+    for (const auto &[omega, w] : terms) expected += w * std::cos(omega * t);
+    EXPECT_NEAR(spec.at(t), expected, 1e-12) << "t=" << t;
+  }
+}
+
+TEST(TDNRG, SeedVectorsFile) { // NOLINT
+  const auto saved_invdim = Invar::invdim;
+  Invar::invdim = 2; // two quantum numbers (Q, 2S+1), as set by the QS symmetry in the solver
+  {
+    std::ofstream F("tdnrg_seed_test.vec");
+    F << "# comment\nbasis 17\ndata 23\nsubspaces 2\n-1 2\n1\n0\n1\n0 1\n2\n0 0.5\n0.6 0.8\n-0.8 0.6\n";
+  }
+  const auto seed = read_seed_vectors("tdnrg_seed_test.vec");
+  EXPECT_EQ(seed.basis, 17u);
+  EXPECT_EQ(seed.data, 23u);
+  ASSERT_EQ(seed.vectors.size(), 2u);
+  const auto &V = seed.vectors.at(Invar(0, 1));
+  EXPECT_DOUBLE_EQ(V(1, 0), -0.8);
+  EXPECT_DOUBLE_EQ(seed.vectors.at(Invar(-1, 2))(0, 0), 1.0);
+  {
+    std::ofstream F("tdnrg_seed_test.vec");
+    F << "basis 1\ndata 2\nsubspaces 1\n0 1\n2\n0 1\n1 0\n";
+  }
+  EXPECT_THROW(read_seed_vectors("tdnrg_seed_test.vec"), std::runtime_error);
+  EXPECT_THROW(read_seed_vectors("no_such_seed.vec"), std::runtime_error);
+  Invar::invdim = saved_invdim;
+}

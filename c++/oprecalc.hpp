@@ -46,6 +46,7 @@ class Oprecalc {
         if (P_.floquet && name == "m") return true;                            // needed for Floquet truncation in both sweeps
         if (step.nrg()) return true;                                          // for computing <O>
        if (step.dmnrg() && P_.fdmexpv && step.N() <= P_.fdmexpvn) return true; // for computing <O> using FDM algorithm
+       if (step.dmnrg() && P_.tdnrg_final_run()) return true;                 // for O(t) after a quench (TDNRG)
        return this->count({"s", name});
      }
      [[nodiscard]] bool do_g(const std::string &name, const Params &P_, const Step &step) {

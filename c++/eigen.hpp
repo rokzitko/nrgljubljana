@@ -669,7 +669,16 @@ class DiagInfo : public std::map<Invar, Eigen<S>> {
      if (slot) *slot = self; // Publish the in-memory generation only after the archive is in place.
    }
    void load(const size_t N, const Params &P, const bool remove_files = false, boost::uuids::uuid *preflight_id = nullptr) {
-     const std::string fn = P.workdir->unitaryfn(N);
+     load_file(P.workdir->unitaryfn(N), N, P, remove_files, preflight_id, nullptr);
+   }
+   // Load shell N from the checkpoint directory of another calculation (TDNRG). Only the shape of the calculation
+   // (Nmax, Ninit, symmetry, scalar type) must agree with the current one.
+   void load_foreign(const size_t N, const Params &P, ForeignCheckpoint &source) {
+     load_file(source.filename("unitary", N), N, P, false, nullptr, &source);
+   }
+ private:
+   void load_file(const std::string &fn, const size_t N, const Params &P, const bool remove_files, boost::uuids::uuid *preflight_id,
+                  ForeignCheckpoint *foreign) {
      std::ifstream MATRIXF(fn, std::ios::binary | std::ios::in);
      if (!MATRIXF) throw std::runtime_error(fmt::format("Can't open file {} for reading", fn));
      DiagInfo<S> loaded;
@@ -700,11 +709,18 @@ class DiagInfo : public std::map<Invar, Eigen<S>> {
        if (!std::isfinite(Egs)) throw std::runtime_error(fmt::format("Checkpoint {} contains non-finite Egs", fn));
        if (stored_N != N)
          throw std::runtime_error(fmt::format("Checkpoint {} contains iteration {}, expected {}", fn, stored_N, N));
-       if (stored_Nmax != P.Nmax || stored_Ninit != P.Ninit.value() || stored_symtype != std::string(P.symtype) ||
-           stored_complex != is_complex<S>::value || stored_param_fingerprint != P.checkpoint_param_fingerprint ||
-           stored_data_fingerprint != P.checkpoint_data_fingerprint)
+       const bool same_shape = stored_Nmax == P.Nmax && stored_Ninit == P.Ninit.value() &&
+                               stored_symtype == std::string(P.symtype) && stored_complex == is_complex<S>::value;
+       if (foreign) {
+         if (!same_shape) throw std::runtime_error(fmt::format("Checkpoint {} is incompatible with the current calculation", fn));
+         foreign->identify(stored_param_fingerprint, stored_data_fingerprint, fn);
+       } else if (!same_shape || stored_param_fingerprint != P.checkpoint_param_fingerprint ||
+                  stored_data_fingerprint != P.checkpoint_data_fingerprint) {
          throw std::runtime_error(fmt::format("Checkpoint {} is incompatible with the current calculation", fn));
-       if (P.resume) {
+       }
+       if (foreign) {
+         // The generation chain of a foreign checkpoint is not checked.
+       } else if (P.resume) {
          if (self.is_nil() || self == parent || parent != P.checkpoint_parent(N) || (!preflight_id && self != P.checkpoint_generations.at(N)))
            throw std::runtime_error(fmt::format("Checkpoint {} belongs to a different unitary chain", fn));
        } else if (!parent.is_nil() || !self.is_nil()) {
@@ -727,6 +743,7 @@ class DiagInfo : public std::map<Invar, Eigen<S>> {
      loaded_checkpoint_Egs = Egs;
      if (preflight_id) *preflight_id = self;
    }
+ public:
    void h5save(H5Easy::File &fd, const std::string &name, const bool save_vectors = true) const {
      for (const auto &[I, eig]: *this) eig.h5save(fd, name + "/" + I.name(), save_vectors);
    }

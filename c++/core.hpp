@@ -329,6 +329,7 @@ void recalculate_and_measure(const Step &step, Operators<S> &operators, Stats<S>
                              Oprecalc<S> &oprecalc, Output<S> &output, const SubspaceStructure &substruct,
                              const BackiterStore &store_all, const Symmetry<S> &Sym, MemTime &mt, const Params &P, const Hooks<S> *hooks = nullptr) {
   oprecalc.recalculate_operators(operators, step, diag, substruct, P);
+  if (output.tdnrg && step.dmnrg()) output.tdnrg->measure(step, diag, substruct, operators);
   if (hooks && hooks->operators_recalculated)
     hooks->operators_recalculated({{step, P, Sym, stats, diag, substruct}, operators, P.do_recalc_kept(step.get_runtype())});
   calculate_spectral_and_expv(step, stats, output, oprecalc, diag, operators, store_all, mt, Sym, P);

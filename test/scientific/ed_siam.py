@@ -299,6 +299,85 @@ def solve(model: AndersonModel) -> AndersonSolution:
     return AndersonSolution(model, energies, sectors, vectors, bases, sector_slices, observables)
 
 
+@dataclass
+class AndersonQuench:
+    """Exact real-time response to a sudden quench H_i -> H_f at t=0.
+
+    The initial state is the grand-canonical equilibrium density matrix of
+    ``initial`` at temperature T (k_B = 1, chemical potential zero). It evolves
+    with ``final``, and expectation values are
+
+        O(t) = Tr[rho_i exp(i H_f t) O exp(-i H_f t)]
+             = sum_{r,s} rho_{sr} O_{rs} cos((E_r - E_s) t),
+
+    with r, s eigenstates of H_f. The cosine form holds because rho_i and the
+    impurity observables are real symmetric in the real eigenbasis. Both
+    Hamiltonians conserve (N_up, N_down), so the sum runs within sectors.
+    """
+
+    initial: AndersonSolution
+    final: AndersonSolution
+    T: float
+    _terms: dict[str, list[tuple[np.ndarray, np.ndarray]]] = field(repr=False)
+
+    OBSERVABLES = ("n_d", "n_d_ud", "n_d_up", "n_d_down")
+
+    def weights(self, observable: str) -> tuple[np.ndarray, np.ndarray]:
+        """Return the frequencies E_r - E_s and weights rho_{sr} O_{rs}, flattened."""
+        if observable not in self._terms:
+            raise ValueError(f"observable must be one of {', '.join(self.OBSERVABLES)}")
+        frequencies, weights = zip(*self._terms[observable])
+        return np.concatenate(frequencies), np.concatenate(weights)
+
+    def expectation(self, observable: str, times: np.ndarray) -> np.ndarray:
+        """Return O(t) at the given real times."""
+        times = np.asarray(times, dtype=float)
+        if times.ndim != 1 or not np.all(np.isfinite(times)):
+            raise ValueError("times must be a one-dimensional array of finite numbers")
+        frequencies, weights = self.weights(observable)
+        nonzero = weights != 0
+        frequencies, weights = frequencies[nonzero], weights[nonzero]
+        return np.array([float(weights @ np.cos(frequencies * time)) for time in times])
+
+    def long_time(self, observable: str, tolerance: float = 1e-10) -> float:
+        """Return the infinite-time average: the terms with E_r = E_s within tolerance."""
+        frequencies, weights = self.weights(observable)
+        return float(weights[np.abs(frequencies) <= tolerance].sum())
+
+
+def quench(initial: AndersonModel, final: AndersonModel, T: float) -> AndersonQuench:
+    """Solve both Hamiltonians and prepare the quench weights for the impurity observables."""
+    if not isinstance(initial, AndersonModel) or not isinstance(final, AndersonModel):
+        raise TypeError("initial and final must be AndersonModel instances")
+    if len(initial.zeta) != len(final.zeta):
+        raise ValueError("initial and final models must have the same number of bath sites")
+    T = _finite_real(T, "T")
+    if T <= 0:
+        raise ValueError("T must be strictly positive")
+    solved_initial, solved_final = solve(initial), solve(final)
+    probabilities, _, _ = solved_initial._boltzmann(T)
+    terms: dict[str, list[tuple[np.ndarray, np.ndarray]]] = {
+        name: [] for name in AndersonQuench.OBSERVABLES
+    }
+    for sector, basis in solved_final._bases.items():
+        part_i = solved_initial._sector_slices[sector]
+        part_f = solved_final._sector_slices[sector]
+        vectors_i = solved_initial.vectors[basis, part_i]
+        vectors_f = solved_final.vectors[basis, part_f]
+        overlap = vectors_f.T @ vectors_i
+        rho = (overlap * probabilities[part_i]) @ overlap.T
+        energies = solved_final.energies[part_f]
+        frequencies = (energies[:, None] - energies[None, :]).ravel()
+        up = (basis & 1).astype(float)
+        down = ((basis >> 1) & 1).astype(float)
+        for name, diagonal in (
+            ("n_d", up + down), ("n_d_ud", up * down), ("n_d_up", up), ("n_d_down", down)
+        ):
+            operator = (vectors_f.T * diagonal) @ vectors_f
+            terms[name].append((frequencies, (rho.T * operator).ravel()))
+    return AndersonQuench(solved_initial, solved_final, T, terms)
+
+
 def wilson_hopping(n: int, Lambda: float, D: float = 1.0) -> float:
     """Physical z=1 flat-band hopping t_n, without an iteration-dependent rescaling."""
     if isinstance(n, (bool, np.bool_)) or not isinstance(n, Integral) or n < 0:

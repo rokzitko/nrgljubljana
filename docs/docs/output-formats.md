@@ -60,6 +60,7 @@ use a fresh directory to keep results from different probes separate.
 | `discarded_weight.dat` | `discarded_weight=true` | Truncation-error estimate per shell (discarded weight). |
 | `entanglement/flow.json`, `entanglement/flow.jsonl` | `entanglement_flow>0` | Entanglement spectra of the reduced density matrices of the discarded-weight sweep, in the flow format. |
 | `td_truncation.dat` | `td_truncation=true` | Truncation-error estimate for the shell thermodynamics `td`. |
+| `tdnrg_<op>.dat`, `tdnrg_<op>.bin`, `tdnrg_shells.dat` | `tdnrg=final` | Time evolution of singlet operators after a quench. |
 | `energies.nrg` | `dumpenergies=true` | Eigenspectrum diagnostic. |
 | `states.nrg` | `dumpstates=true` | Energy/vector diagnostic. |
 | `report.nrg` | `reportdiagonal>0` | Per-sector diagonal-observable report. |
@@ -682,6 +683,32 @@ symmetry-specific columns of `td` (susceptibilities, charge fluctuations). With
 `project`, the projected-out states are not restored, and the estimate is not
 meaningful. Examples are in
 [`diagnostics/td_truncation`](https://github.com/rokzitko/nrgljubljana/tree/master/diagnostics/td_truncation).
+
+### `tdnrg_<op>.dat`
+
+With `tdnrg=final`, `nrg` evaluates, for each singlet operator in `ops`,
+
+$$O(t)=\sum_m\sum_{(r,s)\notin KK} w_{rs}(m)\cos\{[E_r(m)-E_s(m)]t\}$$
+
+after a quench from the Hamiltonian of the `tdnrg=initial` run
+([formalism](tdnrg.md)).
+
+```text
+# TDNRG O(t) after the quench, docs/docs/tdnrg.md. Static part 7.6177957452228e-01, trace of rho 9.999999999999990e-01
+# t O(t)
+0.0000000000e+00 8.9383997227714822e-01
+1.0000000000e-01 8.9330141006329034e-01
+```
+
+The first row is $t=0$. It equals the full-density-matrix expectation
+value in the initial state, for any truncation. The header gives the static
+part, the $t\to\infty$ average, and the trace of the projected initial
+density matrix, which must be 1. `tdnrg_<op>.bin` lists the weights
+$\sum w$ per logarithmic frequency bin (`tdnrg_bins` per decade) at the
+weighted mean $|\omega|$; the first row, $\omega=0$, is the static
+part. $O(t)$ at other times is $\sum$ weight $\times\cos(\omega t)$.
+`tdnrg_shells.dat` lists, per shell, the energy scale and the contribution to
+the trace.
 
 ### `energies.nrg` And `states.nrg`
 

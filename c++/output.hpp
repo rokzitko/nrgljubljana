@@ -28,6 +28,7 @@
 #include "eigen.hpp"
 #include "flow.hpp"
 #include "td_truncation.hpp"
+#include "tdnrg.hpp"
 
 namespace NRG {
 
@@ -138,6 +139,7 @@ struct Output {
   Annotated annotated;
   FlowOutput flow;          // "flow.json", "flow.jsonl"
   TDTruncation tdtrunc;     // "td_truncation.dat"
+  std::unique_ptr<TDNRG<S>> tdnrg; // "tdnrg_*.dat", DM-NRG sweep of a tdnrg=final run
   std::ofstream Fenergies;  // all energies (different file for NRG and for DMNRG)
   std::ofstream Fstates;    // all states
   std::ofstream Freport;    // select state energies and diagonal matrix elements of singlet operators

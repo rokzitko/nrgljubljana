@@ -38,6 +38,7 @@
 #include <limits>
 #include <memory>
 #include <string>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <iostream>
@@ -153,6 +154,20 @@ private:
     auto rhoFDM = init_rho_FDM(step.lastndx(), store, stats, Sym->multfnc(), P.T, P.checkrho);
     rhoFDM.save(step.lastndx(), P, fn_rhoFDM);
     calc_fulldensitymatrix(step, rhoFDM, store, store_all, stats, *Sym, mt, P);
+    if (P.tdnrg_initial_run()) export_tdnrg_initial_state();
+  }
+
+  // For a later tdnrg=final run: the discarded-state weights of the full density matrix for every shell but the last
+  // (the last is rhoFDM itself), and the seed eigenvectors. Unitaries and rhoFDM stay in the checkpoint directory.
+  static void check_tdnrg_seed_vectors() {
+    if (read_seed_vectors("seed.vec").data != checkpoint_file_fingerprint("data"))
+      throw std::runtime_error("seed.vec does not belong to the current data file");
+  }
+  void export_tdnrg_initial_state() {
+    for (size_t N = P.first_iteration(); N + 1 < P.Nmax; N++)
+      init_rho_FDM(N, store, stats, Sym->multfnc(), P.T, P.checkrho).save(N, P, fn_rhoDD);
+    check_tdnrg_seed_vectors();
+    std::filesystem::copy_file("seed.vec", P.workdir->get() + "/seed.vec", std::filesystem::copy_options::overwrite_existing);
   }
 
   void run_dm_phase(const Operators<S> &operators_seed, const Coef<S> &coef_seed, const DiagInfo<S> &diag_seed) {
@@ -177,6 +192,7 @@ private:
       }
     }
     auto output = Output<S>(runtype, operators, stats, P);
+    if (runtype == RUNTYPE::DMNRG && P.tdnrg_final_run()) output.tdnrg = std::make_unique<TDNRG<S>>(P, *Sym, operators);
     if (runtype == RUNTYPE::NRG) output.flow.header(*Sym, coef); // "flow.json"
     if (P.h5raw && P.h5all) {
       diag.h5save(*output.h5raw, std::to_string(P.first_iteration()) + "/eigen/");
@@ -220,6 +236,9 @@ public:
     if (P.adaptive_broadening) z_derivative = std::make_unique<ZDerivative<S>>(P, input);
     P.initialize_checkpointing();
     preflight_resume_checkpoints();
+    if (P.tdnrg_initial_run() && !P.workdir->persistent())
+      throw std::invalid_argument("tdnrg=initial requires a persistent checkpoint directory (nrg --checkpoint-dir DIR).");
+    if (!P.tdnrg.value().empty()) check_tdnrg_seed_vectors(); // fail before the NRG sweep
     auto operators_seed = std::move(input.operators);
     auto diag_seed = std::move(input.diag);
     auto coef_seed = std::move(input.coef);

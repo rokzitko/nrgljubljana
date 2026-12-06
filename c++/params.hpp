@@ -74,6 +74,26 @@ inline std::uint64_t checkpoint_file_fingerprint(const std::string &filename) {
   return fingerprint;
 }
 
+// Checkpoint directory written by another calculation, read by TDNRG (the run with the initial Hamiltonian). Its files
+// are not tied to the fingerprints of the current run; instead all files must come from one calculation, identified
+// by the fingerprints of the first file read.
+struct ForeignCheckpoint {
+  std::string dir;
+  std::uint64_t param_fingerprint = 0;
+  std::uint64_t data_fingerprint = 0;
+  bool identified = false;
+  void identify(const std::uint64_t param_fp, const std::uint64_t data_fp, const std::string &filename) {
+    if (!identified) {
+      param_fingerprint = param_fp;
+      data_fingerprint = data_fp;
+      identified = true;
+    } else if (param_fp != param_fingerprint || data_fp != data_fingerprint) {
+      throw std::runtime_error(fmt::format("Checkpoint {} belongs to a different calculation than the other files in {}", filename, dir));
+    }
+  }
+  [[nodiscard]] std::string filename(const std::string &prefix, const size_t N) const { return dir + "/" + prefix + std::to_string(N); }
+};
+
 enum class RUNTYPE { NRG, DMNRG }; // First or second sweep? Used in class Step.
 
 inline const auto fn_rho {"rho"s};
@@ -345,6 +365,16 @@ class Params {
   // Entanglement spectra -ln(rho_r) of the reduced density matrices of the discarded-weight sweep, written to
   // entanglement/flow.json(l) in the flow format (lowest entanglement_flow levels per shell; 0 disables).
   param<size_t> entanglement_flow{"entanglement_flow", "Number of entanglement levels per shell written to entanglement/flow.jsonl", "0", all}; // N
+
+  // Time-dependent NRG for a quench H_i -> H_f (docs/docs/tdnrg.md). The run with H_i (tdnrg=initial) keeps its
+  // unitaries and full density matrices in its checkpoint directory; the run with H_f (tdnrg=final) reads them from
+  // tdnrg_initial and computes O(t) for the singlet operators.
+  param<std::string> tdnrg{"tdnrg", "Role in a TDNRG quench calculation: initial or final", "", all}; // N
+  param<std::string> tdnrg_initial{"tdnrg_initial", "Checkpoint directory of the tdnrg=initial run", "", all}; // N
+  param<double> tdnrg_tmin{"tdnrg_tmin", "Shortest time of the TDNRG output mesh", "0.1", all}; // N
+  param<double> tdnrg_tmax{"tdnrg_tmax", "Longest time of the TDNRG output mesh (0: 100 over the last energy scale)", "0", all}; // N
+  param<size_t> tdnrg_ppd{"tdnrg_ppd", "TDNRG output times per decade", "20", all}; // N
+  param<size_t> tdnrg_bins{"tdnrg_bins", "TDNRG frequency bins per decade", "1000", all}; // N
 
   // Estimate of the truncation error of the shell thermodynamics, written to td_truncation.dat.
   param<bool> td_truncation{"td_truncation", "Estimate the truncation error of the thermodynamics (td)", "false", all}; // N
@@ -671,9 +701,11 @@ class Params {
   bool dmnrg_flags() const noexcept { return dmnrg || dmnrgmats; }
   bool cfs_or_fdm_flags() const noexcept { return cfs_flags() || fdm_flags(); }
   bool dm_flags() const noexcept { return cfs_flags() || fdm_flags() || dmnrg_flags(); }
-  bool keep_all_states_in_last_step() const noexcept { return lastall || (cfs_or_fdm_flags() && !lastalloverride); }
+  bool keep_all_states_in_last_step() const noexcept { return lastall || ((cfs_or_fdm_flags() || !tdnrg.value().empty()) && !lastalloverride); }
   bool need_rho() const noexcept { return cfs_flags() || dmnrg_flags(); }
-  bool need_rhoFDM() const noexcept { return fdm_flags(); }
+  bool need_rhoFDM() const noexcept { return fdm_flags() || tdnrg_initial_run(); }
+  [[nodiscard]] bool tdnrg_initial_run() const noexcept { return tdnrg.value() == "initial"; }
+  [[nodiscard]] bool tdnrg_final_run() const noexcept { return tdnrg.value() == "final"; }
   // Unitary checkpoints are written for the DM-NRG sweep, for resumable runs and for the discarded weight.
   bool store_unitaries() const noexcept { return dm || resume || discarded_weight_sweep(); }
   // The backward sweep of the discarded weight also provides the entanglement spectra.
@@ -687,7 +719,7 @@ class Params {
   // Threads for parallel_tasks(); the CUDA recalculation backend is used from one thread
   [[nodiscard]] size_t task_threads() const noexcept { return mult_backend() == MultBackend::cuda ? 1 : std::max<size_t>(1, taskth); }
   bool do_recalc_kept(const RUNTYPE &runtype) const noexcept {   // kept: Recalculate using vectors kept after truncation
-    return strategy == "kept" && !(cfs_or_fdm_flags() && runtype == RUNTYPE::DMNRG); 
+    return strategy == "kept" && !((cfs_or_fdm_flags() || tdnrg_final_run()) && runtype == RUNTYPE::DMNRG);
   }
   bool do_recalc_all(const RUNTYPE &runtype) const noexcept {    // all: Recalculate using all vectors
     return !do_recalc_kept(runtype);
@@ -777,7 +809,7 @@ class Params {
     return id;
   }
 
-  [[nodiscard]] bool remove_consumed_files() const noexcept { return removefiles && !resume; }
+  [[nodiscard]] bool remove_consumed_files() const noexcept { return removefiles && !resume && !tdnrg_initial_run(); }
 
   void validate() {
     if (adaptive_broadening) {
@@ -819,7 +851,21 @@ class Params {
       throw std::invalid_argument("clip_tol_imag must be finite and non-negative.");
     my_assert(keep > 1);
     if (keepenergy > 0.0) my_assert(keepmin <= keep);
-    if (dm_flags()) dm = true;
+    if (dm_flags() || !tdnrg.value().empty()) dm = true;
+    if (!tdnrg.value().empty()) {
+      if (!tdnrg_initial_run() && !tdnrg_final_run())
+        throw std::invalid_argument("tdnrg must be initial or final.");
+      if (tdnrg_final_run() && tdnrg_initial.value().empty())
+        throw std::invalid_argument("tdnrg=final requires tdnrg_initial, the checkpoint directory of the initial run.");
+      if (lastalloverride) throw std::invalid_argument("tdnrg requires all states at the last shell (lastalloverride=false).");
+      if (project != "" || floquet || substeps)
+        throw std::invalid_argument("tdnrg does not support project, floquet or substeps.");
+      if (diag == "dsyevr"s || diag == "zheevr"s)
+        throw std::invalid_argument("tdnrg requires complete diagonalization (not dsyevr or zheevr).");
+      if (!(std::isfinite(tdnrg_tmin.value()) && tdnrg_tmin > 0.0) || !(std::isfinite(tdnrg_tmax.value()) && tdnrg_tmax >= 0.0) ||
+          tdnrg_ppd < 1 || tdnrg_bins < 10)
+        throw std::invalid_argument("tdnrg_tmin must be positive, tdnrg_tmax non-negative, tdnrg_ppd >= 1, tdnrg_bins >= 10.");
+    }
     if (discarded_weight_sweep() && discarded_weight_n0 < 1)
       throw std::invalid_argument("discarded_weight_n0 must be at least 1.");
     if (discarded_weight_sweep() && !(discarded_weight_chi > 0.0 && discarded_weight_chi < 1.0))

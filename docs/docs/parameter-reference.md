@@ -883,6 +883,23 @@ constructed:
 See [Output formats](output-formats.md) for how these methods differ in
 what they write to `td`/`tdfdm` and the `spec_*`/`corr_*` families.
 
+**Time-dependent NRG (quench).** Two runs compute $O(t)$ after a sudden
+change of the seed Hamiltonian, $H_i\to H_f$, for every singlet operator
+in `ops`. See [Time-dependent NRG](tdnrg.md) for the formalism and workflow.
+
+| Parameter | Type | Default | Meaning |
+|---|---|---|---|
+| `tdnrg` | string | empty | `initial` for the run with $H_i$, `final` for the run with $H_f$. Both need `seed.vec` from `instantiate --seed-vectors`, from one template. Enables the DM sweep and keeps all states at the last shell. |
+| `tdnrg_initial` | string | empty | `tdnrg=final`: the checkpoint directory of the initial run. |
+| `tdnrg_tmin`, `tdnrg_tmax` | double | `0.1`, `0` | Time range of `tdnrg_*.dat`, in units of $\hbar/$energy unit. `tdnrg_tmax=0` means $100/\omega_{N}$ of the last shell. |
+| `tdnrg_ppd` | integer | `20` | Output times per decade. |
+| `tdnrg_bins` | integer | `1000` | Frequency bins per decade for the weights; the binning error of $O(t)$ grows as $t\,\omega$ times the relative bin width. |
+
+The initial run needs `nrg --checkpoint-dir DIR` with `resume=true`; it
+computes the full density matrix at `T` and leaves its unitaries and density
+matrices in `DIR`. Only real calculations without `project`, `floquet`,
+`substeps` or partial diagonalization are supported.
+
 ### Broadening And Execution Control
 
 | Parameter | Type | Default | Meaning |
@@ -1191,6 +1208,10 @@ for applications).
   numerical renormalization-group study," *Phys. Rev. B* **74**, 245113
   (2006),
   [doi:10.1103/PhysRevB.74.245113](https://doi.org/10.1103/PhysRevB.74.245113).
+- H. T. M. Nghiem, T. A. Costi, "Generalization of the time-dependent
+  numerical renormalization group method to finite temperatures and general
+  pulses," *Phys. Rev. B* **89**, 075118 (2014),
+  [doi:10.1103/PhysRevB.89.075118](https://doi.org/10.1103/PhysRevB.89.075118).
 - R. Peters, T. Pruschke, F. B. Anders, "Numerical renormalization group
   approach to Green's functions for quantum impurity models," *Phys. Rev. B*
   **74**, 245114 (2006),

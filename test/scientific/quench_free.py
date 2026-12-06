@@ -1,0 +1,56 @@
+"""Exact quench dynamics of a noninteracting (U=0) impurity on a tight-binding chain.
+
+For a quadratic Hamiltonian H = sum_ab h_ab c_a^dagger c_b of one spin species, the
+grand-canonical equilibrium state of h_i at temperature T (k_B = 1, chemical potential
+zero) has the correlation matrix C_ab = <c_a^dagger c_b> = [f(h_i)]_ba, with f the Fermi
+function. After a sudden quench to h_f at t=0,
+
+    <c_a^dagger c_b>(t) = [exp(-i h_f t) C^T exp(i h_f t)]_ba,
+
+so the occupation of orbital 0 is n_0(t) = u(t)^* C u(t), u(t) = exp(-i h_f t)[0, :]. Each spin
+species gives an independent contribution. This module needs only NumPy and handles chains of
+hundreds of sites, so it applies to the Wilson chains of NRG calculations.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+
+def chain_matrix(epsilon_d: float, V: float, zeta, t) -> np.ndarray:
+    """One-body matrix of the impurity (orbital 0) coupled by V to a chain with onsite zeta and hoppings t."""
+    zeta = np.asarray(zeta, dtype=float)
+    t = np.asarray(t, dtype=float)
+    if zeta.ndim != 1 or len(zeta) == 0 or len(t) != len(zeta) - 1:
+        raise ValueError("zeta must be a nonempty sequence and len(t) must equal len(zeta) - 1")
+    diagonal = np.concatenate(([float(epsilon_d)], zeta))
+    hopping = np.concatenate(([float(V)], t))
+    return np.diag(diagonal) + np.diag(hopping, 1) + np.diag(hopping, -1)
+
+
+def fermi_correlation(h: np.ndarray, T: float) -> np.ndarray:
+    """Return f(h) = [exp(h/T) + 1]^{-1}, evaluated stably for T > 0."""
+    if not T > 0:
+        raise ValueError("T must be strictly positive")
+    energies, vectors = np.linalg.eigh(h)
+    occupations = 0.5 * (1.0 - np.tanh(energies / (2.0 * T)))
+    return (vectors * occupations) @ vectors.T
+
+
+def occupation(h_initial: np.ndarray, h_final: np.ndarray, T: float, times, orbital: int = 0) -> np.ndarray:
+    """Return the occupation of one spin species of ``orbital`` at the given times after the quench."""
+    h_initial = np.asarray(h_initial, dtype=float)
+    h_final = np.asarray(h_final, dtype=float)
+    if h_initial.shape != h_final.shape or h_initial.ndim != 2 or h_initial.shape[0] != h_initial.shape[1]:
+        raise ValueError("h_initial and h_final must be square matrices of equal size")
+    times = np.asarray(times, dtype=float)
+    if times.ndim != 1:
+        raise ValueError("times must be one-dimensional")
+    correlation = fermi_correlation(h_initial, T)
+    energies, vectors = np.linalg.eigh(h_final)
+    # u(t)_j = sum_k V_0k exp(-i E_k t) V_jk; the time dependence is a phase per eigenmode.
+    projected = vectors.T @ correlation @ vectors  # C in the final eigenbasis
+    amplitudes = vectors[orbital, :]
+    weights = np.outer(amplitudes, amplitudes) * projected  # w_kl = V_0k V_0l C_kl
+    frequencies = energies[:, None] - energies[None, :]
+    return np.array([float(np.sum(weights * np.cos(frequencies * time))) for time in times])

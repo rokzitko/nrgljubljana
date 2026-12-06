@@ -6,6 +6,7 @@
 #include <cerrno>
 #include <cctype>
 #include <cstddef>
+#include <cstdint>
 #include <cmath>
 #include <exception>
 #include <filesystem>
@@ -62,6 +63,7 @@ struct Options {
   bool wilson_only = false;
   bool diag_seed_only = false;
   bool generate_temporaries = false;
+  bool seed_vectors = false;
   bool spin1_kondo = false;
   bool bath_only = false;
   int verbosity = 0;
@@ -74,6 +76,7 @@ void usage(std::ostream &out = std::cout) {
       << "  --spin1-kondo          generate data for SP2KSU2 or SP2KSZ\n"
       << "  --bath-only            generate the matching bath for --spin1-kondo\n"
       << "  --generate-temporaries publish legacy temporary files\n"
+      << "  --seed-vectors         write seed.vec, the seed eigenvectors (for TDNRG overlaps)\n"
       << "  --param FILE           read parameters from FILE (default: param)\n"
       << "  --template-dir DIR     find template inputs under DIR (default: template)\n"
       << "  -v                     show resolved configuration on standard error\n"
@@ -113,6 +116,10 @@ Options parse_options(const int argc, char *argv[]) {
     }
     if (arg == "--generate-temporaries") {
       options.generate_temporaries = true;
+      continue;
+    }
+    if (arg == "--seed-vectors") {
+      options.seed_vectors = true;
       continue;
     }
     if (arg == "--param") {
@@ -416,6 +423,9 @@ struct SeedSubspace {
 };
 
 struct SeedData {
+  // FNV-1a fingerprint of the seed basis: quantum numbers, dimensions and Hamiltonian recipes of all subspaces.
+  // Two instantiations with equal fingerprints use the same basis in every seed subspace.
+  std::uint64_t basis_fingerprint = NRG::checkpoint_fingerprint_offset_basis;
   double factor = 1.0;
   double smallest = std::numeric_limits<double>::max();
   double ground_energy = 0.0;
@@ -948,6 +958,11 @@ SeedData read_seed_data(DataTemplateReader &data_in, const size_t subspaces, NRG
     if (keyword != "DIAG" || matrix_file.empty()) throw std::runtime_error("Expected DIAG line for " + qn_name + ".");
 
     const auto recipe = read_text_file(resolve_template_file(template_dir, matrix_file));
+    for (const auto &text : {*qn_line, *size_line, recipe})
+      for (const char ch : text + '\n') {
+        seed.basis_fingerprint ^= static_cast<unsigned char>(ch);
+        seed.basis_fingerprint *= NRG::checkpoint_fingerprint_prime;
+      }
     auto matrix = evaluator.evaluate_matrix(recipe, matrix_file);
     if (matrix.rows() != static_cast<Eigen::Index>(expected_size) || matrix.cols() != static_cast<Eigen::Index>(expected_size))
       throw std::runtime_error("Matrix dimension mismatch for " + qn_name + ".");
@@ -991,6 +1006,30 @@ SeedData read_seed_data(DataTemplateReader &data_in, const size_t subspaces, NRG
     throw std::runtime_error("No seed subspaces found in data.in.");
   seed.ground_energy = seed.smallest / seed.factor;
   return seed;
+}
+
+// seed.vec: the seed eigenvectors in the template basis, one eigenvector per row, in the order of the eigenvalues in
+// data. Two runs instantiated from one template (equal basis fingerprints) give the overlap V_f V_i^T of their seed
+// eigenbases, the starting point of the TDNRG overlap recursion (docs/docs/tdnrg.md).
+void write_seed_vectors(const std::filesystem::path &filename, const SeedData &seed, const std::uint64_t data_fingerprint) {
+  std::ostringstream out;
+  out << "# NRG Ljubljana seed eigenvectors\n"
+      << "# Per subspace: quantum numbers, dimension, eigenvalues as in data, then one eigenvector per row.\n"
+      << "basis " << seed.basis_fingerprint << '\n'
+      << "data " << data_fingerprint << '\n'
+      << "subspaces " << seed.subspaces.size() << '\n';
+  out << std::setprecision(18);
+  for (const auto &subspace : seed.subspaces) {
+    out << subspace.qn_line << '\n' << subspace.dimension << '\n';
+    for (size_t i = 0; i < subspace.eigenvalues.size(); ++i) out << (i ? " " : "") << subspace.eigenvalues[i] - seed.smallest;
+    out << '\n';
+    for (Eigen::Index row = 0; row < subspace.eigenvectors.rows(); ++row) {
+      for (Eigen::Index col = 0; col < subspace.eigenvectors.cols(); ++col)
+        out << (col ? " " : "") << subspace.eigenvectors(row, col);
+      out << '\n';
+    }
+  }
+  write_text_file_checked(filename, out.str());
 }
 
 void write_seed_energy_block(std::ostream &out, const SeedData &seed) {
@@ -1525,6 +1564,11 @@ double run_full_instantiation(const Options &options, const std::optional<unsign
     register_full_legacy_artifacts(legacy_artifacts, staging_dir, seed);
     for (const auto &[destination, staged] : legacy_artifacts) publish_file(staged, destination);
   }
+  if (options.seed_vectors) {
+    const auto staged_vectors = staging_dir / "seed.vec";
+    write_seed_vectors(staged_vectors, seed, NRG::checkpoint_file_fingerprint(staged_data.string()));
+    publish_file(staged_vectors, data_destination.parent_path() / "seed.vec");
+  }
   publish_file(staged_data, data_destination);
 
   std::cout << "E_gs=" << std::setprecision(18) << seed.ground_energy << '\n';
@@ -1608,6 +1652,8 @@ int main(int argc, char *argv[]) {
       throw std::invalid_argument("--bath-only requires --spin1-kondo");
     if (options.wilson_only && options.diag_seed_only)
       throw std::runtime_error("Use only one of --wilson-only and --diag-seed-only.");
+    if (options.seed_vectors && (options.spin1_kondo || options.wilson_only || options.diag_seed_only))
+      throw std::invalid_argument("--seed-vectors requires full template instantiation.");
     if (options.spin1_kondo) {
       run_spin1_kondo(options);
     } else if (options.wilson_only) {
