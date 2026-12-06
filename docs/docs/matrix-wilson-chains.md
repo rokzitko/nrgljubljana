@@ -151,8 +151,10 @@ nrg
   several channels takes no `V 0` between channels: such an entry above
   $10^{-12}$ of the largest entry is an error that points to `impuritybasis`.
   `Hc` is evaluated when the model uses it, so an `impuritybasis` set after
-  the declaration counts. Absolute energies differ
-  from the `E 0` convention of `nrg` by the constant.
+  the declaration counts. `nrg` adds the sites $n>0$ as
+  $E_n n_n$, without that constant, so the absolute energies exceed those of
+  the coefficient route by the sum of the on-site energies $E_n$, $n>0$
+  ([solver workflow](solver-workflow.md#chains-for-the-solver)).
 - `V 0` must respect the symmetry type: it is projected as a hopping onto
   site 0 with the solver's projector, and an entry that the projection
   changes by more than $10^{-12}$ of the largest entry of `V 0` is an error,
@@ -167,8 +169,14 @@ nrg
   local scale); otherwise using them is an error.
 - Header `z`, `Lambda`, and `bandrescale` must match `param`.
 - Not with `band`, `Gamma`, `bcsgap`, `globalB` or `globalh` in `[param]`
-  (the chain holds the bath), or with `Ninit>0`.
+  (the chain holds the bath), with `Ninit>0`, or with
+  `adaptive_broadening=true`, for which `nrginit++` does not write `dhdz.in`
+  from a chain.
 - A complex `V 0`, `E 0` or `D 0` requires `options=COMPLEX`.
+- Tests: `mixchain_u1_chain_file` (`V 0` mixing the spins, against the U1
+  template), `mixchain_spsu2_chain_file` (`D 0`, version 2),
+  `solver_workflow_routes` and `solver_workflow_matrix_seed` (two orbitals,
+  off-diagonal `V 0` and `E 0`, through the library).
 
 ## Complex superconducting example
 

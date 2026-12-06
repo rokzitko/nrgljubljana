@@ -281,8 +281,9 @@ coefficient route adds the on-site term of site $n>0$ as
 $\zeta_n(n_n-1)$ in QS, subtracting the average occupancy, while `chain_file`
 takes $E_n$ as it is, $E_n n_n$. The total energy and the absolute
 thermodynamic energies (`E_fdm`, `F_fdm`) of the `chain_file` route are therefore
-larger by $\sum_{n=1}^{N_{\max}} E_n$; everything relative to the ground
-state (`td`, expectation values, spectra) is the same.
+larger by $\sum_{n=1}^{N_{\max}} \operatorname{tr} E_n$, the trace over the
+channels of a polar `WilsonChain`; everything relative to the ground state
+(`td`, expectation values, spectra) is the same.
 
 The test `solver_workflow_routes` runs this route as a third one, with a model
 file that has the Hamiltonian of the SIAM/QS template, and compares it with the
@@ -292,6 +293,13 @@ of $E_n$; `S_fdm` and `C_fdm` to 1e-5. FDM forms these two from the absolute
 energies, whose rounding (1e-10 relative, accumulated with different constants
 in the two routes) it amplifies by $\beta|E|$ and more; `td`, from energies
 relative to each shell, holds S and C to 1e-8.
+
+The test `solver_workflow_matrix_seed` does the same for the two-orbital model
+of the `two-orbital-qs` template, from a two-channel chain with off-diagonal
+`V`, `E` and `T`: the template with `instantiate` and `rungs=true` against
+`write_chain_file`, `generate_seed` and `solve`, with a model file that lists
+`impuritybasis = {d[1], d[2]}` and couples the orbitals with `Hc`, the seed's
+matrix hybridization ([seeds from the chain](matrix-wilson-chains.md#seeds-from-the-chain)).
 
 ## Diagnostic Routing
 

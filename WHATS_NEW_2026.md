@@ -67,7 +67,7 @@ This release summarizes changes since the `2024.12` release, with major improvem
 ## Library Workflow (API Level 5)
 
 - `generate_seed` runs `nrginit++` in a calculation directory from a host program, under the same guard as `instantiate`; the files are those of the executable.
-- `write_chain_file` writes a chain from `discretize_hybridization` as `chain_file`, the file `mixchain` writes: version 1 in the polar gauge, version 2 in spin modes in the nambu gauge. With `generate_seed` and `solve` it runs a calculation from Gamma in memory with no template.
+- `write_chain_file` writes a chain from `discretize_hybridization` as `chain_file`, the file `mixchain` writes: version 1 in the polar gauge, version 2 in spin modes in the nambu gauge. With `generate_seed` and `solve` it runs a calculation from Gamma in memory with no template. Its absolute energies (total energy, `E_fdm`, `F_fdm`) exceed those of the coefficient route by the sum of the on-site energies of the sites n > 0, since `chain_file` adds them as `E_n n_n` and the coefficient route as `zeta_n (n_n - 1)`; `td`, expectation values and spectra are the same.
 
 ## Seeds From a Matrix Chain
 
