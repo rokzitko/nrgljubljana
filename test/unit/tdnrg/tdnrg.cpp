@@ -1,5 +1,7 @@
 #include <cmath>
+#include <cstdio>
 #include <fstream>
+#include <sstream>
 #include <stdexcept>
 #include <vector>
 
@@ -92,6 +94,22 @@ TEST(TDNRG, Spectrum) { // NOLINT
   }
 }
 
+// Nearly cancelling weights of both signs in one bin: the representative frequency stays inside the bin.
+TEST(TDNRG, SpectrumCancellingWeights) { // NOLINT
+  TDNRGSpectrum spec(10);
+  spec.add(1.00, 1.0, 1e-12);
+  spec.add(1.20, -1.0 + 1e-12, 1e-12);
+  std::ostringstream S;
+  spec.write_bins(S);
+  std::istringstream in(S.str());
+  double omega = 0, w = 0;
+  in >> omega >> w; // static part
+  in >> omega >> w;
+  EXPECT_GE(omega, 1.0);
+  EXPECT_LE(omega, 1.2);
+  EXPECT_NEAR(w, 1e-12, 1e-15);
+}
+
 TEST(TDNRG, SeedVectorsFile) { // NOLINT
   const auto saved_invdim = Invar::invdim;
   Invar::invdim = 2; // two quantum numbers (Q, 2S+1), as set by the QS symmetry in the solver
@@ -112,5 +130,6 @@ TEST(TDNRG, SeedVectorsFile) { // NOLINT
   }
   EXPECT_THROW(read_seed_vectors("tdnrg_seed_test.vec"), std::runtime_error);
   EXPECT_THROW(read_seed_vectors("no_such_seed.vec"), std::runtime_error);
+  std::remove("tdnrg_seed_test.vec");
   Invar::invdim = saved_invdim;
 }

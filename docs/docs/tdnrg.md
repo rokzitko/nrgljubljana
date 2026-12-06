@@ -248,6 +248,41 @@ The final run checks that both `seed.vec` files come from the same template,
 that its own `seed.vec` matches its `data`, and that all files read from the
 checkpoint directory belong to one calculation.
 
+## Averaging Over z, Smoothing and the Long-Time Limit
+
+A single Wilson chain represents the bath by a discrete set of energies, so
+\(O(t)\) of one run contains undamped oscillations at the frequencies
+\(E_r-E_s\) of each shell. Averaging over the twist \(z\) of the logarithmic
+discretization reduces them. `tdnrg/tdnrgavg.py` evaluates
+
+\[
+O(t)=\frac{1}{N_z}\sum_z\sum_{\rm bins} W\cos\omega t
+\]
+
+from the binned weights `tdnrg_<op>.bin` of the final runs for \(N_z\) values of
+\(z\). With `--broaden b`, each frequency is in addition replaced by the
+normalized log-Gaussian distribution of NRG spectral functions,
+
+\[
+P(\omega';\omega)=\frac{e^{-b^2/4}}{b\sqrt{\pi}\,\omega}
+\exp\left[-\left(\frac{\ln(\omega'/\omega)}{b}\right)^2\right],
+\]
+
+which damps the oscillation of a frequency \(\omega\) for
+\(t\gtrsim1/(b\omega)\) and leaves \(O(0)\) and the static part unchanged. The
+smoothing is an approximation: it also distorts the dynamics on the time scale
+\(1/\omega\) at the level of \(b\).
+
+The \(t\to\infty\) limit of TDNRG, the static part, is given by the diagonal
+weights of the discarded states. It differs from the thermodynamic value
+\(O_f\) of the final Hamiltonian at the same \(T\) by a few percent (Anders and
+Schiller 2006; Nghiem and Costi 2014). This is a property of the Wilson chain:
+it decreases as \(\Lambda\to1\), and neither averaging over \(z\) nor smoothing
+removes it. `tdnrg/diagnostics/check_run.py` reports it, as
+\(100(O(\infty)-O_f)/O_f\), together with the exact identities of
+[the previous section](#exact-identities), for any set of runs computed with
+`fdmexpv=true` in both runs.
+
 ## Exact References
 
 `test/scientific/ed_siam.py` (`quench`) evaluates \(O(t)\) by dense exact
@@ -257,4 +292,6 @@ approximation is exact and TDNRG must reproduce it to rounding error. The same
 holds with truncation if the chain is cut (zero hopping) beyond the truncated
 shells, because the discarded states are then exact eigenstates. `test/scientific/quench_free.py` gives the exact
 noninteracting (\(U=0\)) result on chains of arbitrary length, for comparison
-with long Wilson chains.
+with long Wilson chains. `rlm_wide_band` in the same file is the exact
+continuum result for a resonant level in the wide-band limit at any \(T\)
+[Anders and Schiller, PRB 74, 245113 (2006), Eqs. (49)-(51)].

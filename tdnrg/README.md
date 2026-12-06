@@ -21,11 +21,35 @@ Scope:
   site) that preserve the symmetry;
 - singlet observables (`ops`), real calculations.
 
-| Directory | Contents |
+| Path | Contents |
 |---|---|
 | [`examples/`](examples) | Worked examples with run scripts, summary tables and figures |
-| `diagnostics/` | Accuracy checks (planned) |
-| `use-cases/` | Reproductions of published results (planned) |
+| [`diagnostics/`](diagnostics) | Checks of a calculation and of the TDNRG error |
+| [`use-cases/`](use-cases) | Reproductions of published results |
+| [`tdnrgavg.py`](tdnrgavg.py) | Average over $z$ and optional log-Gaussian smoothing |
+| [`quench.py`](quench.py) | Python driver for the template, initial and final runs, for $N_z$ values of $z$ |
+
+Every `run.py` takes the build directory (or finds the programs on `PATH`)
+and the number of parallel runs. It writes `summary.dat` and `figure.png`
+next to itself; the solver outputs in `run*/` are not kept in git. A finished
+pair of runs is reused when the script is run again with the same parameters.
+Run times with 8 parallel runs on an Apple M-series machine: example 01 about
+1 minute, example 02 about 1.5 minutes, the long-time-error scan about
+10 minutes, and the two use cases about 15 and 25 minutes.
+
+### Averaging over $z$ and smoothing
+
+```sh
+tdnrgavg.py --op n_d run/z*/f                      # average over z, writes tdnrg_n_d-avg.dat
+tdnrgavg.py --op n_d --broaden 0.4 --spread run/z*/f
+```
+
+The z-average is computed from the binned weights `tdnrg_<op>.bin` of the
+final runs. `--broaden b` replaces each frequency by a normalized
+log-Gaussian of width $b$, as for NRG spectral functions: oscillations at
+times $t\gtrsim1/(b\omega)$ are damped, $O(0)$ and the $t\to\infty$ limit are
+unchanged, and the dynamics on the scale $1/\omega$ is distorted at the level
+of $b$. `--spread` adds the standard deviation over the runs.
 
 ## Examples
 
@@ -62,15 +86,156 @@ and oscillates irregularly. TDNRG follows these oscillations only roughly, so
 time averages are the meaningful comparison. The TDNRG averages lie within
 0.01–0.02 of the exact average on the same chain, and both lie about 0.12 above
 the continuum equilibrium value. Most of the long-time error of TDNRG here is
-therefore a property of the single, $\Lambda=2$ Wilson chain. Averaging over
-$z$ and a smaller $\Lambda$ are expected to reduce it (Anders and Schiller
-2006); this is not yet shown here.
+therefore a property of the Wilson chain with $\Lambda=2$. A smaller $\Lambda$
+reduces it, while averaging over $z$ only reduces the oscillations
+(see [Diagnostics](#diagnostics)).
+
+### 02: Interaction quench, averaging and smoothing
+
+[`examples/02_siam_u_quench/run.py`](examples/02_siam_u_quench/run.py)
+switches on the interaction of the symmetric Anderson model,
+$U:0\to12\Gamma$ with $\varepsilon_d=-U/2$ ($\Gamma=10^{-3}$, $T=10^{-7}$, about
+$T_K/200$ for the final Hamiltonian, $\Lambda=2$, keep 1000, $N_z=8$). By
+particle-hole symmetry $n_d=1$ at all times; the double occupancy
+$\langle n_\uparrow n_\downarrow\rangle$ falls from $1/4$ within $\Gamma t\approx0.5$.
+The script runs `tdnrgavg.py` and `diagnostics/check_run.py` as a user would.
+
+![U quench](examples/02_siam_u_quench/figure.png)
+
+- Averaging over 8 values of $z$ reduces the long-time oscillations
+  ($10\le\Gamma t\le10^4$) from $1.8\times10^{-2}$ to $6.3\times10^{-3}$, and
+  smoothing with $b=0.4$ to $8\times10^{-4}$. The smoothing also shifts the
+  initial decay to earlier times, by an amount of order $b$.
+- The long-time value 0.0722 lies 10.6% above the thermodynamic value 0.0652 of
+  the final Hamiltonian. Neither averaging nor smoothing changes it.
+  Nghiem and Costi (2014, Fig. 6) find errors of this size, up to 25%, for the
+  double occupancy after quenches into the strongly correlated regime, where
+  it is small.
+
+## Diagnostics
+
+[`diagnostics/check_run.py`](diagnostics/check_run.py)` FINAL_DIR ...`
+checks the final runs of a calculation. For every operator it prints:
+- the deviation of the trace of the projected density matrix from 1;
+- $O(0)$ minus the full-density-matrix value of the initial run;
+- the $t\to\infty$ limit, the thermodynamic value $O_f$ of the final run, and
+  the long-time error $100\,[O(\infty)-O_f]/O_f$.
+
+The first two are exact identities. The script exits with status 1 if they
+are violated beyond $10^{-8}$, which indicates an inconsistent pair of runs.
+$O(0)$ and $O_f$ need `fdmexpv=true` in the initial and final runs, which
+`quench.py` sets.
+
+### Long-time error against $\Lambda$, $N_z$ and the truncation
+
+[`diagnostics/long_time_error/run.py`](diagnostics/long_time_error/run.py):
+resonant level, $E_d:0\to-2\Gamma$, $\Gamma=0.01$, $T=0.01\Gamma$. The
+thermodynamic value of the final Hamiltonian is $n_f=1.709$.
+
+![long-time error](diagnostics/long_time_error/figure.png)
+
+| $\Lambda$ | keep | $N_z=1$ | $N_z=4$ | $N_z=16$ |
+|---|---|---|---|---|
+| 1.5 | 1000 | −2.93% | −2.93% | −2.92% |
+| 2 | 500 | −4.44% | −4.46% | −4.46% |
+| 2 | 1000 | −4.42% | −4.44% | −4.44% |
+| 2 | 2000 | −4.41% | −4.44% | −4.44% |
+| 3 | 1000 | −6.05% | −6.19% | −6.19% |
+| 4 | 1000 | −7.46% | −7.22% | −7.22% |
+
+The long-time error is set by $\Lambda$ alone. It is roughly proportional to
+$\ln\Lambda$ (between $-7.2\%\cdot\ln\Lambda$ and $-5.2\%\cdot\ln\Lambda$ over this
+range), and so tends to zero as $\Lambda\to1$. It does not depend on the
+truncation (500 to 2000 states change it by 0.03%) and changes by at most 0.2%
+with $N_z$. Averaging over $z$ therefore removes oscillations but not this
+systematic error. These are the same conclusions as Nghiem and Costi (2014,
+Fig. 7) for the Anderson model.
+
+## Use Cases
+
+### Anders and Schiller, PRB 74, 245113 (2006), Fig. 3
+
+[`use-cases/anders_schiller_2006_rlm/run.py`](use-cases/anders_schiller_2006_rlm/run.py):
+charge relaxation of the resonant-level model after $E_d:0\to-2\Gamma$ with
+$\Gamma$ unchanged, $D/\Gamma=500$. As in the paper:
+$\Lambda=1.3^k$ ($k=1\ldots4$) with $N=96,48,36,24$ sites,
+$T=0.0018\,\Gamma$, $N_z=16$, no damping, and one curve at $\Lambda=1.3^4$
+without averaging. The exact curve is the continuum result of their
+Eqs. (49)–(51) in the wide-band limit (`rlm_wide_band` in
+`test/scientific/quench_free.py`). The finite band $D=1$ of the NRG
+calculation changes it by about $5\times10^{-4}$.
+
+Differences from the paper:
+- The SIAM template with $U=0$ is used. Its two spin species are independent,
+  and $n_d/2$ is the spinless occupation.
+- `keep` = 2000 states of the spinful chain is a much coarser truncation per
+  spin species than their 1000 states of a spinless chain.
+- The initial state is the full density matrix at $T$, not the density
+  matrix of the last shell.
+
+![Anders-Schiller Fig. 3](use-cases/anders_schiller_2006_rlm/figure.png)
+
+| $\Lambda$ | $N$ | $N_z$ | max error, $\Gamma t\le2$ | $\langle n\rangle$, $10\le\Gamma t\le1000$ | $n(\infty)$ | exact $n(\infty)$ |
+|---|---|---|---|---|---|---|
+| 1.3 | 96 | 16 | $3.3\times10^{-2}$ | 0.835 | 0.835 | 0.852 |
+| $1.3^2$ | 48 | 16 | $5.2\times10^{-3}$ | 0.823 | 0.823 | 0.852 |
+| $1.3^3$ | 36 | 16 | $1.3\times10^{-3}$ | 0.812 | 0.811 | 0.852 |
+| $1.3^4$ | 24 | 16 | $3.4\times10^{-3}$ | 0.803 | 0.802 | 0.852 |
+| $1.3^4$ | 24 | 1 | $1.5\times10^{-2}$ | 0.799 | 0.802 | 0.852 |
+
+Results that agree with the paper:
+- For $\Lambda\ge1.3^2$, the rise of $n_d$ over $\Gamma t\lesssim2$ is
+  reproduced to about $10^{-3}$–$5\times10^{-3}$.
+- At longer times every curve oscillates about a value below the
+  thermodynamic one. The deficit shrinks as $\Lambda\to1$: 2.0% of $n(\infty)$
+  at $\Lambda=1.3$ and 5.9% at $1.3^4$.
+- Without $z$-averaging, the $\Lambda=1.3^4$ curve has much larger
+  oscillations, and the averaging removes most of them.
+
+Difference from the paper: at $\Lambda=1.3$ the short-time error is the
+largest here, while the paper finds good agreement at all times. It comes
+from the truncation. For $z=1$ alone it drops from $3.2\times10^{-2}$ with
+keep 2000 to $2.5\times10^{-2}$ with keep 4000, and a calculation that matches
+their truncation per spin species is out of reach with a spinful chain.
+
+### Nghiem and Costi, PRB 89, 075118 (2014), Fig. 2
+
+[`use-cases/nghiem_costi_2014_siam/run.py`](use-cases/nghiem_costi_2014_siam/run.py):
+Anderson model with $U=12\Gamma$, $\Gamma=10^{-3}$, $D=1$, and $\varepsilon_d$
+switched from the mixed-valence point $0$ to the symmetric point $-6\Gamma$
+($T_K=2.2\times10^{-5}$). Parameters as in the paper: $\Lambda=2$, 660 kept
+states, $T=0.1\,T_K$, $100\,T_K$ and $10^5\,T_K$, without averaging and with
+$N_z=32$. How states are counted for the 660 is not stated in the paper; here
+`keep` counts states, not multiplets.
+
+![Nghiem-Costi Fig. 2](use-cases/nghiem_costi_2014_siam/figure.png)
+
+| $T/T_K$ | $N_z$ | $n_d(0)$ | $n_i$ (thermodynamic) | $n_d(\infty)$ | $\delta n_d$ |
+|---|---|---|---|---|---|
+| 0.1 | 1 | 0.444262 | 0.444262 | 0.9799 | −2.01% |
+| 0.1 | 32 | 0.444206 | 0.444206 | 0.9816 | −1.84% |
+| 100 | 1 | 0.646549 | 0.646549 | 0.9756 | −2.44% |
+| 100 | 32 | 0.646507 | 0.646507 | 0.9755 | −2.45% |
+| $10^5$ | 1 | 0.998580 | 0.998580 | 0.9995 | −0.05% |
+| $10^5$ | 32 | 0.998520 | 0.998520 | 0.9995 | −0.05% |
+
+Here $\delta n_d=100\,(n_d(\infty)-1)/1$, their Eq. (34); $n_f=1$ by
+particle-hole symmetry. As in the paper:
+- $n_d(0)$ equals the initial thermodynamic value at every $T$ (to $10^{-10}$,
+  their Fig. 4);
+- the long-time error is 2–3% at the two lower temperatures and negligible
+  at $10^5\,T_K\approx W$;
+- averaging over $z$ removes most of the noise at $\Gamma t\gtrsim1$ but not the
+  long-time error.
 
 ## Tests
 
 `ctest -R tdnrg` runs:
 - `tdnrg` (unit): the overlap recursion against a dense product, the
-  frequency binning, and the `seed.vec` reader;
+  frequency binning (including bins with cancelling weights), and the
+  `seed.vec` reader;
+- `tdnrg_avg`: `tdnrgavg.py` against direct sums and direct numerical
+  integration of the smoothing kernel;
 - `tdnrg_seed_vectors`: `instantiate --seed-vectors`, with orthonormality,
   consistency with `data`, and a common basis for two parameter sets;
 - `tdnrg_quench`, end to end:
@@ -78,7 +243,20 @@ $z$ and a smaller $\Lambda$ are expected to reduce it (Anders and Schiller
   - with truncation, the exact identities (trace of the projected density
     matrix, $O(0)$ equal to the initial full-density-matrix value);
   - constant $O(t)$ without a quench;
+  - `diagnostics/check_run.py`, which accepts a correct run and reports a
+    corrupted trace;
   - a chain cut by zero hoppings, truncated after the cut, against exact
     diagonalization to $10^{-10}$.
 
-`test/scientific/test_quench.py` checks the exact references themselves.
+`test/scientific/test_quench.py` checks the exact references themselves,
+including the wide-band resonant-level solution against a large discretized
+band.
+
+## Note on the Eigensolver
+
+With the default `dsyevd`, LAPACK occasionally reports a convergence failure
+(`dsyevd failed. INFO>0`) for the highly degenerate spectra of the $U=0$
+calculations with large `keep`. The failure is independent of TDNRG: an
+ordinary run with the same `data` fails in the same way. `quench.py` then
+repeats that pair of runs once with `diag=dsyev`, and leaves a file
+`diag_fallback` in its directory.

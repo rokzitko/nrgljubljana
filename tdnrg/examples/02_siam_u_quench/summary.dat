@@ -1,0 +1,9 @@
+# SIAM U: 0 -> 0.012 at eps=-U/2, Gamma=0.001, T=1e-07, Lambda=2, keep=1000, Nz=8
+# quantity n_d_ud
+initial(t=0) 0.250000
+long_time_static_part 0.072163
+thermodynamic_final 0.065227
+relative_long_time_error_percent +10.6
+max_late_deviation_from_static[z=1] 1.77e-02
+max_late_deviation_from_static[z-avg] 6.30e-03
+max_late_deviation_from_static[z-avg+b=0.4] 7.98e-04

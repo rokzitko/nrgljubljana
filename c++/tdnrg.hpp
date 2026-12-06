@@ -115,42 +115,47 @@ OverlapBlocks propagate_overlap(const OverlapBlocks &prev, const DiagInfo<double
 }
 
 // Frequency-binned weights of O(t) = sum w cos(omega t). The bins are logarithmic in |omega|; each keeps the sum of the
-// weights and of weight*|omega|, so that the representative frequency is the weighted mean. Pairs with
-// |omega| below zero_tol (degenerate or equal states) give the static part.
+// weights, and the representative frequency is the mean of |omega| weighted by |w|. The weights have both signs, so a
+// mean weighted by w itself could lie outside the bin (even below zero) when they nearly cancel. Pairs with |omega|
+// below zero_tol (degenerate or equal states) give the static part.
 class TDNRGSpectrum {
  private:
-   std::map<long, std::pair<double, double>> bins;
+   struct Bin {
+     double w = 0;     // sum of the weights
+     double aw = 0;    // sum of |w|
+     double awo = 0;   // sum of |w| |omega|
+   };
+   std::map<long, Bin> bins;
    double zero = 0;
    double per_decade;
+   [[nodiscard]] double frequency(const long k, const Bin &b) const {
+     return b.aw > 0 ? b.awo / b.aw : std::pow(10.0, (static_cast<double>(k) + 0.5) / per_decade);
+   }
  public:
    explicit TDNRGSpectrum(const double per_decade_) : per_decade(per_decade_) {}
    void add(const double omega, const double w, const double zero_tol) {
      const auto x = std::abs(omega);
      if (x <= zero_tol) { zero += w; return; }
-     auto &[sw, swo] = bins[static_cast<long>(std::floor(std::log10(x) * per_decade))];
-     sw += w;
-     swo += w * x;
+     const auto k = static_cast<long>(std::floor(std::log10(x) * per_decade));
+     auto &b = bins[k];
+     b.w += w;
+     b.aw += std::abs(w);
+     b.awo += std::abs(w) * x;
    }
    [[nodiscard]] double static_part() const { return zero; }
    [[nodiscard]] double total() const {
      double sum = zero;
-     for (const auto &b : bins) sum += b.second.first;
+     for (const auto &b : bins) sum += b.second.w;
      return sum;
    }
    [[nodiscard]] double at(const double t) const {
      double sum = zero;
-     for (const auto &[k, b] : bins) {
-       const auto omega = b.first != 0.0 ? b.second / b.first : std::pow(10.0, (k + 0.5) / per_decade);
-       sum += b.first * std::cos(omega * t);
-     }
+     for (const auto &[k, b] : bins) sum += b.w * std::cos(frequency(k, b) * t);
      return sum;
    }
    void write_bins(std::ostream &F) const {
      F << fmt::format("{:.10e} {:.16e}\n", 0.0, zero);
-     for (const auto &[k, b] : bins) {
-       const auto omega = b.first != 0.0 ? b.second / b.first : std::pow(10.0, (k + 0.5) / per_decade);
-       F << fmt::format("{:.10e} {:.16e}\n", omega, b.first);
-     }
+     for (const auto &[k, b] : bins) F << fmt::format("{:.10e} {:.16e}\n", frequency(k, b), b.w);
    }
 };
 

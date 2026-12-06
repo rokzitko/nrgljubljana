@@ -21,6 +21,7 @@ Also checks that tdnrg=initial needs a checkpoint directory. Needs NumPy (exit 7
 """
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -169,6 +170,15 @@ def main():
         check(abs(data[0, 1] - fdm[name]) < 1e-10,
               f"truncated {name}: O(0) = {data[0, 1]:.15f}, initial FDM {fdm[name]:.15f}")
         check(abs(static - data[0, 1]) > 1e-3, f"truncated {name}: relaxes from {data[0, 1]:.4f} to {static:.4f}")
+    checker = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tdnrg", "diagnostics", "check_run.py")
+    result = run([sys.executable, checker, os.path.join(root, "f")], work, expect_ok=False)
+    check(result.returncode == 0 and "FAIL" not in result.stdout, "tdnrg/diagnostics/check_run.py accepts the run")
+    with open(os.path.join(root, "f", "tdnrg_n_d.dat"), "r+") as f:  # a corrupted trace must be reported
+        text = re.sub(r"trace of rho \S+", "trace of rho 2.0", f.read(), count=1)
+        f.seek(0)
+        f.write(text)
+    result = run([sys.executable, checker, os.path.join(root, "f")], work, expect_ok=False)
+    check(result.returncode == 1 and "FAIL" in result.stdout, "check_run.py reports a wrong trace")
 
     # 3. No quench: O(t) is constant.
     root = quench_case(tools, work, "noquench", truncated, INITIAL)

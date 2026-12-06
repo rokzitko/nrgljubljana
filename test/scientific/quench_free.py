@@ -54,3 +54,48 @@ def occupation(h_initial: np.ndarray, h_final: np.ndarray, T: float, times, orbi
     weights = np.outer(amplitudes, amplitudes) * projected  # w_kl = V_0k V_0l C_kl
     frequencies = energies[:, None] - energies[None, :]
     return np.array([float(np.sum(weights * np.cos(frequencies * time))) for time in times])
+
+
+def rlm_wide_band(epsilon_initial: float, epsilon_final: float, Gamma: float, T: float, times,
+                  cutoff: float = 2000.0) -> np.ndarray:
+    """Occupation n(t) of a spinless resonant level in the wide-band limit after epsilon_initial -> epsilon_final.
+
+    The hybridization Gamma (half width of the level) is unchanged. With the scattering states of
+    the initial Hamiltonian, d(t) = sum_eps A(eps, t) gamma_eps and
+
+        n(t) = (Gamma/pi) int f(eps) |B(eps, t)|^2 d eps,
+        B = g_i e^{-(i eps_f + Gamma) t} + g_f [e^{-i eps t} - e^{-(i eps_f + Gamma) t}],
+        g_{i,f}(eps) = 1/(eps - eps_{i,f} + i Gamma),
+
+    (Anders and Schiller, PRB 74, 245113 (2006), Eqs. (49)-(51)). n(0) and n(infinity) are the
+    equilibrium occupations 1/2 - arctan(eps/Gamma)/pi at T = 0. The integral is evaluated on
+    eps in [-cutoff Gamma, max(0, 40 T)] with a grid that resolves the Lorentzians (spacing Gamma/400), the Fermi edge (T/4)
+    and the oscillation e^{-i eps t} (spacing 0.3/t); the tail beyond -cutoff Gamma, where
+    |B|^2 -> 1/eps^2, is added analytically. T = 0 is allowed.
+    """
+    if not Gamma > 0 or T < 0 or cutoff <= 0:
+        raise ValueError("need Gamma > 0, T >= 0 and cutoff > 0")
+    lower = -cutoff * Gamma
+    integrate = getattr(np, "trapezoid", None) or np.trapz
+    out = []
+    for t in np.asarray(times, dtype=float):
+        h = min(Gamma / 400.0, 0.3 / t) if t > 0 else Gamma / 400.0
+        if T > 0:
+            edge = 40.0 * T
+            coarse = np.linspace(lower, -edge, int(np.ceil((-edge - lower) / h)) + 1)
+            fine = np.linspace(-edge, edge, int(np.ceil(2 * edge / min(h, T / 4))) + 1)
+            segments = [coarse, fine] if -edge > lower else [np.linspace(lower, edge, int(np.ceil((edge - lower) / min(h, T / 4))) + 1)]
+        else:
+            segments = [np.linspace(lower, 0.0, int(np.ceil(-lower / h)) + 1)]
+        total = 0.0
+        # Long segments are integrated in overlapping chunks to bound the memory.
+        segments = [seg[k:k + 1_000_001] for seg in segments for k in range(0, max(len(seg) - 1, 1), 1_000_000)]
+        for eps in segments:
+            gi = 1.0 / (eps - epsilon_initial + 1j * Gamma)
+            gf = 1.0 / (eps - epsilon_final + 1j * Gamma)
+            decay = np.exp(-(1j * epsilon_final + Gamma) * t)
+            b = gi * decay + gf * (np.exp(-1j * eps * t) - decay)
+            f = 0.5 * (1.0 - np.tanh(eps / (2.0 * T))) if T > 0 else np.ones_like(eps)
+            total += integrate(f * np.abs(b) ** 2, eps)
+        out.append(Gamma / np.pi * (total + 1.0 / (-lower)))
+    return np.array(out)

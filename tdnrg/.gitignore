@@ -1,3 +1,4 @@
 # Solver outputs are recomputed with run.py; only scripts, summary tables and figures are kept.
-*/run_*/
 __pycache__/
+**/run/
+**/run_*/
