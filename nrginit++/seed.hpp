@@ -34,7 +34,9 @@ struct SeedLayout {
   std::vector<std::size_t> mirror_positions{}; // Model orbital index to position in lrchain.
   std::vector<std::size_t> orbital_channels{}; // Charge or isospin factor of each orbital for separate channel symmetries.
   std::vector<int> orbital_charges{}; // Tz per electron in each orbital.
-  std::optional<int> impurity_index{}; // Label of d[index] when the single impurity is indexed.
+  // The model orbitals listed in impuritybasis, in its order: entry k is impurity orbital k of the seed. Empty when the
+  // model gives no impuritybasis, and the declared orbitals d[], a[] are used as they are.
+  std::vector<std::size_t> impurity_basis{};
   std::optional<std::size_t> singly_occupied_orbital{}; // Orbital in seed order selected by BASISRULE.
   std::array<std::optional<int>, 2> local_spin{}; // Doubled angular momenta of the neutral impurity factors.
   bool second_spin_ket = false; // Both factors contribute to the spin projection when MAKESPINKET is a list.

@@ -160,16 +160,16 @@ struct ModelOrbitals {
   }
 
   std::size_t seed_orbital(const std::size_t site, const WL::Location &location) const {
-    const auto count = layout.orbital_count();
     const auto wilson_count = layout.wilson_orbital_count();
-    if (site < wilson_count || (!layout.impurity_index && site < count)) return site;
-    if (layout.impurity_index && site >= count && indexed_impurities.at(site - count) == *layout.impurity_index) return wilson_count;
+    if (site < wilson_count || (layout.impurity_basis.empty() && site < layout.orbital_count())) return site;
+    if (const auto entry = std::ranges::find(layout.impurity_basis, site); entry != layout.impurity_basis.end())
+      return wilson_count + static_cast<std::size_t>(std::distance(layout.impurity_basis.begin(), entry));
     location.fail("The expression uses an orbital outside impuritybasis");
   }
 
   AbelianShell::Operator to_seed_operator(const WL::Value &value, const WL::Location &location) const {
     auto op = WL::as_operator(value, location);
-    if (layout.impurity_index || !indexed_impurities.empty()) {
+    if (!layout.impurity_basis.empty() || !indexed_impurities.empty()) {
       std::erase_if(op, [](const auto &term) { return term.coef == WL::Complex{}; });
       for (auto &term : op)
         for (auto &fermion : term.ops) fermion.mode = 2 * seed_orbital(fermion.mode / 2, location) + fermion.mode % 2;
@@ -768,21 +768,30 @@ void resolve_orbital_channels(WL::Evaluator &evaluator, SeedLayout &layout, cons
       if (channels[layout.wilson_orbital(channel, site)] != channel) location.fail("lrchain must keep each Wilson site in its channel");
 }
 
+// impuritybasis lists one orbital per declared impurity orbital, declared (d[], a[]) or indexed (d[i]); entry k
+// becomes impurity orbital k of the seed.
+void resolve_impurity_basis(WL::Evaluator &evaluator, ModelOrbitals &orbitals, const WL::Location &location) {
+  auto &layout = orbitals.layout;
+  const auto basis = evaluator.lookup("impuritybasis");
+  if (!basis) return;
+  const auto *list = std::get_if<WL::CallPtr>(&*basis);
+  if (!list || (*list)->head != "List" || (*list)->arguments.size() != layout.impurities)
+    location.fail("impuritybasis must contain the declared impurity orbitals");
+  std::vector<std::size_t> sites;
+  for (const auto &entry : (*list)->arguments) {
+    const auto site = orbital(entry, location);
+    if (site < layout.wilson_orbital_count()) location.fail("impuritybasis must contain only impurity orbitals");
+    if (std::ranges::find(sites, site) != sites.end()) location.fail("impuritybasis must not repeat an orbital");
+    sites.push_back(site);
+  }
+  layout.impurity_basis = std::move(sites);
+}
+
 void resolve_orbital_charges(WL::Evaluator &evaluator, ModelOrbitals &orbitals, const std::string_view symtype, const WL::Location &location) {
   auto &layout = orbitals.layout;
   const auto name = symtype == "QSTZ" ? "qstzImpurityCharges" : "qsztzImpurityCharges";
   const auto count = layout.orbital_count();
   const auto wilson_count = layout.wilson_orbital_count();
-  if (const auto basis = evaluator.lookup("impuritybasis")) {
-    const auto *list = std::get_if<WL::CallPtr>(&*basis);
-    if (!list || (*list)->head != "List" || (*list)->arguments.size() != layout.impurities)
-      location.fail("impuritybasis must contain the declared impurity orbitals");
-    for (const auto &entry : (*list)->arguments) {
-      const auto site = orbital(entry, location);
-      if (site < wilson_count) location.fail("impuritybasis must contain only impurity orbitals");
-      if (site >= count) layout.impurity_index = orbitals.indexed_impurities.at(site - count);
-    }
-  }
   const auto value = evaluator.lookup(name);
   const auto *rules = value ? std::get_if<WL::CallPtr>(&*value) : nullptr;
   const auto error = std::string(name) + " must give one integer charge per impurity orbital";
@@ -951,13 +960,13 @@ WL::Evaluator make_model_evaluator(ModelOrbitals &orbitals, const std::string_vi
   });
   for (const auto index : range0(spinless ? impurity_names.size() : 2u)) {
     const auto name = impurity_names[index];
-    evaluator.add_builtin(name, [&orbitals, index, name, orbital_projection](const WL::Location &location, const WL::Arguments args) -> WL::Value {
+    evaluator.add_builtin(name, [&orbitals, index, name](const WL::Location &location, const WL::Arguments args) -> WL::Value {
       if (index >= orbitals.layout.impurities) location.fail(std::string(name) + "[] is unavailable for this model");
       orbitals.used = true;
-      const bool fermion = args.size() == 2 || (orbital_projection && args.size() > 2);
+      const bool fermion = args.size() == 2 || args.size() == 3;
       const auto labels = fermion ? args.subspan(1, args.size() - 2) : args;
       auto site = orbitals.layout.wilson_orbital_count() + index;
-      if (labels.size() == 1 && orbital_projection && index == 0 && orbitals.layout.impurities == 1) {
+      if (labels.size() == 1 && index == 0 && orbitals.layout.impurities >= 1) {
         const auto label = checked_integer(labels[0], std::numeric_limits<int>::min(), std::numeric_limits<int>::max(), location,
                                            "Expected an integer impurity index");
         site = orbitals.indexed_impurity(label);
@@ -1499,6 +1508,7 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
   });
   const auto script = load_model(model);
   evaluator.evaluate(script);
+  resolve_impurity_basis(evaluator, orbitals, script.location);
   orbitals.layout.floquet_cutoff = floquet_cutoff;
   if (!evaluator.has_value("H")) script.location.fail("Model must assign the Hamiltonian to H");
   const auto basis_hook = SIAM::setting(settings, "hook_basis");

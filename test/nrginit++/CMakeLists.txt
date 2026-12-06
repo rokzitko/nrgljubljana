@@ -22,6 +22,10 @@ add_test(NAME nrginit_cpp_legacy_sneg_hooks
 set_tests_properties(nrginit_cpp_wolfram nrginit_cpp_sneg_primitives nrginit_cpp_custom_model nrginit_cpp_legacy_sneg_hooks PROPERTIES
                      ENVIRONMENT "${TEST_BUILD_ENV}" LABELS nrginit-cpp)
 
+add_test(NAME nrginit_cpp_impurity_basis
+         COMMAND ${PERL_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/impurity-basis.pl $<TARGET_FILE:nrginit++>)
+set_tests_properties(nrginit_cpp_impurity_basis PROPERTIES ENVIRONMENT "${TEST_BUILD_ENV}" LABELS nrginit-cpp)
+
 add_test(NAME nrginit_cpp_retired_settings
          COMMAND bash ${PROJECT_SOURCE_DIR}/test/nrginit/retired-settings $<TARGET_FILE:nrginit++>)
 set_tests_properties(nrginit_cpp_retired_settings PROPERTIES ENVIRONMENT "${TEST_BUILD_ENV}" LABELS nrginit-cpp)
