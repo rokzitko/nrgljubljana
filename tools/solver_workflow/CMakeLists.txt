@@ -149,6 +149,16 @@ if(NRGLJUBLJANA_BUILD_TESTS_ENABLED)
     ${PROJECT_SOURCE_DIR}/test/mixchain+nrgrun/templates/QS ${CMAKE_CURRENT_BINARY_DIR}/routes $<TARGET_FILE:workflow_routes>)
   set_tests_properties(solver_workflow_routes PROPERTIES TIMEOUT 600 ENVIRONMENT "${workflow_test_env}")
 
+  # the two-orbital model of the two-orbital-qs template from one chain, by the template and by chain_file with the
+  # matrix seed of nrginit++
+  add_executable(workflow_matrix_seed tests/matrix_seed.cc)
+  target_compile_features(workflow_matrix_seed PRIVATE cxx_std_20)
+  target_link_libraries(workflow_matrix_seed PRIVATE nrgljubljana::workflow nrgljubljana::numerics project_warnings
+    $<$<BOOL:${ASAN}>:asan> $<$<BOOL:${UBSAN}>:ubsan>)
+  add_test(NAME solver_workflow_matrix_seed COMMAND workflow_matrix_seed
+    ${PROJECT_SOURCE_DIR}/share/workflow/templates/two-orbital-qs ${CMAKE_CURRENT_BINARY_DIR}/matrix-seed)
+  set_tests_properties(solver_workflow_matrix_seed PROPERTIES TIMEOUT 600 ENVIRONMENT "${workflow_test_env}")
+
   # the readers of solver_output.hpp on the stored outputs of the regression tests
   add_executable(workflow_output tests/output.cc)
   target_compile_features(workflow_output PRIVATE cxx_std_20)
