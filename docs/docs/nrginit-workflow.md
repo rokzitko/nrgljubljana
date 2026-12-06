@@ -987,7 +987,10 @@ if its coefficient vanishes. The template then fixes these parameters at
 zero (a `# fixed` line in `data.in`), and `instantiate` refuses other values.
 Templates and direct generation give the same solver results; the `data`
 files can differ by rotations within degenerate levels. For other symmetry
-types and for several channels, generate `data` directly with `nrginit++`.
+types, several channels, or complex models, generate `data` directly with
+`nrginit++` (see the
+[implementation gaps](https://github.com/rokzitko/nrgljubljana/blob/master/tools/instantiate/README.md#implementation-gaps)
+of `instantiate`).
 Set `band=flat` with `tri=old` or `tri=rkpw` for a flat band, or (QS and QSZ
 without pairing) `band=manual` and `tri=manual` for
 [imported scalar tables](#manual-scalar-chains).

@@ -7,6 +7,25 @@ Create native templates with `nrginit++` and `options=GENERATE_TEMPLATE`, then
 point `instantiate --template-dir DIR` at the bundle. For supported models and
 settings, see [native templates](../../docs/docs/nrginit-workflow.md#reusable-templates).
 
+## Implementation gaps
+
+Native templates are real and single-channel. Generate `data` directly with
+`nrginit++` (which supports both) for:
+
+- **Several channels.** `nrginit++` writes one `hybridization` and one `zeta0`
+  symbol for all channels and only the `f 0` operator; `instantiate` generates
+  one Wilson chain from `Gamma`. Needed: per-channel bath symbols, `Gamma1`,
+  `Gamma2` (and `bcsgap1`, `bcsgap2`) with one chain per channel, and tests of
+  the mirror (LR), channel-symmetry and two-channel models.
+- **Complex models** (`options=COMPLEX`). The recipes hold real numbers, the
+  expression evaluator is real, and the seed is diagonalized and written as
+  real. Needed: complex recipe entries and arithmetic (including symbolic
+  phases), a complex Hermitian diagonalization, and complex `data` and
+  `seed.vec` output.
+
+Neither restriction is physical. The direct route covers both, including
+TDNRG preparation (`tdnrg/quench.py` uses it by default).
+
 `instantiate --spin1-kondo` builds a native reduced seed for `SP2KSU2`
 or `SP2KSZ`. Use `--bath-only` with the same settings in a separate
 directory to prepare the thermodynamic reference. See the
