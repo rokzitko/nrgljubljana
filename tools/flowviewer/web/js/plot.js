@@ -23,19 +23,21 @@ if (typeof module !== "undefined") module.exports = FV;
     for (let t = Math.ceil((min - eps) / step) * step; t <= max + eps; t += step) ticks.push(Math.abs(t) < eps ? 0 : +t.toPrecision(12));
     return ticks;
   };
+  // Parse each decimal tick directly: Math.pow(10, k) can round differently across JS engines.
+  const logTick = (m, k) => Number(`${m}e${k}`);
   FV.logTicks = function (min, max) {
     const a = Math.ceil(Math.log10(min) - 1e-9), b = Math.floor(Math.log10(max) + 1e-9);
     const t = [];
     let step = 1;
     while ((b - a) / step > 7) step++;
-    for (let k = a; k <= b; k++) if ((k - a) % step === 0) t.push(Math.pow(10, k));
+    for (let k = a; k <= b; k++) if ((k - a) % step === 0) t.push(logTick(1, k));
     if (t.length >= 2) return t;
     // less than a decade: label 1, 2, 5 (or all) multiples of the powers of ten
     for (const ms of [[1, 2, 5], [1, 2, 3, 4, 5, 6, 7, 8, 9]]) {
       const u = [];
       for (let k = Math.floor(Math.log10(min)); k <= Math.ceil(Math.log10(max)); k++)
         for (const m of ms) {
-          const v = +(m * Math.pow(10, k)).toPrecision(12);
+          const v = logTick(m, k);
           if (v >= min * (1 - 1e-9) && v <= max * (1 + 1e-9)) u.push(v);
         }
       if (u.length >= 2) return u;
@@ -67,7 +69,7 @@ if (typeof module !== "undefined") module.exports = FV;
     const out = [];
     for (let k = Math.floor(Math.log10(min)); k <= Math.ceil(Math.log10(max)); k++)
       for (let m = 2; m <= 9; m++) {
-        const v = m * Math.pow(10, k);
+        const v = logTick(m, k);
         if (v >= min && v <= max) out.push(v);
       }
     return out;

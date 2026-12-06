@@ -7,7 +7,7 @@ const FV = require("../web/js/figure.js");
 const fx = (c, f) => fs.readFileSync(path.join(__dirname, "fixtures", c, f), "utf8");
 let failures = 0;
 function test(name, fn) {
-  try { fn(); console.log("ok   " + name); } catch (e) { failures++; console.log("FAIL " + name + "\n     " + e.stack.split("\n").slice(0, 3).join("\n     ")); }
+  try { fn(); console.log("ok   " + name); } catch (e) { failures++; console.log("FAIL " + name + "\n" + e.stack); }
 }
 const close = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, (msg || "") + ` ${a} vs ${b}`);
 
@@ -489,6 +489,7 @@ test("ticks and TeX subset", () => {
   assert.deepEqual(FV.niceTicks(0, 3, 5), [0, 1, 2, 3]);
   assert.deepEqual(FV.niceTicks(0, 2, 5), [0, 0.5, 1, 1.5, 2]);
   assert.deepEqual(FV.logTicks(1e-6, 1), [1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 1]);
+  assert.deepEqual(FV.minorLogTicks(2e-5, 5e-5), [2e-5, 3e-5, 4e-5, 5e-5]);
   assert.equal(FV.tickLabel(1e-3, true), "$10^{-3}$");
   // less than a decade: 1, 2, 5 multiples, labelled with their mantissa
   assert.deepEqual(FV.logTicks(4, 30), [5, 10, 20]);
