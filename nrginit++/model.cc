@@ -1397,6 +1397,13 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
     if (model == "SL3")
       SIAM::require_setting(Tools::parse_parameter_double(SIAM::setting(extra, "tpp", "0"), "tpp") == 0.0, "model=SL3", "tpp=0");
     bind_extra(evaluator, extra);
+  } else if (SIAM::has_isospin(symtype) && !model.ends_with(".m")) {
+    // The level term delta (n_d - 1) is the z component of the isospin: with isospin symmetry it vanishes, so a
+    // template has no level parameter.
+    const auto numbers = SIAM::model_parameters(settings, extra, real_model_parameter);
+    SIAM::require_setting(numbers.delta == 0.0 && (variant.empty() || variant == "MAGFIELD"),
+                          "options=GENERATE_TEMPLATE with symtype=" + symtype, "an omitted variant or MAGFIELD, and delta=0");
+    evaluator.bind("delta", 0.0);
   }
   if (chain_for) {
     if (band == "flat") {
@@ -1417,7 +1424,9 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
   evaluator.bind("gammaA", SIAM::discretization(params) == Tools::NrgChain::FlatBandDiscretization::Y ? WL::Value(correction) : WL::Exact(1));
   evaluator.add_builtin("coefzeta", [&](const WL::Location &location, const WL::Arguments args) -> WL::Value {
     const auto [channel, site] = coefficient_index(args, layout, spin_blocks, location);
-    if (!chain_for) return WL::Symbol{std::string(SIAM::bath_onsite_symbol), location};
+    // With isospin symmetry the band is particle-hole symmetric and the onsite energies vanish (an onsite term would
+    // break the symmetry in a template, where each symbolic term is checked separately).
+    if (!chain_for) return SIAM::has_isospin(symtype) ? WL::Value(WL::Exact(0)) : WL::Value(WL::Symbol{std::string(SIAM::bath_onsite_symbol), location});
     return WL::machine_number(chain_for(layout.channels).coefficients.at(channel).zeta.at(site), location);
   });
   if (params.rungs) {
@@ -1516,6 +1525,8 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
         script.location.fail("SPSU2 templates require a local phonon basis with one mode");
       static_cast<void>(checked_integer(*modes, 1, 1, script.location, "SPSU2 templates require MAKEPHONON=1"));
     }
+    // The isospin signs of the orbitals do not depend on the parameters; templates need them for the seed basis.
+    if (SIAM::has_isospin(symtype)) resolve_isospin_signs(evaluator, orbitals.layout, symtype, script.location);
     return {layout, std::move(symbolic), {}, prepare_observables(params.ops, orbitals, symtype, evaluator)};
   }
   auto resolved = evaluator.evaluate(WL::parse("<model parameters>", "H /. params"));

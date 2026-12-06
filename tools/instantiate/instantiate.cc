@@ -1200,6 +1200,8 @@ NRG::Spawn::MatrixEvaluator make_matrix_evaluator(const ParamSections &sections,
                                               NRG::Tools::parse_parameter_double);
     context.variables["U"] = model.U;
     context.variables["delta"] = model.delta;
+    if (SIAM::has_isospin(SIAM::setting(sections.values.at("param"), "symtype")) && model.delta != 0.0)
+      throw std::invalid_argument("Templates with isospin symmetry require delta=0.");
     const auto correction = SIAM::hybridization_correction(*flat_siam_params);
     const auto &channel = wilson.channels.front();
     const bool asymode = SIAM::setting(sections.values.at("param"), "band") == "asymode";
@@ -1213,7 +1215,9 @@ NRG::Spawn::MatrixEvaluator make_matrix_evaluator(const ParamSections &sections,
   context.wilson = wilson;
   context.mixing = mixing;
   context.pairing_gap = pairing_gap;
-  if (pairing_gap) context.variables[std::string(SIAM::bath_pairing_symbol)] = *pairing_gap;
+  // Recipes of symmetries that admit pairing (SPU1, NONE, P, SPZ4, ...) contain the bath pairing symbol even without a
+  // gap; it is then zero, as in direct generation.
+  context.variables[std::string(SIAM::bath_pairing_symbol)] = pairing_gap ? *pairing_gap : 0.0;
   return NRG::Spawn::MatrixEvaluator(std::move(context));
 }
 
@@ -1475,9 +1479,9 @@ double run_full_instantiation(const Options &options, const std::optional<unsign
   if (params->adaptive_broadening && (supplied || !nrgchain || nrgchain->configuration.tables_load || params->tri == "cpp"))
     throw std::invalid_argument("Adaptive instantiate requires directly generated scalar chains. Use nrginit for tri=cpp or supply dhdz.in.");
   if (resolved_nmax) {
-    if ((params->symtype.value() != "QS" && params->symtype.value() != "QSZ") || params->polarized || params->pol2x2 ||
+    if (params->polarized || params->pol2x2 ||
         params->substeps || params->floquet)
-      throw std::invalid_argument("Workflow instantiate supports only real, unpolarized QS or QSZ templates without pol2x2, "
+      throw std::invalid_argument("Workflow instantiate supports only real, unpolarized templates without pol2x2, "
                                   "substeps or Floquet mode.");
     if (params->rungs && !mixing)
       throw std::invalid_argument("QS rungs require a two-channel matrix Wilson chain.");
@@ -1550,6 +1554,10 @@ double run_full_instantiation(const Options &options, const std::optional<unsign
     data_buffer << "Z\n";
     write_coefficient_table(data_buffer, std::vector<double>(nmax + 1, *pairing_gap), nmax);
     write_coefficient_table(data_buffer, std::vector<double>(nmax + 1, 0.0), nmax);
+  } else if (const auto *traits = NRG::find_symmetry_traits(params->symtype.value()); traits && traits->pairing) {
+    // Symmetries that admit pairing (SPU1, NONE, P, SPZ4, ...) read the onsite and intersite pairing tables, here zero.
+    data_buffer << "Z\n";
+    for (size_t k = 0; k < 2 * params->coefchannels; k++) write_coefficient_table(data_buffer, std::vector<double>(nmax + 1, 0.0), nmax);
   }
   if (mixing && params->rungs) write_x_coefficients(data_buffer, *mixing, nmax);
 

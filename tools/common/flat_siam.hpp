@@ -212,17 +212,24 @@ inline void validate_template_scope(const ParameterSection &settings, const Para
   } else {
     require_setting(options.empty() || options == "GENERATE_TEMPLATE", "options", "GENERATE_TEMPLATE alone");
     require_setting(setting(settings, "model", "SIAM") == "SIAM", "options=GENERATE_TEMPLATE", "model=SIAM");
-    // Templates of the built-in SIAM are validated against direct generation for QS and QSZ only. Other symmetry
-    // types are not yet supported by the template path (symbols that instantiate cannot resolve in SPU1, NONE, P and
-    // SPZ4 recipes, QSZ4 quantum numbers, and different data for U1).
-    require_setting(params.symtype.value() == "QS" || params.symtype.value() == "QSZ", "options=GENERATE_TEMPLATE",
-                    "symtype=QS, QSZ, or SPSU2");
+    // Single-channel symmetry types whose templates of the built-in SIAM agree with direct generation
+    // (test/templates/check_templates.py).
+    const auto &symtype = params.symtype.value();
+    constexpr std::array<std::string_view, 13> supported{"QS", "QSZ", "U1", "NONE", "P", "QSZ4", "SPZ4", "SPU1", "SL", "ISO", "ISOSZ", "ISO2", "SU2"};
+    require_setting(std::ranges::find(supported, std::string_view(symtype)) != supported.end(),
+                    "options=GENERATE_TEMPLATE", "symtype=QS, QSZ, U1, NONE, P, QSZ4, SPZ4, SPU1, SL, ISO, ISOSZ, ISO2, SU2, or SPSU2");
   }
   const auto variant = setting(settings, "variant");
-  // The local field B (variant=MAGFIELD or MAGFIELDEPS) requires a symmetry without spin SU(2): here QSZ.
-  const bool field_template = !paired && !local_qs && params.symtype.value() == "QSZ" && (variant == "MAGFIELD" || variant == "MAGFIELDEPS");
-  require_setting(variant.empty() || (!paired && variant == "EPS") || field_template, "options=GENERATE_TEMPLATE",
-                  paired ? "an omitted variant" : "an omitted variant, variant=EPS, or variant=MAGFIELD or MAGFIELDEPS with symtype=QSZ");
+  const auto &symtype = params.symtype.value();
+  // The local field B (variant=MAGFIELD or MAGFIELDEPS) needs a symmetry without spin SU(2). With isospin symmetry,
+  // the level term delta (n_d - 1) must vanish, so the variant is omitted (or MAGFIELD with ISOSZ).
+  const bool isospin = has_isospin(symtype);
+  const bool spin_su2 = symtype == "QS" || symtype == "ISO" || symtype == "ISO2" || symtype == "SU2" || symtype == "SL";
+  const bool field_template = !paired && !local_qs && !spin_su2 && (variant == "MAGFIELD" || (variant == "MAGFIELDEPS" && !isospin));
+  require_setting(variant.empty() || (!paired && !isospin && variant == "EPS") || field_template, "options=GENERATE_TEMPLATE",
+                  paired ? "an omitted variant"
+                         : "an omitted variant, variant=EPS (not with isospin symmetry), or variant=MAGFIELD or MAGFIELDEPS with a "
+                           "symmetry without spin SU(2) (MAGFIELD only with isospin symmetry)");
   const auto band = setting(settings, "band", "flat");
   require_setting(band == "flat" || (!paired && band == "manual") || (local_qs && band == "asymode"), "options=GENERATE_TEMPLATE",
                   paired ? "band=flat" : "band=flat, band=manual, or band=asymode with a local QS model");

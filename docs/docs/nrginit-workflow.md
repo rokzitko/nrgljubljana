@@ -962,16 +962,22 @@ U1, NONE, P, SU2, and DBLSU2 and `t` blocks for QSZ4 and SPZ4.
 `SZtot` starts with the spin projection summed over the retained
 Wilson and impurity orbitals. The solver adds each new Wilson site.
 
-### Reusable QS and QSZ Anderson templates
+### Reusable Anderson templates
 
-For the built-in `model=SIAM`, set `symtype=QS` or `QSZ`, `Ninit=0`, and
-`options=GENERATE_TEMPLATE` in `[param]`. Leave `substeps=false`.
-Use an omitted `variant` for `delta` or `variant=EPS` for `eps`. With
-`symtype=QSZ`, `variant=MAGFIELD` or `MAGFIELDEPS` adds the local field
-`[extra] B`, which then becomes a template parameter like `U`. QS has spin
-SU(2) symmetry and cannot represent a field. Other symmetry types are not
-supported by the template path yet; generate `data` for them directly with
-`nrginit++`.
+For the built-in `model=SIAM`, set `Ninit=0` and `options=GENERATE_TEMPLATE`
+in `[param]`, with one of the single-channel symmetry types QS, QSZ, U1,
+NONE, P, QSZ4, SPZ4, SPU1, SL, ISO, ISOSZ, ISO2, or SU2. Leave
+`substeps=false`. Use an omitted `variant` for `delta` or `variant=EPS` for
+`eps`. `variant=MAGFIELD` or `MAGFIELDEPS` adds the local field `[extra] B`,
+which then becomes a template parameter like `U`; this needs a symmetry
+without spin SU(2) (not QS, ISO, ISO2, SU2 or SL). With isospin symmetry
+(ISO, ISOSZ, ISO2, SU2) the level term \(\delta(n_d-1)\) breaks the symmetry,
+so the template has no level parameter: omit the variant (or use `MAGFIELD`
+with ISOSZ) and set `delta=0`; `instantiate` refuses `delta` other than 0.
+For SPU1, NONE, P and SPZ4 the bath has no pairing. Templates and direct
+generation give the same solver results; the `data` files can differ by
+rotations within degenerate levels. For other symmetry types, generate `data`
+directly with `nrginit++`.
 Set `band=flat` with `tri=old` or `tri=rkpw` for a flat band, or `band=manual` and
 `tri=manual` for [imported scalar tables](#manual-scalar-chains).
 

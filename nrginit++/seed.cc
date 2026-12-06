@@ -1196,6 +1196,14 @@ void write_diagonalized_seed(std::ostream &out, const Matrix_traits<S> &represen
   }
 }
 
+// Direct generation and templates couple the seed basis with SU(2) shells for the symmetries with a non-Abelian
+// factor and use Abelian shells otherwise (QSZ, U1, NONE, P, PP, QSZ4, SPZ4, SL, ...).
+bool uses_su2_shell(const std::string_view symtype) {
+  return symtype == "QS" || symtype == "SPSU2" || Tools::FlatSIAM::has_isospin(symtype) || symtype.ends_with("LR")
+      || Tools::FlatSIAM::has_channel_symmetries(symtype) || Tools::FlatSIAM::has_orbital_projection(symtype)
+      || Tools::FlatSIAM::has_orbital_angular_momentum(symtype);
+}
+
 template <scalar S>
 void write_seed_impl(std::ostream &out, const WL::Value &hamiltonian, const double scale, const std::string_view symtype,
                      const SeedLayout &layout, const SeedChain &chain, const PairingTables &pairing,
@@ -1213,9 +1221,7 @@ void write_seed_impl(std::ostream &out, const WL::Value &hamiltonian, const doub
     write_diagonalized_seed<S>(out, represented, scale, symtype, layout, chain, pairing, observables, shell, tangent, derivatives, projector,
                                vectors);
   };
-  if (symtype == "QS" || symtype == "SPSU2" || Tools::FlatSIAM::has_isospin(symtype) || symtype.ends_with("LR")
-      || Tools::FlatSIAM::has_channel_symmetries(symtype) || Tools::FlatSIAM::has_orbital_projection(symtype)
-      || Tools::FlatSIAM::has_orbital_angular_momentum(symtype)) {
+  if (uses_su2_shell(symtype)) {
     const auto spec = seed_spec(layout, symtype);
     const SU2Shell::Shell shell(layout.orbital_count(), spec);
     if (layout.has_spin_kets() || layout.has_neutral_factors()) {
@@ -1259,13 +1265,12 @@ void write_derivative_stars(std::ostream &out, const ZStencil &stencil,
   write_star_tables(out, second);
 }
 
-std::vector<std::string> write_template(const fs::path &directory, const WL::Value &hamiltonian, const double scale, const unsigned nmax,
-                                        const std::string_view symtype, const SeedLayout &layout, const std::vector<Observable> &observables) {
-  if (layout.channels != 1 || layout.impurities != 1 || layout.ninit != 0)
-    throw std::invalid_argument("Templates require a single channel and impurity with a site-zero fermionic cluster");
-  const auto spec = seed_spec(layout, symtype);
-  const SU2Shell::Shell shell(layout.orbital_count(), spec);
-  const auto seed = layout.has_spin_kets() ? couple_spin_kets(shell, layout, symtype) : product_tensor_kets(shell, layout, symtype);
+namespace {
+
+template <typename Seed>
+std::vector<std::string> write_template_seed(const fs::path &directory, const WL::Value &hamiltonian, const double scale, const unsigned nmax,
+                                             const std::string_view symtype, const SeedLayout &layout,
+                                             const std::vector<Observable> &observables, const Seed &seed, const SU2Shell::Spec &spec) {
   const auto subspaces = make_subspaces<double>(seed, symtype, layout);
   std::map<std::string, WL::TensorOperator> operators;
   collect_template_operators(hamiltonian, {}, operators);
@@ -1322,5 +1327,27 @@ std::vector<std::string> write_template(const fs::path &directory, const WL::Val
   files.push_back(main_file);
   return files;
 }
+
+} // namespace
+
+std::vector<std::string> write_template(const fs::path &directory, const WL::Value &hamiltonian, const double scale, const unsigned nmax,
+                                        const std::string_view symtype, const SeedLayout &layout, const std::vector<Observable> &observables) {
+  if (layout.channels != 1 || layout.impurities != 1 || layout.ninit != 0)
+    throw std::invalid_argument("Templates require a single channel and impurity with a site-zero fermionic cluster");
+  // The same seed basis as in direct generation (write_seed_impl): SU(2)-coupled shells for the symmetries with a
+  // non-Abelian factor, Abelian shells otherwise.
+  if (uses_su2_shell(symtype)) {
+    const auto spec = seed_spec(layout, symtype);
+    const SU2Shell::Shell shell(layout.orbital_count(), spec);
+    const auto seed = layout.has_spin_kets() && spin_ket_total_spin(symtype) && !layout.spectator_spin
+        ? couple_spin_kets(shell, layout, symtype) : product_tensor_kets(shell, layout, symtype);
+    return write_template_seed(directory, hamiltonian, scale, nmax, symtype, layout, observables, seed, spec);
+  }
+  const auto kind = AbelianShell::kind_from_name(symtype == "SL3" ? "SL" : std::string(symtype));
+  const AbelianShell::Shell shell(kind, layout.orbital_count());
+  return write_template_seed(directory, hamiltonian, scale, nmax, symtype, layout, observables, product_tensor_kets(shell, layout, symtype),
+                             SU2Shell::Spec{});
+}
+
 
 } // namespace NRG::Initializer

@@ -258,8 +258,8 @@ rejected. The Python driver
 [`tdnrg/quench.py`](https://github.com/rokzitko/nrgljubljana/blob/master/tdnrg/quench.py)
 prepares and runs both calculations for several \(z\). Alternatively, both
 Hamiltonians can come from one `nrginit++` template, instantiated twice with
-different `[extra]` values (QS and QSZ, real; see
-[reusable QS and QSZ Anderson templates](nrginit-workflow.md#reusable-qs-and-qsz-anderson-templates)):
+different `[extra]` values (real; see
+[reusable Anderson templates](nrginit-workflow.md#reusable-anderson-templates)):
 
 ```sh
 (cd bundle && nrginit++)            # param with options=GENERATE_TEMPLATE

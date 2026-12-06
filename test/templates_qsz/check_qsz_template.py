@@ -7,7 +7,8 @@ COMPARE is test/mycomp-ignoresigns.pl. For symtype=QSZ and variant=EPS or MAGFIE
 (options=GENERATE_TEMPLATE) instantiated with given [extra] values must give the same data as
 direct generation by nrginit++ with the same values, also when the template is reused with
 different U, eps and B. Templates with a field are refused for QS, whose basis has spin SU(2)
-symmetry, and templates are refused for symmetry types that the template path does not support.
+symmetry, and templates are refused for symmetry types that the template path does not support
+(test/templates/check_templates.py covers the other supported types).
 """
 
 import os
@@ -77,9 +78,9 @@ def main():
             check(same, f"QSZ {variant} {values}: instantiated data = direct data")
 
     _, result = template("QS-MAGFIELDEPS", "QS", "MAGFIELDEPS", dict(U=0.3, eps=-0.12, B=0.0))
-    check(result.returncode != 0 and "symtype=QSZ" in result.stdout, "QS template with a field is refused")
-    _, result = template("U1-EPS", "U1", "EPS", dict(U=0.3, eps=-0.12, B=0.0))
-    check(result.returncode != 0 and "symtype=QS, QSZ" in result.stdout, "U1 template is refused")
+    check(result.returncode != 0 and "MAGFIELD" in result.stdout, "QS template with a field is refused")
+    _, result = template("DBLQSZ-EPS", "DBLQSZ", "EPS", dict(U=0.3, eps=-0.12, B=0.0))
+    check(result.returncode != 0 and "symtype=QS, QSZ" in result.stdout, "DBLQSZ template is refused")
     print("QSZ templates:", "FAILED" if failures else "OK")
     return 1 if failures else 0
 

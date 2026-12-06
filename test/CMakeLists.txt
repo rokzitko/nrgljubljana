@@ -96,6 +96,11 @@ add_test(NAME diagnostics_chaincheck COMMAND ${Python3_EXECUTABLE}
   $<TARGET_FILE:adapt> $<TARGET_FILE:nrg> ${CMAKE_CURRENT_BINARY_DIR}/diagnostics_chaincheck)
 set_tests_properties(diagnostics_chaincheck PROPERTIES TIMEOUT 300 LABELS diagnostics SKIP_RETURN_CODE 77
   ENVIRONMENT "${TEST_BUILD_ENV}")
+# Templates of the built-in SIAM for all supported symmetry types against direct generation (solver results).
+add_test(NAME templates_symmetries COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/templates/check_templates.py $<TARGET_FILE:nrginit++> $<TARGET_FILE:instantiate> $<TARGET_FILE:nrg>
+  ${CMAKE_CURRENT_BINARY_DIR}/templates_symmetries)
+set_tests_properties(templates_symmetries PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77 ENVIRONMENT "${TEST_BUILD_ENV}")
 # QSZ templates of the built-in SIAM (with and without the local field) against direct generation.
 add_test(NAME templates_qsz COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/templates_qsz/check_qsz_template.py $<TARGET_FILE:nrginit++> $<TARGET_FILE:instantiate>
