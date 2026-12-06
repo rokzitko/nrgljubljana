@@ -1,0 +1,17 @@
+# Same SIAM as 01. Truncation to a fixed number of states (keep, keepenergy=-1) is compared with truncation at a fixed
+# energy (keepenergy) along the Wilson chain; the runs are listed in the file runs.
+[param]
+symtype=QS
+model=SIAM
+U=0.2
+Gamma=0.01
+delta=0
+Lambda=2.0
+Nmax=60
+discretization=Z
+z=1.0
+keepenergy=-1
+keep=400
+discarded_weight=true
+prec_td=16
+prec_custom=16

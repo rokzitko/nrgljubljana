@@ -42,6 +42,13 @@ choose $N$ large enough for the highest sectors of interest. A few hundred is
 typical, giving files of about 100 kB per 50 iterations. The format is
 described in `docs/docs/output-formats.md`.
 
+With `entanglement_flow=N`, `nrg` also writes the entanglement spectra
+$-\ln\rho_r$ of the reduced density matrices of the discarded-weight sweep
+to `entanglement/flow.json`/`flow.jsonl`. The viewer lists this directory as
+a separate run, labelled as an entanglement spectrum. The levels are
+$\xi_r-\xi_0$ rather than $E/\omega_N$, so the fixed-point and Fermi-liquid
+analyses are disabled for it. See `diagnostics/discarded_weight/README.md`.
+
 ## Iteration numbering and energy scale
 
 $N$ is the iteration number printed in the log (`Iteration N/Nmax`). With the

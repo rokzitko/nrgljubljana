@@ -1,0 +1,23 @@
+# Two-channel spin-1/2 Kondo model with equal couplings (rho J = 0.15): non-Fermi-liquid fixed point.
+# Each Wilson site has 16 states, so a given keepenergy keeps far more states than for the SIAM, and the discarded
+# weight at the same keepenergy is much larger. keepenergy is swept (file runs). The lowest levels of the last two
+# shells (dumpflow, flow.jsonl) give the error of the non-Fermi-liquid fixed-point spectrum.
+[extra]
+spin=1/2
+Jkondo1=0.3
+Jkondo2=0.3
+B=0
+
+[param]
+symtype=QSLR
+model=KONDO2CH
+Lambda=3.0
+Nmax=40
+discretization=Z
+z=1.0
+keepenergy=6
+keep=20000
+discarded_weight=true
+dumpflow=20
+prec_td=16
+prec_custom=16

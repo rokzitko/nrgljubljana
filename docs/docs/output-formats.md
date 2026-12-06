@@ -57,6 +57,9 @@ use a fresh directory to keep results from different probes separate.
 | `dhdz-states.dat` | `adaptive_broadening=true` | Physical energy slopes for the seed and each iteration. Columns are iteration index, quoted sector, zero-based state index, and slope. The seed index is `Ninit` for full shells or `Ninit*channels` for matrix interleaving. |
 | `annotated.dat` | `dumpannotated>0` | RG-flow diagnostic. |
 | `flow.json`, `flow.jsonl` | `dumpflow>0` | Machine-readable RG flow for the flow viewer. |
+| `discarded_weight.dat` | `discarded_weight=true` | Truncation-error estimate per shell (discarded weight). |
+| `entanglement/flow.json`, `entanglement/flow.jsonl` | `entanglement_flow>0` | Entanglement spectra of the reduced density matrices of the discarded-weight sweep, in the flow format. |
+| `td_truncation.dat` | `td_truncation=true` | Truncation-error estimate for the shell thermodynamics `td`. |
 | `energies.nrg` | `dumpenergies=true` | Eigenspectrum diagnostic. |
 | `states.nrg` | `dumpstates=true` | Energy/vector diagnostic. |
 | `report.nrg` | `reportdiagonal>0` | Per-sector diagonal-observable report. |
@@ -187,6 +190,16 @@ merged mesh. `td-avg.json` records how the table was made:
 input has no header matching its column count. `sha256` is the SHA-256 hash of
 the file named in `file`. A modified `td-avg.dat` no longer matches
 `output.sha256`.
+
+With `tdavg -e`, `td-avg-std.dat` and `td-avg-split.dat` have the layout of
+`td-avg.dat` and hold the standard deviation over the blocks and half the
+difference between the averages over the odd and the even blocks. The
+provenance record then has an additional key:
+
+```json
+  "errors": {"std": {"file": "td-avg-std.dat", "definition": "standard deviation over the blocks (Nz-1 normalization)"},
+             "split": {"file": "td-avg-split.dat", "definition": "|mean over blocks 1,3,5,... - mean over blocks 2,4,6,...|/2"}}
+```
 
 ## Expectation Values: `custom`
 
@@ -569,6 +582,106 @@ multiplicity $d$ contributes one entry per eigenvalue, counted $d$ times in
 is the highest kept and `Edisc` the lowest discarded energy, in units of
 $\omega_N$ (`null` if absent). Energies have 12 significant digits. They do
 not depend on `dumpscaled`, `dumpabs`, `dumpEscale`, or `dumpprecision`.
+
+### `discarded_weight.dat`
+
+With `discarded_weight=true`, `nrg` estimates the truncation error after the NRG
+sweep, following A. Weichselbaum, Phys. Rev. B **84**, 125130 (2011). For every
+shell $n$ it traces the fully mixed ground-state space of shell $n+n_0$ back
+over the $n_0$ later shells ($n_0$ = `discarded_weight_n0`). The resulting
+reduced density matrix $\hat\rho^{[n;n_0]}$ is defined in the kept space of
+shell $n$. Its eigenvalues $\rho_r$ are the weights of the kept states for the
+low-energy physics of the later shells. The weight carried by the highest kept
+states estimates the weight lost to truncation. Worked convergence examples are
+in [`diagnostics/discarded_weight`](https://github.com/rokzitko/nrgljubljana/tree/master/diagnostics/discarded_weight).
+
+```text
+# Discarded weight, A. Weichselbaum, Phys. Rev. B 84, 125130 (2011)
+# n0=6 chi=0.05 grouptol=1e-06
+# eps_D(chi)=1.7949867098e-12 at N=21
+# eps_D(min)=3.6617564570e-13 at N=25
+# N ndx omega_N truncated kept total trace Emax window eps_chi eps_min rank_bound
+3 2 3.6067376022e-01 1 602 1024 1.000000000000000 5.9470934129e+00 30 3.2544892338e-13 3.9043649261e-16 4096
+```
+
+There is one row per shell, `ndx` = `Ninit` ... `Nmax-1-n0`. `N` = `ndx+1` is
+the iteration number of the log and of `flow.jsonl`, and `omega_N` =
+`SCALE(N)`.
+
+| Column | Meaning |
+| --- | --- |
+| `truncated` | 1 if truncation discarded states at this shell. |
+| `kept`, `total` | Kept and all states of the shell, multiplicity included. |
+| `trace` | $\operatorname{Tr}\hat\rho^{[n;n_0]}$, 1 up to round-off. |
+| `Emax` | Largest $E_r = \langle r\vert H_n\vert r\rangle$ of the eigenvectors of $\hat\rho^{[n;n_0]}$, in units of $\omega_N$ above the shell ground state. |
+| `window` | Number of states with $E_r \ge (1-\chi) E_\mathrm{max}$, $\chi$ = `discarded_weight_chi`. |
+| `eps_chi` | Average $\rho_r$ over the window, $\varepsilon^{K}_{\chi}$ (Eq. 19a). |
+| `eps_min` | Smallest $\rho_r$, $\varepsilon^{K}$ (Eq. 19b). |
+| `rank_bound` | $g d^{n_0}$, an upper bound on the rank of $\hat\rho^{[n;n_0]}$ ($g$ ground states of shell $n+n_0$, $d$ states per site). |
+
+Each eigenvalue of a symmetry block stands for all states of the multiplet, so
+the averages and counts include the multiplicity, and the values do not depend
+on the symmetry type. The header gives the discarded weight of the run,
+$\varepsilon_D = \max_n \varepsilon_n$ (Eq. 21), over the shells with
+truncation, and the iteration where the maximum occurs. Shells without
+truncation have $\varepsilon_n = 0$ (Eq. 20). When a truncated shell keeps more
+states than `rank_bound`, $\hat\rho^{[n;n_0]}$ has exact zero eigenvalues and
+`eps_chi` can be arbitrarily small. A `# WARNING` header line and a warning on
+standard output then ask for a larger `discarded_weight_n0`. Eigenvalues are
+clipped at zero, and values below about $10^{-16}$ are round-off.
+
+### `entanglement/flow.json` And `entanglement/flow.jsonl`
+
+With `entanglement_flow>0`, the same sweep writes the entanglement spectra of
+$\hat\rho^{[n;n_0]}$ (Weichselbaum 2011, Sec. III) in the format of
+`flow.json`/`flow.jsonl`, so that the RG flow viewer shows them as a run
+`…/entanglement`. The header has `"quantity": "entanglement"`, `"n0"`, an
+empty `chain`, and the run metadata of `flow.json`. A record per evaluated shell
+`ndx` (`N` = `ndx+1`, `omega` = `SCALE(N)`) lists the lowest
+`entanglement_flow` levels (complete degeneracy groups) as
+`[xi_r - xi0, I, mult, 1]`. Here $\xi_r=-\ln\rho_r$ for the eigenvalue
+$\rho_r$ of the block `I` (one value per multiplet), and
+$\xi_0=-\ln\max_r\rho_r$ is given as `xi0`. `E0`, `Ecut`, and `Edisc` are
+`null`. Eigenvalues below $10^{-15}\max_r\rho_r$, at the round-off level of
+the eigensolver, are omitted; `nlevels` counts the remaining multiplets and
+`nkept_states` their states.
+
+### `td_truncation.dat`
+
+With `td_truncation=true`, `nrg` estimates the truncation error of the shell
+thermodynamics in `td`. The spectrum of $H_N$ is built from the states kept at
+shell $N-1$. The states built from the discarded ones are missing from
+$Z_N$. Each discarded multiplet of shell $N-1$ (energy $E$ in units of
+$\omega_{N-1}$, multiplicity $m$) is restored as $d\,m$ states at
+$E\,\omega_{N-1}/\omega_N$, with $d$ the dimension of the added site. The
+coupling to the new site, which shifts and splits these states, is neglected.
+The partition function, entropy, and heat capacity at $T_N$ are then evaluated
+with and without these states, using the Boltzmann factors of `td`
+($\bar\beta$ = `betabar`).
+
+```text
+# Truncation-error estimate for td: missing states of shell N rebuilt from the multiplets discarded at shell N-1
+# d=4 betabar=1
+# N ndx T truncated w dS dC
+4 3 2.5503486165e-01 1 2.415153e-03 1.999819e-02 1.223982e-01
+```
+
+There is one row per row of `td`, at the same temperature `T`. `truncated` is 1
+if shell $N-1$ was truncated, and the estimates are zero otherwise.
+
+| Column | Meaning |
+| --- | --- |
+| `w` | Boltzmann weight of the restored states in the completed partition function, $Z_{\rm miss}/(Z+Z_{\rm miss})$. |
+| `dS` | $S/k_B$(completed) $-$ $S/k_B$(computed). |
+| `dC` | $C/k_B$(completed) $-$ $C/k_B$(computed). |
+
+A summary line on standard output gives the largest values and their
+temperatures. In the tested SIAM runs, `dS` and `dC` exceed the actual
+single-shell errors by a factor of 1.5 to 2. The estimate does not cover the
+symmetry-specific columns of `td` (susceptibilities, charge fluctuations). With
+`project`, the projected-out states are not restored, and the estimate is not
+meaningful. Examples are in
+[`diagnostics/td_truncation`](https://github.com/rokzitko/nrgljubljana/tree/master/diagnostics/td_truncation).
 
 ### `energies.nrg` And `states.nrg`
 

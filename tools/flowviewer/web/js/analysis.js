@@ -105,7 +105,8 @@ if (typeof module !== "undefined") module.exports = FV;
   // Supported symmetry types: sector of a level for the comparisons and the single-particle excitations.
   // key(I) -> [Q, spin], spin as SS = 2S+1 (QS), SSZ = 2Sz (QSZ), or absent (SL).
   const KIND = { QS: "su2", QSZ: "sz", SL: "spinless" };
-  FV.analysisKind = (run) => KIND[run.symtype] || null;
+  // Entanglement spectra (quantity "entanglement" in flow.json) are not many-particle energies: no level analysis.
+  FV.analysisKind = (run) => (run.entanglement ? null : KIND[run.symtype] || null);
 
   function lowest(rec, test) {
     let e = Infinity;

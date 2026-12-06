@@ -529,5 +529,20 @@ test("y labels with superscripts or accents fit in the left margin", () => {
   assert.ok(fig.margins.left >= p.yaxis.labelpad + FV.textAscent(p.yaxis.label, fs), JSON.stringify(fig.margins));
 });
 
+test("entanglement flow (entanglement_flow > 0): labelled, no level analysis, figure builds", () => {
+  const h = JSON.parse(fx("qs_siam", "flow.json"));
+  Object.assign(h, { quantity: "entanglement", n0: 6, chain: {} });
+  const recs = '{"N": 1, "ndx": 0, "last": false, "omega": 0.72, "T": 0.72, "E0": null, "xi0": 0.97, "nlevels": 2, "nkept": 2, ' +
+    '"nkept_states": 3, "Ecut": null, "Edisc": null, "levels": [[0,[0,2],2,1],[2.185,[1,1],1,1]]}\n';
+  const run = FV.runFromFlow("ent", h, recs);
+  assert.ok(run.entanglement);
+  assert.equal(run.hasE0, false);
+  assert.ok(run.warnings.some((w) => /Entanglement spectrum/.test(w)));
+  assert.equal(FV.analysisKind(run), null);
+  assert.equal(FV.qpFit(run).rows.length, 0);
+  const { fig } = FV.buildFigure(run, FV.defaultState());
+  assert.ok(fig.panels.length >= 1);
+});
+
 if (failures) { console.log(failures + " test(s) failed"); process.exit(1); }
 console.log("all tests passed");

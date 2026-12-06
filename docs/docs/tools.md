@@ -243,7 +243,7 @@ linear-interpolation front ends to `integ`. `integrateab` defaults to
 
 ### `tdavg`
 
-`tdavg [-c] [-j] [input] [reference]` averages thermodynamics over the twist
+`tdavg [-c] [-j] [-e] [input] [reference]` averages thermodynamics over the twist
 parameter $z$. The input (default `td.dat`) holds one `td` block per $z$, for
 example `cat z*/td > td.dat`. A new block starts at a `#` line that follows
 data. The reference (default `td-ref.dat`, if present) holds the
@@ -259,6 +259,17 @@ header of the input. `-j` also writes the provenance record `td-avg.json` (or
 [the output formats](output-formats.md#averaged-thermodynamics-td-avgdat-and-td-avgjson).
 The RG flow viewer reads both files, and it can also do the same averaging
 itself from the individual `td` files.
+
+`-e` also writes the spread over the blocks, with the reference subtracted,
+in the same layout: `td-avg-std.dat` holds the standard deviation over $z$
+(normalization $N_z-1$). This is the amplitude of the discretization
+oscillations, i.e. the error of a single-$z$ result. `td-avg-split.dat` holds
+$|\bar f_{\rm odd}-\bar f_{\rm even}|/2$, half the difference between the
+averages over the odd blocks ($z=1/N_z,3/N_z,\dots$) and the even blocks. It
+estimates the error of the $N_z$-point average and is usually larger by a
+factor of 2 to 5. `-e` needs an even number of blocks in the order
+$z=1/N_z,2/N_z,\dots,1$. See
+[`diagnostics/z_spread`](https://github.com/rokzitko/nrgljubljana/tree/master/diagnostics/z_spread).
 
 ### Common Characteristics
 

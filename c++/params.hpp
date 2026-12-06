@@ -337,6 +337,18 @@ class Params {
   // Automatically enabled when needed (DMNRG, CFS, FDM).
   param<bool> dm{"dm", "Compute density matrixes?", "false", all}; // N
 
+  // Discarded-weight estimate of the truncation error, A. Weichselbaum, Phys. Rev. B 84, 125130 (2011).
+  // Stores the unitary checkpoints but does not by itself start the DM-NRG sweep.
+  param<bool> discarded_weight{"discarded_weight", "Compute the discarded weight (truncation-error estimate)", "false", all}; // N
+  param<size_t> discarded_weight_n0{"discarded_weight_n0", "Number of later shells traced out for the discarded weight", "6", all}; // N
+  param<double> discarded_weight_chi{"discarded_weight_chi", "Fraction of the kept-energy range averaged for the discarded weight", "0.05", all}; // N
+  // Entanglement spectra -ln(rho_r) of the reduced density matrices of the discarded-weight sweep, written to
+  // entanglement/flow.json(l) in the flow format (lowest entanglement_flow levels per shell; 0 disables).
+  param<size_t> entanglement_flow{"entanglement_flow", "Number of entanglement levels per shell written to entanglement/flow.jsonl", "0", all}; // N
+
+  // Estimate of the truncation error of the shell thermodynamics, written to td_truncation.dat.
+  param<bool> td_truncation{"td_truncation", "Estimate the truncation error of the thermodynamics (td)", "false", all}; // N
+
   // Check density-matrix trace normalization. Enabled by default in debug builds, disabled in release builds.
   param<bool> checkrho{"checkrho", "Check density-matrix trace normalization", default_checkrho, all}; // N
 
@@ -662,6 +674,10 @@ class Params {
   bool keep_all_states_in_last_step() const noexcept { return lastall || (cfs_or_fdm_flags() && !lastalloverride); }
   bool need_rho() const noexcept { return cfs_flags() || dmnrg_flags(); }
   bool need_rhoFDM() const noexcept { return fdm_flags(); }
+  // Unitary checkpoints are written for the DM-NRG sweep, for resumable runs and for the discarded weight.
+  bool store_unitaries() const noexcept { return dm || resume || discarded_weight_sweep(); }
+  // The backward sweep of the discarded weight also provides the entanglement spectra.
+  bool discarded_weight_sweep() const noexcept { return discarded_weight || entanglement_flow > 0; }
   [[nodiscard]] bool transport_requested() const noexcept {
     return specgt != "" || speci1t != "" || speci2t != "";
   }
@@ -804,6 +820,10 @@ class Params {
     my_assert(keep > 1);
     if (keepenergy > 0.0) my_assert(keepmin <= keep);
     if (dm_flags()) dm = true;
+    if (discarded_weight_sweep() && discarded_weight_n0 < 1)
+      throw std::invalid_argument("discarded_weight_n0 must be at least 1.");
+    if (discarded_weight_sweep() && !(discarded_weight_chi > 0.0 && discarded_weight_chi < 1.0))
+      throw std::invalid_argument("discarded_weight_chi must lie in (0, 1).");
     if (!std::isfinite(Lambda.value()) || Lambda <= 1.0)
       throw std::invalid_argument("Lambda must be finite and greater than 1.");
     if (tridiag_method != "lanczos"s && tridiag_method != "rkpw"s)

@@ -1,0 +1,20 @@
+# SIAM coupled to the tabulated bath Delta.dat (written by run.sh); z is set per run.
+[param]
+symtype=QS
+model=SIAM
+U=0.2
+Gamma=-999
+delta=0
+band=asymode
+dos=Delta.dat
+solpath=.
+discretization=Z
+Lambda=2
+z=1
+Nmax=40
+keep=200
+T=1e-8
+tri=cpp
+tridiag_method=lanczos
+mMAX=80
+dumpflow=10

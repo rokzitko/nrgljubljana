@@ -302,7 +302,7 @@ template<scalar S>
 void persist_nrg_iteration_outputs(const Step &step, Stats<S> &stats, DiagInfo<S> &diag, Output<S> &output,
                                    const SubspaceStructure &substruct, const Symmetry<S> &Sym, Params &P,
                                    const DiagInfo<S> *all_values = nullptr) {
-  if ((P.dm || P.resume) && !diag.loaded_from_checkpoint())
+  if (P.store_unitaries() && !diag.loaded_from_checkpoint())
     diag.save(step.ndx(), P, stats.Egs);
   perform_basic_measurements(step, diag, Sym, stats, output, P, all_values);
   if (P.h5raw && (P.h5all || (P.h5last && step.last()))) {

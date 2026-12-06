@@ -1062,6 +1062,11 @@ for the chain checks.
 | `dumpabsenergies` | boolean | `false` | Write `absolute_energies.dat`. |
 | `removefiles` | boolean | `true` | Remove temporary phase files as they are consumed. Resumable artifacts are retained when `resume=true`. |
 | `checksumrules` | boolean | `false` | Report operator sum rules during the forward NRG sweep. |
+| `discarded_weight` | boolean | `false` | Estimate the truncation error from reduced density matrices (Weichselbaum 2011) after the NRG sweep and write `discarded_weight.dat`. Stores the unitary checkpoints, but does not start a DM-NRG sweep. Not available for symplectic symmetry types. |
+| `discarded_weight_n0` | positive integer | `6` | Number of later shells traced out. Use $n_0 \gtrsim \lceil \ln M_K / \ln d \rceil$ ($M_K$ kept states, $d$ states per site); a warning reports shells where the kept space exceeds the rank bound $g d^{n_0}$. |
+| `discarded_weight_chi` | number in $(0,1)$ | `0.05` | Window of the highest kept energies, $E_r \ge (1-\chi) \max E_r$, over which the weights are averaged. |
+| `entanglement_flow` | non-negative integer | `0` | Write at least this many entanglement levels $-\ln\rho_r$ per shell of the reduced density matrices $\rho^{[n;n_0]}$ (`discarded_weight_n0`) to `entanglement/flow.json` and `entanglement/flow.jsonl` for the RG flow viewer; `0` disables the output. Runs the discarded-weight sweep, also without `discarded_weight`. Not available for symplectic symmetry types. |
+| `td_truncation` | boolean | `false` | Estimate the truncation error of the shell thermodynamics `td` and write `td_truncation.dat`: the multiplets discarded at shell $N-1$ are restored approximately in the partition function of shell $N$. |
 | `absolute` | boolean | `false` | Run without the usual NRG energy rescaling; generated input must also use `data_has_rescaled_energies=false`. |
 | `diag_mode` | string | `default` | Scheduling mode: `default`, `MPI`, `OpenMP`, or `serial`. |
 | `h5raw` | boolean | `false` | Enable `raw.h5` and, when needed, `raw-dm.h5`. |
@@ -1117,6 +1122,7 @@ Several declared defaults are sentinels rather than literal runtime values:
 | `NNtanh<=0` | Use the linear patching window. |
 | positive `chitp_ratio` | Replace `chitp` with `chitp_ratio/betabar`. |
 | any DM-NRG/CFS/FDM algorithm | Enable `dm` automatically. |
+| `discarded_weight=true` or `entanglement_flow>0` | Store unitary checkpoints in the workdir without enabling `dm`. |
 | CFS or FDM algorithm | Keep all states at the last step unless `lastalloverride=true`. |
 | positive `Tmin_ratio` with explicit positive `T` and no explicit `Tmin` | Regenerate the chain length from `T*Tmin_ratio`, replacing an explicit `Nmax`. |
 | `absolute=true` | Use `data_has_rescaled_energies=false` in both generation and runtime so seed and iterative energies use one convention. |
@@ -1193,6 +1199,9 @@ for applications).
   the numerical renormalization group," *Phys. Rev. Lett.* **99**, 076402
   (2007),
   [doi:10.1103/PhysRevLett.99.076402](https://doi.org/10.1103/PhysRevLett.99.076402).
+- A. Weichselbaum, "Discarded weight and entanglement spectra in the numerical
+  renormalization group," *Phys. Rev. B* **84**, 125130 (2011),
+  [doi:10.1103/PhysRevB.84.125130](https://doi.org/10.1103/PhysRevB.84.125130).
 - T. A. Costi, V. Zlatic, "Thermoelectric transport through strongly
   correlated quantum dots," *Phys. Rev. B* **81**, 235127 (2010),
   [doi:10.1103/PhysRevB.81.235127](https://doi.org/10.1103/PhysRevB.81.235127).

@@ -1,0 +1,19 @@
+# Same SIAM as 01 at keepenergy=6: dependence of the discarded weight on the number n0 of traced-out shells and on the
+# window fraction chi (file runs).
+[param]
+symtype=QS
+model=SIAM
+U=0.2
+Gamma=0.01
+delta=0
+Lambda=2.0
+Nmax=60
+discretization=Z
+z=1.0
+keepenergy=6
+keep=20000
+discarded_weight=true
+discarded_weight_chi=0.05
+discarded_weight_n0=6
+prec_td=16
+prec_custom=16

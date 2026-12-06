@@ -77,6 +77,26 @@ else()
 endif()
 set_tests_properties(flowviewer_python PROPERTIES TIMEOUT 300 LABELS flowviewer)
 
+# Discarded-weight diagnostic (diagnostics/discarded_weight): truncation-error estimate written by nrg.
+add_test(NAME diagnostics_discarded_weight COMMAND ${Python3_EXECUTABLE}
+  ${PROJECT_SOURCE_DIR}/diagnostics/discarded_weight/test/check_discarded_weight.py $<TARGET_FILE:nrg>
+  $<TARGET_FILE:nrginit++> ${CMAKE_CURRENT_BINARY_DIR}/diagnostics_discarded_weight)
+set_tests_properties(diagnostics_discarded_weight PROPERTIES TIMEOUT 300 LABELS diagnostics ENVIRONMENT "${TEST_BUILD_ENV}")
+add_test(NAME diagnostics_td_truncation COMMAND ${Python3_EXECUTABLE}
+  ${PROJECT_SOURCE_DIR}/diagnostics/td_truncation/test/check_td_truncation.py $<TARGET_FILE:nrg>
+  $<TARGET_FILE:nrginit++> ${CMAKE_CURRENT_BINARY_DIR}/diagnostics_td_truncation)
+set_tests_properties(diagnostics_td_truncation PROPERTIES TIMEOUT 300 LABELS diagnostics ENVIRONMENT "${TEST_BUILD_ENV}")
+add_test(NAME diagnostics_tdavg_errors COMMAND ${Python3_EXECUTABLE}
+  ${PROJECT_SOURCE_DIR}/diagnostics/z_spread/test/check_tdavg_errors.py $<TARGET_FILE:tdavg>
+  ${CMAKE_CURRENT_BINARY_DIR}/diagnostics_tdavg_errors)
+set_tests_properties(diagnostics_tdavg_errors PROPERTIES TIMEOUT 120 LABELS diagnostics)
+# Needs numpy in the Python used by CTest; skipped (exit code 77) otherwise.
+add_test(NAME diagnostics_chaincheck COMMAND ${Python3_EXECUTABLE}
+  ${PROJECT_SOURCE_DIR}/diagnostics/chain_quality/test/check_chaincheck.py $<TARGET_FILE:nrginit++>
+  $<TARGET_FILE:adapt> $<TARGET_FILE:nrg> ${CMAKE_CURRENT_BINARY_DIR}/diagnostics_chaincheck)
+set_tests_properties(diagnostics_chaincheck PROPERTIES TIMEOUT 300 LABELS diagnostics SKIP_RETURN_CODE 77
+  ENVIRONMENT "${TEST_BUILD_ENV}")
+
 add_subdirectory(c++)
 add_subdirectory(nrginit++)
 add_subdirectory(c++sym_basic)

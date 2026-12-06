@@ -81,6 +81,13 @@ if (typeof module !== "undefined") module.exports = FV;
       param: header.param_file ? FV.parseParam(header.param_file) : null,
       hasE0: true, hasKept: true,
     };
+    if (header.quantity === "entanglement") {
+      // Written by nrg with entanglement_flow > 0: levels are entanglement energies xi_r - xi0, xi_r = -ln rho_r.
+      run.entanglement = true;
+      run.hasE0 = false;
+      run.warnings.push("Entanglement spectrum (n0=" + header.n0 + "): the levels are xi_r - xi_0 with xi_r = -ln rho_r of the " +
+        "reduced density matrix of shell N, not energies E/ω_N. Fixed-point and Fermi-liquid analyses do not apply.");
+    }
     run.records = FV.parseFlowRecords(recordsText).map((r) => ({
       N: r.N, omega: r.omega, T: r.T, E0: r.E0, Ecut: r.Ecut, Edisc: r.Edisc, last: r.last,
       levels: r.levels.map((l) => ({ E: l[0], I: l[1], mult: l[2], kept: !!l[3] })),

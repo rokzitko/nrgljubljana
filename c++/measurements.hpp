@@ -272,6 +272,7 @@ void perform_basic_measurements_impl(const Step &step,
   output.annotated.dump(step, diag, stats, Sym.multfnc()); // "annotated.dat"
   output.flow.dump(step, diag, stats, Sym.multfnc());      // "flow.jsonl"
   calculate_TD(step, td_diag, stats, Sym, P);               // "td"
+  output.tdtrunc.measure(step, diag, td_diag, Sym.multfnc()); // "td_truncation.dat"
 }
 
 // The thermodynamics (td) are computed from all_values if given (all eigenvalues of the step, with partial

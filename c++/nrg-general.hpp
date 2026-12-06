@@ -86,6 +86,7 @@
 #include "time_mem.hpp"
 #include "outfield.hpp"
 #include "core.hpp"
+#include "discarded_weight.hpp"
 #include "mk_sym.hpp"
 #include "numerics.hpp"
 
@@ -230,6 +231,7 @@ public:
     select_diag_engine();
 
     auto diag = run_phase(RUNTYPE::NRG, operators_seed, coef_seed, diag_seed);
+    if (P.discarded_weight_sweep()) calc_discarded_weight<S>(store_all, *Sym, mt, P);
     if (P.dm) {
       if (P.need_rho()) prepare_rho(diag);
       if (P.need_rhoFDM()) prepare_rhoFDM();

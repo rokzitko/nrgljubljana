@@ -1,0 +1,5 @@
+# run truncation eps_D(chi) N_max max/min_eps_n mean_kept
+keep150 keep=150 1.0090e-10 3 6.2623e+03 3.3328e+02
+keep250 keep=250 5.1481e-12 5 2.3618e+05 5.7026e+02
+ek5 keepenergy=5 3.7187e-10 39 2.0952e+02 2.4020e+02
+ek6 keepenergy=6 1.9321e-12 54 4.7896e+02 4.1693e+02

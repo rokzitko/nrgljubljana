@@ -46,6 +46,7 @@ bool reference_default_found = false;
 bool copycomments      = false;
 string lastcommentline = "";
 bool write_json        = false; // -j: write the provenance record <output>.json
+bool write_errors      = false; // -e: write the spread over the blocks (z values)
 string input_header, reference_header; // last comment line before the first block (column names)
 
 using dvec = vector<double>;
@@ -74,6 +75,9 @@ void usage(ostream &F = cout) {
   F << " -V, --version -- show project version and exit" << endl;
   F << " -c -- copy the last input comment to the output" << endl;
   F << " -j, --json -- also write a provenance record (td-avg.json, or <input>.avg.json)" << endl;
+  F << " -e, --errors -- also write the spread over the blocks: td-avg-std.dat (standard deviation over z) and" << endl;
+  F << "                 td-avg-split.dat (|mean of odd blocks - mean of even blocks|/2, an error estimate of the" << endl;
+  F << "                 average; blocks must be in the order z=1/Nz,2/Nz,...,1 and Nz must be even)" << endl;
 }
 
 // Check for the existance of a regular file.
@@ -88,10 +92,11 @@ void cmd_line(int argc, char *argv[]) {
   const option long_options[] = {
     {"help", no_argument, nullptr, 'h'},
     {"json", no_argument, nullptr, 'j'},
+    {"errors", no_argument, nullptr, 'e'},
     {nullptr, 0, nullptr, 0},
   };
   int c;
-  while ((c = getopt_long(argc, argv, "hvcj", long_options, nullptr)) != -1) {
+  while ((c = getopt_long(argc, argv, "hvcje", long_options, nullptr)) != -1) {
     switch (c) {
       case 'h':
         usage();
@@ -99,6 +104,7 @@ void cmd_line(int argc, char *argv[]) {
       case 'v': ++verbosity; break;
       case 'c': copycomments = true; break;
       case 'j': write_json = true; break;
+      case 'e': write_errors = true; break;
       default: abort();
     }
   }
@@ -351,6 +357,38 @@ IntType interpolate(const DataType &data) {
   return result;
 }
 
+// Value of column k at temperature T for block i, with the reference subtracted.
+inline double block_value(const unsigned int i, const unsigned int k, const double T) {
+  return f[i][k](T) - (ref_name != "" ? reff[i][k](T) : 0.0);
+}
+
+// Spread over the blocks on the output mesh. Standard deviation (Nz-1 normalization): the amplitude of the z
+// oscillations, i.e. the error of a single-z result. Split: half the difference between the averages over the odd
+// (z=1/Nz,3/Nz,...) and the even (z=2/Nz,4/Nz,...) blocks. Averaging over Nz equally spaced z removes all Fourier
+// harmonics of the z dependence except multiples of Nz; the two half-averages keep the harmonics Nz/2, 3Nz/2, ... with
+// opposite signs, so the split measures the harmonic Nz/2. It bounds the error of the full average (dominated by the
+// harmonic Nz) from above when the harmonics decrease with their order.
+pair<multiVec, multiVec> spread() {
+  multiVec sd, split;
+  for (const double T : mesh) {
+    dvec s(columns, 0.0), h(columns, 0.0);
+    for (unsigned int k = 0; k < columns; k++) {
+      dvec v(Nz);
+      double mean = 0.0;
+      for (unsigned int i = 0; i < Nz; i++) { v[i] = block_value(i, k, T); mean += v[i] / Nz; }
+      double var = 0.0;
+      for (unsigned int i = 0; i < Nz; i++) var += pow(v[i] - mean, 2);
+      s[k] = Nz > 1 ? sqrt(var / (Nz - 1)) : 0.0;
+      double odd = 0.0, even = 0.0;
+      for (unsigned int i = 0; i < Nz; i++) (i % 2 == 0 ? odd : even) += v[i] / (Nz / 2.0); // block i has z=(i+1)/Nz
+      h[k] = abs(odd - even) / 2.0;
+    }
+    sd.push_back(make_pair(T, s));
+    split.push_back(make_pair(T, h));
+  }
+  return {sd, split};
+}
+
 multiVec avg() {
   multiVec result;
   const unsigned int len = mesh.size();
@@ -395,6 +433,7 @@ void report_configuration(const string &output_name) {
   report.resolved("output", output_name, "input filename");
   report.value("reference_mode", ref_name.empty() ? "none" : "subtract");
   report.value("copy_comments", copycomments);
+  report.value("errors", write_errors);
   report.value("interpolation", "linear");
   report.value("extrapolation", "constant-endpoint");
   report.value("mesh_relative_merge_tolerance", EPS);
@@ -434,6 +473,9 @@ string json_file(const string &filename, const DataType &data, const string &hea
   return out + "]}";
 }
 
+// "td-avg.dat" -> "td-avg"
+string base_name(const string &output_name) { return output_name.substr(0, output_name.size() - 4); }
+
 // Provenance record of the averaged output: inputs with hashes, method, and output hash.
 void save_json(const string &json_name, const string &output_name, const size_t rows) {
   ofstream J(json_name.c_str());
@@ -454,7 +496,13 @@ void save_json(const string &json_name, const string &output_name, const size_t 
   J << "  \"method\": {\"average\": \"arithmetic mean over the input blocks\", \"reference_mode\": "
     << (ref_name.empty() ? "\"none\"" : "\"subtract block by block\"")
     << ", \"mesh\": \"union of the block temperatures\", \"mesh_relative_merge_tolerance\": " << NRG::Tools::json_num(EPS)
-    << ", \"interpolation\": \"linear in T\", \"extrapolation\": \"constant-endpoint\"}\n";
+    << ", \"interpolation\": \"linear in T\", \"extrapolation\": \"constant-endpoint\"}";
+  if (write_errors)
+    J << ",\n  \"errors\": {\"std\": {\"file\": " << NRG::Tools::json_str(base_name(output_name) + "-std.dat")
+      << ", \"definition\": \"standard deviation over the blocks (Nz-1 normalization)\"}, \"split\": {\"file\": "
+      << NRG::Tools::json_str(base_name(output_name) + "-split.dat")
+      << ", \"definition\": \"|mean over blocks 1,3,5,... - mean over blocks 2,4,6,...|/2\"}}";
+  J << "\n";
   J << "}\n";
 }
 
@@ -484,6 +532,25 @@ int main(int argc, char *argv[]) {
   if (copycomments && lastcommentline != "") OF << lastcommentline << endl;
   save(result, OF);
   OF.close();
+  if (write_errors) {
+    if (Nz < 2 || Nz % 2 != 0) {
+      cerr << "-e needs an even number of blocks (z values), got " << Nz << endl;
+      exit(1);
+    }
+    const auto [sd, split] = spread();
+    for (const auto &[suffix, data] : {make_pair(string("-std.dat"), sd), make_pair(string("-split.dat"), split)}) {
+      const string fn = base_name(output_name) + suffix;
+      ofstream E(fn.c_str());
+      if (!E) {
+        cerr << "Failed opening " << fn << endl;
+        exit(1);
+      }
+      E << setprecision(OUTPUT_PRECISION);
+      if (copycomments && lastcommentline != "") E << lastcommentline << endl;
+      save(data, E);
+      cout << "Spread over " << Nz << " blocks written to " << fn << endl;
+    }
+  }
   if (write_json) {
     const string json_name = output_name.substr(0, output_name.size() - 4) + ".json"; // td-avg.dat -> td-avg.json
     save_json(json_name, output_name, result.size());
