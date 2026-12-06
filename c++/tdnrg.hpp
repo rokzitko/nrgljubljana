@@ -9,12 +9,16 @@
 // during its DM-NRG forward sweep. S(m) is the overlap of the final and initial eigenbases of shell m, varrho_i(m) the
 // full density matrix of the initial run on all its states of shell m (kept block from the backward sweep, discarded
 // diagonal of shell m), and F(m) the forward-propagated contribution of the discarded initial states of earlier
-// shells. Only real calculations are supported.
+// shells. For complex calculations the weights are complex and the sine terms are kept as well. With tdnrg_spec, the
+// same sweep accumulates the spectral weights of A(omega, t) (TDNRGSpectral).
 
 #ifndef _tdnrg_hpp_
 #define _tdnrg_hpp_
 
+#include <algorithm>
+#include <array>
 #include <cmath>
+#include <complex>
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
@@ -22,6 +26,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -36,6 +41,8 @@
 #include "symmetry.hpp"
 #include "step.hpp"
 #include "basicio.hpp"
+#include "misc.hpp"
+#include "spectrum_names.hpp"
 
 namespace NRG {
 
@@ -269,6 +276,78 @@ class TDNRGShellSpectra {
    }
 };
 
+// Weights of the spectral function after the quench, binned in the excitation energy x and the frequency Omega of the
+// time dependence. A term W exp(-i Omega t) / (omega - x + i eta) of the retarded Green function G(omega, t) contributes
+//
+//   A(omega, t) = Re[W e^{-i Omega t}] delta(omega - x) - Im[W e^{-i Omega t}] P/(pi (omega - x)),
+//
+// stored at (x, |Omega|) as four real sums: with sigma = sign(Omega),
+//   a(t) = ac cos(|Omega| t) + as sin(|Omega| t),  ac = sum Re W,  as = sum sigma Im W,
+//   b(t) = bs sin(|Omega| t) + bc cos(|Omega| t),  bs = sum sigma Re W, bc = -sum Im W,
+// and A(omega, t) = sum_cells [a(t) delta(omega - x) + b(t) P/(pi (omega - x))]. Both axes are logarithmic (per_decade
+// bins per decade, x of both signs); |x| or |Omega| below zero_tol go to the zero bin of that axis. The representative x
+// and |Omega| of a cell are the means weighted by |W|; the zero bins are at exactly zero.
+class TDNRGSpectral {
+ private:
+   struct Cell {
+     double ac = 0, as = 0, bs = 0, bc = 0;
+     double aw = 0, awx = 0, awo = 0; // sum |W|, sum |W| x, sum |W| |Omega|
+   };
+   std::unordered_map<std::uint64_t, Cell> cells;
+   double per_decade;
+   static constexpr std::int64_t offset = std::int64_t{1} << 30; // positive for |e| > 1e-1000 at 1e6 bins per decade
+ public:
+   explicit TDNRGSpectral(const double per_decade_) : per_decade(per_decade_) {}
+   // Bin index of an energy: 0 for |e| <= zero_tol, otherwise sign(e) (offset + floor(log10|e| per_decade)).
+   [[nodiscard]] std::int64_t index(const double e, const double zero_tol) const {
+     const auto a = std::abs(e);
+     if (a <= zero_tol) return 0;
+     const auto k = offset + static_cast<std::int64_t>(std::floor(std::log10(a) * per_decade));
+     return e < 0 ? -k : k;
+   }
+   // Adds W exp(-i Omega t) / (omega - x + i eta); ix = index(x), io = index(Omega).
+   void add(const std::int64_t ix, const std::int64_t io, const double x, const double Omega, const std::complex<double> W) {
+     const auto key = (static_cast<std::uint64_t>(static_cast<std::uint32_t>(static_cast<std::int32_t>(ix))) << 32) |
+                      static_cast<std::uint32_t>(io < 0 ? -io : io);
+     auto &c = cells[key];
+     const double sigma = io > 0 ? 1.0 : io < 0 ? -1.0 : 0.0;
+     c.ac += W.real();
+     c.as += sigma * W.imag();
+     c.bs += sigma * W.real();
+     c.bc -= W.imag();
+     const auto aw = std::abs(W);
+     c.aw += aw;
+     c.awx += ix == 0 ? 0.0 : aw * x; // the zero bins are at exactly zero
+     c.awo += io == 0 ? 0.0 : aw * std::abs(Omega);
+   }
+   void add(const double x, const double Omega, const std::complex<double> W, const double zero_tol) {
+     add(index(x, zero_tol), index(Omega, zero_tol), x, Omega, W);
+   }
+   [[nodiscard]] size_t size() const { return cells.size(); }
+   // Integral of A(omega, t) over omega: sum a(t) (the principal-value part integrates to zero).
+   [[nodiscard]] double weight(const double t) const {
+     double sum = 0;
+     for (const auto &[key, c] : cells) {
+       const auto o = c.aw > 0 ? c.awo / c.aw : 0.0;
+       sum += c.ac * std::cos(o * t) + c.as * std::sin(o * t);
+     }
+     return sum;
+   }
+   // Rows x |Omega| ac as bs bc, ordered by x and |Omega|.
+   void write(std::ostream &F) const {
+     std::vector<std::array<double, 6>> rows;
+     rows.reserve(cells.size());
+     for (const auto &[key, c] : cells) {
+       if (c.ac == 0 && c.as == 0 && c.bs == 0 && c.bc == 0) continue;
+       const auto x = c.aw > 0 ? c.awx / c.aw : 0.0;
+       const auto o = c.aw > 0 ? c.awo / c.aw : 0.0;
+       rows.push_back({x, o, c.ac, c.as, c.bs, c.bc});
+     }
+     std::sort(rows.begin(), rows.end());
+     for (const auto &r : rows) F << fmt::format("{:.10e} {:.10e} {:.16e} {:.16e} {:.16e} {:.16e}\n", r[0], r[1], r[2], r[3], r[4], r[5]);
+   }
+};
+
 template<scalar S>
 class TDNRG {
  private:
@@ -282,6 +361,12 @@ class TDNRG {
    std::map<std::string, TDNRGShellSpectra> spectra_kd; // the part from pairs with one kept and one discarded state
    double trace = 0;          // sum_m tr rho^{i->f}(m) over the discarded final states: must be 1
    std::ofstream shells;      // per-shell trace contributions
+   struct SpectralRequest {    // spectral function of the doublet operators op1, op2 (tdnrg_spec), spin component
+     std::string name, op1, op2;
+     int spin;
+     TDNRGSpectral weights;
+   };
+   std::vector<SpectralRequest> spectral;
 
    static Matrix seed_overlap(const Matrix &Vf, const Matrix &Vi) { return Vf * Vi.adjoint(); }
 
@@ -308,6 +393,17 @@ class TDNRG {
        spectra.emplace(name, TDNRGShellSpectra(P.tdnrg_bins));
        spectra_kd.emplace(name, TDNRGShellSpectra(P.tdnrg_bins));
      }
+     const string_token tokens(P.tdnrg_spec);
+     const auto spin_max = Sym.isfield() ? 1 : 0;
+     for (int spin = -spin_max; spin <= spin_max; spin += 2)
+       for (const auto &name1 : operators.opd | ranges::views::keys)
+         for (const auto &name2 : operators.opd | ranges::views::keys)
+           if (const auto name = spectrum_correlator(name1, name2, spin); tokens.find(name))
+             spectral.push_back({name, name1, name2, spin, TDNRGSpectral(P.tdnrg_spec_bins)});
+     std::istringstream requested(P.tdnrg_spec.value());
+     for (std::string name; requested >> name;)
+       if (std::none_of(spectral.begin(), spectral.end(), [&name](const auto &r) { return r.name == name; }))
+         throw std::invalid_argument(fmt::format("tdnrg_spec: {} is not a correlator of the doublet operators", name));
      shells.open("tdnrg_shells.dat");
      shells << "# N omega_N trace_contribution\n";
    }
@@ -328,6 +424,7 @@ class TDNRG {
        OverlapBlocks<S> next_overlap;
        MatrixElements<S> next_forward;
        double shell_trace = 0;
+       std::map<Invar, Matrix> rho_all; // rho^{i->f}(m) on all final states, for the spectral functions
        for (const auto &[I, eig] : diag) {
          const auto n_f = eig.getnrstored();
          if (n_f == 0) continue;
@@ -366,6 +463,7 @@ class TDNRG {
              if (nf.size() == 0) nf = FK; else nf += FK;
            }
          }
+         if (!spectral.empty()) rho_all.emplace(I, rho);
          const double mult = Sym.mult(I);
          for (long r = boundary; r < static_cast<long>(n_f); r++) shell_trace += mult * std::real(rho(r, r));
          const auto zero_tol = 1e-10 * step.scale();
@@ -390,11 +488,74 @@ class TDNRG {
              }
          }
        }
+       for (auto &req : spectral) accumulate_spectral(req, step, diag, operators, rho_all);
        trace += shell_trace;
        shells << fmt::format("{} {:.10e} {:.16e}\n", N, step.scale(), shell_trace);
        overlap = std::move(next_overlap);
        forward = std::move(next_forward);
        if (step.last()) write();
+     }
+   }
+
+   // Retarded Green function at the reference time t = t2 > 0 [Nghiem and Costi, PRL 119, 156601 (2017); PRB 101,
+   // 075118 (2020), Eq. (20)], with the operator op = d^dag of the doublet list (matrix elements <j|op|i>, j in Ij):
+   //   G(omega, t) = sum_m sum_{(a,b,c) not KKK} rho_ca e^{-i(E_c - E_a)t} [ <a|op1^dag|b><b|op2|c> / (omega - (E_b - E_a) + i eta)
+   //                                                                       + <a|op2|b><b|op1^dag|c> / (omega - (E_c - E_b) + i eta) ].
+   // In the first term a, c lie in Ii and b in Ij; in the second a, c lie in Ij and b in Ii. The factor of the symmetry
+   // type is that of the equilibrium spectral functions (BaseSpectrum::calc).
+   void accumulate_spectral(SpectralRequest &req, const Step &step, const DiagInfo<S> &diag, const Operators<S> &operators,
+                            const std::map<Invar, Matrix> &rho_all) {
+     const auto &op1 = operators.opd.at(req.op1);
+     const auto &op2 = operators.opd.at(req.op2);
+     const auto ff = Sym.SpecdensFactorFnc();
+     const auto cf = Sym.SpecdensCheckSpinFnc();
+     const auto zero_tol = 1e-10 * step.scale();
+     auto &spec = req.weights;
+     for (const auto &[II, m1] : op1) {
+       const auto &[Ij, Ii] = II;
+       const auto m2_it = op2.find(II);
+       if (m2_it == op2.end() || !cf(Ij, Ii, req.spin)) continue;
+       const auto &m2 = m2_it->second;
+       const auto di = diag.find(Ii), dj = diag.find(Ij);
+       if (di == diag.end() || dj == diag.end()) continue;
+       const auto &ei = di->second, &ej = dj->second;
+       const long ni = ei.getnrstored(), nj = ej.getnrstored();
+       if (m1.rows() != nj || m1.cols() != ni || m2.rows() != nj || m2.cols() != ni)
+         throw std::runtime_error(fmt::format("TDNRG: operator {} or {} is not available for all states of {} and {}",
+                                              req.op1, req.op2, Ii.str(), Ij.str()));
+       const double factor = ff(Ii, Ij);
+       const long ki = ei.Krange().size(), kj = ej.Krange().size();
+       std::vector<double> Ei(ni), Ej(nj);
+       for (long k = 0; k < ni; k++) Ei[k] = ei.values.abs_zero(k);
+       for (long k = 0; k < nj; k++) Ej[k] = ej.values.abs_zero(k);
+       // rho on the subspace (nA states, kA kept); the intermediate subspace (nB, kB); M1(b,a) = <b|op1|a>, M2(b,c) = <b|op2|c>.
+       const auto add_term = [&](const Matrix &rho, const std::vector<double> &EA, const std::vector<double> &EB, const long kA,
+                                 const long kB, const bool first) {
+         const long nA = EA.size(), nB = EB.size();
+         std::vector<std::int64_t> io(nA * nA), ix(nA * nB);
+         for (long a = 0; a < nA; a++) {
+           for (long c = 0; c < nA; c++) io[a * nA + c] = spec.index(EA[c] - EA[a], zero_tol);
+           for (long b = 0; b < nB; b++) ix[a * nB + b] = spec.index(first ? EB[b] - EA[a] : EA[a] - EB[b], zero_tol);
+         }
+         for (long a = 0; a < nA; a++)
+           for (long c = 0; c < nA; c++) {
+             const std::complex<double> r = factor * rho(c, a);
+             if (r == 0.0) continue;
+             const auto Omega = EA[c] - EA[a];
+             const auto kk = a < kA && c < kA;
+             for (long b = kk ? kB : 0; b < nB; b++) {
+               // first: <a|op1^dag|b><b|op2|c>, pole at E_b - E_a; second: <a|op2|b><b|op1^dag|c>, pole at E_c - E_b,
+               // where the matrices are stored as <B|op|A> (B = intermediate in the first term, B in Ii in the second).
+               const std::complex<double> W = first ? r * std::complex<double>(conj_me(m1(b, a))) * std::complex<double>(m2(b, c))
+                                                    : r * std::complex<double>(m2(a, b)) * std::complex<double>(conj_me(m1(c, b)));
+               if (W == 0.0) continue;
+               if (first) spec.add(ix[a * nB + b], io[a * nA + c], EB[b] - EA[a], Omega, W);
+               else spec.add(ix[c * nB + b], io[a * nA + c], EA[c] - EB[b], Omega, W);
+             }
+           }
+       };
+       if (const auto r = rho_all.find(Ii); r != rho_all.end()) add_term(r->second, Ei, Ej, ki, kj, true);
+       if (const auto r = rho_all.find(Ij); r != rho_all.end()) add_term(r->second, Ej, Ei, kj, ki, false);
      }
    }
 
@@ -421,6 +582,14 @@ class TDNRG {
          << P.tdnrg_alpha.value() << "\n";
        spec.write_bins(B);
        fmt::print("tdnrg {}: O(0)={:.12g} O(t->inf)={:.12g}\n", name, spec.total(), spec.static_part());
+     }
+     for (const auto &req : spectral) {
+       std::ofstream F("tdnrg_spec_" + req.name + ".bin");
+       F << "# TDNRG spectral function after the quench, docs/docs/tdnrg.md: A(omega,t) = sum [a(t) delta(omega-x) + b(t) P/(pi (omega-x))],\n"
+         << "# a(t) = ac cos(Omega t) + as sin(Omega t), b(t) = bs sin(Omega t) + bc cos(Omega t). Sum rule at t=0: "
+         << fmt::format("{:.16e}", req.weights.weight(0.0)) << "\n# x Omega ac as bs bc\n";
+       req.weights.write(F);
+       fmt::print("tdnrg spectral function {}: {} cells, integral at t=0 {:.15g}\n", req.name, req.weights.size(), req.weights.weight(0.0));
      }
      fmt::print("tdnrg trace of the projected initial density matrix: {:.15g}\n", trace);
    }

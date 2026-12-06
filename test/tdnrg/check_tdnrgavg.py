@@ -7,7 +7,11 @@ Usage: check_tdnrgavg.py WORKDIR
     kernel, and damps the oscillating part at long times;
   - the spread column is the standard deviation over the runs;
   - the damping --alpha acts per shell and leaves the static part;
-  - sine weights (fourth column, complex calculations) give sum V sin(omega t), also smoothed and damped.
+  - sine weights (fourth column, complex calculations) give sum V sin(omega t), also smoothed and damped;
+  - spectral functions after a quench (--spec): the Hilbert transform against a Lorentzian, the log-Gaussian
+    broadening of the delta and principal-value parts against direct integration of the kernel (also for a weight
+    at |x| = 1e-18, where a naive Hilbert transform loses all precision), the relative-width Lorentzians, and the
+    command line with z-averaging.
 Needs NumPy (exit 77 without it).
 """
 
@@ -111,6 +115,69 @@ def main():
         ref = np.array([sum(damp(sc, tt) * (direct([(om, w)], tt, bb) + (direct([(om, v)], tt, bb, np.sin) if om > 0 else 0.0))
                             for om, w, sc, v in rows) for tt in res[:, 0]])
         check(np.max(np.abs(res[:, 1] - ref)) < 1e-6, f"sine weights, {label} (max dev {np.max(np.abs(res[:, 1] - ref)):.1e})")
+
+    # Spectral functions after a quench.
+    sys.path.insert(0, os.path.dirname(SCRIPT))
+    from tdnrgavg import hilbert, spec_broadened, spec_lorentzian, spec_weights
+    eta = 0.3
+    g = np.linspace(-200, 200, 400001)
+    w = np.array([-1.0, -0.1, 0.0, 0.05, 0.7, 3.0])
+    dev = np.max(np.abs(hilbert(g, eta / np.pi / (g ** 2 + eta ** 2), w) - w / (np.pi * (w ** 2 + eta ** 2))))
+    check(dev < 2e-6, f"Hilbert transform of a Lorentzian ({dev:.1e})")
+    b = 0.4
+    # cells x, Omega, ac, as, bs, bc: a(t) = ac cos + as sin, b(t) = bs sin + bc cos
+    cells = np.array([[0.1, 0.0, 0.6, 0.0, 0.0, 0.0], [-0.02, 2e-3, 0.3, 0.05, 0.2, -0.04],
+                      [3e-3, 1e-2, 0.1, 0.0, -0.15, 0.0], [1e-18, 0.0, 0.0, 0.0, 0.0, 0.2]])
+
+    def kernel(om, x):
+        out = np.zeros_like(om)
+        m = np.sign(om) == np.sign(x)
+        out[m] = np.exp(-b * b / 4) / (b * np.sqrt(np.pi) * abs(x)) * np.exp(-(np.log(om[m] / x) / b) ** 2)
+        return out
+
+    def reference(wv, t):
+        """Direct integration: sum a(t) K(wv; x) + (1/pi) b(t) P int K(w'; x)/(wv - w') dw'."""
+        x, a, bw = spec_weights(cells, t)
+        total = 0.0
+        for xi, ai, bi in zip(x, a, bw):
+            total += ai * kernel(np.array([wv]), xi)[0]
+            if bi == 0:
+                continue
+            if abs(xi) < 1e-12:  # far from the kernel: P int K/(wv - w') = 1/wv
+                total += bi / (np.pi * wv)
+                continue
+            lo, hi = sorted([xi * np.exp(-8 * b), xi * np.exp(8 * b)])
+            om = np.linspace(lo, hi, 2000001)
+            k, kw = kernel(om, xi), kernel(np.array([wv]), xi)[0]
+            d = wv - om
+            with np.errstate(all="ignore"):
+                q = np.where(d == 0, 0.0, (k - kw) / d)
+            total += bi * (np.trapezoid(q, om) + kw * np.log(abs((wv - lo) / (wv - hi)))) / np.pi
+        return total
+
+    test = np.array([-0.05, -0.02, 1e-3, 0.01, 0.1, 0.5])
+    for t in (0.0, 70.0, np.inf):
+        mine = spec_broadened(cells, test, t, b)
+        ref = np.array([reference(wv, t) for wv in test])
+        dev = np.max(np.abs(mine - ref) / (1 + np.abs(ref)))
+        check(dev < 2e-3, f"--spec broadening at t={t:g} against direct integration (max relative deviation {dev:.1e})")
+    x, a, bw = spec_weights(cells, 70.0)
+    wl = np.array([-0.03, 0.002, 0.2])
+    width = 0.1 * np.abs(x)
+    width[width == 0] = 0.1 * np.abs(x[x != 0]).min()
+    ref = np.array([np.sum((a * width + bw * (wv - x)) / ((wv - x) ** 2 + width ** 2)) / np.pi for wv in wl])
+    check(np.max(np.abs(spec_lorentzian(cells, wl, 70.0, 0.1, relative=True) - ref)) < 1e-12, "--spec Lorentzians of width eta|x|")
+    for k, half in enumerate((cells[:2], cells[2:])):
+        os.makedirs(os.path.join(work, f"spec{k}"), exist_ok=True)
+        np.savetxt(os.path.join(work, f"spec{k}", "tdnrg_spec_A_d-A_d.bin"), half, header="x Omega ac as bs bc")
+    out = os.path.join(work, "spec.dat")
+    subprocess.run([sys.executable, SCRIPT, "--spec", "A_d-A_d", "--times", "0", "70", "inf", "--broaden", str(b),
+                    "--wmin", "1e-3", "--wmax", "0.5", "--ppd", "2", "--out", out, os.path.join(work, "spec0"),
+                    os.path.join(work, "spec1")], check=True, stdout=subprocess.DEVNULL)
+    res = np.loadtxt(out)
+    ref = np.array([[reference(wv, t) / 2 for t in (0.0, 70.0, np.inf)] for wv in res[:, 0]])
+    dev = np.max(np.abs(res[:, 1:] - ref) / (1 + np.abs(ref)))
+    check(dev < 2e-3, f"--spec command line, average of two runs (max relative deviation {dev:.1e})")
     print("tdnrgavg:", "FAILED" if failures else "OK")
     return 1 if failures else 0
 

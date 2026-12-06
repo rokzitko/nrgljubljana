@@ -381,6 +381,11 @@ class Params {
   // Anders and Schiller, PRB 74, 245113 (2006), Eq. (42): the oscillating terms of shell m are damped by
   // exp(-tdnrg_alpha * omega_m * t), with omega_m the energy scale of the shell. 0: no damping.
   param<double> tdnrg_alpha{"tdnrg_alpha", "TDNRG damping exp(-alpha omega_m t) of the terms of shell m", "0", all}; // N
+  // Spectral functions A(omega, t) after the quench, for the correlators of doublet operators listed as in specd
+  // (e.g. A_d-A_d), at the reference time t = t2 > 0. Weights binned in omega and in the frequency of the time
+  // dependence, tdnrg_spec_bins per decade on both axes; written to tdnrg_spec_<name>.bin.
+  param<std::string> tdnrg_spec{"tdnrg_spec", "TDNRG spectral functions after the quench (correlators of doublet operators)", "", all}; // N
+  param<size_t> tdnrg_spec_bins{"tdnrg_spec_bins", "TDNRG spectral-function bins per decade", "100", all}; // N
 
   // Estimate of the truncation error of the shell thermodynamics, written to td_truncation.dat.
   param<bool> td_truncation{"td_truncation", "Estimate the truncation error of the thermodynamics (td)", "false", all}; // N
@@ -869,9 +874,9 @@ class Params {
       if (diag == "dsyevr"s || diag == "zheevr"s)
         throw std::invalid_argument("tdnrg requires complete diagonalization (not dsyevr or zheevr).");
       if (!(std::isfinite(tdnrg_tmin.value()) && tdnrg_tmin > 0.0) || !(std::isfinite(tdnrg_tmax.value()) && tdnrg_tmax >= 0.0) ||
-          tdnrg_ppd < 1 || tdnrg_bins < 10 || !(std::isfinite(tdnrg_alpha.value()) && tdnrg_alpha >= 0.0))
+          tdnrg_ppd < 1 || tdnrg_bins < 10 || tdnrg_spec_bins < 10 || tdnrg_spec_bins > 1000000 || !(std::isfinite(tdnrg_alpha.value()) && tdnrg_alpha >= 0.0))
         throw std::invalid_argument("tdnrg_tmin must be positive, tdnrg_tmax non-negative, tdnrg_ppd >= 1, tdnrg_bins >= 10, "
-                                    "tdnrg_alpha non-negative.");
+                                    "10 <= tdnrg_spec_bins <= 1e6, tdnrg_alpha non-negative.");
     }
     if (discarded_weight_sweep() && discarded_weight_n0 < 1)
       throw std::invalid_argument("discarded_weight_n0 must be at least 1.");

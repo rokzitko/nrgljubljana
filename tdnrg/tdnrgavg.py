@@ -136,6 +136,165 @@ def oscillating(om, w, times, b, f):
     return out
 
 
+# Spectral functions after the quench (tdnrg_spec, docs/docs/tdnrg.md). The solver writes cells (x, |Omega|, ac, as, bs,
+# bc) of A(omega, t) = sum [a(t) delta(omega - x) + b(t) P/(pi (omega - x))] with a(t) = ac cos(Omega t) + as sin(Omega t)
+# and b(t) = bs sin(Omega t) + bc cos(Omega t).
+
+def read_spec(path):
+    """Cells of tdnrg_spec_<name>.bin as an array with columns x, Omega, ac, as, bs, bc."""
+    return np.loadtxt(path, comments="#", ndmin=2)
+
+
+def equilibrium_cells(path):
+    """Cells (Omega = 0) from the binned equilibrium spectrum spec_<algo>_dens_<name>.bin of nrg (savebins=true, real
+    binary pairs energy, weight), for broadening with the same functions as A(omega, t)."""
+    raw = np.fromfile(path).reshape(-1, 2)
+    raw = raw[raw[:, 1] != 0]
+    out = np.zeros((len(raw), 6))
+    out[:, 0], out[:, 2] = raw[:, 0], raw[:, 1]
+    return out
+
+
+def spec_weights(cells, t):
+    """x, a(t), b(t) of the cells at time t; t = inf keeps the cells with Omega = 0 (the long-time limit)."""
+    x, om, ac, as_, bs, bc = cells.T
+    if np.isinf(t):
+        static = om == 0
+        return x[static], ac[static], bc[static]
+    c, s = np.cos(om * t), np.sin(om * t)
+    return x, ac * c + as_ * s, bs * s + bc * c
+
+
+def spec_lorentzian(cells, omega, t, eta, relative=False):
+    """A(omega, t) with every pole broadened by a Lorentzian of width eta: -Im G(omega + i eta, t)/pi.
+
+    With relative=True the width of the pole at x is eta |x| (Nghiem and Costi, PRB 101, 075118 (2020), Sec. IV B,
+    with eta = eta_0 = 1/N_z); poles at x = 0 then get the width eta times the smallest nonzero |x|."""
+    x, a, b = spec_weights(cells, t)
+    if relative:
+        width = eta * np.abs(x)
+        width[width == 0] = eta * np.abs(x[x != 0]).min()
+    else:
+        width = np.full(len(x), float(eta))
+    out = np.empty(len(omega))
+    for i, w in enumerate(np.asarray(omega, dtype=float)):
+        d = w - x
+        out[i] = np.sum((a * width + b * d) / (d ** 2 + width ** 2)) / np.pi
+    return out
+
+
+def log_gaussian_density(x, w, b, omega0=None):
+    """Fine grid and density of the weights w at x, each spread with the normalized log-Gaussian kernel of width b
+    (Gaussian of width omega0 for x = 0). Returns (grid, density), the grid sorted over both signs.
+
+    The weights are distributed on a grid uniform in ln|omega| (spacing b/20) for each sign and convolved with the
+    discrete kernel (as broaden()); the density is the grid weight over omega delta. The two signs meet at +-omega_lo,
+    7b below the smallest |x|; weight at x = 0 is added as a Gaussian on that inner region."""
+    x, w = np.asarray(x, float), np.asarray(w, float)
+    zero = x == 0
+    nz = ~zero
+    delta = b / 20
+    lo = np.log(np.abs(x[nz]).min()) - 7 * b
+    hi = np.log(np.abs(x[nz]).max()) + 7 * b
+    n = int(np.ceil((hi - lo) / delta)) + 2
+    half = int(np.ceil(7 * b / delta))
+    k = delta * np.arange(-half, half + 1)
+    kernel = np.exp(-(k / b) ** 2 + k)
+    kernel /= kernel.sum()
+    size = 1 << int(np.ceil(np.log2(n + 2 * half + 1)))
+    grid = np.exp(lo + delta * np.arange(n))
+    parts = []
+    for sign in (-1.0, 1.0):
+        sel = nz & (np.sign(x) == sign)
+        pos = (np.log(np.abs(x[sel])) - lo) / delta
+        i0 = np.floor(pos).astype(np.int64)
+        f = pos - i0
+        hist = np.bincount(i0, w[sel] * (1 - f), n) + np.bincount(i0 + 1, w[sel] * f, n)
+        out = np.fft.irfft(np.fft.rfft(hist, size) * np.fft.rfft(kernel, size), size)[half:half + n]
+        parts.append(out / (grid * delta))
+    omega = np.concatenate((-grid[::-1], grid))
+    density = np.concatenate((parts[0][::-1], parts[1]))
+    if np.any(zero):
+        width = omega0 or grid[0]
+        inner = np.linspace(-grid[0], grid[0], 41)[1:-1]
+        omega = np.concatenate((-grid[::-1], inner, grid))
+        density = np.concatenate((parts[0][::-1], np.zeros(len(inner)), parts[1]))
+        density += w[zero].sum() * np.exp(-(omega / width) ** 2) / (width * np.sqrt(np.pi))
+    return omega, density
+
+
+def hilbert(grid, f, omega):
+    """(1/pi) P integral f(omega')/(omega - omega') d omega' for f piecewise linear on the sorted grid and zero outside.
+
+    Exact for the piecewise-linear f. The segment [omega_k, omega_{k+1}] (slope s_k, length Delta_k) contributes
+        f_k L_k + s_k (omega - omega_k) (L_k - r_k),   r_k = Delta_k/(omega - omega_k),   L_k = ln|(omega - omega_k)/(omega - omega_{k+1})|,
+    which equals f_lin(omega) L_k - s_k Delta_k. L_k = -ln(1 - r_k) is evaluated with log1p for |r_k| < 1/2, and for
+    |r_k| < 1e-3, L_k - r_k = r_k^2/2 + r_k^3/3 + r_k^4/4 is summed as a series: the direct form f_lin(omega) L_k - s_k Delta_k cancels catastrophically on logarithmic grids that reach
+    |omega| ~ 1e-20, where the slopes are huge. An omega on a grid node is moved by a relative 1e-13 (H is continuous)."""
+    grid = np.asarray(grid, float)
+    f = np.asarray(f, float)
+    left, right = grid[:-1], grid[1:]
+    delta = right - left
+    slope = np.diff(f) / delta
+    out = np.empty(len(omega))
+    for i, w in enumerate(np.asarray(omega, float)):
+        if np.any(grid == w):
+            w = w + 1e-13 * max(abs(w), np.min(np.abs(delta)))
+        d0 = w - left
+        r = delta / d0
+        L = np.log(np.abs(d0 / (w - right)))
+        moderate = np.abs(r) < 0.5
+        L[moderate] = -np.log1p(-r[moderate])  # L = -ln(1 - r), accurate also for |r| << 1
+        g = L - r
+        small = np.abs(r) < 1e-3
+        rs = r[small]
+        g[small] = rs * rs * (0.5 + rs * (1 / 3 + rs * 0.25))
+        out[i] = np.sum(f[:-1] * L + slope * d0 * g) / np.pi
+    return out
+
+
+def spec_broadened(cells, omega, t, b, omega0=None):
+    """A(omega, t) with log-Gaussian broadening b: the delta part broadened, plus the Hilbert transform of the broadened
+    principal-value weights (the same kernel, so that the broadened G(omega, t) stays analytic)."""
+    x, a, bw = spec_weights(cells, t)
+    keep = (a != 0) | (bw != 0)
+    x, a, bw = x[keep], a[keep], bw[keep]
+    grid, da = log_gaussian_density(x, a, b, omega0)
+    out = np.interp(omega, grid, da)
+    if np.any(bw != 0):
+        grid, db = log_gaussian_density(x, bw, b, omega0)
+        out = out + hilbert(grid, db, omega)
+    return out
+
+
+def spec_main(args, times):
+    omega = np.logspace(np.log10(args.wmin), np.log10(args.wmax), int(np.ceil(np.log10(args.wmax / args.wmin) * args.ppd)) + 1)
+    omega = np.concatenate((-omega[::-1], omega))
+    cells = []
+    for d in args.dirs:
+        path = os.path.join(d, f"tdnrg_spec_{args.spec}.bin")
+        if not os.path.isfile(path):
+            sys.exit(f"tdnrgavg: missing {path}")
+        c = read_spec(path)
+        c[:, 2:] /= len(args.dirs)
+        cells.append(c)
+    cells = np.concatenate(cells)
+    out = args.out or f"tdnrg_spec_{args.spec}-avg.dat"
+    with open(out, "w") as f:
+        f.write(f"# TDNRG spectral function after the quench, z-average of {len(args.dirs)} runs, {args.spec}, "
+                + ("Lorentzian of width eta|x|, eta" if args.lorentz else "log-Gaussian broadening b") + f"={args.broaden:g}\n")
+        f.write("# integral A(omega,t) d omega: " + " ".join(f"t={t:g}:{spec_weights(cells, t)[1].sum():.12g}" for t in times) + "\n")
+        f.write("# omega " + " ".join(f"A(t={t:g})" for t in times) + "\n")
+        if args.lorentz:
+            columns = [spec_lorentzian(cells, omega, t, args.broaden, relative=True) for t in times]
+        else:
+            columns = [spec_broadened(cells, omega, t, args.broaden) for t in times]
+        for i, w in enumerate(omega):
+            f.write(f"{w:.10e} " + " ".join(f"{col[i]:.10e}" for col in columns) + "\n")
+    print(f"tdnrgavg: {len(args.dirs)} runs, {len(times)} times, written {out}")
+    return 0
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("dirs", nargs="+", help="tdnrg=final run directories, one per z")
@@ -146,8 +305,17 @@ def main(argv=None):
     p.add_argument("--broaden", type=float, default=0.0, help="log-Gaussian width b (0: none)")
     p.add_argument("--alpha", type=float, default=0.0, help="damping exp(-alpha omega_m t) of shell m (0: none)")
     p.add_argument("--spread", action="store_true", help="add the standard deviation over the runs")
-    p.add_argument("--out", default=None, help="output file (default: tdnrg_<op>-avg.dat)")
+    p.add_argument("--out", default=None, help="output file (default: tdnrg_<op>-avg.dat or tdnrg_spec_<name>-avg.dat)")
+    p.add_argument("--spec", default=None, help="spectral function tdnrg_spec_<name>.bin instead of O(t)")
+    p.add_argument("--times", type=float, nargs="+", default=None, help="times of the spectral function (inf: long-time limit)")
+    p.add_argument("--lorentz", action="store_true", help="--spec: Lorentzians of width broaden*|x| instead of log-Gaussians")
+    p.add_argument("--wmin", type=float, default=1e-8, help="smallest |omega| of the spectral function")
+    p.add_argument("--wmax", type=float, default=2.0, help="largest |omega| of the spectral function")
     args = p.parse_args(argv)
+    if args.spec:
+        if not args.times or args.broaden <= 0 or not 0 < args.wmin < args.wmax:
+            p.error("--spec needs --times, --broaden > 0 and 0 < wmin < wmax")
+        return spec_main(args, args.times)
     if args.tmin <= 0 or args.tmax <= args.tmin or args.ppd < 1 or args.broaden < 0 or args.alpha < 0:
         p.error("need 0 < tmin < tmax, ppd >= 1, broaden >= 0, alpha >= 0")
     n = int(np.ceil(np.log10(args.tmax / args.tmin) * args.ppd)) + 1

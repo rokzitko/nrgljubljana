@@ -256,6 +256,18 @@ class Oprecalc {
     string_token sti2t(P.speci2t);
     for (int SPIN = varmin; SPIN <= varmax; SPIN += 2)
       loopover(a.opd, a.opd, sti2t, Sym->SpecdensFactorFnc(), Sym->SpecdensCheckSpinFnc(), "i2t", "d", "d", gf_type::fermionic, SPIN);
+    // Spectral functions after a quench (TDNRG final run): the doublet operators are recalculated for TDNRG.
+    if (runtype == RUNTYPE::DMNRG && P.tdnrg_final_run()) {
+      require_spin_suffix("tdnrg_spec", P.tdnrg_spec);
+      string_token sttd(P.tdnrg_spec);
+      for (int SPIN = varmin; SPIN <= varmax; SPIN += 2)
+        for (const auto &name1 : a.opd | ranges::views::keys)
+          for (const auto &name2 : a.opd | ranges::views::keys)
+            if (sttd.find(spectrum_correlator(name1, name2, SPIN))) {
+              ops.insert({"d", name1});
+              ops.insert({"d", name2});
+            }
+    }
     // Spectral functions (quadruplet operators)
     string_token stq(P.specq);
     loopover(a.opq, a.opq, stq, Sym->SpecdensquadFactorFnc(), Sym->TrivialCheckSpinFnc(),  "specq", "q", "q", gf_type::fermionic, 0);

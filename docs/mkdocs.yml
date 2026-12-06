@@ -25,6 +25,8 @@ nav:
     - Quasienergy truncation: floquet-truncation.md
   - Time-dependent NRG:
     - Formalism and conventions: tdnrg.md
+    - "Spectral function: exact tests": tdnrg-spectral-tests.md
+    - "Spectral function: published results": tdnrg-spectral-literature.md
   - Reference:
     - Parameters: parameter-reference.md
     - Output formats: output-formats.md

@@ -722,6 +722,32 @@ $\sum[\text{weight}\cos(\omega t)+\text{sine weight}\sin(\omega t)]\,e^{-\alpha\
 `tdnrg_shells.dat` lists, per shell, the energy scale and the contribution to
 the trace.
 
+### `tdnrg_spec_<name>.bin`
+
+With `tdnrg=final` and `tdnrg_spec`, the weights of the spectral function after
+the quench ([formalism](tdnrg.md#spectral-function-after-the-quench)), one
+cell per row:
+
+```text
+# x Omega ac as bs bc
+```
+
+A term \(W e^{-i\Omega t}/(\omega-x+i\eta)\) of \(G(\omega,t)\) adds
+\(\mathrm{Re}\,W\) to `ac`, \(\sigma\,\mathrm{Im}\,W\) to `as`,
+\(\sigma\,\mathrm{Re}\,W\) to `bs` and \(-\mathrm{Im}\,W\) to `bc`, with
+\(\sigma=\mathrm{sign}\,\Omega\), in the cell of \(x\) (both signs) and
+\(|\Omega|\), logarithmic with `tdnrg_spec_bins` per decade. `x` and `Omega`
+are the means over the cell weighted by \(|W|\). A row with `x` or `Omega`
+equal to 0 collects the energies below \(10^{-10}\omega_m\). The spectral
+function is
+
+$$A(\omega,t)=\sum_{\rm cells}\left[a(t)\,\delta(\omega-x)+b(t)\,\frac{\mathcal{P}}{\pi(\omega-x)}\right],$$
+
+with \(a(t)=\texttt{ac}\cos\Omega t+\texttt{as}\sin\Omega t\) and
+\(b(t)=\texttt{bs}\sin\Omega t+\texttt{bc}\cos\Omega t\). The header
+gives \(\int A(\omega,0)\,d\omega\), which is 1. `tdnrg/tdnrgavg.py --spec`
+evaluates broadened spectra from these files.
+
 ### `energies.nrg` And `states.nrg`
 
 Both use blocks beginning with:

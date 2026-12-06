@@ -471,3 +471,34 @@ def dense_quench(H_i: np.ndarray, H_f: np.ndarray, T: float, operator: np.ndarra
     weights = (O_f * rho_f.T).ravel()  # O_rs rho_sr
     omega = (E_f[:, None] - E_f[None, :]).ravel()
     return np.array([np.real(np.sum(weights * np.exp(1j * omega * t))) for t in np.atleast_1d(times)])
+
+
+def dense_quench_spectral(H_i: np.ndarray, H_f: np.ndarray, T: float, d: np.ndarray, times, omega, eta: float,
+                          d2: np.ndarray | None = None) -> np.ndarray:
+    """A(omega, t) = -Im G(omega + i eta, t)/pi after the quench, G(t + t', t) = -i theta(t') <{d(t + t'), d^dag(t)}>, t > 0.
+
+    With d2, the correlator <{d(t + t'), d2^dag(t)}> (d^dag below stands for d2^dag).
+
+    In the eigenbasis of H_f, with rho~_ca = rho_ca exp(-i (E_c - E_a) t) the initial density matrix at time t,
+        G(omega, t) = sum_abc rho~_ca [d_ab d^dag_bc / (omega - (E_b - E_a) + i eta) + d^dag_ab d_bc / (omega - (E_c - E_b) + i eta)].
+    t = inf gives the long-time limit: only the terms with E_c = E_a (within 1e-9) remain. Returns an array [time, omega]."""
+    E_i, V_i = np.linalg.eigh(H_i)
+    p = np.exp(-(E_i - E_i.min()) / T)
+    rho = (V_i * (p / p.sum())) @ V_i.conj().T
+    E, V = np.linalg.eigh(H_f)
+    rho = V.conj().T @ rho @ V
+    D = V.conj().T @ d @ V
+    Dd = (V.conj().T @ (d if d2 is None else d2) @ V).conj().T
+    pole = E[None, :] - E[:, None]  # pole[a, b] = E_b - E_a
+    out = np.empty((len(np.atleast_1d(times)), len(omega)))
+    for i, t in enumerate(np.atleast_1d(times)):
+        gap = E[:, None] - E[None, :]
+        phase = (np.abs(gap) <= 1e-9).astype(complex) if np.isinf(t) else np.exp(-1j * gap * t)  # phase[c, a]
+        r = rho * phase                                       # r[c, a] = rho~_ca
+        X = Dd @ r                                            # X[b, a] = sum_c d^dag_bc rho~_ca
+        Y = r @ Dd                                            # Y[c, b] = sum_a rho~_ca d^dag_ab
+        for j, w in enumerate(omega):
+            first = np.sum(D * X.T / (w - pole + 1j * eta))        # sum_ab d_ab X_ba / (w - (E_b - E_a))
+            second = np.sum(D * Y.T / (w - pole + 1j * eta))       # sum_bc d_bc Y_cb / (w - (E_c - E_b))
+            out[i, j] = -np.imag(first + second) / np.pi
+    return out

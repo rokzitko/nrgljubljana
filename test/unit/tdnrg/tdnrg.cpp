@@ -1,4 +1,5 @@
 #include <cmath>
+#include <complex>
 #include <cstdio>
 #include <fstream>
 #include <sstream>
@@ -185,4 +186,38 @@ TEST(TDNRG, SeedVectorsFile) { // NOLINT
   EXPECT_THROW(read_seed_vectors("no_such_seed.vec"), std::runtime_error);
   std::remove("tdnrg_seed_test.vec");
   Invar::invdim = saved_invdim;
+}
+
+// Spectral weights: a cell stores W exp(-i Omega t)/(omega - x + i eta) for Omega of both signs and complex W. The
+// integral sum Re[W e^{-i Omega t}] and the cell sums (ac, as, bs, bc) reproduce Re and -Im of W e^{-i Omega t}.
+TEST(TDNRG, SpectralCells) { // NOLINT
+  TDNRGSpectral spec(1000000);
+  struct Term { double x, Omega; std::complex<double> W; };
+  const std::vector<Term> terms{{0.3, 0.02, {0.2, 0.05}}, {0.3, -0.02, {0.1, -0.03}}, {-0.7, 0.0, {0.4, 0.0}},
+                                {1e-13, 0.11, {0.05, 0.02}}, {-0.2, 1e-14, {0.25, 0.0}}};
+  for (const auto &x : terms) spec.add(x.x, x.Omega, x.W, 1e-12);
+  EXPECT_EQ(spec.size(), 4u); // the first two share the cell (0.3, 0.02); Omega = 1e-14 is static
+  for (const double t : {0.0, 1.0, 37.0, 900.0}) {
+    double expected = 0;
+    for (const auto &x : terms) expected += std::real(x.W * std::exp(std::complex<double>(0, -(std::abs(x.Omega) > 1e-12 ? x.Omega : 0.0) * t)));
+    EXPECT_NEAR(spec.weight(t), expected, 1e-12) << "t=" << t;
+  }
+  std::ostringstream S;
+  spec.write(S);
+  std::istringstream in(S.str());
+  double x = 0, o = 0, ac = 0, as = 0, bs = 0, bc = 0;
+  size_t rows = 0;
+  while (in >> x >> o >> ac >> as >> bs >> bc) {
+    rows++;
+    if (std::abs(x - 0.3) < 1e-9) { // a(t) = ac cos + as sin = Re sum W e^{-i Omega t}; b(t) = bs sin + bc cos = -Im
+      EXPECT_NEAR(o, 0.02, 1e-15);
+      const double t = 13.0;
+      const auto z = std::complex<double>(0.2, 0.05) * std::exp(std::complex<double>(0, -0.02 * t)) +
+                     std::complex<double>(0.1, -0.03) * std::exp(std::complex<double>(0, 0.02 * t));
+      EXPECT_NEAR(ac * std::cos(o * t) + as * std::sin(o * t), z.real(), 1e-14);
+      EXPECT_NEAR(bs * std::sin(o * t) + bc * std::cos(o * t), -z.imag(), 1e-14);
+    }
+    if (x == 0.0) EXPECT_NEAR(o, 0.11, 1e-15); // x below the tolerance: zero bin of x
+  }
+  EXPECT_EQ(rows, 4u);
 }

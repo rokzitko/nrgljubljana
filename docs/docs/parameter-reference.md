@@ -899,11 +899,13 @@ in `ops`. See [Time-dependent NRG](tdnrg.md) for the formalism and workflow.
 | `tdnrg_ppd` | integer | `20` | Output times per decade. |
 | `tdnrg_bins` | integer | `1000` | Frequency bins per decade for the weights; the binning error of $O(t)$ grows as $t\,\omega$ times the relative bin width. |
 | `tdnrg_alpha` | double | `0` | Damping $e^{-\alpha\,\omega_m t}$ of the oscillating terms of shell $m$ in `tdnrg_*.dat`, with $\omega_m$ the energy scale of the shell (Anders and Schiller 2006, Eq. 42). It imitates the continuum of the bath, but it also damps physical oscillations. The static part and $O(0)$ are not changed, and the weights in `tdnrg_*.bin` are undamped. |
+| `tdnrg_spec` | string | empty | Spectral functions $A(\omega,t)$ after the quench, for $t>0$: correlators of doublet operators, named as in `specd` (e.g. `A_d-A_d`; per spin, e.g. `A_d-A_d-u`, for symmetry types with a field). Written to `tdnrg_spec_<name>.bin` ([formalism](tdnrg.md#spectral-function-after-the-quench)). |
+| `tdnrg_spec_bins` | integer | `100` | Bins per decade of `tdnrg_spec_<name>.bin`, both in the excitation energy and in the frequency of the time dependence (10 to $10^6$). The phase error of a cell grows as $t\,|\Omega|$ times the relative bin width. |
 
 The initial run needs `nrg --checkpoint-dir DIR` with `resume=true`; it
 computes the full density matrix at `T` and leaves its unitaries and density
-matrices in `DIR`. Only real calculations without `project`, `floquet`,
-`substeps` or partial diagonalization are supported.
+matrices in `DIR`. Real and complex calculations are supported, but not
+`project`, `floquet`, `substeps` or partial diagonalization.
 
 ### Broadening And Execution Control
 

@@ -228,6 +228,116 @@ O(t)=\sum_m\sum_I \mathrm{mult}(I)\sum_{(r,s)\in I,\;\notin KK}
 \left[\mathrm{Re}\,w_{rs}(m)\cos\omega_{rs}t-\mathrm{Im}\,w_{rs}(m)\sin\omega_{rs}t\right].
 \]
 
+## Spectral Function After the Quench
+
+The two-time retarded Green function of an impurity fermion \(d\) (for
+example \(d_\uparrow\)), with the reference time \(t\) at the later creation
+operator,
+
+\[
+G(t+t',t)=-i\,\theta(t')\,\mathrm{Tr}\left[\rho^i\{d(t+t'),d^\dagger(t)\}\right],
+\qquad
+A(\omega,t)=-\frac{1}{\pi}\,\mathrm{Im}\int_0^\infty dt'\,e^{i(\omega+i\eta)t'}G(t+t',t),
+\]
+
+is evaluated for \(t>0\), where both operators evolve with \(H^f\). This is the
+reference time \(t=t_2\) of H. T. M. Nghiem and T. A. Costi, Phys. Rev. Lett.
+119, 156601 (2017) and Phys. Rev. B 101, 075118 (2020), Eq. (20). Writing
+\(d(t+t')d^\dagger(t)=e^{iH^f(t+t')}de^{-iH^ft'}d^\dagger e^{-iH^ft}\), three
+copies of the final-Hamiltonian basis are inserted: before \(d\), between \(d\)
+and \(d^\dagger\), and after \(d^\dagger\). For each copy, the telescoping
+identity of [the complete basis](#complete-basis-and-the-single-shell-sum)
+gives
+
+\[
+\sum_{m_1,m_2,m_3}P^D_{m_1}\otimes P^D_{m_2}\otimes P^D_{m_3}
+=\sum_m\sum_{(x_1,x_2,x_3)\neq(K,K,K)}P^{x_1}_m\otimes P^{x_2}_m\otimes P^{x_3}_m,
+\]
+
+where \(P^K_m=\sum_{m'>m}P^D_{m'}\). This is exact, as for \(O(t)\); the
+approximation is again that every state \(|le\rangle_m\), kept or discarded,
+evolves with its shell energy \(E^f_l(m)\). With \(a,b,c\) the states of shell
+\(m\) in the three slots,
+
+\[
+G(\omega,t)=\sum_m\sum_{(a,b,c)\notin KKK}\rho^{i\to f}_{ca}(m)\,e^{-i(E_c-E_a)t}
+\left[\frac{d_{ab}\,d^\dagger_{bc}}{\omega-(E_b-E_a)+i\eta}
++\frac{d^\dagger_{ab}\,d_{bc}}{\omega-(E_c-E_b)+i\eta}\right],
+\]
+
+with all energies \(E^f(m)\) and matrix elements recalculated on shell \(m\).
+\(\rho^{i\to f}(m)\) is the same projected density matrix as for \(O(t)\), here
+on all states of the shell. The kept–kept block enters only when \(b\) is
+discarded. Each term is a pole at \(x\) (the excitation energy, \(E_b-E_a\) or
+\(E_c-E_b\)) with a complex weight \(W\), multiplied by \(e^{-i\Omega t}\),
+\(\Omega=E_c-E_a\). It contributes
+
+\[
+A(\omega,t)\ni\mathrm{Re}\left[We^{-i\Omega t}\right]\delta(\omega-x)
+-\mathrm{Im}\left[We^{-i\Omega t}\right]\frac{1}{\pi}\,\mathcal{P}\frac{1}{\omega-x}.
+\]
+
+For real weights the first part is \(W\cos\Omega t\), a spectral weight
+that oscillates in time, and the second is \(W\sin\Omega t\) times a
+principal-value tail. The second part comes from the time dependence of the
+state: for \(t>0\), \(\rho^{i\to f}\) is not diagonal in the eigenbasis of
+\(H^f\). With symmetries, \(a,c\) lie in one invariant subspace and \(b\) in a
+subspace that differs by the quantum numbers of \(d^\dagger\). The weight then
+carries the same factor of the symmetry type as the equilibrium spectral
+function (`specdens_factor`), and the spin components are selected in the same
+way as for `specd`.
+
+**Sum rule.** \(\int A(\omega,t)\,d\omega\) is the sum of
+\(\mathrm{Re}[We^{-i\Omega t}]\); the principal-value terms integrate to zero.
+At \(t=0\) the sum is \(\mathrm{Tr}[\rho^i\{d,d^\dagger\}]=1\) for any
+truncation, by the identity above. At \(t>0\) the phases \(e^{-i(E_c-E_a)t}\)
+of kept states differ from those of the later-shell states that they stand
+for. The cross-shell cancellations of the identity then no longer hold
+exactly. The sum rule, and also the absence of time dependence without a
+quench, are therefore satisfied only within the TDNRG approximation. They are
+exact without truncation, and with truncation only where the discarded states
+are exact eigenstates. For the test parameters of
+[the exact tests](tdnrg-spectral-tests.md), \(\Lambda=3\) and
+\(E_{\rm cut}=6\), the integral deviates from 1 by up to about 8% at
+\(t>0\). Most of this is undamped oscillation of single-\(z\) terms. Nghiem
+and Costi state that the sum rule is exact analytically and satisfied
+numerically to 1% or better; the analytic statement applies before the
+shell-energy approximation.
+
+**Long-time limit.** Only the terms with \(E_c=E_a\) survive time averaging:
+
+\[
+G(\omega,\infty)=\sum_m\sum_{(a,b)}{}'\,\rho^{i\to f}_{aa}(m)
+\left[\frac{d_{ab}d^\dagger_{ba}}{\omega-(E_b-E_a)+i\eta}
++\frac{d^\dagger_{ab}d_{ba}}{\omega-(E_a-E_b)+i\eta}\right],
+\]
+
+with \(a\) and \(b\) not both kept, plus the off-diagonal terms between
+degenerate states. This is the spectral function of the diagonal ensemble of
+\(H^f\) (Nghiem and Costi 2020, Eq. (21)). It is not the thermal spectral
+function of \(H^f\) in general, because the quench injects energy.
+
+**Noninteracting limit.** For \(U=0\) and a quadratic \(H^f\),
+\(\{d(t+t'),d^\dagger(t)\}\) is a c-number, so \(A(\omega,t)\) is the
+equilibrium spectral function of \(H^f\) for every initial state and every
+\(t\). TDNRG reproduces this exactly on an untruncated chain; with truncation,
+the deviation is a direct measure of the error of the method.
+
+**Output.** With `tdnrg_spec` set to a list of correlators of doublet operators,
+named as in `specd` (for example `A_d-A_d`, or `A_d-A_d-u A_d-A_d-d` for
+symmetry types that resolve the spin), the final run writes
+`tdnrg_spec_<name>.bin` ([format](output-formats.md#tdnrg_spec_namebin)).
+It holds the weights binned in \(x\) and \(|\Omega|\), with
+`tdnrg_spec_bins` bins per decade on both axes. The cost per shell is
+\(n_a^2n_b\) for each pair of subspaces. `tdnrg/tdnrgavg.py --spec <name>
+--times ... --broaden b` averages the runs of several \(z\) and broadens
+\(\delta(\omega-x)\) with the log-Gaussian kernel of
+[the averaging section](#averaging-over-z-smoothing-and-the-long-time-limit).
+It replaces \(\mathcal{P}/(\omega-x)\) by the Hilbert transform of the same
+kernel, so that the broadened \(G\) stays analytic in the upper half-plane.
+`--times` accepts `inf` for the long-time limit. Results are in
+[the published comparisons](tdnrg-spectral-literature.md).
+
 ## Correspondence With the Code
 
 | Symbol | Code |
@@ -238,6 +348,7 @@ O(t)=\sum_m\sum_I \mathrm{mult}(I)\sum_{(r,s)\in I,\;\notin KK}
 | \(P^i(m)\) | `init_rho_FDM_diagonal(m, ...)`, normalized so that \(\sum_I\mathrm{mult}(I)\,\mathrm{tr}\,P^i_I(m)=w_m\) |
 | \(d\) | the dimension of the site space; \(d^{N-m}\) enters `wnfactor` |
 | \(O_{rs}(m)\) | singlet operators (`ops`) recalculated with all states (`do_recalc_all`) |
+| \(d_{ab}(m)\), spectral weights | doublet operators (`opd`, requested by `tdnrg_spec`); `TDNRG::accumulate_spectral`, `TDNRGSpectral` |
 
 ## Running a Quench
 

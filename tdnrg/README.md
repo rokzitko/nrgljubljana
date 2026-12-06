@@ -20,14 +20,17 @@ Scope:
   with `--seed-vectors`;
 - quenches of the impurity parameters, of the hybridization $\Gamma$, and of
   the Wilson-chain coefficients, that preserve the symmetry and the chain length;
-- singlet observables (`ops`).
+- singlet observables (`ops`);
+- the nonequilibrium spectral function $A(\omega,t)$ of doublet operators
+  (`tdnrg_spec`), at the reference time $t>0$ of Nghiem and Costi
+  ([docs](../docs/docs/tdnrg.md#spectral-function-after-the-quench)).
 
 | Path | Contents |
 |---|---|
 | [`examples/`](examples) | Worked examples with run scripts, summary tables and figures |
 | [`diagnostics/`](diagnostics) | Checks of a calculation and of the TDNRG error |
 | [`use-cases/`](use-cases) | Reproductions of published results |
-| [`tdnrgavg.py`](tdnrgavg.py) | Average over $z$ and optional log-Gaussian smoothing |
+| [`tdnrgavg.py`](tdnrgavg.py) | Average over $z$ and optional log-Gaussian smoothing; spectral functions $A(\omega,t)$ (`--spec`) |
 | [`quench.py`](quench.py) | Python driver for the initial and final runs (prepared by `nrginit++`, or from a template), for $N_z$ values of $z$ |
 
 Every `run.py` takes the build directory (or finds the programs on `PATH`)
@@ -36,7 +39,9 @@ next to itself; the solver outputs in `run*/` are not kept in git. A finished
 pair of runs is reused when the script is run again with the same parameters.
 Run times with 8 parallel runs on an Apple M-series machine: example 01 about
 1 minute, example 02 about 1.5 minutes, the long-time-error scan about
-10 minutes, and the two use cases about 15 and 25 minutes.
+10 minutes, and the two use cases about 15 and 25 minutes. The spectral
+function scripts take about 2 minutes (exact tests), 40 minutes
+(Nghiem–Costi 2017) and 30 minutes (Weymann et al. 2015).
 
 ### Averaging over $z$ and smoothing
 
@@ -56,6 +61,24 @@ Schiller to the terms of shell $m$ (energy scale $\omega_m$). It also damps
 physical oscillations, so it should be used only where there are none. The
 same damping is available in the solver as `tdnrg_alpha`. `--spread` adds the
 standard deviation over the runs.
+
+### Spectral functions
+
+```sh
+tdnrgavg.py --spec A_d-A_d --times 0 10 1000 inf --broaden 0.3 run/z*/f   # writes tdnrg_spec_A_d-A_d-avg.dat
+tdnrgavg.py --spec A_d-A_d --times inf --broaden 0.03 --lorentz run/z*/f  # Lorentzians of width 0.03|x|
+```
+
+With `tdnrg_spec=A_d-A_d` the final run writes the weights of $A(\omega,t)$,
+binned in the excitation energy $x$ and in the frequency $\Omega$ of their
+time dependence, to `tdnrg_spec_A_d-A_d.bin`. `--spec` evaluates
+$A(\omega,t)$ at the times `--times` (`inf` for the long-time limit) on a
+logarithmic $\omega$ mesh (`--wmin`, `--wmax`, `--ppd`). The delta-function
+part is broadened with the log-Gaussian kernel of width `--broaden`, and the
+principal-value part with its Hilbert transform. These files are large (up
+to a few hundred MB per $z$). The use-case scripts reduce each $z$ to the
+spectra they need and delete the weights; this is exact because the average
+over $z$ is linear.
 
 Each `tdnrg_<op>.dat` also contains the parts $O_{KD}(t)$ and $O_{DD}(t)$ from
 pairs with one kept and one discarded state, and from two discarded states.
@@ -154,6 +177,17 @@ The first two are exact identities. The script exits with status 1 if they
 are violated beyond $10^{-8}$, which indicates an inconsistent pair of runs.
 $O(0)$ and $O_f$ need `fdmexpv=true` in the initial and final runs, which
 `quench.py` sets.
+
+### Spectral function: exact tests and truncation
+
+[`diagnostics/spectral_exact/run.py`](diagnostics/spectral_exact/run.py)
+compares $A(\omega,t)$ with exact diagonalization on untruncated chains (QS
+and complex U1, agreement to $10^{-10}$). With truncation it reports the
+sum rule against $t$, the time dependence without a quench, and the $U=0$
+case. Details are in
+[`docs/docs/tdnrg-spectral-tests.md`](../docs/docs/tdnrg-spectral-tests.md).
+
+![Spectral function, exact tests](diagnostics/spectral_exact/figure.png)
 
 ### Long-time error against $\Lambda$, $N_z$ and the truncation
 
@@ -257,6 +291,28 @@ particle-hole symmetry. As in the paper:
 - averaging over $z$ removes most of the noise at $\Gamma t\gtrsim1$ but not the
   long-time error.
 
+### Nghiem and Costi, PRL 119, 156601 (2017): spectral function
+
+[`use-cases/nghiem_costi_2017_spectral/run.py`](use-cases/nghiem_costi_2017_spectral/run.py):
+$A(\omega,t)$ after quenches into the Kondo regime ($\Gamma=10^{-3}$,
+$\Lambda=4$, $N_z=32$ and 64). It shows the Hubbard satellites, the formation
+of the Kondo resonance for $t\gtrsim1/T_K$, and the long-time height
+$\pi\Gamma A\approx0.81$–$0.86$ below the equilibrium value. Details and the
+comparison with the paper are in
+[`docs/docs/tdnrg-spectral-literature.md`](../docs/docs/tdnrg-spectral-literature.md).
+
+![Nghiem-Costi 2017](use-cases/nghiem_costi_2017_spectral/figure.png)
+
+### Weymann, von Delft and Weichselbaum, PRB 92, 155435 (2015)
+
+[`use-cases/weymann_2015_gamma_quench/run.py`](use-cases/weymann_2015_gamma_quench/run.py):
+the hybridization switched on, $\Gamma=0\to0.01$, with $U=0.12$ and
+$\varepsilon_d=-U/3$. The long-time Kondo resonance is compared with their
+height of about 0.7
+([docs](../docs/docs/tdnrg-spectral-literature.md)).
+
+![Weymann et al. 2015](use-cases/weymann_2015_gamma_quench/figure.png)
+
 ## Tests
 
 `ctest -R tdnrg` runs:
@@ -265,6 +321,12 @@ particle-hole symmetry. As in the paper:
   weights), and the `seed.vec` reader;
 - `tdnrg_avg`: `tdnrgavg.py` against direct sums and direct numerical
   integration of the smoothing kernel, the damping per shell, and sine weights;
+  for `--spec`, the Hilbert transform and the broadened spectral function
+  against direct integration;
+- `tdnrg_spectral`: $A(\omega,t)$ against exact diagonalization (QS, cut
+  chain, QSZ, complex U1 with a cross correlator, $U=0$), and the exact
+  identities under truncation (see
+  [`docs/docs/tdnrg-spectral-tests.md`](../docs/docs/tdnrg-spectral-tests.md));
 - `tdnrg_seed_vectors`: `instantiate --seed-vectors`, with orthonormality,
   consistency with `data`, and a common basis for two parameter sets;
 - `tdnrg_quench`, end to end:
