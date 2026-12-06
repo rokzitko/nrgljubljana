@@ -6,6 +6,8 @@ requested operators and Wilson-chain data for `nrg`. Built-in models and
 local `.m` models using the supported Wolfram Language and SNEG subset run
 without an external kernel. Start with the
 [first end-to-end calculation](getting-started.md#first-end-to-end-calculation).
+With `tdnrg` set in `[param]`, `nrginit++` also writes `seed.vec`, the seed
+eigenvectors for [time-dependent NRG](tdnrg.md#running-a-quench).
 
 For models that need arbitrary Wolfram code, custom band scripts, or
 legacy basis and chain hooks beyond the native subset, use the
@@ -960,11 +962,16 @@ U1, NONE, P, SU2, and DBLSU2 and `t` blocks for QSZ4 and SPZ4.
 `SZtot` starts with the spin projection summed over the retained
 Wilson and impurity orbitals. The solver adds each new Wilson site.
 
-### Reusable QS Anderson templates
+### Reusable QS and QSZ Anderson templates
 
-For the built-in `model=SIAM`, set `symtype=QS`, `Ninit=0`, and
+For the built-in `model=SIAM`, set `symtype=QS` or `QSZ`, `Ninit=0`, and
 `options=GENERATE_TEMPLATE` in `[param]`. Leave `substeps=false`.
-Use an omitted `variant` for `delta` or `variant=EPS` for `eps`.
+Use an omitted `variant` for `delta` or `variant=EPS` for `eps`. With
+`symtype=QSZ`, `variant=MAGFIELD` or `MAGFIELDEPS` adds the local field
+`[extra] B`, which then becomes a template parameter like `U`. QS has spin
+SU(2) symmetry and cannot represent a field. Other symmetry types are not
+supported by the template path yet; generate `data` for them directly with
+`nrginit++`.
 Set `band=flat` with `tri=old` or `tri=rkpw` for a flat band, or `band=manual` and
 `tri=manual` for [imported scalar tables](#manual-scalar-chains).
 
@@ -983,7 +990,7 @@ The bundle binds the scaled site-zero onsite energy and uses the table's
 weight for the hybridization. Use a freshly generated bundle for a chain
 with nonzero site-zero onsite energy.
 
-Update `U`, the level parameter, `Gamma`, or the Wilson-chain settings in `param`
+Update `U`, the level parameter, `Gamma`, `B`, or the Wilson-chain settings in `param`
 and rerun `instantiate` to reuse the bundle. This also applies when
 changing `discretization`, `z`, `Lambda`, `bandrescale`, or the chain
 length. Generate a new bundle when changing the variant or observable list.

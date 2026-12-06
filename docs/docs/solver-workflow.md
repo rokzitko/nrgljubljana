@@ -105,7 +105,7 @@ preserved. The original solver parameter file is never edited.
 For a native QS SIAM bundle, the workflow uses `mMAX=max(80, 2*nmax)`
 by default and selects the backend with `tri`. It constructs the flat
 Wilson band with the selected `discretization` and evaluates the seed with
-the current model parameters. [Reusable QS Anderson templates](nrginit-workflow.md#reusable-qs-anderson-templates)
+the current model parameters. [Reusable QS and QSZ Anderson templates](nrginit-workflow.md#reusable-qs-and-qsz-anderson-templates)
 
 `read_parameter_sections(text)` in the preparation header reads parameter-file
 text into its sections, for example to select `[param]` for the helpers above.

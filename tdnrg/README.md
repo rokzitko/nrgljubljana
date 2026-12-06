@@ -15,11 +15,12 @@ in the [parameter reference](../docs/docs/parameter-reference.md), and the
 output files in [output formats](../docs/docs/output-formats.md#tdnrg_opdat).
 
 Scope:
-- two runs from one `nrginit++` template (currently QS), instantiated with
-  `--seed-vectors`;
-- quenches of the seed (impurity parameters and the coupling to the first chain
-  site) that preserve the symmetry;
-- singlet observables (`ops`), real calculations.
+- two runs prepared by `nrginit++` (any symmetry type, real or complex), or
+  from one `nrginit++` template (QS, or QSZ with an optional local field `B`)
+  instantiated with `--seed-vectors`;
+- quenches of the impurity parameters, of the hybridization $\Gamma$, and of
+  the Wilson-chain coefficients, that preserve the symmetry and the chain length;
+- singlet observables (`ops`).
 
 | Path | Contents |
 |---|---|
@@ -120,6 +121,25 @@ The script runs `tdnrgavg.py` and `diagnostics/check_run.py` as a user would.
   Nghiem and Costi (2014, Fig. 6) find errors of this size, up to 25%, for the
   double occupancy after quenches into the strongly correlated regime, where
   it is small.
+
+### 03: Field switched off, spin relaxation (QSZ)
+
+[`examples/03_siam_field_switch_off/run.py`](examples/03_siam_field_switch_off/run.py)
+polarizes the impurity spin of the symmetric Anderson model in the Kondo regime
+by a local field $B_i S_z^d$ and switches the field off at $t=0$
+($U=12\Gamma$, $\varepsilon_d=-U/2$, $\Gamma=10^{-3}$, $T_K=2.2\times10^{-5}$,
+$T=0.01\,T_K$, $B_i=10\,T_K$ and $100\,T_K$; `symtype=QSZ`,
+`variant=MAGFIELDEPS`, $\Lambda=2$, keep 1500, $N_z=8$). The thermodynamic
+value of $\langle S_z^d\rangle$ in the final state is zero.
+
+![Field switch-off](examples/03_siam_field_switch_off/figure.png)
+
+- $\langle S_z^d\rangle(0)$ equals the thermodynamic value of the initial
+  Hamiltonian, $-0.384$ and $-0.445$.
+- The spin relaxes on the Kondo time scale: it falls to half of its initial
+  value at $T_Kt=0.60$ for $B_i=10\,T_K$ and at $0.38$ for $B_i=100\,T_K$.
+- The long-time value is $-0.0145$ and $-0.0248$ instead of 0, i.e. 3.8% and
+  5.6% of the initial polarization remain: the TDNRG long-time error.
 
 ## Diagnostics
 
@@ -241,10 +261,10 @@ particle-hole symmetry. As in the paper:
 
 `ctest -R tdnrg` runs:
 - `tdnrg` (unit): the overlap recursion against a dense product, the
-  frequency binning (including bins with cancelling weights), and the
-  `seed.vec` reader;
+  frequency binning (including bins with cancelling weights and sine
+  weights), and the `seed.vec` reader;
 - `tdnrg_avg`: `tdnrgavg.py` against direct sums and direct numerical
-  integration of the smoothing kernel, and the damping per shell;
+  integration of the smoothing kernel, the damping per shell, and sine weights;
 - `tdnrg_seed_vectors`: `instantiate --seed-vectors`, with orthonormality,
   consistency with `data`, and a common basis for two parameter sets;
 - `tdnrg_quench`, end to end:
@@ -257,7 +277,17 @@ particle-hole symmetry. As in the paper:
   - `diagnostics/check_run.py`, which accepts a correct run and reports a
     corrupted trace;
   - a chain cut by zero hoppings, truncated after the cut, against exact
-    diagonalization to $10^{-10}$.
+    diagonalization to $10^{-10}$;
+  - QSZ: a field switched off, against exact diagonalization and with the
+    exact identities under truncation;
+  - bath quenches (a change of $\Gamma$, and a Wilson chain cut in the final
+    run through `band=manual` tables) against exact diagonalization;
+  - runs prepared directly by `nrginit++`: real QS, and a complex U1
+    calculation with a rotated field (spin precession, sine terms) against
+    dense exact diagonalization, with the exact identities under truncation.
+
+`templates_qsz` checks QSZ templates, with and without the local field,
+against direct generation by `nrginit++`.
 
 `test/scientific/test_quench.py` checks the exact references themselves,
 including the wide-band resonant-level solution against a large discretized

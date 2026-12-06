@@ -300,11 +300,30 @@ void initialize() {
   if (params.substeps) params.set_channels_and_combs(static_cast<int>(model.layout.channels));
   const auto scale = SIAM::seed_scale(params);
   const auto staged = directory / "data";
+  // With tdnrg set, also write seed.vec, the seed eigenvectors for the TDNRG overlaps (docs/docs/tdnrg.md).
+  std::optional<SeedVectorsOutput> seed_vectors;
+  if (!params.tdnrg.value().empty()) seed_vectors.emplace();
+  const auto write_seed_vectors = [&] {
+    if (!seed_vectors) return;
+    std::ostringstream out;
+    out << "# NRG Ljubljana seed eigenvectors (nrginit++)\n"
+        << "# Per subspace: quantum numbers, basis dimension, eigenvalues as in data, then one eigenvector per row.\n"
+        << "basis " << seed_vectors->basis << '\n'
+        << "data " << checkpoint_file_fingerprint("data") << '\n'
+        << "subspaces " << seed_vectors->subspaces << '\n';
+    if (seed_vectors->complex) out << "values complex\n";
+    out << seed_vectors->body;
+    std::ofstream file;
+    file.exceptions(std::ios::failbit | std::ios::badbit);
+    file.open("seed.vec");
+    file << out.str();
+  };
   const auto stage_seed = [&, &model = model, &chain = chain](SeedDerivatives *derivatives) {
     auto out = std::ofstream{};
     out.exceptions(std::ios::failbit | std::ios::badbit);
     out.open(staged);
-    write_seed(out, model.hamiltonian, scale, symtype, model.layout, chain, model.pairing, model.observables, complex_data, derivatives);
+    write_seed(out, model.hamiltonian, scale, symtype, model.layout, chain, model.pairing, model.observables, complex_data, derivatives,
+               seed_vectors ? &*seed_vectors : nullptr);
     out.close();
 
     // Solver validation applies when the initializer writes a chain to iterate.
@@ -321,6 +340,7 @@ void initialize() {
   if (!params.adaptive_broadening) {
     stage_seed(nullptr);
     fs::rename(staged, "data");
+    write_seed_vectors();
     return;
   }
 
@@ -353,6 +373,7 @@ void initialize() {
     Tools::write_scalar_chain_derivatives(derivative_file, nmax, stencil, chain.coefficients, first_chain.coefficients, second_chain.coefficients);
   derivative_file.close();
   publish_outputs(directory, {"dhdz.in", "data"});
+  write_seed_vectors();
 }
 
 } // namespace

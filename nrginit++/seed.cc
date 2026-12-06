@@ -983,7 +983,7 @@ void collect_factors(const WL::Value &value, const WL::Location &location, const
   if (const auto *symbol = std::get_if<WL::Symbol>(&value)) {
     if (symbol->name != "U" && symbol->name != "delta" && symbol->name != "eps" && symbol->name != Tools::FlatSIAM::hybridization_symbol &&
         symbol->name != Tools::FlatSIAM::bath_onsite_symbol && symbol->name != Tools::FlatSIAM::bath_pairing_symbol &&
-        symbol->name != "omega" && symbol->name != "g")
+        symbol->name != "omega" && symbol->name != "g" && symbol->name != "B")
       symbol->location.fail("Unresolved template symbol " + symbol->name);
     scalar << symbol->name;
   } else {
@@ -1068,7 +1068,7 @@ void write_diagonalized_seed(std::ostream &out, const Matrix_traits<S> &represen
                              const SeedLayout &layout, const SeedChain &chain, const PairingTables &pairing,
                              const std::vector<Observable> &observables, const Shell &shell,
                              const std::optional<Matrix_traits<S>> &tangent, SeedDerivatives *derivatives,
-                             const std::optional<Matrix_traits<S>> &projector) {
+                             const std::optional<Matrix_traits<S>> &projector, SeedVectorsOutput *vectors) {
   auto subspaces = make_subspaces<S>(shell, symtype, layout);
   const auto diagonalise = [](Matrix_traits<S> &matrix) {
     if constexpr (is_complex<S>::value) return diagonalise_zheev(matrix);
@@ -1113,6 +1113,40 @@ void write_diagonalized_seed(std::ostream &out, const Matrix_traits<S> &represen
   if (projector) {
     std::erase_if(subspaces, [](const auto &entry) { return entry.second.energies.empty(); });
     if (subspaces.empty()) throw std::invalid_argument("BASISRULE removes every seed state");
+  }
+  if (vectors) {
+    // One eigenvector per row in the basis states of the subspace (all of them, also with BASISRULE), in the order of
+    // the energies in data; complex entries as real and imaginary parts.
+    auto fingerprint = checkpoint_fingerprint_offset_basis;
+    const auto hash = [&](const std::string &text) {
+      for (const char ch : text) {
+        fingerprint ^= static_cast<unsigned char>(ch);
+        fingerprint *= checkpoint_fingerprint_prime;
+      }
+    };
+    hash(fmt::format("nrginit++ {} {}\n", symtype, layout.orbital_count()));
+    std::ostringstream body;
+    body << std::setprecision(std::numeric_limits<double>::max_digits10);
+    for (const auto &[sector, subspace] : subspaces) {
+      std::ostringstream qn;
+      qn << sector;
+      hash(qn.str() + '\n');
+      for (const auto state : subspace.basis_states) hash(std::to_string(state) + ' ');
+      hash("\n");
+      body << qn.str() << '\n' << subspace.basis_states.size() << '\n';
+      for (std::size_t index = 0; index < subspace.energies.size(); ++index)
+        body << (index ? " " : "") << subspace.energies[index] - ground;
+      body << '\n';
+      for (Index row = 0; row < subspace.eigenvectors.rows(); ++row) {
+        for (Index col = 0; col < subspace.eigenvectors.cols(); ++col) {
+          if (col) body << ' ';
+          if constexpr (is_complex<S>::value) body << subspace.eigenvectors(row, col).real() << ' ' << subspace.eigenvectors(row, col).imag();
+          else body << subspace.eigenvectors(row, col);
+        }
+        body << '\n';
+      }
+    }
+    *vectors = SeedVectorsOutput{fingerprint, subspaces.size(), is_complex<S>::value, body.str()};
   }
 
   const auto energy_origin = layout.floquet_cutoff ? 0.0 : ground;
@@ -1165,7 +1199,7 @@ void write_diagonalized_seed(std::ostream &out, const Matrix_traits<S> &represen
 template <scalar S>
 void write_seed_impl(std::ostream &out, const WL::Value &hamiltonian, const double scale, const std::string_view symtype,
                      const SeedLayout &layout, const SeedChain &chain, const PairingTables &pairing,
-                     const std::vector<Observable> &observables, SeedDerivatives *derivatives) {
+                     const std::vector<Observable> &observables, SeedDerivatives *derivatives, SeedVectorsOutput *vectors) {
   const auto write = [&](const auto &shell, const auto &represent, const SU2Shell::Spec &spec) {
     const auto represented = represent(hamiltonian);
     std::optional<Matrix_traits<S>> tangent;
@@ -1176,7 +1210,8 @@ void write_seed_impl(std::ostream &out, const WL::Value &hamiltonian, const doub
       tangent.emplace(stencil.weight_first * (first - represented) + stencil.weight_second * (second - represented));
     }
     const auto projector = represent_basis_projection<S>(shell, symtype, layout, spec);
-    write_diagonalized_seed<S>(out, represented, scale, symtype, layout, chain, pairing, observables, shell, tangent, derivatives, projector);
+    write_diagonalized_seed<S>(out, represented, scale, symtype, layout, chain, pairing, observables, shell, tangent, derivatives, projector,
+                               vectors);
   };
   if (symtype == "QS" || symtype == "SPSU2" || Tools::FlatSIAM::has_isospin(symtype) || symtype.ends_with("LR")
       || Tools::FlatSIAM::has_channel_symmetries(symtype) || Tools::FlatSIAM::has_orbital_projection(symtype)
@@ -1209,9 +1244,10 @@ void write_seed_impl(std::ostream &out, const WL::Value &hamiltonian, const doub
 
 void write_seed(std::ostream &out, const WL::Value &hamiltonian, const double scale, const std::string_view symtype,
                 const SeedLayout &layout, const SeedChain &chain, const PairingTables &pairing,
-                const std::vector<Observable> &observables, const bool complex_data, SeedDerivatives *derivatives) {
-  if (complex_data) write_seed_impl<Complex>(out, hamiltonian, scale, symtype, layout, chain, pairing, observables, derivatives);
-  else write_seed_impl<double>(out, hamiltonian, scale, symtype, layout, chain, pairing, observables, derivatives);
+                const std::vector<Observable> &observables, const bool complex_data, SeedDerivatives *derivatives,
+                SeedVectorsOutput *vectors) {
+  if (complex_data) write_seed_impl<Complex>(out, hamiltonian, scale, symtype, layout, chain, pairing, observables, derivatives, vectors);
+  else write_seed_impl<double>(out, hamiltonian, scale, symtype, layout, chain, pairing, observables, derivatives, vectors);
 }
 
 void write_derivative_stars(std::ostream &out, const ZStencil &stencil,

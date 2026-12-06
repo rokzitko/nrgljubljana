@@ -17,9 +17,19 @@ initial run (tdnrg=initial) keeps its checkpoints; the final run (tdnrg=final) c
    shells after the cut. The discarded states are then exact eigenstates, so TDNRG with
    truncation (kept-discarded terms, discarded weights of earlier shells, forward terms) must
    reproduce the exact diagonalization of the four-site chain.
+5. QSZ: a field B switched off (template variant=MAGFIELDEPS), against exact diagonalization
+   without truncation, and the exact identities with truncation.
+6. bath quenches: the hybridization Gamma changes, or the Wilson chain of the final run differs
+   (band=manual tables with the hoppings beyond f_1 removed), against exact diagonalization without truncation, and
+   the exact identities for a Gamma quench with truncation.
+7. direct nrginit++ (no template; nrginit++ writes seed.vec when tdnrg is set): the real QS case 1, and a
+   complex calculation (symtype=U1, options=COMPLEX) in which the local field is turned from x to the
+   y-z plane, so that the impurity spin precesses (sine terms); against dense exact diagonalization
+   without truncation, and the exact identities with truncation.
 Also checks that tdnrg=initial needs a checkpoint directory. Needs NumPy (exit 77 without it).
 """
 
+import dataclasses
 import os
 import re
 import shutil
@@ -33,23 +43,23 @@ except ImportError:
     sys.exit(77)
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scientific"))
-from ed_siam import flat_band_model, quench  # noqa: E402
+from ed_siam import dense_hamiltonian, dense_impurity_operators, dense_quench, flat_band_model, quench  # noqa: E402
 
-COMMON = """symtype=QS
+COMMON = """symtype={symtype}
 model=SIAM
-variant=EPS
+variant={variant}
 Ninit=0
-band=flat
+band={band}
 bandrescale=1.0
 discretization=Z
 Lambda={Lambda}
 z=1.0
 Nmax={Nmax}
-tri=old
+tri={tri}
 keep={keep}
 keepenergy={keepenergy}
 keepmin={keepmin}
-ops=n_d n_d_ud
+ops={ops}
 T={T}
 """
 INITIAL = dict(eps=-0.17, U=0.7, Gamma=0.08)
@@ -94,15 +104,17 @@ def cut_chain(directory, sites):
     open(seed, "w").write("\n".join(vec))
 
 
-def quench_case(tools, work, name, settings, final, final_lines="", prepare=None):
+def quench_case(tools, work, name, settings, final, final_lines="", prepare=None, initial=INITIAL, inputs=None):
     nrg, nrginit, instantiate = tools
     root = os.path.join(work, name)
     for sub in ("bundle", "i", "f"):
         os.makedirs(os.path.join(root, sub))
-    common = COMMON.format(**settings)
-    write_param(os.path.join(root, "bundle", "param"), common, INITIAL, "options=GENERATE_TEMPLATE\n")
+        if inputs:
+            inputs(sub, os.path.join(root, sub))
+    common = COMMON.format(**dict(dict(symtype="QS", variant="EPS", ops="n_d n_d_ud", band="flat", tri="old"), **settings))
+    write_param(os.path.join(root, "bundle", "param"), common, initial, "options=GENERATE_TEMPLATE\n")
     run([nrginit], os.path.join(root, "bundle"))
-    write_param(os.path.join(root, "i", "param"), common, INITIAL,
+    write_param(os.path.join(root, "i", "param"), common, initial,
                 "tdnrg=initial\nresume=true\nfdmexpv=true\nfdmexpvn=0\nprec_custom=17\n")
     write_param(os.path.join(root, "f", "param"), common, final, "tdnrg=final\ntdnrg_initial=../i/ckpt\n" + final_lines)
     for sub in ("i", "f"):
@@ -112,6 +124,21 @@ def quench_case(tools, work, name, settings, final, final_lines="", prepare=None
     log = run([nrg, "--checkpoint-dir", "ckpt"], os.path.join(root, "i")).stdout
     with open(os.path.join(root, "i", "log"), "w") as f:
         f.write(log)
+    run([nrg], os.path.join(root, "f"))
+    return root
+
+
+def direct_case(tools, work, name, common, initial, final, final_lines=""):
+    """Initial and final runs prepared directly by nrginit++ (which writes seed.vec since tdnrg is set)."""
+    nrg, nrginit, _ = tools
+    root = os.path.join(work, name)
+    for sub in ("i", "f"):
+        os.makedirs(os.path.join(root, sub))
+    write_param(os.path.join(root, "i", "param"), common, initial, "tdnrg=initial\nresume=true\nfdmexpv=true\nfdmexpvn=0\nprec_custom=17\n")
+    write_param(os.path.join(root, "f", "param"), common, final, "tdnrg=final\ntdnrg_initial=../i/ckpt\n" + final_lines)
+    for sub in ("i", "f"):
+        run([nrginit], os.path.join(root, sub))
+    run([nrg, "--checkpoint-dir", "ckpt"], os.path.join(root, "i"))
     run([nrg], os.path.join(root, "f"))
     return root
 
@@ -198,8 +225,8 @@ def main():
     for name in ("n_d", "n_d_ud"):
         data, static, trace = read_tdnrg(root, name)
         ddata = np.loadtxt(os.path.join(damped, f"tdnrg_{name}.dat"))
-        omega, weight, scale = read_bins(os.path.join(damped, f"tdnrg_{name}.bin"))
-        avg = evaluate(omega, weight, ddata[:, 0], 0.0, scale, 0.5)
+        omega, weight, scale, sine = read_bins(os.path.join(damped, f"tdnrg_{name}.bin"))
+        avg = evaluate(omega, weight, ddata[:, 0], 0.0, scale, 0.5, sine)
         check(abs(ddata[0, 1] - data[0, 1]) < 1e-14 and np.max(np.abs(ddata[:, 1] - avg)) < 1e-9 and
               abs(ddata[-1, 1] - static) < abs(data[-1, 1] - static) + 1e-12,
               f"damped {name}: O(0) kept, solver = tdnrgavg ({np.max(np.abs(ddata[:, 1] - avg)):.1e}), "
@@ -225,6 +252,95 @@ def main():
         ed = reference.expectation(name, data[:, 0])  # the four-site chain of case 1
         deviation = np.max(np.abs(data[:, 1] - ed))
         check(abs(trace - 1) < 1e-10 and deviation < 1e-8, f"cut {name}: max |O(t) - ED| = {deviation:.2e}")
+
+    # 5. QSZ: a field switched off, B = 0.05 -> 0 (with a change of eps), against exact diagonalization.
+    qsz = dict(exact, symtype="QSZ", variant="MAGFIELDEPS", ops="n_d n_d_ud SZd")
+    field_i, field_f = dict(INITIAL, B=0.05), dict(FINAL, B=0.0)
+    root = quench_case(tools, work, "qsz", qsz, field_f, "tdnrg_bins=10000000\n", initial=field_i)
+    model_b = lambda p: flat_band_model(dict(base, epsilon_d=p["eps"], U=p["U"], Gamma=p["Gamma"], B=p["B"]))
+    ref_b = quench(model_b(field_i), model_b(field_f), exact["T"])
+    for name in ("n_d", "n_d_ud", "SZd"):
+        data, static, trace = read_tdnrg(root, name)
+        if name == "SZd":
+            ed = 0.5 * (ref_b.expectation("n_d_up", data[:, 0]) - ref_b.expectation("n_d_down", data[:, 0]))
+        else:
+            ed = ref_b.expectation(name, data[:, 0])
+        deviation = np.max(np.abs(data[:, 1] - ed))
+        check(abs(trace - 1) < 1e-12 and deviation < 1e-8 and np.ptp(ed) > 1e-3,
+              f"QSZ field quench {name}: max |O(t) - ED| = {deviation:.2e}, O changes by {np.ptp(ed):.3f}")
+    # With truncation: the exact identities.
+    root = quench_case(tools, work, "qsz_truncated", dict(truncated, symtype="QSZ", variant="MAGFIELDEPS", ops="n_d n_d_ud SZd"),
+                       field_f, initial=field_i)
+    fdm = read_customfdm(root)
+    for name in ("n_d", "SZd"):
+        data, static, trace = read_tdnrg(root, name)
+        check(abs(trace - 1) < 1e-10 and abs(data[0, 1] - fdm[name]) < 1e-10,
+              f"QSZ truncated {name}: trace - 1 = {trace - 1:.1e}, O(0) - FDM = {data[0, 1] - fdm[name]:.1e}")
+
+    # 6. Bath quenches.
+    gamma_f = dict(FINAL, Gamma=0.02)
+    root = quench_case(tools, work, "gamma", exact, gamma_f, "tdnrg_bins=10000000\n")
+    reference = quench(model(INITIAL), model(gamma_f), exact["T"])
+    for name in ("n_d", "n_d_ud"):
+        data, static, trace = read_tdnrg(root, name)
+        deviation = np.max(np.abs(data[:, 1] - reference.expectation(name, data[:, 0])))
+        check(abs(trace - 1) < 1e-12 and deviation < 1e-8, f"Gamma quench {name}: max |O(t) - ED| = {deviation:.2e}")
+    full = model(INITIAL)
+    cut = dataclasses.replace(full, t=(full.t[0],) + (0.0,) * (len(full.t) - 1))
+
+    def tables(sub, directory):  # band=manual: the final chain is cut beyond f_1
+        hoppings = (cut if sub == "f" else full).t + (0.0,)
+        for name, values in (("xi", hoppings), ("zeta", (0.0,) * len(hoppings)), ("theta", (2.0,))):
+            with open(os.path.join(directory, f"{name}.dat"), "w") as f:
+                f.write("".join(f"{v!r}\n" for v in values))
+
+    root = quench_case(tools, work, "chain", dict(exact, band="manual", tri="manual"), INITIAL, "tdnrg_bins=10000000\n",
+                       inputs=tables)
+    reference = quench(full, cut, exact["T"])
+    for name in ("n_d", "n_d_ud"):
+        data, static, trace = read_tdnrg(root, name)
+        ed = reference.expectation(name, data[:, 0])
+        deviation = np.max(np.abs(data[:, 1] - ed))
+        check(abs(trace - 1) < 1e-12 and deviation < 1e-8 and np.ptp(ed) > 1e-3,
+              f"chain quench {name}: max |O(t) - ED| = {deviation:.2e}, O changes by {np.ptp(ed):.3f}")
+    root = quench_case(tools, work, "gamma_truncated", truncated, gamma_f)
+    fdm = read_customfdm(root)
+    for name in ("n_d", "n_d_ud"):
+        data, static, trace = read_tdnrg(root, name)
+        check(abs(trace - 1) < 1e-10 and abs(data[0, 1] - fdm[name]) < 1e-10,
+              f"Gamma quench truncated {name}: trace - 1 = {trace - 1:.1e}, O(0) - FDM = {data[0, 1] - fdm[name]:.1e}")
+
+    # 7. Direct nrginit++ seeds: real QS, and complex U1 with a rotated field.
+    common = COMMON.format(**dict(dict(symtype="QS", variant="EPS", ops="n_d n_d_ud", band="flat", tri="old"), **exact))
+    root = direct_case(tools, work, "direct", common, INITIAL, FINAL, "tdnrg_bins=10000000\n")
+    reference = quench(model(INITIAL), model(FINAL), exact["T"])
+    for name in ("n_d", "n_d_ud"):
+        data, static, trace = read_tdnrg(root, name)
+        deviation = np.max(np.abs(data[:, 1] - reference.expectation(name, data[:, 0])))
+        check(abs(trace - 1) < 1e-12 and deviation < 1e-8, f"direct QS {name}: max |O(t) - ED| = {deviation:.2e}")
+    spin_ops = ("SXd", "SYd", "SZd", "n_d")
+    field_i = dict(U=0.7, delta=0.05, Gamma=0.08, Bx=0.3, By=0, Bz=0)  # MAGFIELDXYZ: eps_d = delta - U/2 = -0.3
+    field_f = dict(U=0.7, delta=0.05, Gamma=0.08, Bx=0, By=0.4, Bz=0.1)
+    settings = dict(symtype="U1", variant="MAGFIELDXYZ", ops=" ".join(spin_ops), band="flat", tri="old")
+    common = COMMON.format(**dict(settings, **exact)) + "options=COMPLEX\n"
+    root = direct_case(tools, work, "complex", common, field_i, field_f, "tdnrg_bins=10000000\n")
+    m = flat_band_model(dict(base, epsilon_d=-0.3, U=0.7, Gamma=0.08))
+    H_i, H_f = dense_hamiltonian(m, (0.3, 0, 0)), dense_hamiltonian(m, (0, 0.4, 0.1))
+    ops = dense_impurity_operators(base["bath_sites"])
+    for name in spin_ops:
+        data, static, trace = read_tdnrg(root, name)
+        ed = dense_quench(H_i, H_f, exact["T"], ops[name], data[:, 0])
+        deviation = np.max(np.abs(data[:, 1] - ed))
+        check(abs(trace - 1) < 1e-12 and deviation < 1e-8, f"complex {name}: max |O(t) - ED| = {deviation:.2e}, O changes by {np.ptp(ed):.3f}")
+    sine = np.loadtxt(os.path.join(root, "f", "tdnrg_SZd.bin"), ndmin=2)[:, 3]
+    check(np.max(np.abs(sine)) > 1e-3, f"complex: sine weights present (max {np.max(np.abs(sine)):.3f})")
+    common = COMMON.format(**dict(settings, **truncated)) + "options=COMPLEX\n"
+    root = direct_case(tools, work, "complex_truncated", common, field_i, field_f)
+    fdm = read_customfdm(root)
+    for name in ("SXd", "n_d"):
+        data, static, trace = read_tdnrg(root, name)
+        check(abs(trace - 1) < 1e-10 and abs(data[0, 1] - fdm[name]) < 1e-10,
+              f"complex truncated {name}: trace - 1 = {trace - 1:.1e}, O(0) - FDM = {data[0, 1] - fdm[name]:.1e}")
 
     # tdnrg=initial without a persistent checkpoint directory is rejected.
     result = run([nrg], os.path.join(work, "exact", "i"), expect_ok=False)

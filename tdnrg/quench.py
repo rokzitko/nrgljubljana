@@ -105,7 +105,10 @@ def averaged(finals, op, times, broaden=0.0):
     """z-averaged O(t) from the binned weights of the final runs (tdnrgavg.py), and the static part."""
     from tdnrgavg import evaluate, read_bins
     import numpy as np
-    curves = [evaluate(*read_bins(os.path.join(d, f"tdnrg_{op}.bin"))[:2], times, broaden) for d in finals]
+    curves = []
+    for d in finals:
+        omega, weight, _, sine = read_bins(os.path.join(d, f"tdnrg_{op}.bin"))
+        curves.append(evaluate(omega, weight, times, broaden, sine=sine))
     static = np.mean([read_header(os.path.join(d, f"tdnrg_{op}.dat"))[0] for d in finals])
     return np.mean(curves, axis=0), static
 

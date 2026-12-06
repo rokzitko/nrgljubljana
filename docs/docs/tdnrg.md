@@ -18,10 +18,15 @@ T. A. Costi, Phys. Rev. B 89, 075118 (2014) and 90, 035129 (2014).
 
 ## Two Wilson Chains on One Basis
 
-\(H^i\) and \(H^f\) are two NRG Hamiltonians on the same Wilson chain. They
-differ only in the seed, the impurity together with the first chain site, so
-they have the same site Hilbert spaces. The same symmetry, the same number of
-channels and the same chain coefficients are required. Both runs iterate over
+\(H^i\) and \(H^f\) are two NRG Hamiltonians with the same site Hilbert
+spaces: the same symmetry, the same number of channels and the same chain
+length. They may differ in the seed (the impurity together with the first chain
+site, e.g. \(\varepsilon_d\), \(U\), \(B\) or \(\Gamma\)) and in the
+chain coefficients (a bath quench, e.g. a changed bath potential or a cut
+chain). The overlaps below do not involve the chain coefficients; for a
+quench of the bath alone, both chains should still be generated on the same
+logarithmic grid (\(\Lambda\), \(z\)), so that shell \(m\) describes the
+same energy window in both runs. Both runs iterate over
 the shells \(m=m_0,\dots,N\), where \(m_0\) is the seed shell and \(N\) the last
 shell. \(d\) is the dimension of the site Hilbert space added at each shell.
 
@@ -90,12 +95,15 @@ a row for every final state and a column for every initial state of shell
 from the seed overlap
 
 \[
-S(m_0)=V^{f\,T}V^i,
+S(m_0)=V^{f}V^{i\,\dagger},
 \]
 
-where \(V^{i,f}\) are the eigenvectors of the two seed Hamiltonians in a common
-seed basis. `instantiate --seed-vectors` writes them to `seed.vec` when both
-runs are instantiated from one template, with different `[extra]` values. Environment states are shared, so
+where the rows of \(V^{i,f}\) are the eigenvectors of the two seed
+Hamiltonians in a common seed basis, \(V_{rb}=\langle r|b\rangle\) (the
+recursion above, with \(U^T\) replaced by \(U^\dagger\), holds for complex
+calculations). They are stored in `seed.vec`, written by `nrginit++` when
+`tdnrg` is set in `[param]`, or by `instantiate --seed-vectors` when both runs
+are instantiated from one template, with different `[extra]` values. Environment states are shared, so
 \({}^f_m\langle r e|l e'\rangle^i_m=S_{rl}(m)\,\delta_{ee'}\).
 
 With symmetries, \(S\) is block diagonal in the invariant subspaces and the
@@ -194,13 +202,20 @@ typically a few percent. It decreases with smaller \(\Lambda\) and with
 
 ## Real Form and Symmetries
 
-For real Hamiltonians, real \(O\), and a real symmetric \(\rho^i\), the weights
-\(w_{rs}(m)=O_{rs}(m)\rho^{i\to f}_{sr}(m)\) are symmetric in \(r,s\). The
-expectation value is
+With the weights \(w_{rs}(m)=O_{rs}(m)\rho^{i\to f}_{sr}(m)\) and
+\(\omega_{rs}=E^f_r(m)-E^f_s(m)\),
 
 \[
-O(t)=\sum_m\sum_{(r,s)\notin KK} w_{rs}(m)\cos\{[E^f_r(m)-E^f_s(m)]\,t\}.
+O(t)=\sum_m\sum_{(r,s)\notin KK}\left[\mathrm{Re}\,w_{rs}(m)\cos\omega_{rs}t
+-\mathrm{Im}\,w_{rs}(m)\sin\omega_{rs}t\right].
 \]
+
+Hermiticity of \(O\) and \(\rho^{i\to f}\) gives \(w_{sr}=w_{rs}^*\), so the
+imaginary parts of the two orders of a pair add up in the sine term. For real
+Hamiltonians, real \(O\), and a real symmetric \(\rho^i\), the weights are real
+and only the cosine terms remain. Complex calculations (`options=COMPLEX`)
+have sine terms in general, e.g. for a spin that precesses about a field with a
+\(y\) component.
 
 With a symmetry that both Hamiltonians share, \(\rho^{i\to f}\) is block
 diagonal in the invariant subspaces. Only operators that are scalars of the
@@ -210,7 +225,7 @@ subspace:
 
 \[
 O(t)=\sum_m\sum_I \mathrm{mult}(I)\sum_{(r,s)\in I,\;\notin KK}
-w_{rs}(m)\cos\{[E^f_r(m)-E^f_s(m)]\,t\}.
+\left[\mathrm{Re}\,w_{rs}(m)\cos\omega_{rs}t-\mathrm{Im}\,w_{rs}(m)\sin\omega_{rs}t\right].
 \]
 
 ## Correspondence With the Code
@@ -226,9 +241,20 @@ w_{rs}(m)\cos\{[E^f_r(m)-E^f_s(m)]\,t\}.
 
 ## Running a Quench
 
-Both Hamiltonians come from one `nrginit++` template, instantiated twice with
-different `[extra]` values (see
-[reusable QS Anderson templates](nrginit-workflow.md#reusable-qs-anderson-templates)):
+Prepare the two runs directly with `nrginit++`, which writes `seed.vec` beside
+`data` when `tdnrg` is set in `[param]`:
+
+```sh
+(cd initial && nrginit++ && nrg --checkpoint-dir ckpt)
+(cd final && nrginit++ && nrg)
+```
+
+This works for every symmetry type and model that `nrginit++` supports, real
+or complex (`options=COMPLEX`). Both runs must use the same model, so that the
+seed bases agree; the parameters in `[extra]` may differ. Alternatively, both
+Hamiltonians can come from one `nrginit++` template, instantiated twice with
+different `[extra]` values (QS and QSZ, real; see
+[reusable QS and QSZ Anderson templates](nrginit-workflow.md#reusable-qs-and-qsz-anderson-templates)):
 
 ```sh
 (cd bundle && nrginit++)            # param with options=GENERATE_TEMPLATE
@@ -236,16 +262,24 @@ different `[extra]` values (see
 (cd final && instantiate --template-dir ../bundle --seed-vectors && nrg)
 ```
 
+The two runs of a quench must be prepared the same way: the basis fingerprints
+of `seed.vec` from `nrginit++` and from `instantiate` differ.
+
 `initial/param` sets `tdnrg=initial`, `resume=true` and the temperature `T` of
 the initial state. `final/param` sets `tdnrg=final` and
-`tdnrg_initial=../initial/ckpt`. The chain parameters, `Nmax` and the symmetry
-must agree. The final run writes `tdnrg_<op>.dat` for each singlet operator
+`tdnrg_initial=../initial/ckpt`. `Nmax` and the symmetry must agree; the
+model parameters (`U`, the level, `Gamma`, `B`) and the chain coefficients
+may differ. For a quench of the chain itself, use `band=manual` and
+`tri=manual` (for a template, already when generating it), and supply different coefficient tables
+(`xi.dat`, `zeta.dat`, `theta.dat`, see
+[manual scalar chains](nrginit-workflow.md#manual-scalar-chains)) in the two
+run directories; the site-zero onsite energy must be zero. The final run writes `tdnrg_<op>.dat` for each singlet operator
 in `ops` ([format](output-formats.md#tdnrg_opdat)). The initial run computes
 the full density matrix (`rhofdm<N>`) and the discarded-state weights
 (`rhodd<N>`), and copies `seed.vec`, into its checkpoint directory.
 
-The final run checks that both `seed.vec` files come from the same template,
-that its own `seed.vec` matches its `data`, and that all files read from the
+The final run checks that both `seed.vec` files use the same seed basis, that
+its own `seed.vec` matches its `data`, and that all files read from the
 checkpoint directory belong to one calculation.
 
 ## Averaging Over z, Smoothing and the Long-Time Limit

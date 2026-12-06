@@ -212,11 +212,17 @@ inline void validate_template_scope(const ParameterSection &settings, const Para
   } else {
     require_setting(options.empty() || options == "GENERATE_TEMPLATE", "options", "GENERATE_TEMPLATE alone");
     require_setting(setting(settings, "model", "SIAM") == "SIAM", "options=GENERATE_TEMPLATE", "model=SIAM");
-    require_setting(params.symtype.value() == "QS", "options=GENERATE_TEMPLATE", "symtype=QS or SPSU2");
+    // Templates of the built-in SIAM are validated against direct generation for QS and QSZ only. Other symmetry
+    // types are not yet supported by the template path (symbols that instantiate cannot resolve in SPU1, NONE, P and
+    // SPZ4 recipes, QSZ4 quantum numbers, and different data for U1).
+    require_setting(params.symtype.value() == "QS" || params.symtype.value() == "QSZ", "options=GENERATE_TEMPLATE",
+                    "symtype=QS, QSZ, or SPSU2");
   }
   const auto variant = setting(settings, "variant");
-  require_setting(variant.empty() || (!paired && variant == "EPS"), "options=GENERATE_TEMPLATE",
-                  paired ? "an omitted variant" : "an omitted variant or variant=EPS");
+  // The local field B (variant=MAGFIELD or MAGFIELDEPS) requires a symmetry without spin SU(2): here QSZ.
+  const bool field_template = !paired && !local_qs && params.symtype.value() == "QSZ" && (variant == "MAGFIELD" || variant == "MAGFIELDEPS");
+  require_setting(variant.empty() || (!paired && variant == "EPS") || field_template, "options=GENERATE_TEMPLATE",
+                  paired ? "an omitted variant" : "an omitted variant, variant=EPS, or variant=MAGFIELD or MAGFIELDEPS with symtype=QSZ");
   const auto band = setting(settings, "band", "flat");
   require_setting(band == "flat" || (!paired && band == "manual") || (local_qs && band == "asymode"), "options=GENERATE_TEMPLATE",
                   paired ? "band=flat" : "band=flat, band=manual, or band=asymode with a local QS model");
@@ -225,7 +231,7 @@ inline void validate_template_scope(const ParameterSection &settings, const Para
                   "options=GENERATE_TEMPLATE", "tri=old or tri=rkpw, or band=manual with tri=manual");
   require_setting(params.Ninit.value() == 0, "options=GENERATE_TEMPLATE", "Ninit=0");
   require_setting(!params.substeps && !params.rungs, "options=GENERATE_TEMPLATE", "substeps=false and rungs=false");
-  require_setting(!params.adaptive_broadening || (!paired && band == "flat"), "adaptive_broadening=true", "a flat QS template");
+  require_setting(!params.adaptive_broadening || (!paired && band == "flat"), "adaptive_broadening=true", "a flat QS or QSZ template");
   require_setting(!parse_bool(setting(settings, "spinless", "false")), "options=GENERATE_TEMPLATE", "spinless=false");
   validate_scope(settings, params);
 }

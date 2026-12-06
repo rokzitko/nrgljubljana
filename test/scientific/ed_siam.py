@@ -428,3 +428,46 @@ def flat_band_model(parameters: dict) -> AndersonModel:
         t=tuple(wilson_hopping(n, Lambda, D) for n in range(bath_sites - 1)),
         B=parameters.get("B", 0.0),
     )
+
+
+def dense_hamiltonian(model: AndersonModel, field: tuple[float, float, float]) -> np.ndarray:
+    """Complex dense Hamiltonian in the full Fock space with a local field B.S_d in a general direction.
+
+    Same conventions as solve(): S = sigma/2 on the impurity, field=(0, 0, B) reproduces model.B. The field in
+    ``model.B`` is ignored. Intended for small chains (dimension 4^(bath_sites+1))."""
+    orbitals = len(model.zeta) + 1
+    c = [creation_operator(orbitals, k).T for k in range(2 * orbitals)]  # annihilators
+    n = [cc.T @ cc for cc in c]
+    H = (model.epsilon_d * (n[0] + n[1]) + model.U * n[0] @ n[1]).astype(complex)
+    Bx, By, Bz = field
+    up_down = c[0].T @ c[1]  # S^+ = d_up^dagger d_down
+    H += Bx * 0.5 * (up_down + up_down.T) + By * (up_down - up_down.T) / 2j + Bz * 0.5 * (n[0] - n[1])
+    for site, onsite in enumerate(model.zeta, start=1):
+        H += onsite * (n[2 * site] + n[2 * site + 1] - np.eye(len(H)))
+    for site, amplitude in enumerate((model.V, *model.t)):
+        for spin in (0, 1):
+            hop = c[2 * site + spin].T @ c[2 * (site + 1) + spin]
+            H += amplitude * (hop + hop.T)
+    return H
+
+
+def dense_impurity_operators(bath_sites: int) -> dict[str, np.ndarray]:
+    """n_d, n_d_ud and the impurity spin components SXd, SYd, SZd as dense matrices (see dense_hamiltonian)."""
+    c = [creation_operator(bath_sites + 1, k).T for k in range(2)]
+    n = [cc.T @ cc for cc in c]
+    up_down = c[0].T @ c[1]
+    return {"n_d": n[0] + n[1], "n_d_ud": n[0] @ n[1], "SZd": 0.5 * (n[0] - n[1]),
+            "SXd": 0.5 * (up_down + up_down.T), "SYd": (up_down - up_down.T) / 2j}
+
+
+def dense_quench(H_i: np.ndarray, H_f: np.ndarray, T: float, operator: np.ndarray, times) -> np.ndarray:
+    """O(t) = Tr[rho_i exp(i H_f t) O exp(-i H_f t)] with the grand-canonical rho_i of H_i at temperature T."""
+    E_i, V_i = np.linalg.eigh(H_i)
+    p = np.exp(-(E_i - E_i.min()) / T)
+    rho = (V_i * (p / p.sum())) @ V_i.conj().T
+    E_f, V_f = np.linalg.eigh(H_f)
+    rho_f = V_f.conj().T @ rho @ V_f
+    O_f = V_f.conj().T @ operator @ V_f
+    weights = (O_f * rho_f.T).ravel()  # O_rs rho_sr
+    omega = (E_f[:, None] - E_f[None, :]).ravel()
+    return np.array([np.real(np.sum(weights * np.exp(1j * omega * t))) for t in np.atleast_1d(times)])

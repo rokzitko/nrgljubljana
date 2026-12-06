@@ -90,6 +90,15 @@ struct SeedDerivatives {
   std::map<Invar, Matrix_traits<Wolfram::Complex>> blocks{};
 };
 
+// The seed eigenvectors for seed.vec (TDNRG overlaps, docs/docs/tdnrg.md): the subspace blocks in the format read by the
+// solver, and a fingerprint of the seed basis (symmetry, orbitals and the basis states of each subspace).
+struct SeedVectorsOutput {
+  std::uint64_t basis = 0;
+  std::size_t subspaces = 0;
+  bool complex = false;
+  std::string body{};
+};
+
 inline bool spin_ket_total_spin(const std::string_view symtype) {
   return symtype == "QS" || symtype == "QSLR" || symtype == "SPSU2" || symtype == "SPSU2LR" || symtype == "QST";
 }
@@ -111,7 +120,8 @@ AbelianShell::Operator qst_orbital_moment(bool raising);
 AbelianShell::Operator qj_creation(const SeedLayout &layout, int two_j, int two_m);
 void write_seed(std::ostream &out, const Wolfram::Value &hamiltonian, double scale, std::string_view symtype,
                 const SeedLayout &layout, const SeedChain &chain, const PairingTables &pairing,
-                const std::vector<Observable> &observables, bool complex_data, SeedDerivatives *derivatives = nullptr);
+                const std::vector<Observable> &observables, bool complex_data, SeedDerivatives *derivatives = nullptr,
+                SeedVectorsOutput *vectors = nullptr);
 void write_derivative_stars(std::ostream &out, const ZStencil &stencil,
                             std::span<const Tools::NrgChain::StarData> first, std::span<const Tools::NrgChain::StarData> second);
 std::vector<std::string> write_template(const std::filesystem::path &directory, const Wolfram::Value &hamiltonian, double scale,

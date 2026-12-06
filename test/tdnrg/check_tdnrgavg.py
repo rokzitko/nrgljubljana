@@ -6,7 +6,8 @@ Usage: check_tdnrgavg.py WORKDIR
   - the log-Gaussian smoothing preserves O(0), agrees with direct numerical integration of the
     kernel, and damps the oscillating part at long times;
   - the spread column is the standard deviation over the runs;
-  - the damping --alpha acts per shell and leaves the static part.
+  - the damping --alpha acts per shell and leaves the static part;
+  - sine weights (fourth column, complex calculations) give sum V sin(omega t), also smoothed and damped.
 Needs NumPy (exit 77 without it).
 """
 
@@ -25,9 +26,9 @@ SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "t
 RUNS = {"z1": [(0.0, 0.1), (0.5, 0.2), (2.0, 0.3)], "z2": [(0.0, 0.2), (0.7, -0.1), (3e-3, 0.05)]}
 
 
-def direct(terms, t, b=0.0):
+def direct(terms, t, b=0.0, f=np.cos):
     if b == 0:
-        return sum(w * np.cos(om * t) for om, w in terms)
+        return sum(w * f(om * t) for om, w in terms)
     integrate = getattr(np, "trapezoid", None) or np.trapz
     total = 0.0
     for om, w in terms:
@@ -38,7 +39,7 @@ def direct(terms, t, b=0.0):
         n = int(max(20001, 14 * b * om * t * np.exp(7 * b) / 0.05))
         x = np.linspace(-7 * b, 7 * b, n)
         kernel = np.exp(-b * b / 4) / (b * np.sqrt(np.pi)) * np.exp(-(x / b) ** 2 + x)
-        total += w * integrate(kernel * np.cos(om * np.exp(x) * t), x)
+        total += w * integrate(kernel * f(om * np.exp(x) * t), x)
     return total
 
 
@@ -96,6 +97,20 @@ def main():
     r = subprocess.run([sys.executable, SCRIPT, "--out", out, "--alpha", "0.5", os.path.join(work, "z1")],
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     check(r.returncode != 0 and "shell scales" in r.stdout, "damping is refused for files without shell scales")
+    # Sine weights: rows |omega| W omega_m V.
+    rows = [(0.0, 0.1, 0.0, 0.0), (0.5, 0.2, 1.0, -0.15), (2.0, 0.0, 1.0, 0.3), (3e-3, -0.05, 0.01, 0.02)]
+    os.makedirs(os.path.join(work, "sine"))
+    with open(os.path.join(work, "sine", "tdnrg_n_d.bin"), "w") as f:
+        f.write("# |omega| weight omega_m sine_weight\n" + "".join(f"{om:.10e} {w:.16e} {sc:.10e} {v:.16e}\n" for om, w, sc, v in rows))
+    for extra, label in (([], "plain"), (["--broaden", str(b)], "smoothed"), (["--alpha", str(alpha)], "damped")):
+        subprocess.run([sys.executable, SCRIPT, "--out", out, "--tmin", "0.1", "--tmax", "1e4", "--ppd", "5", *extra,
+                        os.path.join(work, "sine")], check=True, stdout=subprocess.DEVNULL)
+        res = np.loadtxt(out)
+        bb = b if label == "smoothed" else 0.0
+        damp = lambda sc, tt: np.exp(-alpha * sc * tt) if label == "damped" and sc > 0 else 1.0
+        ref = np.array([sum(damp(sc, tt) * (direct([(om, w)], tt, bb) + (direct([(om, v)], tt, bb, np.sin) if om > 0 else 0.0))
+                            for om, w, sc, v in rows) for tt in res[:, 0]])
+        check(np.max(np.abs(res[:, 1] - ref)) < 1e-6, f"sine weights, {label} (max dev {np.max(np.abs(res[:, 1] - ref)):.1e})")
     print("tdnrgavg:", "FAILED" if failures else "OK")
     return 1 if failures else 0
 

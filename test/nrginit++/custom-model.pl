@@ -160,9 +160,9 @@ like(read_text('init.log'), qr/variant=MAGFIELD requires B in \[extra\]/, 'repor
 is(read_text('data'), $qsz_data, 'missing B preserves the seed');
 
 write_text('param', "$qsz_siam_params\noptions=GENERATE_TEMPLATE\n");
-isnt(run_init(), 0, 'QSZ template generation is rejected');
-like(read_text('init.log'), qr/options=GENERATE_TEMPLATE requires symtype=QS/, 'reports the supported template symmetry');
-ok(!-e 'data.in', 'failed template generation leaves no bundle');
+is(run_init(), 0, 'QSZ template generation is supported');
+ok(-e 'data.in', 'QSZ template generation writes a bundle');
+unlink 'data.in', glob('ham_*'), glob('op.*');
 
 my $qs_kondo_params = $params =~ s/^model=custom\.m$/model=SIAM\nvariant=KONDO/mr;
 write_text('param', "$qs_kondo_params\noptions=GENERATE_TEMPLATE\n\n[extra]\nJkondo=0.2\n");

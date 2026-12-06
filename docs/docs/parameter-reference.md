@@ -890,7 +890,7 @@ in `ops`. See [Time-dependent NRG](tdnrg.md) for the formalism and workflow.
 
 | Parameter | Type | Default | Meaning |
 |---|---|---|---|
-| `tdnrg` | string | empty | `initial` for the run with $H_i$, `final` for the run with $H_f$. Both need `seed.vec` from `instantiate --seed-vectors`, from one template. Enables the DM sweep and keeps all states at the last shell. |
+| `tdnrg` | string | empty | `initial` for the run with $H_i$, `final` for the run with $H_f$. Both need `seed.vec`, written by `nrginit++` when `tdnrg` is set or by `instantiate --seed-vectors` from one template. Enables the DM sweep and keeps all states at the last shell. |
 | `tdnrg_initial` | string | empty | `tdnrg=final`: the checkpoint directory of the initial run. |
 | `tdnrg_tmin`, `tdnrg_tmax` | double | `0.1`, `0` | Time range of `tdnrg_*.dat`, in units of $\hbar/$energy unit. `tdnrg_tmax=0` means $100/\omega_{N}$ of the last shell. |
 | `tdnrg_ppd` | integer | `20` | Output times per decade. |

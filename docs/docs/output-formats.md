@@ -688,7 +688,7 @@ meaningful. Examples are in
 
 With `tdnrg=final`, `nrg` evaluates, for each singlet operator in `ops`,
 
-$$O(t)=\sum_m\sum_{(r,s)\notin KK} w_{rs}(m)\cos\{[E_r(m)-E_s(m)]t\}$$
+$$O(t)=\sum_m\sum_{(r,s)\notin KK} \mathrm{Re}\left[w_{rs}(m)\,e^{i[E_r(m)-E_s(m)]t}\right]$$
 
 after a quench from the Hamiltonian of the `tdnrg=initial` run
 ([formalism](tdnrg.md)).
@@ -708,12 +708,17 @@ into the terms with one kept and one discarded state ($KD$ and $DK$) and the
 terms with two discarded states ($DD$), as in Nghiem and Costi, PRB 89,
 075118 (2014), Fig. 2. Without a quench $O_{KD}=0$. The $DD$ terms give the
 whole static part in the absence of degeneracies between kept and discarded
-states. `tdnrg_<op>.bin` lists the weights $\sum w$ per logarithmic frequency
-bin (`tdnrg_bins` per decade) at the mean $|\omega|$, weighted by $|w|$, and
-the energy scale $\omega_m$ of the shell, in three columns. The bins are kept
+states. `tdnrg_<op>.bin` lists, per logarithmic frequency bin (`tdnrg_bins` per
+decade), the mean $|\omega|$, the cosine weight, the energy scale $\omega_m$ of
+the shell, and the sine weight, in four columns. A pair with
+$\omega=E_r-E_s$ contributes $\mathrm{Re}\,w$ to the cosine weight and
+$-\mathrm{sign}(\omega)\,\mathrm{Im}\,w$ to the sine weight, which is
+therefore zero in real calculations; the mean $|\omega|$ is weighted by the
+moduli of both. The bins are kept
 separately for each shell, so that `tdnrg_alpha` or `tdnrgavg.py --alpha` can
 apply the damping $e^{-\alpha\omega_m t}$. The first row, $\omega=0$, is the
-static part of all shells (with $\omega_m=0$). $O(t)$ at other times is $\sum$ weight $\times\cos(\omega t)\,e^{-\alpha\omega_m t}$.
+static part of all shells (with $\omega_m=0$). $O(t)$ at other times is
+$\sum[\text{weight}\cos(\omega t)+\text{sine weight}\sin(\omega t)]\,e^{-\alpha\omega_m t}$.
 `tdnrg_shells.dat` lists, per shell, the energy scale and the contribution to
 the trace.
 

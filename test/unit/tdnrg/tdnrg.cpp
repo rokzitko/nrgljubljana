@@ -47,7 +47,7 @@ const auto ancestor = [](const Invar &, const size_t i) { return i == 0 ? A : B;
 TEST(TDNRG, OverlapIdentity) { // NOLINT
   const auto U = orthogonal(3, 0.37);
   const auto diag = shell(U, {2, 1});
-  const OverlapBlocks prev{{A, Matrix::Identity(2, 2)}, {B, Matrix::Identity(1, 1)}};
+  const OverlapBlocks<> prev{{A, Matrix::Identity(2, 2)}, {B, Matrix::Identity(1, 1)}};
   const auto S = propagate_overlap(prev, diag, diag, 2, ancestor);
   ASSERT_EQ(S.size(), 1u);
   EXPECT_LT((S.at(I) - Matrix::Identity(3, 3)).norm(), 1e-14);
@@ -62,7 +62,7 @@ TEST(TDNRG, OverlapAgainstDenseProduct) { // NOLINT
   Matrix SA(2, 3), SB(1, 1);
   SA << 0.3, -0.5, 0.8, 0.6, 0.1, -0.2;
   SB << -0.9;
-  const OverlapBlocks prev{{A, SA}, {B, SB}};
+  const OverlapBlocks<> prev{{A, SA}, {B, SB}};
   Matrix block = Matrix::Zero(3, 4);
   block.topLeftCorner(2, 3) = SA;
   block.bottomRightCorner(1, 1) = SB;
@@ -72,12 +72,12 @@ TEST(TDNRG, OverlapAgainstDenseProduct) { // NOLINT
   EXPECT_EQ(S.at(I).cols(), 2);
   EXPECT_LT((S.at(I) - expected).norm(), 1e-14);
   // A missing ancestor contributes nothing.
-  const auto onlyA = propagate_overlap(OverlapBlocks{{A, SA}}, diag_f, diag_i, 2, ancestor);
+  const auto onlyA = propagate_overlap(OverlapBlocks<>{{A, SA}}, diag_f, diag_i, 2, ancestor);
   block.bottomRightCorner(1, 1).setZero();
   EXPECT_LT((onlyA.at(I) - Uf * block * Ui.transpose()).norm(), 1e-14);
   // Subspaces present in only one run are skipped; inconsistent dimensions are rejected.
   EXPECT_TRUE(propagate_overlap(prev, diag_f, DiagInfo<double>{}, 2, ancestor).empty());
-  EXPECT_THROW(propagate_overlap(OverlapBlocks{{A, Matrix::Identity(2, 2)}}, diag_f, diag_i, 2, ancestor), std::runtime_error);
+  EXPECT_THROW(propagate_overlap(OverlapBlocks<>{{A, Matrix::Identity(2, 2)}}, diag_f, diag_i, 2, ancestor), std::runtime_error);
 }
 
 // Binned weights reproduce sum w cos(omega t); near-zero frequencies form the static part.
@@ -102,9 +102,9 @@ TEST(TDNRG, SpectrumCancellingWeights) { // NOLINT
   std::ostringstream S;
   spec.write_bins(S);
   std::istringstream in(S.str());
-  double omega = 0, w = 0;
-  in >> omega >> w; // static part
-  in >> omega >> w;
+  double omega = 0, w = 0, v = 0;
+  in >> omega >> w >> v; // static part
+  in >> omega >> w >> v;
   EXPECT_GE(omega, 1.0);
   EXPECT_LE(omega, 1.2);
   EXPECT_NEAR(w, 1e-12, 1e-15);
@@ -127,9 +127,10 @@ TEST(TDNRG, ShellSpectraDamping) { // NOLINT
   std::ostringstream S;
   spec.write_bins(S);
   std::istringstream in(S.str());
-  double omega = 0, w = 0, scale = 0, sum = 0;
+  double omega = 0, w = 0, scale = 0, v = 0, sum = 0;
   size_t rows = 0;
-  while (in >> omega >> w >> scale) {
+  while (in >> omega >> w >> scale >> v) {
+    EXPECT_EQ(v, 0.0);
     if (rows == 0) {
       EXPECT_EQ(omega, 0.0);
       EXPECT_EQ(scale, 0.0);
@@ -141,6 +142,25 @@ TEST(TDNRG, ShellSpectraDamping) { // NOLINT
   }
   EXPECT_EQ(rows, 4u);
   EXPECT_NEAR(sum, 0.55, 1e-15);
+}
+
+// Complex weights: c cos(omega t) + d sin(omega t) for omega of both signs, binned by |omega| (sine weight sign(omega) d).
+TEST(TDNRG, SpectrumSineWeights) { // NOLINT
+  TDNRGShellSpectra spec(100000);
+  struct Term { double omega, c, d; };
+  const std::vector<Term> terms{{0.3, 0.2, 0.05}, {-0.3, 0.2, -0.05}, {-0.02, 0.1, 0.07}, {0.0, 0.4, 0.3}, {1.7e-3, -0.03, 0.01}};
+  for (const auto &x : terms) spec.add(2, 0.1, x.omega, x.c, x.d, 1e-12);
+  for (const double t : {0.0, 1.0, 37.0, 900.0}) {
+    double expected = 0;
+    for (const auto &x : terms) expected += x.c * std::cos(x.omega * t) + (x.omega == 0.0 ? 0.0 : x.d * std::sin(x.omega * t));
+    EXPECT_NEAR(spec.at(t), expected, 1e-12) << "t=" << t;
+  }
+  std::ostringstream S;
+  spec.write_bins(S);
+  std::istringstream in(S.str());
+  double omega = 0, w = 0, scale = 0, v = 0, sine = 0;
+  while (in >> omega >> w >> scale >> v) sine += v;
+  EXPECT_NEAR(sine, 0.05 + 0.05 - 0.07 + 0.01, 1e-15);
 }
 
 TEST(TDNRG, SeedVectorsFile) { // NOLINT

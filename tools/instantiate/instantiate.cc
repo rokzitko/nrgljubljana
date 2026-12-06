@@ -178,7 +178,7 @@ NativeSiamTemplate native_siam_template(const std::filesystem::path &filename) {
 
 void validate_native_siam_onsite(const NativeSiamTemplate kind, const NRG::Tools::NrgChain::WilsonChannel &channel) {
   if (kind == NativeSiamTemplate::fixed_onsite && std::abs(channel.zeta.front()) > 1e-12 * std::abs(channel.xi.front()))
-    throw std::invalid_argument("This nrginit++ QS SIAM template requires zero bath onsite energy at site zero.");
+    throw std::invalid_argument("This nrginit++ SIAM template requires zero bath onsite energy at site zero.");
 }
 
 struct ParamSections {
@@ -1466,7 +1466,7 @@ double run_full_instantiation(const Options &options, const std::optional<unsign
     scale_override = SIAM::seed_scale(*params);
     if (supplied) {
       if (coefficient_channels != 1 || mixing)
-        throw std::invalid_argument("The nrginit++ QS SIAM template requires a single scalar Wilson chain.");
+        throw std::invalid_argument("The nrginit++ SIAM template requires a single scalar Wilson chain.");
     } else {
       nrgchain = make_native_siam_invocation(settings, *params, options.param_filename, resolved_nmax);
       report_configuration(options, *nrgchain, scale_override);
@@ -1475,8 +1475,9 @@ double run_full_instantiation(const Options &options, const std::optional<unsign
   if (params->adaptive_broadening && (supplied || !nrgchain || nrgchain->configuration.tables_load || params->tri == "cpp"))
     throw std::invalid_argument("Adaptive instantiate requires directly generated scalar chains. Use nrginit for tri=cpp or supply dhdz.in.");
   if (resolved_nmax) {
-    if (params->symtype.value() != "QS" || params->polarized || params->pol2x2 || params->substeps || params->floquet)
-      throw std::invalid_argument("Workflow instantiate supports only real, unpolarized QS templates without pol2x2, "
+    if ((params->symtype.value() != "QS" && params->symtype.value() != "QSZ") || params->polarized || params->pol2x2 ||
+        params->substeps || params->floquet)
+      throw std::invalid_argument("Workflow instantiate supports only real, unpolarized QS or QSZ templates without pol2x2, "
                                   "substeps or Floquet mode.");
     if (params->rungs && !mixing)
       throw std::invalid_argument("QS rungs require a two-channel matrix Wilson chain.");
@@ -1492,8 +1493,10 @@ double run_full_instantiation(const Options &options, const std::optional<unsign
       throw std::invalid_argument("Workflow instantiate does not support complex templates.");
     std::ifstream input(template_file);
     const auto header = NRG::read_data_header(input);
-    if (header.symtype != "QS" || header.channels != coefficient_channels)
-      throw std::invalid_argument("QS data.in channel count does not match the supplied Wilson coefficients.");
+    if (header.symtype != params->symtype.value())
+      throw std::invalid_argument(fmt::format("data.in has symtype={}, param has symtype={}.", header.symtype, params->symtype.value()));
+    if (header.channels != coefficient_channels)
+      throw std::invalid_argument("data.in channel count does not match the supplied Wilson coefficients.");
   }
 
   const auto wilson = supplied ? supplied->data

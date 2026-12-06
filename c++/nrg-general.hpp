@@ -160,7 +160,7 @@ private:
   // For a later tdnrg=final run: the discarded-state weights of the full density matrix for every shell but the last
   // (the last is rhoFDM itself), and the seed eigenvectors. Unitaries and rhoFDM stay in the checkpoint directory.
   static void check_tdnrg_seed_vectors() {
-    if (read_seed_vectors("seed.vec").data != checkpoint_file_fingerprint("data"))
+    if (read_seed_vectors<S>("seed.vec").data != checkpoint_file_fingerprint("data"))
       throw std::runtime_error("seed.vec does not belong to the current data file");
   }
   void export_tdnrg_initial_state() {

@@ -7,14 +7,15 @@ Usage:
 Each DIR is the directory of a tdnrg=final run (one twist z) containing tdnrg_<op>.bin. The
 z-averaged result is
 
-  O(t) = (1/N_z) sum_z sum_bins W cos(omega t),
+  O(t) = (1/N_z) sum_z sum_bins [W cos(omega t) + V sin(omega t)],
 
 evaluated from the binned weights of all runs. With --broaden b, each frequency is replaced by
 the normalized log-Gaussian distribution
 
   P(omega'; omega) = exp(-b^2/4) / (b sqrt(pi) omega) exp(-[ln(omega'/omega)/b]^2),
 
-as for NRG spectral functions, so that O(t) = sum W integral P(omega') cos(omega' t) d omega'.
+as for NRG spectral functions, so that O(t) = sum W integral P(omega') cos(omega' t) d omega' (and likewise
+for the sine weights V, which are nonzero only in complex calculations).
 The weights are unchanged, so O(0) is preserved. The smoothing damps the oscillation of a
 frequency omega for t >~ 1/(b omega): it removes the discrete, log-periodic structure of the
 Wilson chains at long times, at the price of a systematic error of order b in the time scales.
@@ -36,13 +37,15 @@ import numpy as np
 
 
 def read_bins(path):
-    """|omega|, weights and the energy scale omega_m of the shell of each row (None for files without it).
+    """|omega|, cosine weights, the energy scale omega_m of the shell of each row (None for files without it), and
+    the sine weights (None for files without them, i.e. from real calculations of older solver versions).
 
-    cos is even, so the sign of omega does not matter: abs() also accepts bins with a slightly negative mean
-    frequency, written by solver versions that weighted the mean by the signed weights."""
+    abs() also accepts bins with a slightly negative mean frequency, written by solver versions that weighted the
+    mean by the signed weights; those files have no sine weights, and cos is even."""
     data = np.loadtxt(path, comments="#", ndmin=2)
     scale = data[:, 2] if data.shape[1] > 2 else None
-    return np.abs(data[:, 0]), data[:, 1], scale
+    sine = data[:, 3] if data.shape[1] > 3 else None
+    return np.abs(data[:, 0]), data[:, 1], scale, sine
 
 
 def cutoff(b):
@@ -77,8 +80,9 @@ def broaden(omega, weight, b):
     return np.exp(grid[keep]), out[keep]
 
 
-def evaluate(omega, weight, times, b=0.0, scale=None, alpha=0.0):
-    """O(t) = sum weight cos(omega t) exp(-alpha omega_m t); with b > 0 the weights are first log-Gaussian broadened.
+def evaluate(omega, weight, times, b=0.0, scale=None, alpha=0.0, sine=None):
+    """O(t) = sum [weight cos(omega t) + sine sin(omega t)] exp(-alpha omega_m t); with b > 0 the weights are first
+    log-Gaussian broadened.
 
     The damping exp(-alpha omega_m t) of the terms of shell m [Anders and Schiller, PRB 74, 245113 (2006),
     Eq. (42)] needs the shell scales omega_m (scale); the static part is not damped. The rows of each shell are
@@ -96,11 +100,20 @@ def evaluate(omega, weight, times, b=0.0, scale=None, alpha=0.0):
         out = np.full(len(times), weight[static].sum())
         for value in np.unique(scale[~static]):
             group = (~static) & (scale == value)
-            out += np.exp(-alpha * value * times) * evaluate(omega[group], weight[group], times, b)
+            out += np.exp(-alpha * value * times) * evaluate(omega[group], weight[group], times, b,
+                                                             sine=None if sine is None else sine[group])
         return out
     static = omega == 0
     out = np.full(len(times), weight[static].sum())
-    om, w = omega[~static], weight[~static]
+    out += oscillating(omega[~static], weight[~static], times, b, np.cos)
+    if sine is not None and np.any(sine[~static] != 0):
+        out += oscillating(omega[~static], sine[~static], times, b, np.sin)
+    return out
+
+
+def oscillating(om, w, times, b, f):
+    """sum w f(omega t) for f = cos or sin, with the broadening and taper of evaluate()."""
+    out = np.zeros(len(times))
     if len(om) == 0:
         return out
     ymax = np.inf
@@ -110,13 +123,13 @@ def evaluate(omega, weight, times, b=0.0, scale=None, alpha=0.0):
     for k, t in enumerate(times):
         y = om * t
         if np.isinf(ymax):
-            out[k] += np.dot(w, np.cos(y))
+            out[k] += np.dot(w, f(y))
             continue
         taper = np.ones_like(y)
         mid = (y > ymax) & (y < 2 * ymax)
         taper[mid] = 0.5 * (1 + np.cos(np.pi * np.log(y[mid] / ymax) / np.log(2)))
         taper[y >= 2 * ymax] = 0.0
-        out[k] += np.dot(w * taper, np.cos(y))
+        out[k] += np.dot(w * taper, f(y))
     return out
 
 
@@ -141,8 +154,8 @@ def main(argv=None):
         path = os.path.join(d, f"tdnrg_{args.op}.bin")
         if not os.path.isfile(path):
             sys.exit(f"tdnrgavg: missing {path}")
-        omega, weight, scale = read_bins(path)
-        curves.append(evaluate(omega, weight, times, args.broaden, scale, args.alpha))
+        omega, weight, scale, sine = read_bins(path)
+        curves.append(evaluate(omega, weight, times, args.broaden, scale, args.alpha, sine))
     curves = np.array(curves)
     avg = curves.mean(axis=0)
     out = args.out or f"tdnrg_{args.op}-avg.dat"
