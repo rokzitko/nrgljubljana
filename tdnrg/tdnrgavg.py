@@ -60,24 +60,27 @@ def taper_start(b):
 
 
 def broaden(omega, weight, b):
-    """Spread each weight over a fine logarithmic grid with the normalized log-Gaussian kernel.
+    """Spread the weights over a fine logarithmic grid with the normalized log-Gaussian kernel.
 
     The grid spacing in ln(omega) keeps the phase step below 0.3 rad up to omega'*t = 2 taper_start(b), so
-    that the cosine sum over the grid does not alias. The discrete kernel of every frequency is
-    normalized to one, so that sum(weight) is conserved exactly."""
+    that the cosine sum over the grid does not alias. Each weight is first distributed to the two neighboring
+    grid points (linear in ln omega, which keeps its mean ln omega), then the histogram is convolved with the
+    discrete kernel, normalized to one, by FFT: sum(weight) is conserved up to rounding."""
     delta = min(b / 20, 0.3 / (2 * taper_start(b)))  # phase step omega' t delta below 0.3 rad where the taper is open
     lo, hi = np.log(omega.min()) - 7 * b, np.log(omega.max()) + 7 * b
-    grid = lo + delta * np.arange(int(np.ceil((hi - lo) / delta)) + 1)
-    out = np.zeros(len(grid))
+    n = int(np.ceil((hi - lo) / delta)) + 2
+    pos = (np.log(omega) - lo) / delta
+    i0 = np.floor(pos).astype(np.int64)
+    f = pos - i0
+    hist = np.bincount(i0, weight * (1 - f), n) + np.bincount(i0 + 1, weight * f, n)
     half = int(np.ceil(7 * b / delta))
-    for om, w in zip(omega, weight):
-        c = int(round((np.log(om) - lo) / delta))
-        idx = np.arange(max(c - half, 0), min(c + half + 1, len(grid)))
-        x = grid[idx] - np.log(om)
-        k = np.exp(-(x / b) ** 2 + x)
-        out[idx] += w * k / k.sum()
-    keep = out != 0
-    return np.exp(grid[keep]), out[keep]
+    x = delta * np.arange(-half, half + 1)
+    kernel = np.exp(-(x / b) ** 2 + x)
+    kernel /= kernel.sum()
+    size = 1 << int(np.ceil(np.log2(n + 2 * half + 1)))
+    out = np.fft.irfft(np.fft.rfft(hist, size) * np.fft.rfft(kernel, size), size)[half:half + n]
+    grid = lo + delta * np.arange(n)
+    return np.exp(grid), out
 
 
 def evaluate(omega, weight, times, b=0.0, scale=None, alpha=0.0, sine=None):

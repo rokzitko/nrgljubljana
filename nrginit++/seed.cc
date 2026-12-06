@@ -1124,7 +1124,7 @@ void write_diagonalized_seed(std::ostream &out, const Matrix_traits<S> &represen
         fingerprint *= checkpoint_fingerprint_prime;
       }
     };
-    hash(fmt::format("nrginit++ {} {}\n", symtype, layout.orbital_count()));
+    hash(fmt::format("nrginit++ {} {} {}\n", vectors->model, symtype, layout.orbital_count()));
     std::ostringstream body;
     body << std::setprecision(std::numeric_limits<double>::max_digits10);
     for (const auto &[sector, subspace] : subspaces) {
@@ -1146,7 +1146,7 @@ void write_diagonalized_seed(std::ostream &out, const Matrix_traits<S> &represen
         body << '\n';
       }
     }
-    *vectors = SeedVectorsOutput{fingerprint, subspaces.size(), is_complex<S>::value, body.str()};
+    *vectors = SeedVectorsOutput{vectors->model, fingerprint, subspaces.size(), is_complex<S>::value, body.str()};
   }
 
   const auto energy_origin = layout.floquet_cutoff ? 0.0 : ground;

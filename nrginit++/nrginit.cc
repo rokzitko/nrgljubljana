@@ -302,7 +302,8 @@ void initialize() {
   const auto staged = directory / "data";
   // With tdnrg set, also write seed.vec, the seed eigenvectors for the TDNRG overlaps (docs/docs/tdnrg.md).
   std::optional<SeedVectorsOutput> seed_vectors;
-  if (!params.tdnrg.value().empty()) seed_vectors.emplace();
+  // The variant is not part of the basis fingerprint: a quench may change it (e.g. switch on a field).
+  if (!params.tdnrg.value().empty()) seed_vectors.emplace().model = SIAM::setting(settings, "model", "SIAM");
   const auto write_seed_vectors = [&] {
     if (!seed_vectors) return;
     std::ostringstream out;

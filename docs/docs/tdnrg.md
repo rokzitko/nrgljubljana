@@ -251,7 +251,12 @@ Prepare the two runs directly with `nrginit++`, which writes `seed.vec` beside
 
 This works for every symmetry type and model that `nrginit++` supports, real
 or complex (`options=COMPLEX`). Both runs must use the same model, so that the
-seed bases agree; the parameters in `[extra]` may differ. Alternatively, both
+seed bases agree; the parameters in `[extra]` and the `variant` may differ.
+The basis fingerprint in `seed.vec` contains the `model` setting, the symmetry
+type and the seed basis states, so runs prepared with different models are
+rejected. The Python driver
+[`tdnrg/quench.py`](https://github.com/rokzitko/nrgljubljana/blob/master/tdnrg/quench.py)
+prepares and runs both calculations for several \(z\). Alternatively, both
 Hamiltonians can come from one `nrginit++` template, instantiated twice with
 different `[extra]` values (QS and QSZ, real; see
 [reusable QS and QSZ Anderson templates](nrginit-workflow.md#reusable-qs-and-qsz-anderson-templates)):
@@ -279,6 +284,9 @@ the full density matrix (`rhofdm<N>`) and the discarded-state weights
 (`rhodd<N>`), and copies `seed.vec`, into its checkpoint directory.
 
 The final run checks that both `seed.vec` files use the same seed basis, that
+the energy scales \(\omega_m\) of all shells agree with those recorded by the
+initial run (`tdnrg_scales`: same \(\Lambda\), \(z\), discretization and
+`bandrescale`), that
 its own `seed.vec` matches its `data`, and that all files read from the
 checkpoint directory belong to one calculation.
 

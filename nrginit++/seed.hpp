@@ -91,8 +91,9 @@ struct SeedDerivatives {
 };
 
 // The seed eigenvectors for seed.vec (TDNRG overlaps, docs/docs/tdnrg.md): the subspace blocks in the format read by the
-// solver, and a fingerprint of the seed basis (symmetry, orbitals and the basis states of each subspace).
+// solver, and a fingerprint of the seed basis (model, symmetry, orbitals and the basis states of each subspace).
 struct SeedVectorsOutput {
+  std::string model{}; // set by the caller: the model setting, which fixes the meaning of the orbitals
   std::uint64_t basis = 0;
   std::size_t subspaces = 0;
   bool complex = false;

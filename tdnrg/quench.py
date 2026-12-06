@@ -1,7 +1,10 @@
-"""Run TDNRG quench calculations: one template, an initial and a final run, for several twists z.
+"""Run TDNRG quench calculations: an initial and a final run, for several twists z.
 
 Used by the examples, diagnostics and use cases in this directory. A calculation directory
-ROOT/z<k> holds bundle/ (the nrginit++ template), i/ (tdnrg=initial) and f/ (tdnrg=final).
+ROOT/z<k> holds i/ (tdnrg=initial) and f/ (tdnrg=final), each prepared by nrginit++ (which writes
+seed.vec because tdnrg is set). This works for every model and symmetry type that nrginit++
+supports, real or complex (options=COMPLEX in param). With template=True, both runs are instead
+instantiated from one nrginit++ template in bundle/ (QS and QSZ SIAM only).
 
     from quench import QuenchSetup, run_quench
     setup = QuenchSetup(param={...}, initial={...}, final={...})
@@ -9,7 +12,11 @@ ROOT/z<k> holds bundle/ (the nrginit++ template), i/ (tdnrg=initial) and f/ (tdn
     O, static = averaged(finals, "n_d", times)                 # z-averaged O(t), t -> infinity limit
 
 param holds the [param] keys shared by all runs (model, chain, truncation, T, ops, tdnrg_*);
-initial and final hold the [extra] model parameters of H_i and H_f. With final_fdmexpv=True the
+initial and final hold the [extra] model parameters of H_i and H_f; extra_initial and extra_final
+add [param] keys for one of the runs. files copies input files (a local model.m, coefficient tables
+xi.dat, ...) into both run directories, files_initial and files_final into one of them, e.g.
+different Wilson-chain tables for a quench of the bath (band=manual, tri=manual); each maps the
+name in the run directory to a source path. With final_fdmexpv=True the
 final run also computes the thermal expectation values of H_f at T (customfdm), the reference
 for the long-time limit. The unitaries of the initial run are deleted after the final run unless
 keep_checkpoints=True.
@@ -31,6 +38,10 @@ class QuenchSetup:
     keep_checkpoints: bool = False
     extra_initial: dict = field(default_factory=dict)
     extra_final: dict = field(default_factory=dict)
+    files: dict = field(default_factory=dict)
+    files_initial: dict = field(default_factory=dict)
+    files_final: dict = field(default_factory=dict)
+    template: bool = False
 
 
 def tool(bindir, name):
@@ -61,8 +72,11 @@ def _run(cmd, cwd, log=None):
 def run_one(root, setup, bindir, z=1.0):
     """Template, initial and final run for one twist z; returns the final-run directory.
 
-    A completed calculation is reused if ROOT/done records the same setup and z."""
-    signature = repr((setup, z))
+    A completed calculation is reused if ROOT/done records the same setup and z (and the same
+    contents of the input files)."""
+    contents = {name: open(path, "rb").read() for d in (setup.files, setup.files_initial, setup.files_final)
+                for name, path in sorted(d.items())}
+    signature = repr((setup, z, contents))
     done = os.path.join(root, "done")
     if os.path.isfile(done) and open(done).read() == signature:
         return os.path.join(root, "f")
@@ -72,21 +86,36 @@ def run_one(root, setup, bindir, z=1.0):
     return final
 
 
+def _copy(files, directory):
+    for name, path in files.items():
+        shutil.copy(path, os.path.join(directory, name))
+
+
 def _run_one(root, setup, bindir, z):
     shutil.rmtree(root, ignore_errors=True)
-    for sub in ("bundle", "i", "f"):
+    for sub in ("bundle", "i", "f") if setup.template else ("i", "f"):
         os.makedirs(os.path.join(root, sub))
+        _copy(setup.files, os.path.join(root, sub))
+    _copy(setup.files_initial, os.path.join(root, "i"))
+    _copy(setup.files_final, os.path.join(root, "f"))
     common = dict(setup.param, z=z)
-    write_param(os.path.join(root, "bundle", "param"), dict(common, options="GENERATE_TEMPLATE"), setup.initial)
+    if setup.template:
+        _copy(setup.files_initial, os.path.join(root, "bundle"))  # chain tables of a band=manual template
+        options = " ".join(filter(None, [str(common.get("options", "")), "GENERATE_TEMPLATE"]))
+        write_param(os.path.join(root, "bundle", "param"), dict(common, options=options), setup.initial)
     write_param(os.path.join(root, "i", "param"), dict(common, tdnrg="initial", resume="true", fdmexpv="true",
                                                        fdmexpvn=0, prec_custom=17, **setup.extra_initial), setup.initial)
     final = dict(common, tdnrg="final", tdnrg_initial="../i/ckpt", **setup.extra_final)
     if setup.final_fdmexpv:
         final.update(fdmexpv="true", fdmexpvn=0, prec_custom=17)
     write_param(os.path.join(root, "f", "param"), final, setup.final)
-    _run([tool(bindir, "nrginit++")], os.path.join(root, "bundle"))
-    for sub in ("i", "f"):
-        _run([tool(bindir, "instantiate"), "--template-dir", "../bundle", "--seed-vectors"], os.path.join(root, sub))
+    if setup.template:
+        _run([tool(bindir, "nrginit++")], os.path.join(root, "bundle"))
+        for sub in ("i", "f"):
+            _run([tool(bindir, "instantiate"), "--template-dir", "../bundle", "--seed-vectors"], os.path.join(root, sub))
+    else:
+        for sub in ("i", "f"):
+            _run([tool(bindir, "nrginit++")], os.path.join(root, sub), "init.log")
     _run([tool(bindir, "nrg"), "--checkpoint-dir", "ckpt"], os.path.join(root, "i"), "log")
     _run([tool(bindir, "nrg")], os.path.join(root, "f"), "log")
     if not setup.keep_checkpoints:

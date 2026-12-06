@@ -40,6 +40,35 @@
 namespace NRG {
 
 inline const auto fn_rhoDD {"rhodd"s}; // discarded-state weights of the full density matrix, written by tdnrg=initial
+inline const auto fn_tdnrg_scales {"tdnrg_scales"s}; // energy scales omega_N of the shells, written by tdnrg=initial
+
+// The shells of the initial and final runs must describe the same energy windows (same Lambda, z, discretization and
+// bandrescale), also when the chain coefficients differ (bath quench). The initial run records omega_N, N = 0..Nmax.
+inline void write_tdnrg_scales(const std::string &filename, const Params &P) {
+  std::ofstream F(filename);
+  F << "# N omega_N of the tdnrg=initial run\n";
+  for (size_t N = 0; N <= P.Nmax; N++) F << fmt::format("{} {:.17e}\n", N, P.SCALE(static_cast<int>(N)));
+  if (!F) throw std::runtime_error(fmt::format("Error writing {}", filename));
+}
+
+inline void check_tdnrg_scales(const std::string &filename, const Params &P) {
+  std::ifstream F(filename);
+  if (!F) throw std::runtime_error(fmt::format("Can't open {}: rerun the tdnrg=initial calculation", filename));
+  size_t count = 0;
+  for (std::string line; std::getline(F, line);) {
+    if (line.empty() || line[0] == '#') continue;
+    std::istringstream in(line);
+    size_t N = 0;
+    double scale = 0;
+    if (!(in >> N >> scale) || N > P.Nmax) throw std::runtime_error(fmt::format("Malformed {}", filename));
+    const auto own = P.SCALE(static_cast<int>(N));
+    if (std::abs(scale - own) > 1e-12 * std::abs(own))
+      throw std::runtime_error(fmt::format("The energy scale of shell {} is {} in the initial run and {} in the final run: both runs "
+                                           "need the same Lambda, z, discretization and bandrescale", N, scale, own));
+    count++;
+  }
+  if (count != P.Nmax + 1) throw std::runtime_error(fmt::format("{} does not list all shells of the final run", filename));
+}
 
 // Seed eigenvectors written by instantiate --seed-vectors or by nrginit++ (with tdnrg set): one eigenvector per row, in
 // the order of the data file, in the basis states of the subspace. A line "values complex" after the subspace count
@@ -259,12 +288,14 @@ class TDNRG {
  public:
    TDNRG(const Params &P_, const Symmetry<S> &Sym_, const Operators<S> &operators) : P(P_), Sym(Sym_) {
      initial.dir = P.tdnrg_initial;
+     check_tdnrg_scales(initial.dir + "/" + fn_tdnrg_scales, P);
      const auto own = read_seed_vectors<S>("seed.vec");
      if (own.data != checkpoint_file_fingerprint("data"))
        throw std::runtime_error("seed.vec does not belong to the current data file");
      const auto other = read_seed_vectors<S>(initial.dir + "/seed.vec");
      if (own.basis != other.basis)
-       throw std::runtime_error("The seeds of the initial and final runs use different bases (instantiate them from one template).");
+       throw std::runtime_error("The seeds of the initial and final runs use different bases (prepare both with nrginit++ and the same model, "
+                                "or instantiate both from one template).");
      for (const auto &[I, Vf] : own.vectors) {
        const auto it = other.vectors.find(I);
        if (it == other.vectors.end() || it->second.rows() != Vf.rows() || it->second.cols() != Vf.cols())

@@ -28,7 +28,7 @@ Scope:
 | [`diagnostics/`](diagnostics) | Checks of a calculation and of the TDNRG error |
 | [`use-cases/`](use-cases) | Reproductions of published results |
 | [`tdnrgavg.py`](tdnrgavg.py) | Average over $z$ and optional log-Gaussian smoothing |
-| [`quench.py`](quench.py) | Python driver for the template, initial and final runs, for $N_z$ values of $z$ |
+| [`quench.py`](quench.py) | Python driver for the initial and final runs (prepared by `nrginit++`, or from a template), for $N_z$ values of $z$ |
 
 Every `run.py` takes the build directory (or finds the programs on `PATH`)
 and the number of parallel runs. It writes `summary.dat` and `figure.png`
@@ -285,6 +285,10 @@ particle-hole symmetry. As in the paper:
   - runs prepared directly by `nrginit++`: real QS, and a complex U1
     calculation with a rotated field (spin precession, sine terms) against
     dense exact diagonalization, with the exact identities under truncation.
+
+`tdnrg_driver` checks `quench.py`: direct and template preparation give the
+same $O(t)$; a complex calculation with a local model file and a bath quench
+through per-run chain tables satisfy the exact identities.
 
 `templates_qsz` checks QSZ templates, with and without the local field,
 against direct generation by `nrginit++`.

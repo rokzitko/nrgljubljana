@@ -28,7 +28,8 @@ initial run (tdnrg=initial) keeps its checkpoints; the final run (tdnrg=final) c
    without truncation, with truncation only after a cut of the chain (as in case 4, which tests the
    kept-discarded, discarded-weight and forward terms in complex arithmetic), and the exact
    identities with truncation.
-Also checks that tdnrg=initial needs a checkpoint directory. Needs NumPy (exit 77 without it).
+Also checks that tdnrg=initial needs a checkpoint directory, and that a final run with other energy
+scales of the shells (here another z), or with another model, is rejected. Needs NumPy (exit 77 without it).
 """
 
 import dataclasses
@@ -361,6 +362,26 @@ def main():
     # tdnrg=initial without a persistent checkpoint directory is rejected.
     result = run([nrg], os.path.join(work, "exact", "i"), expect_ok=False)
     check(result.returncode != 0 and "checkpoint" in result.stdout, "tdnrg=initial requires --checkpoint-dir")
+
+    # A final run with a different z (other energy scales of the shells) is rejected.
+    other_z = os.path.join(work, "other_z")
+    shutil.copytree(os.path.join(work, "direct", "f"), other_z)
+    param = open(os.path.join(other_z, "param")).read().replace("z=1.0\n", "z=0.5\n").replace("../i/ckpt", "../direct/i/ckpt")
+    open(os.path.join(other_z, "param"), "w").write(param)
+    run([nrginit], other_z)
+    result = run([nrg], other_z, expect_ok=False)
+    check(result.returncode != 0 and "same Lambda, z" in result.stdout, "tdnrg=final with another z is rejected")
+
+    # A final run with another model (a copy of the built-in SIAM under another name) is rejected.
+    other_model = os.path.join(work, "other_model")
+    shutil.copytree(os.path.join(work, "direct", "f"), other_model)
+    shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "nrginit++", "models", "siam.m"),
+                os.path.join(other_model, "mysiam.m"))
+    param = open(os.path.join(other_model, "param")).read().replace("model=SIAM\n", "model=mysiam.m\n")
+    open(os.path.join(other_model, "param"), "w").write(param.replace("../i/ckpt", "../direct/i/ckpt"))
+    run([nrginit], other_model)
+    result = run([nrg], other_model, expect_ok=False)
+    check(result.returncode != 0 and "different bases" in result.stdout, "tdnrg=final with another model is rejected")
 
     print("tdnrg quench:", "FAILED" if failures else "OK")
     return 1 if failures else 0

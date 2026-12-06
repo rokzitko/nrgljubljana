@@ -168,6 +168,7 @@ private:
       init_rho_FDM(N, store, stats, Sym->multfnc(), P.T, P.checkrho).save(N, P, fn_rhoDD);
     check_tdnrg_seed_vectors();
     std::filesystem::copy_file("seed.vec", P.workdir->get() + "/seed.vec", std::filesystem::copy_options::overwrite_existing);
+    write_tdnrg_scales(P.workdir->get() + "/" + fn_tdnrg_scales, P);
   }
 
   void run_dm_phase(const Operators<S> &operators_seed, const Coef<S> &coef_seed, const DiagInfo<S> &diag_seed) {
