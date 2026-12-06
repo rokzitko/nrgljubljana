@@ -713,6 +713,7 @@ An empty string default means that the feature or list is disabled.
 | `preccpp` | non-negative integer | `2000` | GMP precision in bits for `tri=cpp` with `tridiag_method=lanczos`, where it must exceed `10`; parsed but unused by `rkpw`. |
 | `diag` | string | `default` | Eigensolver. See [Eigensolvers and backends](#eigensolvers-and-backends). |
 | `saveram` | boolean | `false` | Request minimal documented LAPACK workspace sizes. |
+| `diag_fallback` | boolean | `true` | If `dsyevd` or `zheevd` fail to converge, diagonalize the block again with `dsyev` or `zheev`. See [Eigensolvers and backends](#eigensolvers-and-backends). |
 | `cuda_min_dim` | non-negative integer | `512` | With `diag=cuda`, `cuda_dsyevd`, or `cuda_zheevd`, blocks of smaller dimension are diagonalized on the CPU with `dsyevd` or `zheevd`. |
 | `mult` | string | `blas` | Matrix multiplication backend, `blas` or `cuda`; case-insensitive. |
 | `diagratio` | number | `1.0` | Fraction of eigenpairs computed by `dsyevr` and `zheevr` in each subspace, or more if the truncation needs them; must be finite and in `(0,1]`. |
@@ -894,6 +895,7 @@ in `ops`. See [Time-dependent NRG](tdnrg.md) for the formalism and workflow.
 | `tdnrg_tmin`, `tdnrg_tmax` | double | `0.1`, `0` | Time range of `tdnrg_*.dat`, in units of $\hbar/$energy unit. `tdnrg_tmax=0` means $100/\omega_{N}$ of the last shell. |
 | `tdnrg_ppd` | integer | `20` | Output times per decade. |
 | `tdnrg_bins` | integer | `1000` | Frequency bins per decade for the weights; the binning error of $O(t)$ grows as $t\,\omega$ times the relative bin width. |
+| `tdnrg_alpha` | double | `0` | Damping $e^{-\alpha\,\omega_m t}$ of the oscillating terms of shell $m$ in `tdnrg_*.dat`, with $\omega_m$ the energy scale of the shell (Anders and Schiller 2006, Eq. 42). It imitates the continuum of the bath, but it also damps physical oscillations. The static part and $O(0)$ are not changed, and the weights in `tdnrg_*.bin` are undamped. |
 
 The initial run needs `nrg --checkpoint-dir DIR` with `resume=true`; it
 computes the full density matrix at `T` and leaves its unitaries and density
@@ -1115,6 +1117,18 @@ relative names are calculation-directory-relative. Routing does not change
 Real-data choices are `dsyev`, `dsyevd`, `dsyevr`, `cuda`, and `cuda_dsyevd`.
 Complex-data choices are `zheev`, `zheevd`, `zheevr`, `cuda`, and
 `cuda_zheevd`. CUDA choices require a CUDA-enabled build and a usable device.
+
+The divide-and-conquer solvers `dsyevd` and `zheevd` (also used by
+`default`, for the first pass of partial diagonalization, and for the CPU
+blocks with `cuda_min_dim`) occasionally fail to converge (LAPACK
+`INFO>0`). This has been seen with Apple Accelerate for the highly degenerate
+spectra of noninteracting models with many kept states. With
+`diag_fallback=true` (the default) the block is then diagonalized again with
+`dsyev` or `zheev`, and a line `dsyevd failed to converge ... Retrying with
+dsyev` is printed. The retry needs the original matrix, so a copy of each
+block is kept while it is diagonalized: the memory of the largest block is
+doubled. `diag_fallback=false` avoids the copy, and a convergence failure then
+stops the calculation. Invalid-argument errors (`INFO<0`) are never retried.
 
 `diagratio` applies to the partial `dsyevr` and `zheevr` solvers. With
 `diagratio<1`, each step first computes all eigenvalues (without eigenvectors)

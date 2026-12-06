@@ -221,6 +221,50 @@ TEST(Diag, dsyevd) {
   }
 }
 
+// A convergence failure of the primary solver (simulated: it overwrites the matrix and throws) is recovered by the
+// fallback, which must receive the original matrix. With the fallback disabled, the failure is reported.
+TEST(Diag, convergence_fallback) {
+  Matrix_traits<double> m(2,2); // Sigma_X, upper triangle
+  m(0,0) = m(1,1) = m(1,0) = 0.0;
+  m(0,1) = 1.0;
+  const auto original = m;
+  auto failing = [](Matrix_traits<double> &a) -> RawEigen<double> {
+    a(0,0) = a(0,1) = a(1,0) = a(1,1) = 42.0; // LAPACK may overwrite its input before giving up
+    throw lapack_convergence_error("dsyevd failed to converge. INFO=3.");
+  };
+  bool fallback_saw_original = false;
+  auto fallback = [&](Matrix_traits<double> &a) {
+    fallback_saw_original = a(0,0) == original(0,0) && a(0,1) == original(0,1) && a(1,1) == original(1,1);
+    return diagonalise_dsyev(a);
+  };
+  {
+    auto a = m;
+    const auto res = diagonalise_with_fallback(a, true, "dsyev", failing, fallback);
+    EXPECT_TRUE(fallback_saw_original);
+    ASSERT_EQ(res.getnrcomputed(), 2);
+    EXPECT_DOUBLE_EQ(res.val[0], -1.0);
+    EXPECT_DOUBLE_EQ(res.val[1], +1.0);
+  }
+  {
+    auto a = m;
+    try {
+      diagonalise_with_fallback(a, false, "dsyev", failing, fallback);
+      FAIL() << "expected an exception";
+    } catch (const std::runtime_error &e) {
+      EXPECT_NE(std::string(e.what()).find("diag_fallback=false"), std::string::npos) << e.what();
+    }
+  }
+  { // Invalid-argument errors (INFO < 0) and other exceptions are not caught by the fallback.
+    auto a = m;
+    auto invalid = [](Matrix_traits<double> &) -> RawEigen<double> { throw std::runtime_error("dsyevd failed. INFO=-4"); };
+    EXPECT_THROW(diagonalise_with_fallback(a, true, "dsyev", invalid, fallback), std::runtime_error);
+  }
+  { // The default parameters enable the fallback.
+    Params P;
+    EXPECT_TRUE(DiagParams(P).diag_fallback);
+  }
+}
+
 TEST(Diag, zheev) {
   {
     Matrix_traits<std::complex<double>> m(2,2); // Sigma_Z

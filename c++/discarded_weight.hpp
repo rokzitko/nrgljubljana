@@ -76,10 +76,19 @@ DiscardedWeightShell evaluate_discarded_weight(const DensMatElements<S> &rho, co
     const auto g = size_t(mult(I));
     auto copy = m;
     RawEigen<S> d;
-    if constexpr (is_complex<S>::value)
-      d = diagonalise_zheevd(copy);
-    else
-      d = diagonalise_dsyevd(copy);
+    // m is kept, so a convergence failure of the divide-and-conquer solver costs no extra memory to recover from.
+    try {
+      if constexpr (is_complex<S>::value)
+        d = diagonalise_zheevd(copy);
+      else
+        d = diagonalise_dsyevd(copy);
+    } catch (const lapack_convergence_error &) {
+      copy = m;
+      if constexpr (is_complex<S>::value)
+        d = diagonalise_zheev(copy);
+      else
+        d = diagonalise_dsyev(copy);
+    }
     for (size_t r = 0; r < dim; r++) {
       double Er = 0.0; // Eq. (15): H_n is diagonal in the kept energy eigenbasis
       for (size_t s = 0; s < dim; s++) Er += std::norm(d.vec(r, s)) * double(E[s]);

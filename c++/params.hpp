@@ -237,6 +237,9 @@ class Params {
 
   param<std::string> diag{"diag", "Eigensolver routine (dsyev|dsyevd|dsyevr|zheev|zheevd|zheevr|cuda|cuda_dsyevd|cuda_zheevd|default)", "default", all}; // N
   param<bool> saveram{"saveram", "Use minimal documented LAPACK workspace sizes", "false", all}; // N
+  // If dsyevd or zheevd fail to converge (LAPACK INFO > 0), the block is diagonalised again with dsyev or zheev. This
+  // requires a copy of each block during its diagonalisation; diag_fallback=false avoids the copy.
+  param<bool> diag_fallback{"diag_fallback", "Retry with dsyev/zheev if dsyevd/zheevd fail to converge", "true", all}; // N
   // With diag=cuda, blocks of dimension below cuda_min_dim are diagonalised on the CPU (dsyevd, zheevd).
   param<size_t> cuda_min_dim{"cuda_min_dim", "Smallest block dimension diagonalised on the GPU", "512", all}; // N
   param<std::string> mult{"mult", "Matrix multiply backend (blas|cuda)", "blas", all}; // N
@@ -375,6 +378,9 @@ class Params {
   param<double> tdnrg_tmax{"tdnrg_tmax", "Longest time of the TDNRG output mesh (0: 100 over the last energy scale)", "0", all}; // N
   param<size_t> tdnrg_ppd{"tdnrg_ppd", "TDNRG output times per decade", "20", all}; // N
   param<size_t> tdnrg_bins{"tdnrg_bins", "TDNRG frequency bins per decade", "1000", all}; // N
+  // Anders and Schiller, PRB 74, 245113 (2006), Eq. (42): the oscillating terms of shell m are damped by
+  // exp(-tdnrg_alpha * omega_m * t), with omega_m the energy scale of the shell. 0: no damping.
+  param<double> tdnrg_alpha{"tdnrg_alpha", "TDNRG damping exp(-alpha omega_m t) of the terms of shell m", "0", all}; // N
 
   // Estimate of the truncation error of the shell thermodynamics, written to td_truncation.dat.
   param<bool> td_truncation{"td_truncation", "Estimate the truncation error of the thermodynamics (td)", "false", all}; // N
@@ -863,8 +869,9 @@ class Params {
       if (diag == "dsyevr"s || diag == "zheevr"s)
         throw std::invalid_argument("tdnrg requires complete diagonalization (not dsyevr or zheevr).");
       if (!(std::isfinite(tdnrg_tmin.value()) && tdnrg_tmin > 0.0) || !(std::isfinite(tdnrg_tmax.value()) && tdnrg_tmax >= 0.0) ||
-          tdnrg_ppd < 1 || tdnrg_bins < 10)
-        throw std::invalid_argument("tdnrg_tmin must be positive, tdnrg_tmax non-negative, tdnrg_ppd >= 1, tdnrg_bins >= 10.");
+          tdnrg_ppd < 1 || tdnrg_bins < 10 || !(std::isfinite(tdnrg_alpha.value()) && tdnrg_alpha >= 0.0))
+        throw std::invalid_argument("tdnrg_tmin must be positive, tdnrg_tmax non-negative, tdnrg_ppd >= 1, tdnrg_bins >= 10, "
+                                    "tdnrg_alpha non-negative.");
     }
     if (discarded_weight_sweep() && discarded_weight_n0 < 1)
       throw std::invalid_argument("discarded_weight_n0 must be at least 1.");
@@ -1042,6 +1049,7 @@ class DiagParams {
    std::string diag{};
    double diagratio{};
    bool saveram{};
+   bool diag_fallback{true};
    bool logall{};
    std::string logstr{};
    bool values_only{};
@@ -1051,7 +1059,7 @@ class DiagParams {
    DiagParams() {}
    explicit DiagParams(const Params &P, const double diagratio_ = -1) :
      diag(P.diag), diagratio(diagratio_ > 0 ? diagratio_ : P.diagratio),
-     saveram(P.saveram), logall(P.logall), logstr(P.logstr), cuda_min_dim(P.cuda_min_dim) {}
+     saveram(P.saveram), diag_fallback(P.diag_fallback), logall(P.logall), logstr(P.logstr), cuda_min_dim(P.cuda_min_dim) {}
    bool logletter(char c) const { return logall ? true : logstr.find(c) != std::string::npos; }
    [[nodiscard]] bool partial() const { return (diag == "dsyevr" || diag == "zheevr") && diagratio < 1.0; }
    [[nodiscard]] size_t minimum(const Invar &I) const {
@@ -1065,6 +1073,7 @@ class DiagParams {
       ar &diag;
       ar &diagratio;
       ar &saveram;
+      ar &diag_fallback;
       ar &logall;
       ar &logstr;
       ar &values_only;

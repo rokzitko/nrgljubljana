@@ -96,6 +96,10 @@ add_test(NAME diagnostics_chaincheck COMMAND ${Python3_EXECUTABLE}
   $<TARGET_FILE:adapt> $<TARGET_FILE:nrg> ${CMAKE_CURRENT_BINARY_DIR}/diagnostics_chaincheck)
 set_tests_properties(diagnostics_chaincheck PROPERTIES TIMEOUT 300 LABELS diagnostics SKIP_RETURN_CODE 77
   ENVIRONMENT "${TEST_BUILD_ENV}")
+# Eigensolver fallback (diag_fallback): a block on which Accelerate's dsyevd fails to converge.
+add_test(NAME diag_fallback COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/diag_fallback/check_fallback.py $<TARGET_FILE:nrg> ${CMAKE_CURRENT_BINARY_DIR}/diag_fallback)
+set_tests_properties(diag_fallback PROPERTIES TIMEOUT 300 ENVIRONMENT "${TEST_BUILD_ENV}")
 # Time-dependent NRG (docs/docs/tdnrg.md): seed eigenvectors for the overlap recursion.
 add_test(NAME tdnrg_seed_vectors COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tdnrg/check_seed_vectors.py $<TARGET_FILE:nrginit++>

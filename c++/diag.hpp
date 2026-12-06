@@ -159,6 +159,36 @@ template<typename T, typename I> [[nodiscard]] auto workspace_bytes(const I coun
   return static_cast<size_t>(count) * sizeof(T);
 }
 
+// A LAPACK eigensolver returned INFO > 0, i.e. the algorithm failed to converge (as opposed to INFO < 0, an invalid
+// argument). The divide-and-conquer routines dsyevd and zheevd occasionally do so for matrices with highly degenerate
+// spectra; the input matrix has then been overwritten.
+class lapack_convergence_error : public std::runtime_error {
+ public:
+   using std::runtime_error::runtime_error;
+};
+
+// Calls primary(m); if it fails to converge and enabled is true, repeats the diagonalisation of the original matrix
+// with fallback(m). The copy of the matrix kept for this purpose doubles the memory of the block being diagonalised
+// (diag_fallback=false avoids it).
+template<typename M, typename Primary, typename Fallback>
+auto diagonalise_with_fallback(M &m, const bool enabled, const char *fallback_name, Primary &&primary, Fallback &&fallback) {
+  if (!enabled) {
+    try {
+      return primary(m);
+    } catch (const lapack_convergence_error &e) {
+      throw std::runtime_error(fmt::format("{} (diag_fallback=false: no retry with {})", e.what(), fallback_name));
+    }
+  }
+  M backup = m;
+  try {
+    return primary(m);
+  } catch (const lapack_convergence_error &e) {
+    std::cout << e.what() << " Retrying with " << fallback_name << " (dim=" << size1(backup) << ")." << std::endl;
+    m = std::move(backup);
+    return fallback(m);
+  }
+}
+
 [[nodiscard]] inline auto dsyev_min_lwork(const size_t n) {
   if (n == 0) return size_t(1);
   const auto nn = static_cast<std::uint64_t>(n);
@@ -343,8 +373,10 @@ auto diagonalise_dsyevd(RM &m, const char jobz = 'V', const bool saveram = false
   std::vector<double> WORK(LWORK);
   std::vector<lapack_int> IWORK(LIWORK);
   LAPACK_dsyevd(&jobz, &UPLO, &NN, ham, &LDA, eigenvalues.data(), WORK.data(), &LWORK, IWORK.data(), &LIWORK, &INFO);
-  if (INFO != 0)
-    throw std::runtime_error(fmt::format("dsyevd failed. INFO={}. LAPACK may have overwritten the input matrix; not retrying fallback.", INFO));
+  if (INFO != 0) {
+    if (INFO > 0) throw lapack_convergence_error(fmt::format("dsyevd failed to converge. INFO={}.", INFO));
+    throw std::runtime_error(fmt::format("dsyevd failed. INFO={}", INFO));
+  }
   return move_results<double>(eigenvalues, m, jobz, dim);
 }
 
@@ -473,8 +505,10 @@ auto diagonalise_zheevd(CM &m, const char jobz = 'V', const bool saveram = false
   std::vector<double> RWORK(LRWORK);
   std::vector<lapack_int> IWORK(LIWORK);
   LAPACK_zheevd(&jobz, &UPLO, &NN, ham, &LDA, eigenvalues.data(), WORK.data(), &LWORK, RWORK.data(), &LRWORK, IWORK.data(), &LIWORK, &INFO);
-  if (INFO != 0)
-    throw std::runtime_error(fmt::format("zheevd failed. INFO={}. LAPACK may have overwritten the input matrix; not retrying fallback.", INFO));
+  if (INFO != 0) {
+    if (INFO > 0) throw lapack_convergence_error(fmt::format("zheevd failed to converge. INFO={}.", INFO));
+    throw std::runtime_error(fmt::format("zheevd failed. INFO={}", INFO));
+  }
   return move_results<std::complex<double>>(eigenvalues, m, jobz, dim);
 }
 
@@ -631,6 +665,19 @@ auto diagonalise_cuda_zheevd(CM &m, const char jobz = 'V', const bool log_worksp
 }
 #endif
 
+// dsyevd and zheevd, falling back to dsyev and zheev if they fail to converge (unless DP.diag_fallback is false).
+template<real_matrix RM> auto dsyevd_with_fallback(RM &m, const char jobz, const DiagParams &DP, const bool log_workspace) {
+  return diagonalise_with_fallback(
+     m, DP.diag_fallback, "dsyev", [&](RM &a) { return diagonalise_dsyevd(a, jobz, DP.saveram, log_workspace); },
+     [&](RM &a) { return diagonalise_dsyev(a, jobz, DP.saveram, log_workspace); });
+}
+
+template<complex_matrix CM> auto zheevd_with_fallback(CM &m, const char jobz, const DiagParams &DP, const bool log_workspace) {
+  return diagonalise_with_fallback(
+     m, DP.diag_fallback, "zheev", [&](CM &a) { return diagonalise_zheevd(a, jobz, DP.saveram, log_workspace); },
+     [&](CM &a) { return diagonalise_zheev(a, jobz, DP.saveram, log_workspace); });
+}
+
 // All eigenvalues, without eigenvectors (first pass of a partial diagonalisation, see DiagParams). The result has no
 // eigenvector matrix; it is only used to determine the truncation.
 template<matrix M> auto diagonalise_values_only(M &m, const DiagParams &DP) {
@@ -638,10 +685,10 @@ template<matrix M> auto diagonalise_values_only(M &m, const DiagParams &DP) {
   const auto log_workspace = DP.logletter('#');
   RawEigen<S> d;
   if constexpr (std::is_same_v<S, double>) {
-    auto r = diagonalise_dsyevd(m, 'N', DP.saveram, log_workspace);
+    auto r = dsyevd_with_fallback(m, 'N', DP, log_workspace);
     d.val = std::move(r.val);
   } else {
-    auto r = diagonalise_zheevd(m, 'N', DP.saveram, log_workspace);
+    auto r = zheevd_with_fallback(m, 'N', DP, log_workspace);
     d.val = std::move(r.val);
   }
   return d;
@@ -665,14 +712,14 @@ template<matrix M> auto diagonalise(M &m, const DiagParams &DP, const int myrank
   if constexpr (std::is_same_v<S, double>) {
     if (DP.diag == "dsyev"s) d = diagonalise_dsyev(m, 'V', DP.saveram, log_workspace);
     if (DP.diag == "dsyevd"s  || DP.diag == "default"s) {
-      d = diagonalise_dsyevd(m, 'V', DP.saveram, log_workspace);
+      d = dsyevd_with_fallback(m, 'V', DP, log_workspace);
     }
     if (DP.diag == "dsyevr"s) d = diagonalise_dsyevr(m, DP.diagratio, 'V', DP.saveram, log_workspace, minimum);
     if (DP.diag == "cuda"s || DP.diag == "cuda_dsyevd"s) {
 #if NRG_ENABLE_CUDA
       validate_cuda_diagonalisation_request(DP.diag);
       if (mdim < DP.cuda_min_dim) // small blocks: the transfers and the latency of the GPU solver dominate
-        d = diagonalise_dsyevd(m, 'V', DP.saveram, log_workspace);
+        d = dsyevd_with_fallback(m, 'V', DP, log_workspace);
       else
         d = diagonalise_cuda_dsyevd(m, 'V', log_workspace);
       if (d.getnrcomputed() == 0) {
@@ -687,14 +734,14 @@ template<matrix M> auto diagonalise(M &m, const DiagParams &DP, const int myrank
   if constexpr (std::is_same_v<S, std::complex<double>>) {
     if (DP.diag == "zheev"s) d = diagonalise_zheev(m, 'V', DP.saveram, log_workspace);
     if (DP.diag == "zheevd"s || DP.diag == "default"s) {
-      d = diagonalise_zheevd(m, 'V', DP.saveram, log_workspace);
+      d = zheevd_with_fallback(m, 'V', DP, log_workspace);
     }
     if (DP.diag == "zheevr"s) d = diagonalise_zheevr(m, DP.diagratio, 'V', DP.saveram, log_workspace, minimum);
     if (DP.diag == "cuda"s || DP.diag == "cuda_zheevd"s) {
 #if NRG_ENABLE_CUDA
       validate_cuda_diagonalisation_request(DP.diag);
       if (mdim < DP.cuda_min_dim) // small blocks: the transfers and the latency of the GPU solver dominate
-        d = diagonalise_zheevd(m, 'V', DP.saveram, log_workspace);
+        d = zheevd_with_fallback(m, 'V', DP, log_workspace);
       else
         d = diagonalise_cuda_zheevd(m, 'V', log_workspace);
       if (d.getnrcomputed() == 0) {
