@@ -16,8 +16,8 @@ output files in [output formats](../docs/docs/output-formats.md#tdnrg_opdat).
 
 Scope:
 - two runs prepared by `nrginit++` (any symmetry type, real or complex), or
-  from one `nrginit++` template of the SIAM (real, single-channel symmetry
-  types) instantiated with `--seed-vectors`;
+  from one real `nrginit++` template (single-channel models) instantiated
+  with `--seed-vectors`;
 - quenches of the impurity parameters, of the hybridization $\Gamma$, and of
   the Wilson-chain coefficients, that preserve the symmetry and the chain length;
 - singlet observables (`ops`).

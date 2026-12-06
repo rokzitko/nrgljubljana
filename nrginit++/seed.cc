@@ -17,6 +17,7 @@
 #include <map>
 #include <optional>
 #include <ostream>
+#include <set>
 #include <span>
 #include <sstream>
 #include <stdexcept>
@@ -93,6 +94,7 @@ struct Subspace {
   std::vector<Index> basis_states;
   std::vector<double> energies;
   Matrix_traits<S> eigenvectors;
+  Matrix_traits<S> retained{}; // templates with BASISRULE: rows span the retained states in basis_states (empty: all)
 };
 
 template <scalar S>
@@ -359,6 +361,15 @@ Matrix_traits<S> project(const Matrix_traits<S> &op, const Subspace<S> &bra, con
   for (std::size_t row = 0; row < bra.basis_states.size(); ++row)
     for (std::size_t col = 0; col < ket.basis_states.size(); ++col)
       result(row, col) = op(bra.basis_states[row], ket.basis_states[col]);
+  return result;
+}
+
+// A block in the retained states of a template sector (unchanged without BASISRULE).
+template <scalar S>
+Matrix_traits<S> restrict_to_retained(const Matrix_traits<S> &block, const Subspace<S> &bra, const Subspace<S> &ket) {
+  Matrix_traits<S> result = block;
+  if (bra.retained.size() != 0) result = (bra.retained * result).eval();
+  if (ket.retained.size() != 0) result = (result * ket.retained.adjoint()).eval();
   return result;
 }
 
@@ -840,6 +851,7 @@ void write_tensor(std::ostream &out, const std::string_view header, const Tensor
       }
     }
 
+    if (!diagonalized) projected = restrict_to_retained(projected, bra_space, ket_space);
     out << bra << ' ' << ket << '\n';
     write_matrix(out, diagonalized ? rotate(projected, bra_space, ket_space) : projected);
     if (companion) {
@@ -981,29 +993,54 @@ void collect_factors(const WL::Value &value, const WL::Location &location, const
 
   if (scalar.tellp() != std::streampos(0)) scalar << " * ";
   if (const auto *symbol = std::get_if<WL::Symbol>(&value)) {
-    if (symbol->name != "U" && symbol->name != "delta" && symbol->name != "eps" && symbol->name != Tools::FlatSIAM::hybridization_symbol &&
-        symbol->name != Tools::FlatSIAM::bath_onsite_symbol && symbol->name != Tools::FlatSIAM::bath_pairing_symbol &&
-        symbol->name != "omega" && symbol->name != "g" && symbol->name != "B")
-      symbol->location.fail("Unresolved template symbol " + symbol->name);
+    // A model parameter that instantiate reads from [extra] (or the hybridization, bath onsite energy and pairing
+    // that it computes from the chain).
     scalar << symbol->name;
   } else {
     scalar << WL::real(value, location);
   }
 }
 
-void collect_template_operators(const WL::Value &value, const WL::Location &location, std::map<std::string, WL::TensorOperator> &operators) {
-  if (const auto *call = std::get_if<WL::CallPtr>(&value); call && (*call)->head == "Plus") {
-    for (const auto &arg : (*call)->arguments) collect_template_operators(arg, (*call)->location, operators);
-    return;
+// The expression as a sum of products: each product is a list of factors (with their locations), sums inside products
+// distributed, e.g. J (X + Y) -> J X + J Y.
+using TemplateProduct = std::vector<std::pair<const WL::Value *, WL::Location>>;
+
+std::vector<TemplateProduct> expand_products(const WL::Value &value, const WL::Location &location) {
+  if (const auto *call = std::get_if<WL::CallPtr>(&value)) {
+    if ((*call)->head == "Plus") {
+      std::vector<TemplateProduct> terms;
+      for (const auto &arg : (*call)->arguments) std::ranges::move(expand_products(arg, (*call)->location), std::back_inserter(terms));
+      return terms;
+    }
+    if ((*call)->head == "Times") {
+      std::vector<TemplateProduct> terms{{}};
+      for (const auto &arg : (*call)->arguments) {
+        std::vector<TemplateProduct> next;
+        for (const auto &factor : expand_products(arg, (*call)->location))
+          for (const auto &term : terms) {
+            auto product = term;
+            product.insert(product.end(), factor.begin(), factor.end());
+            next.push_back(std::move(product));
+          }
+        terms = std::move(next);
+      }
+      return terms;
+    }
   }
-  const WL::Value *op = nullptr;
-  std::ostringstream scalar;
-  scalar << std::setprecision(std::numeric_limits<double>::max_digits10);
-  collect_factors(value, location, op, scalar);
-  auto components = WL::as_tensor_operator(op ? *op : WL::Value(WL::Exact(1)), location);
-  // Pair creation and annihilation share a coefficient and are Hermitian together.
-  auto &sum = operators[std::move(scalar).str()];
-  std::ranges::move(components, std::back_inserter(sum));
+  return {{{&value, location}}};
+}
+
+void collect_template_operators(const WL::Value &value, const WL::Location &location, std::map<std::string, WL::TensorOperator> &operators) {
+  for (const auto &product : expand_products(value, location)) {
+    const WL::Value *op = nullptr;
+    std::ostringstream scalar;
+    scalar << std::setprecision(std::numeric_limits<double>::max_digits10);
+    for (const auto &[factor, where] : product) collect_factors(*factor, where, op, scalar);
+    auto components = WL::as_tensor_operator(op ? *op : WL::Value(WL::Exact(1)), location);
+    // Pair creation and annihilation share a coefficient and are Hermitian together.
+    auto &sum = operators[std::move(scalar).str()];
+    std::ranges::move(components, std::back_inserter(sum));
+  }
 }
 
 template <scalar S>
@@ -1063,6 +1100,26 @@ std::optional<Matrix_traits<S>> represent_basis_projection(const Shell &shell, c
   }
 }
 
+// The states that BASISRULE retains in a sector, one per row; nullopt if it retains all of them, an empty matrix if
+// none.
+template <scalar S>
+std::optional<Matrix_traits<S>> retained_states(const Matrix_traits<S> &projector, const Subspace<S> &subspace) {
+  auto restriction = project(projector, subspace, subspace);
+  if (restriction.isIdentity(symmetry_tolerance)) return std::nullopt;
+  const auto selected = [&] {
+    if constexpr (is_complex<S>::value) return diagonalise_zheev(restriction);
+    else return diagonalise_dsyev(restriction);
+  }();
+  Index count = 0;
+  for (const auto eigenvalue : selected.val) {
+    if (!std::isfinite(eigenvalue) || (std::abs(eigenvalue) > symmetry_tolerance && std::abs(eigenvalue - 1.0) > symmetry_tolerance))
+      throw std::invalid_argument("BASISRULE must be a projector within each symmetry sector");
+    if (eigenvalue > 0.5) ++count;
+  }
+  if (count == static_cast<Index>(subspace.basis_states.size())) return std::nullopt;
+  return Matrix_traits<S>(selected.vec.bottomRows(count));
+}
+
 template <scalar S, typename Shell>
 void write_diagonalized_seed(std::ostream &out, const Matrix_traits<S> &represented, const double scale, const std::string_view symtype,
                              const SeedLayout &layout, const SeedChain &chain, const PairingTables &pairing,
@@ -1080,20 +1137,10 @@ void write_diagonalized_seed(std::ostream &out, const Matrix_traits<S> &represen
     auto block = project(represented, subspace, subspace);
     Matrix_traits<S> retained;
     if (projector) {
-      auto restriction = project(*projector, subspace, subspace);
-      if (!restriction.isIdentity(symmetry_tolerance)) {
-        const auto selected = diagonalise(restriction);
-        Index count = 0;
-        for (const auto eigenvalue : selected.val) {
-          if (!std::isfinite(eigenvalue) || (std::abs(eigenvalue) > symmetry_tolerance && std::abs(eigenvalue - 1.0) > symmetry_tolerance))
-            throw std::invalid_argument("BASISRULE must be a projector within each symmetry sector");
-          if (eigenvalue > 0.5) ++count;
-        }
-        if (count == 0) continue;
-        if (count < block.rows()) {
-          retained = selected.vec.bottomRows(count);
-          block = (retained * block * retained.adjoint()).eval();
-        }
+      if (auto states = retained_states(*projector, subspace)) {
+        if (states->rows() == 0) continue;
+        retained = std::move(*states);
+        block = (retained * block * retained.adjoint()).eval();
       }
     }
     auto diagonalized = diagonalise(block);
@@ -1267,22 +1314,81 @@ void write_derivative_stars(std::ostream &out, const ZStencil &stencil,
 
 namespace {
 
+// The parameters of a coefficient "0.5 * U * delta" that vanish for the given values; empty if the coefficient does not
+// vanish or a parameter has no value.
+std::vector<std::string> vanishing_parameters(const std::string &factor, const std::map<std::string, double> &parameters) {
+  std::vector<std::string> zero;
+  bool vanishes = false;
+  std::istringstream words(factor);
+  for (std::string word; words >> word;) {
+    if (word == "*") continue;
+    char *end = nullptr;
+    const auto number = std::strtod(word.c_str(), &end);
+    if (end != word.c_str() && *end == '\0') {
+      vanishes = vanishes || number == 0.0;
+      continue;
+    }
+    const auto value = parameters.find(word);
+    if (value == parameters.end()) return {};
+    if (value->second == 0.0) {
+      vanishes = true;
+      zero.push_back(word);
+    }
+  }
+  return vanishes ? zero : std::vector<std::string>{};
+}
+
 template <typename Seed>
 std::vector<std::string> write_template_seed(const fs::path &directory, const WL::Value &hamiltonian, const double scale, const unsigned nmax,
                                              const std::string_view symtype, const SeedLayout &layout,
-                                             const std::vector<Observable> &observables, const Seed &seed, const SU2Shell::Spec &spec) {
-  const auto subspaces = make_subspaces<double>(seed, symtype, layout);
+                                             const std::vector<Observable> &observables, const Seed &seed, const SU2Shell::Spec &spec,
+                                             const std::map<std::string, double> &parameters) {
+  auto subspaces = make_subspaces<double>(seed, symtype, layout);
+  // BASISRULE: the recipes and operators are written in the retained states. A singly occupied orbital (projector1)
+  // is the odd occupation parity n - 2 n_up n_down of that orbital, as in make_subspaces of the shells.
+  auto projector = represent_basis_projection<double>(seed, symtype, layout, spec);
+  if (const auto single = layout.singly_occupied_orbital) {
+    using namespace AbelianShell;
+    const auto odd = number(*single) + (-2.0) * product(number(*single, Spin::up), number(*single, Spin::down));
+    projector = represent_tensor_hamiltonian<double>(WL::TensorOperator{{odd, {}}}, seed, spec, symtype, layout, "BASISRULE");
+  }
+  if (projector) {
+    for (auto &subspace : subspaces | ranges::views::values)
+      if (auto states = retained_states(*projector, subspace)) subspace.retained = std::move(*states);
+    // A sector without retained states has a retained matrix with zero rows (and as many columns as states).
+    std::erase_if(subspaces, [](const auto &entry) { return entry.second.retained.rows() == 0 && entry.second.retained.cols() != 0; });
+    if (subspaces.empty()) throw std::invalid_argument("BASISRULE removes every seed state");
+  }
   std::map<std::string, WL::TensorOperator> operators;
   collect_template_operators(hamiltonian, {}, operators);
   std::vector<TemplateTerm> terms;
-  for (auto &[factor, op] : operators)
-    terms.push_back({factor, represent_tensor_hamiltonian<double>(std::move(op), seed, spec, symtype, layout)});
+  std::set<std::string> fixed;
+  for (auto &[factor, op] : operators) {
+    try {
+      terms.push_back({factor, represent_tensor_hamiltonian<double>(std::move(op), seed, spec, symtype, layout)});
+    } catch (const std::invalid_argument &error) {
+      // A term that breaks the symmetry: allowed only if its coefficient vanishes (e.g. a field B=0 with spin SU(2), or
+      // the level delta=0 with isospin symmetry), as in direct generation. The template then fixes it at zero.
+      const auto zero = vanishing_parameters(factor, parameters);
+      if (std::string_view(error.what()).find("does not conserve") == std::string_view::npos) throw;
+      if (zero.empty())
+        throw std::invalid_argument(std::string(error.what()) + " (the term with coefficient " + factor
+                                    + "; a template can omit it only if the coefficient is zero in [extra])");
+      fixed.insert(zero.begin(), zero.end());
+    }
+  }
 
   const std::string main_file = "data.in";
   auto out = open_template_output(directory / main_file);
   const auto marker = symtype == "SPSU2" ? Tools::FlatSIAM::pairing_template_marker
       : layout.has_spin_kets() ? Tools::FlatSIAM::spin_template_marker : Tools::FlatSIAM::template_marker;
-  out << marker << '\n' << Tools::FlatSIAM::template_onsite_marker << "\n# Input file for NRG Ljubljana\n# symtype " << symtype << "\n#!9\n"
+  out << marker << '\n' << Tools::FlatSIAM::template_onsite_marker << "\n# Input file for NRG Ljubljana\n# symtype " << symtype << '\n';
+  if (!fixed.empty()) {
+    out << Tools::FlatSIAM::template_fixed_marker;
+    for (const auto &name : fixed) out << ' ' << name;
+    out << '\n';
+  }
+  out << "#!9\n"
       << "1 " << nmax << ' ' << subspaces.size() << "\n# SCALE " << scale << '\n';
   std::vector<std::string> files;
   for (const auto &[sector, subspace] : subspaces) {
@@ -1290,14 +1396,17 @@ std::vector<std::string> write_template_seed(const fs::path &directory, const WL
     filename << "ham_";
     sector.insertor(filename, ".");
     const auto name = std::move(filename).str();
-    const auto size = subspace.basis_states.size();
+    std::vector<Matrix_traits<double>> blocks;
+    for (const auto &term : terms) blocks.push_back(restrict_to_retained(project(term.matrix, subspace, subspace), subspace, subspace));
+    const auto size = subspace.retained.size() != 0 ? static_cast<std::size_t>(subspace.retained.rows()) : subspace.basis_states.size();
     out << sector << '\n' << size << "\nDIAG " << name << '\n';
 
     auto recipe = open_template_output(directory / name);
-    write_recipe(recipe, size, size, [&, &space = subspace](const Index row, const Index col) {
+    write_recipe(recipe, size, size, [&](const Index row, const Index col) {
       bool first = true;
-      for (const auto &term : terms) {
-        const auto value = term.matrix(space.basis_states[row], space.basis_states[col]);
+      for (const auto k : range0(terms.size())) {
+        const auto &term = terms[k];
+        const auto value = blocks[k](row, col);
         if (value == 0.0) continue;
         if (!first) recipe << " + ";
         first = false;
@@ -1331,22 +1440,25 @@ std::vector<std::string> write_template_seed(const fs::path &directory, const WL
 } // namespace
 
 std::vector<std::string> write_template(const fs::path &directory, const WL::Value &hamiltonian, const double scale, const unsigned nmax,
-                                        const std::string_view symtype, const SeedLayout &layout, const std::vector<Observable> &observables) {
-  if (layout.channels != 1 || layout.impurities != 1 || layout.ninit != 0)
-    throw std::invalid_argument("Templates require a single channel and impurity with a site-zero fermionic cluster");
+                                        const std::string_view symtype, const SeedLayout &layout, const std::vector<Observable> &observables,
+                                        const std::map<std::string, double> &parameters) {
+  if (layout.channels != 1 || layout.ninit != 0)
+    throw std::invalid_argument("Templates require a single channel and Ninit=0");
   // The same seed basis as in direct generation (write_seed_impl): SU(2)-coupled shells for the symmetries with a
   // non-Abelian factor, Abelian shells otherwise.
   if (uses_su2_shell(symtype)) {
     const auto spec = seed_spec(layout, symtype);
     const SU2Shell::Shell shell(layout.orbital_count(), spec);
-    const auto seed = layout.has_spin_kets() && spin_ket_total_spin(symtype) && !layout.spectator_spin
+    auto seed = layout.has_spin_kets() && spin_ket_total_spin(symtype) && !layout.spectator_spin
         ? couple_spin_kets(shell, layout, symtype) : product_tensor_kets(shell, layout, symtype);
-    return write_template_seed(directory, hamiltonian, scale, nmax, symtype, layout, observables, seed, spec);
+    if (layout.parity_matched_orbital) select_matching_parity(seed, symtype, layout);
+    return write_template_seed(directory, hamiltonian, scale, nmax, symtype, layout, observables, seed, spec, parameters);
   }
   const auto kind = AbelianShell::kind_from_name(symtype == "SL3" ? "SL" : std::string(symtype));
   const AbelianShell::Shell shell(kind, layout.orbital_count());
-  return write_template_seed(directory, hamiltonian, scale, nmax, symtype, layout, observables, product_tensor_kets(shell, layout, symtype),
-                             SU2Shell::Spec{});
+  auto seed = product_tensor_kets(shell, layout, symtype);
+  if (layout.parity_matched_orbital) select_matching_parity(seed, symtype, layout);
+  return write_template_seed(directory, hamiltonian, scale, nmax, symtype, layout, observables, seed, SU2Shell::Spec{}, parameters);
 }
 
 

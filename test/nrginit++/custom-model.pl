@@ -105,7 +105,7 @@ is(read_text('data'), $edited, 'seed validation failure preserves existing data'
 
 write_text('param', "$params\noptions=GENERATE_TEMPLATE\n");
 isnt(run_init(), 0, 'template mode fails clearly');
-like(read_text('init.log'), qr/param: options/, 'reports unsupported setting');
+like(read_text('init.log'), qr/H is not Hermitian/, 'template mode validates the local model');
 is(read_text('data'), $edited, 'parameter failure preserves existing data');
 ok(!-e 'data.in', 'no incomplete template is published');
 
@@ -166,9 +166,9 @@ unlink 'data.in', glob('ham_*'), glob('op.*');
 
 my $qs_kondo_params = $params =~ s/^model=custom\.m$/model=SIAM\nvariant=KONDO/mr;
 write_text('param', "$qs_kondo_params\noptions=GENERATE_TEMPLATE\n\n[extra]\nJkondo=0.2\n");
-isnt(run_init(), 0, 'projected Kondo uses the direct seed workflow');
-like(read_text('init.log'), qr/options=GENERATE_TEMPLATE requires an omitted variant/, 'reports the supported template variant');
-ok(!-e 'data.in', 'projected Kondo leaves no partial Anderson template');
+is(run_init(), 0, 'projected Kondo template generation is supported') or diag read_text('init.log');
+ok(-e 'data.in', 'projected Kondo template generation writes a bundle');
+unlink 'data.in', glob('ham_*'), glob('op.*');
 
 my $bath_params = $params =~ s/^ops=n_d$/ops=n_f/mr;
 my $clean_params = $bath_params =~ s/^model=custom\.m$/model=CLEAN/mr;

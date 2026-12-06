@@ -1187,6 +1187,28 @@ void write_x_coefficients(std::ostream &out, const NRG::Workflow::detail::QSMixi
   write_coefficient_table(out, std::vector<double>(nmax + 1, 0.0), nmax);
 }
 
+// Parameters that an nrginit++ template fixes at zero (terms that break the symmetry): refuse other values.
+void check_fixed_parameters(const std::filesystem::path &template_file, const ParamSections &sections) {
+  std::ifstream input(template_file);
+  std::string line;
+  for (int i = 0; i < 8 && std::getline(input, line); i++) {
+    if (!line.starts_with(SIAM::template_fixed_marker)) continue;
+    const NRG::ParameterSection empty;
+    const auto extra = sections.values.find("extra");
+    const auto &extra_values = extra == sections.values.end() ? empty : extra->second;
+    auto values = numeric_variables(extra_values);
+    const auto model = SIAM::model_parameters(sections.values.at("param"), extra_values, NRG::Tools::parse_parameter_double);
+    values.try_emplace("U", model.U);
+    values.try_emplace("delta", model.delta);
+    values.try_emplace("Gamma", model.Gamma);
+    std::istringstream names(line.substr(SIAM::template_fixed_marker.size()));
+    for (std::string name; names >> name;)
+      if (const auto value = values.find(name); value != values.end() && value->second != 0.0)
+        throw std::invalid_argument(fmt::format("This template fixes {}=0: its term breaks the symmetry. Generate data directly "
+                                                "with nrginit++ for {}={}.", name, name, value->second));
+  }
+}
+
 NRG::Spawn::MatrixEvaluator make_matrix_evaluator(const ParamSections &sections, const NRG::Tools::NrgChain::WilsonData &wilson,
                                                  const NRG::Workflow::detail::QSMixing *mixing = nullptr,
                                                  const NRG::Params *flat_siam_params = nullptr,
@@ -1200,8 +1222,6 @@ NRG::Spawn::MatrixEvaluator make_matrix_evaluator(const ParamSections &sections,
                                               NRG::Tools::parse_parameter_double);
     context.variables["U"] = model.U;
     context.variables["delta"] = model.delta;
-    if (SIAM::has_isospin(SIAM::setting(sections.values.at("param"), "symtype")) && model.delta != 0.0)
-      throw std::invalid_argument("Templates with isospin symmetry require delta=0.");
     const auto correction = SIAM::hybridization_correction(*flat_siam_params);
     const auto &channel = wilson.channels.front();
     const bool asymode = SIAM::setting(sections.values.at("param"), "band") == "asymode";
@@ -1344,15 +1364,20 @@ void register_full_legacy_artifacts(ArtifactManifest &artifacts, const std::file
   }
 }
 
-bool is_flat_pairing_template(const NRG::ParameterSection &settings) {
-  return SIAM::setting(settings, "symtype") == "SPSU2" && SIAM::setting(settings, "band") == "flat" && settings.contains("bcsgap");
+// Symmetries that admit pairing (SPSU2, SPU1, NONE, P, SPZ4, ...) with a flat band: the constant gap bcsgap enters
+// the bath pairing (zero if omitted in an nrginit++ template). Archived templates: SPSU2 with bcsgap.
+bool is_flat_pairing_template(const NRG::ParameterSection &settings, const bool native) {
+  const auto symtype = SIAM::setting(settings, "symtype");
+  const auto *traits = NRG::find_symmetry_traits(symtype);
+  if (SIAM::setting(settings, "band", "flat") != "flat") return false;
+  return native ? traits && traits->pairing : symtype == "SPSU2" && settings.contains("bcsgap");
 }
 
 double flat_pairing_gap(const NRG::ParameterSection &settings, const NRG::Params &params) {
   SIAM::validate_scope(settings, params);
-  SIAM::require_setting(params.Ninit.value() == 0 && !params.substeps, "SPSU2 pairing template", "Ninit=0 and substeps=false");
-  SIAM::require_setting(params.tri == "old" || params.tri == "rkpw", "SPSU2 pairing template", "tri=old or tri=rkpw");
-  const auto gap = NRG::Tools::parse_parameter_double(SIAM::setting(settings, "bcsgap"), "bcsgap");
+  SIAM::require_setting(params.Ninit.value() == 0 && !params.substeps, "pairing template", "Ninit=0 and substeps=false");
+  SIAM::require_setting(params.tri == "old" || params.tri == "rkpw", "pairing template", "tri=old or tri=rkpw");
+  const auto gap = NRG::Tools::parse_parameter_double(SIAM::setting(settings, "bcsgap", "0"), "bcsgap");
   const auto scaled = gap * params.bandrescale.value();
   if (!std::isfinite(scaled) || (gap != 0.0 && scaled == 0.0)) throw std::invalid_argument("Scaled bcsgap is out of machine range");
   return scaled;
@@ -1365,7 +1390,7 @@ void run_diag_seed_only(const Options &options) {
   const auto template_kind = native_siam_template(template_file);
   const bool flat_siam = template_kind != NativeSiamTemplate::none;
   const auto &settings = sections.values.at("param");
-  const bool flat_pairing = is_flat_pairing_template(settings);
+  const bool flat_pairing = is_flat_pairing_template(settings, flat_siam);
   const bool flat_template = flat_siam || flat_pairing;
   auto params = flat_template ? make_instantiate_params(options.param_filename) : nullptr;
   std::optional<double> scale_override;
@@ -1391,6 +1416,7 @@ void run_diag_seed_only(const Options &options) {
 
   auto evaluator = make_matrix_evaluator(sections, wilson, nullptr, flat_template ? params.get() : nullptr, pairing_gap);
 
+  if (flat_siam) check_fixed_parameters(template_file, sections);
   DataTemplateReader data_in(template_file, nullptr, scale_override);
   const auto header = read_template_header(data_in);
   if (header.channels != 1) throw std::runtime_error("Only single-channel data.in templates are supported in this slice.");
@@ -1442,7 +1468,7 @@ double run_full_instantiation(const Options &options, const std::optional<unsign
   const auto template_kind = native_siam_template(template_file);
   const bool flat_siam = template_kind != NativeSiamTemplate::none;
   const auto &settings = sections.values.at("param");
-  const bool flat_pairing = is_flat_pairing_template(settings);
+  const bool flat_pairing = is_flat_pairing_template(settings, flat_siam);
   const bool flat_template = flat_siam || flat_pairing;
   std::optional<NrgChainInvocation> nrgchain;
   if (supplied) {
@@ -1537,6 +1563,7 @@ double run_full_instantiation(const Options &options, const std::optional<unsign
 
   std::ostringstream data_buffer;
 
+  if (flat_siam) check_fixed_parameters(template_file, sections);
   DataTemplateReader data_in(template_file, &data_buffer, scale_override);
   const auto header = read_template_header(data_in);
   if (header.channels != coefficient_channels)
@@ -1554,10 +1581,6 @@ double run_full_instantiation(const Options &options, const std::optional<unsign
     data_buffer << "Z\n";
     write_coefficient_table(data_buffer, std::vector<double>(nmax + 1, *pairing_gap), nmax);
     write_coefficient_table(data_buffer, std::vector<double>(nmax + 1, 0.0), nmax);
-  } else if (const auto *traits = NRG::find_symmetry_traits(params->symtype.value()); traits && traits->pairing) {
-    // Symmetries that admit pairing (SPU1, NONE, P, SPZ4, ...) read the onsite and intersite pairing tables, here zero.
-    data_buffer << "Z\n";
-    for (size_t k = 0; k < 2 * params->coefchannels; k++) write_coefficient_table(data_buffer, std::vector<double>(nmax + 1, 0.0), nmax);
   }
   if (mixing && params->rungs) write_x_coefficients(data_buffer, *mixing, nmax);
 

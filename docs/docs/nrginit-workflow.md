@@ -263,10 +263,11 @@ To instantiate an archived real, single-channel SPSU2 template, specify
 `band=flat` with a real `bcsgap` and run `instantiate --template-dir DIR`
 with the saved `data.in` and recipes in `DIR`.
 
-For a local one-mode SPSU2 Anderson–Holstein model, use
-`options=GENERATE_TEMPLATE Nph=value` to write a new symbolic bundle.
-Set `band=flat` and `bcsgap` and keep the phonon cutoff fixed when changing
-`omega`, `g`, the pairing gap, or the impurity parameters with `instantiate`.
+A local SPSU2 model, such as the Anderson–Holstein model with
+`options=GENERATE_TEMPLATE Nph=value`, writes a new symbolic bundle like any
+other [reusable template](#reusable-templates). Keep the phonon cutoff fixed
+when changing `omega`, `g`, the pairing gap, or the impurity parameters
+with `instantiate`.
 
 Local SPU1 models can append a finite Floquet mode coordinate with
 `floquet=true` and an `Ncut` option. The model declares `MAKEFLOQUET=1`
@@ -962,24 +963,34 @@ U1, NONE, P, SU2, and DBLSU2 and `t` blocks for QSZ4 and SPZ4.
 `SZtot` starts with the spin projection summed over the retained
 Wilson and impurity orbitals. The solver adds each new Wilson site.
 
-### Reusable Anderson templates
+### Reusable templates
 
-For the built-in `model=SIAM`, set `Ninit=0` and `options=GENERATE_TEMPLATE`
-in `[param]`, with one of the single-channel symmetry types QS, QSZ, U1,
-NONE, P, QSZ4, SPZ4, SPU1, SL, ISO, ISOSZ, ISO2, or SU2. Leave
-`substeps=false`. Use an omitted `variant` for `delta` or `variant=EPS` for
-`eps`. `variant=MAGFIELD` or `MAGFIELDEPS` adds the local field `[extra] B`,
-which then becomes a template parameter like `U`; this needs a symmetry
-without spin SU(2) (not QS, ISO, ISO2, SU2 or SL). With isospin symmetry
-(ISO, ISOSZ, ISO2, SU2) the level term \(\delta(n_d-1)\) breaks the symmetry,
-so the template has no level parameter: omit the variant (or use `MAGFIELD`
-with ISOSZ) and set `delta=0`; `instantiate` refuses `delta` other than 0.
-For SPU1, NONE, P and SPZ4 the bath has no pairing. Templates and direct
-generation give the same solver results; the `data` files can differ by
-rotations within degenerate levels. For other symmetry types, generate `data`
-directly with `nrginit++`.
-Set `band=flat` with `tri=old` or `tri=rkpw` for a flat band, or `band=manual` and
-`tri=manual` for [imported scalar tables](#manual-scalar-chains).
+A template keeps the model parameters symbolic, so one bundle serves many
+parameter sets. Set `Ninit=0` and `options=GENERATE_TEMPLATE` in `[param]`,
+with one of the symmetry types QS, QSZ, U1, NONE, P, QSZ4, SPZ4, SPU1, SPSU2,
+SL, ISO, ISOSZ, ISO2, or SU2, and any single-channel model: the built-in
+SIAM (with its variants, including the projected `variant=KONDO`), KONDO,
+TWOKONDO, SIDE, CLEAN, or a local model file, with any number of impurity
+orbitals, spin kets, a phonon mode, or a basis projector `BASISRULE` (which
+must not depend on the model parameters).
+Model options such as `Nph=3` follow `GENERATE_TEMPLATE` in `options`.
+Leave `substeps=false`. `instantiate` reads the values of the model parameters
+(`U`, `delta`, `eps`, `B`, `t`, `Jkondo`, `omega`, `g`, ...) from `[extra]`;
+a parameter of the template missing there is an error.
+The symmetries that admit pairing (SPSU2, SPU1, NONE, P, SPZ4) take the
+constant bath gap `bcsgap` (zero if omitted), also resolved by `instantiate`.
+
+A term that breaks the symmetry, such as a field \(B S_z\) with spin SU(2)
+(QS, SPSU2, ISO, ISO2, SL) or the level \(\delta(n_d-1)\) with isospin
+symmetry (ISO, ISOSZ, ISO2, SU2), is allowed, as in direct generation, only
+if its coefficient vanishes. The template then fixes these parameters at
+zero (a `# fixed` line in `data.in`), and `instantiate` refuses other values.
+Templates and direct generation give the same solver results; the `data`
+files can differ by rotations within degenerate levels. For other symmetry
+types and for several channels, generate `data` directly with `nrginit++`.
+Set `band=flat` with `tri=old` or `tri=rkpw` for a flat band, or (QS and QSZ
+without pairing) `band=manual` and `tri=manual` for
+[imported scalar tables](#manual-scalar-chains).
 
 ```sh
 nrginit++
@@ -996,10 +1007,10 @@ The bundle binds the scaled site-zero onsite energy and uses the table's
 weight for the hybridization. Use a freshly generated bundle for a chain
 with nonzero site-zero onsite energy.
 
-Update `U`, the level parameter, `Gamma`, `B`, or the Wilson-chain settings in `param`
+Update the model parameters, `Gamma`, `bcsgap`, or the Wilson-chain settings in `param`
 and rerun `instantiate` to reuse the bundle. This also applies when
 changing `discretization`, `z`, `Lambda`, `bandrescale`, or the chain
-length. Generate a new bundle when changing the variant or observable list.
+length. Generate a new bundle when changing the model, variant, model options or observable list.
 
 ## Prepare adaptive spectra
 
@@ -1019,7 +1030,7 @@ With `tri=cpp`, it writes the two neighboring star snapshots for
 runtime reconstruction.
 
 For native template preparation, run `nrginit++` with
-`options=GENERATE_TEMPLATE` for a flat QS SIAM. The template can use
+`options=GENERATE_TEMPLATE` for a flat band without pairing. The template can use
 `variant=EPS` to take the impurity level from `[extra] eps`. Enable
 `adaptive_broadening=true` when running `instantiate` with that template.
 

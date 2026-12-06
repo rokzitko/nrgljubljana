@@ -846,7 +846,9 @@ void resolve_basis_rule(WL::Evaluator &evaluator, ModelOrbitals &orbitals, const
       projector = evaluator.evaluate_call("projector1", rule_location, {std::move(target)});
     } else projector = evaluator.evaluate(rule);
   }
-  projector = evaluator.evaluate_call("ReplaceAll", rule_location, {std::move(projector), *evaluator.lookup("params")});
+  // Templates bind no parameters: their basis rule must not depend on them.
+  if (const auto values = evaluator.lookup("params"))
+    projector = evaluator.evaluate_call("ReplaceAll", rule_location, {std::move(projector), *values});
   if (std::holds_alternative<WL::TensorOperator>(projector)) rule_location.fail("BASISRULE expects a fermion projector");
   layout.basis_projection = BasisProjection{orbitals.to_seed_operator(projector, rule_location)};
 }
@@ -1369,7 +1371,7 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
     return evaluate_parameter_expression("ToExpression", "!" + std::get<std::string>(args[0]));
   });
   double gamma = 0.0;
-  const bool local_qs_template = !chain_for && symtype == "QS" && model.ends_with(".m");
+  const bool local_qs_template = !chain_for && symtype == "QS" && model.ends_with(".m") && SIAM::setting(settings, "options").find("GENERATE_TEMPLATE_ALL") != std::string::npos;
   if (local_qs_template || chain_for) {
     const auto numbers = SIAM::model_parameters(settings, extra, real_model_parameter);
     gamma = numbers.Gamma;
@@ -1397,13 +1399,6 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
     if (model == "SL3")
       SIAM::require_setting(Tools::parse_parameter_double(SIAM::setting(extra, "tpp", "0"), "tpp") == 0.0, "model=SL3", "tpp=0");
     bind_extra(evaluator, extra);
-  } else if (SIAM::has_isospin(symtype) && !model.ends_with(".m")) {
-    // The level term delta (n_d - 1) is the z component of the isospin: with isospin symmetry it vanishes, so a
-    // template has no level parameter.
-    const auto numbers = SIAM::model_parameters(settings, extra, real_model_parameter);
-    SIAM::require_setting(numbers.delta == 0.0 && (variant.empty() || variant == "MAGFIELD"),
-                          "options=GENERATE_TEMPLATE with symtype=" + symtype, "an omitted variant or MAGFIELD, and delta=0");
-    evaluator.bind("delta", 0.0);
   }
   if (chain_for) {
     if (band == "flat") {
@@ -1512,19 +1507,10 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
     auto symbolic = local_qs_template ? evaluator.evaluate(WL::parse("<model parameters>", "H /. params")) : *evaluator.lookup("H");
     if (local_qs_template && (!layout.local_spin[0] || layout.local_spin[1] || layout.has_phonons()))
       script.location.fail("A local QS template requires one localized spin");
-    if (local_qs_template) {
-      resolve_basis_rule(evaluator, orbitals, symtype, script.location);
-      if (layout.singly_occupied_orbital || layout.basis_projection || layout.charge_cutoff)
-        script.location.fail("A local QS template requires an unprojected spin and fermion basis");
-    }
-    if (symtype == "SPSU2") {
-      resolve_basis_rule(evaluator, orbitals, symtype, script.location);
-      if (layout.singly_occupied_orbital || layout.basis_projection) script.location.fail("SPSU2 templates require an unprojected fermion basis");
-      const auto modes = evaluator.lookup("MAKEPHONON");
-      if (!modes || !layout.phonon_cutoffs[0] || layout.phonon_cutoffs[1])
-        script.location.fail("SPSU2 templates require a local phonon basis with one mode");
-      static_cast<void>(checked_integer(*modes, 1, 1, script.location, "SPSU2 templates require MAKEPHONON=1"));
-    }
+    // BASISRULE (e.g. the singly occupied orbital of a projected Kondo model) restricts the template's seed basis.
+    resolve_basis_rule(evaluator, orbitals, symtype, script.location);
+    if (local_qs_template && (layout.singly_occupied_orbital || layout.basis_projection || layout.charge_cutoff))
+      script.location.fail("A local QS template requires an unprojected spin and fermion basis");
     // The isospin signs of the orbitals do not depend on the parameters; templates need them for the seed basis.
     if (SIAM::has_isospin(symtype)) resolve_isospin_signs(evaluator, orbitals.layout, symtype, script.location);
     return {layout, std::move(symbolic), {}, prepare_observables(params.ops, orbitals, symtype, evaluator)};

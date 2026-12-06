@@ -17,6 +17,7 @@
 #include <iostream>
 #include <iterator>
 #include <limits>
+#include <map>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -264,8 +265,21 @@ void initialize() {
   const auto directory = fs::path(staging.get());
   if (template_mode) {
     const auto model = evaluate_model(settings, extra, params);
+    // Numerical [extra] values (with the defaults of U, delta and Gamma that instantiate uses).
+    std::map<std::string, double> parameters;
+    for (const auto &[name, value] : extra) {
+      char *end = nullptr;
+      const auto number = std::strtod(value.c_str(), &end);
+      if (end != value.c_str() && *end == '\0') parameters[name] = number;
+    }
+    const auto defaults = SIAM::model_parameters(settings, extra, [](const std::string &value, const std::string &name) {
+      return Tools::parse_parameter_double(value, name);
+    });
+    parameters.try_emplace("U", defaults.U);
+    parameters.try_emplace("delta", defaults.delta);
+    parameters.try_emplace("Gamma", defaults.Gamma);
     publish_outputs(directory, write_template(directory, model.hamiltonian, SIAM::seed_scale(params), nmax,
-                                              symtype, model.layout, model.observables));
+                                              symtype, model.layout, model.observables, parameters));
     return;
   }
   if (params.adaptive_broadening) {

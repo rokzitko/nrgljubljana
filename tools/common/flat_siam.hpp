@@ -24,6 +24,8 @@ namespace NRG::Tools::FlatSIAM {
 inline constexpr std::string_view template_marker = "# nrginit++ QS SIAM";
 inline constexpr std::string_view spin_template_marker = "# nrginit++ QS local spin model";
 inline constexpr std::string_view pairing_template_marker = "# nrginit++ SPSU2 phonon model";
+// Followed by the model parameters that a template fixes at zero (their terms break the symmetry).
+inline constexpr std::string_view template_fixed_marker = "# fixed";
 inline constexpr std::string_view template_onsite_marker = "# nrginit++ symbolic bath onsite";
 inline constexpr std::string_view hybridization_symbol = "hybridization";
 inline constexpr std::string_view bath_onsite_symbol = "zeta0";
@@ -183,53 +185,33 @@ inline void validate_scope(const ParameterSection &settings, const Params &param
 
 inline void validate_template_scope(const ParameterSection &settings, const Params &params) {
   require_setting(setting(settings, "hook_basis").empty(), "hook_basis", "direct seed generation");
-  const auto options = setting(settings, "options");
-  const bool paired = params.symtype.value() == "SPSU2";
-  const auto model = setting(settings, "model", "SIAM");
-  const bool local_qs = !paired && model.ends_with(".m");
-  if (paired) {
-    std::istringstream tokens(options);
-    bool generate = false;
-    bool cutoff = false;
-    for (std::string token; tokens >> token;) {
-      if (token == "GENERATE_TEMPLATE" && !generate) generate = true;
-      else if (token.starts_with("Nph=") && !cutoff) {
-        require_setting(parse_parameter_int(token.substr(4), "Nph") >= 0, "Nph", "a nonnegative cutoff");
-        cutoff = true;
-      } else {
-        throw std::invalid_argument("param: SPSU2 templates require GENERATE_TEMPLATE and one Nph option");
-      }
-    }
-    require_setting(options.empty() || (generate && cutoff), "SPSU2 templates", "GENERATE_TEMPLATE and one Nph option");
-    require_setting(setting(settings, "model").ends_with(".m") && settings.contains("bcsgap"), "SPSU2 templates", "a local model and bcsgap");
-  } else if (local_qs) {
-    std::istringstream input(options);
-    std::vector<std::string> tokens(std::istream_iterator<std::string>{input}, {});
-    std::ranges::sort(tokens);
-    require_setting(tokens.empty() || tokens == std::vector<std::string>{"GENERATE_TEMPLATE", "GENERATE_TEMPLATE_ALL"},
-                    "options", "GENERATE_TEMPLATE GENERATE_TEMPLATE_ALL for a local QS model");
-    require_setting(params.symtype.value() == "QS", "local templates", "symtype=QS or SPSU2");
-  } else {
-    require_setting(options.empty() || options == "GENERATE_TEMPLATE", "options", "GENERATE_TEMPLATE alone");
-    require_setting(setting(settings, "model", "SIAM") == "SIAM", "options=GENERATE_TEMPLATE", "model=SIAM");
-    // Single-channel symmetry types whose templates of the built-in SIAM agree with direct generation
-    // (test/templates/check_templates.py).
-    const auto &symtype = params.symtype.value();
-    constexpr std::array<std::string_view, 13> supported{"QS", "QSZ", "U1", "NONE", "P", "QSZ4", "SPZ4", "SPU1", "SL", "ISO", "ISOSZ", "ISO2", "SU2"};
-    require_setting(std::ranges::find(supported, std::string_view(symtype)) != supported.end(),
-                    "options=GENERATE_TEMPLATE", "symtype=QS, QSZ, U1, NONE, P, QSZ4, SPZ4, SPU1, SL, ISO, ISOSZ, ISO2, SU2, or SPSU2");
-  }
-  const auto variant = setting(settings, "variant");
   const auto &symtype = params.symtype.value();
-  // The local field B (variant=MAGFIELD or MAGFIELDEPS) needs a symmetry without spin SU(2). With isospin symmetry,
-  // the level term delta (n_d - 1) must vanish, so the variant is omitted (or MAGFIELD with ISOSZ).
-  const bool isospin = has_isospin(symtype);
-  const bool spin_su2 = symtype == "QS" || symtype == "ISO" || symtype == "ISO2" || symtype == "SU2" || symtype == "SL";
-  const bool field_template = !paired && !local_qs && !spin_su2 && (variant == "MAGFIELD" || (variant == "MAGFIELDEPS" && !isospin));
-  require_setting(variant.empty() || (!paired && !isospin && variant == "EPS") || field_template, "options=GENERATE_TEMPLATE",
-                  paired ? "an omitted variant"
-                         : "an omitted variant, variant=EPS (not with isospin symmetry), or variant=MAGFIELD or MAGFIELDEPS with a "
-                           "symmetry without spin SU(2) (MAGFIELD only with isospin symmetry)");
+  const auto model = setting(settings, "model", "SIAM");
+  std::istringstream input(setting(settings, "options"));
+  std::vector<std::string> tokens(std::istream_iterator<std::string>{input}, {});
+  require_setting(std::ranges::count(tokens, std::string("GENERATE_TEMPLATE")) <= 1, "options", "GENERATE_TEMPLATE once");
+  // The bath template of a local QS model with a localized spin: the local parameters are fixed when the bundle is
+  // generated, only the bath coefficients are resolved by instantiate.
+  const bool local_qs = std::ranges::count(tokens, std::string("GENERATE_TEMPLATE_ALL")) > 0;
+  if (local_qs) {
+    std::ranges::sort(tokens);
+    require_setting(tokens == std::vector<std::string>{"GENERATE_TEMPLATE", "GENERATE_TEMPLATE_ALL"} && symtype == "QS" && model.ends_with(".m"),
+                    "options=GENERATE_TEMPLATE GENERATE_TEMPLATE_ALL", "a local QS model");
+  } else {
+    // Any single-channel model (built-in or local) at Ninit=0: the model parameters stay symbolic and instantiate reads
+    // them from [extra]. Other options (e.g. Nph=, read by a local model) pass through to the model.
+    for (const auto &token : tokens)
+      require_setting(token == "GENERATE_TEMPLATE" || token.find('=') != std::string::npos, "options",
+                      "GENERATE_TEMPLATE and model options of the form name=value");
+    // Symmetry types whose templates agree with direct generation (test/templates/check_templates.py).
+    constexpr std::array<std::string_view, 14> supported{"QS", "QSZ", "U1", "NONE", "P", "QSZ4", "SPZ4", "SPU1", "SPSU2", "SL",
+                                                         "ISO", "ISOSZ", "ISO2", "SU2"};
+    require_setting(std::ranges::find(supported, std::string_view(symtype)) != supported.end(), "options=GENERATE_TEMPLATE",
+                    "symtype=QS, QSZ, U1, NONE, P, QSZ4, SPZ4, SPU1, SPSU2, SL, ISO, ISOSZ, ISO2, or SU2");
+  }
+  const auto *traits = find_symmetry_traits(symtype);
+  const bool paired = traits && traits->pairing;
+  // Symmetries that admit pairing take the constant gap bcsgap (zero if omitted), a template parameter, with a flat band.
   const auto band = setting(settings, "band", "flat");
   require_setting(band == "flat" || (!paired && band == "manual") || (local_qs && band == "asymode"), "options=GENERATE_TEMPLATE",
                   paired ? "band=flat" : "band=flat, band=manual, or band=asymode with a local QS model");
@@ -238,7 +220,7 @@ inline void validate_template_scope(const ParameterSection &settings, const Para
                   "options=GENERATE_TEMPLATE", "tri=old or tri=rkpw, or band=manual with tri=manual");
   require_setting(params.Ninit.value() == 0, "options=GENERATE_TEMPLATE", "Ninit=0");
   require_setting(!params.substeps && !params.rungs, "options=GENERATE_TEMPLATE", "substeps=false and rungs=false");
-  require_setting(!params.adaptive_broadening || (!paired && band == "flat"), "adaptive_broadening=true", "a flat QS or QSZ template");
+  require_setting(!params.adaptive_broadening || (!paired && band == "flat"), "adaptive_broadening=true", "a flat band without pairing");
   require_setting(!parse_bool(setting(settings, "spinless", "false")), "options=GENERATE_TEMPLATE", "spinless=false");
   validate_scope(settings, params);
 }

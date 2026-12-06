@@ -429,7 +429,7 @@ To reuse the native SIAM seed structure at `Ninit=0` across parameter sets, add
 Run `instantiate --template-dir .` to turn the resulting `data.in` bundle
 into `data` for the current parameters. This works with flat bands and
 with manual scalar tables for the one-channel QS SIAM. See
-[reusable Anderson templates](nrginit-workflow.md#reusable-anderson-templates).
+[reusable templates](nrginit-workflow.md#reusable-templates).
 For adaptive broadening with a flat band, run `instantiate` with
 `adaptive_broadening=true` to also prepare `dhdz.in`.
 

@@ -259,7 +259,7 @@ rejected. The Python driver
 prepares and runs both calculations for several \(z\). Alternatively, both
 Hamiltonians can come from one `nrginit++` template, instantiated twice with
 different `[extra]` values (real; see
-[reusable Anderson templates](nrginit-workflow.md#reusable-anderson-templates)):
+[reusable templates](nrginit-workflow.md#reusable-templates)):
 
 ```sh
 (cd bundle && nrginit++)            # param with options=GENERATE_TEMPLATE

@@ -125,9 +125,11 @@ void write_seed(std::ostream &out, const Wolfram::Value &hamiltonian, double sca
                 SeedVectorsOutput *vectors = nullptr);
 void write_derivative_stars(std::ostream &out, const ZStencil &stencil,
                             std::span<const Tools::NrgChain::StarData> first, std::span<const Tools::NrgChain::StarData> second);
+// parameters: the numerical model parameters at generation. A symbolic term that breaks the symmetry is dropped if its
+// coefficient vanishes for these values; its parameters are then fixed at zero (recorded in data.in).
 std::vector<std::string> write_template(const std::filesystem::path &directory, const Wolfram::Value &hamiltonian, double scale,
                                         unsigned nmax, std::string_view symtype, const SeedLayout &layout,
-                                        const std::vector<Observable> &observables);
+                                        const std::vector<Observable> &observables, const std::map<std::string, double> &parameters);
 
 } // namespace NRG::Initializer
 

@@ -644,9 +644,9 @@ and [native observables](nrginit-workflow.md#native-qs-observables).
 
 With an archived real SPSU2 template, set `band=flat` and `bcsgap` so
 `instantiate` resolves the current hybridization and pairing coefficients.
-For native one-mode SPSU2 templates, `GENERATE_TEMPLATE Nph=value` fixes
-the oscillator cutoff. The remaining numerical model parameters are read
-when the bundle is instantiated.
+For native templates of a local model, options such as `Nph=value` follow
+`GENERATE_TEMPLATE` and are fixed in the bundle. The numerical model
+parameters are read when the bundle is instantiated.
 
 With Mathematica, `GENERATE_TEMPLATE` writes `data.in` and the Hamiltonian
 recipes referenced by its `DIAG` lines. Add `GENERATE_TEMPLATE_ALL` to
@@ -656,12 +656,15 @@ irreducible boundary-fermion matrices. `WRITE` adds standalone debugging dumps.
 With `PARAMPRE`, the native initializer resolves model parameters before
 constructing the numerical Hamiltonian.
 
-Use `GENERATE_TEMPLATE` as the sole option for the built-in QS SIAM
-with an omitted `variant` or `variant=EPS`, `Ninit=0`, and `substeps=false`. Choose a
-flat band with `tri=old` or `tri=rkpw`, or `band=manual` with `tri=manual`.
-The bundle stores the requested `ops`. When creating `data` from the bundle,
-`instantiate` resolves `U`, `delta`, and `Gamma` with `[extra]` precedence
-and uses the current Wilson-chain and energy-scaling settings.
+Use `GENERATE_TEMPLATE` (with model options such as `Nph=value`) for a
+single-channel built-in or local model at `Ninit=0` with `substeps=false`;
+see [reusable templates](nrginit-workflow.md#reusable-templates) for the
+supported symmetry types. Choose a flat band with `tri=old` or `tri=rkpw`,
+or `band=manual` with `tri=manual`. The bundle stores the requested `ops`.
+When creating `data` from the bundle, `instantiate` resolves the model
+parameters from `[extra]` (`U`, `delta`, and `Gamma` also from `[param]`),
+the pairing gap `bcsgap`, and uses the current Wilson-chain and
+energy-scaling settings.
 
 A local single-channel QS model with one spinful impurity orbital and one
 localized spin accepts `options=GENERATE_TEMPLATE GENERATE_TEMPLATE_ALL`.
