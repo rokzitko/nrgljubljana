@@ -1,0 +1,17 @@
+# Spin-1 Kondo impurity coupled equally to three channels, Sp(6) bath symmetry: overscreened (k=3 > 2S=2) NFL.
+[param]
+symtype=SP2KSU2
+Lambda=4
+z=1
+Nmax=40
+discretization=Y
+keepenergy=8
+keep=2000
+dumpflow=400
+dumpannotated=400
+
+[extra]
+channels=3
+jz=0.3
+jperp=0.3
+anisotropy=0

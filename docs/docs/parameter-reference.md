@@ -948,6 +948,7 @@ above.
 | `dumpEscale` | number | `1.0` | Final divisor applied to diagnostic energies. |
 | `dumpprecision` | non-negative integer | `8` | Significant digits in `annotated.dat`. |
 | `dumpgroups` | boolean | `true` | Group degenerate entries in `annotated.dat`. |
+| `dumpflow` | non-negative integer | `0` | Write at least this many low-energy levels per iteration to `flow.jsonl` (and the metadata to `flow.json`) for the RG flow viewer; `0` disables the output. |
 | `grouptol` | number | `1e-6` | Degeneracy tolerance in current eigenspectrum units used by diagnostic grouping. |
 | `dumpdiagonal` | non-negative integer | `0` | Print diagonal singlet matrix elements to standard output. |
 | `reportdiagonal` | non-negative integer | `0` | Emit this many states per sector to `report.nrg`. |

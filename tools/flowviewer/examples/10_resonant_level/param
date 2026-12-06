@@ -1,0 +1,15 @@
+# Spinless resonant-level model, eps_d = Gamma: phase shift pi/4 at the low-energy fixed point.
+[param]
+symtype=SL
+model=SIAM
+U=0
+Gamma=0.001
+delta=0.001
+Lambda=2.0
+Nmax=50
+discretization=Z
+z=1.0
+keepenergy=10
+keep=3000
+dumpflow=400
+dumpannotated=400

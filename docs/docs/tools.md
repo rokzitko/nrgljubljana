@@ -241,6 +241,25 @@ The installed `integrate`, `integrateab`, `integratepos`, `integrateneg`,
 linear-interpolation front ends to `integ`. `integrateab` defaults to
 `[-1,1]`.
 
+### `tdavg`
+
+`tdavg [-c] [-j] [input] [reference]` averages thermodynamics over the twist
+parameter $z$. The input (default `td.dat`) holds one `td` block per $z$, for
+example `cat z*/td > td.dat`. A new block starts at a `#` line that follows
+data. The reference (default `td-ref.dat`, if present) holds the
+conduction-band calculation with the same $z$ values in the same block order
+and is subtracted block by block, which gives the impurity contribution. All
+blocks are interpolated linearly in $T$ on the union of their temperatures
+(values closer than a relative $10^{-6}$ are merged) and are held constant
+beyond their ends.
+
+The output is `td-avg.dat`, or `<input>.avg.dat`. `-c` copies the column
+header of the input. `-j` also writes the provenance record `td-avg.json` (or
+`<input>.avg.json`) described in
+[the output formats](output-formats.md#averaged-thermodynamics-td-avgdat-and-td-avgjson).
+The RG flow viewer reads both files, and it can also do the same averaging
+itself from the individual `td` files.
+
 ### Common Characteristics
 
 - line-oriented parsing of simple text or binary data

@@ -176,6 +176,7 @@ private:
       }
     }
     auto output = Output<S>(runtype, operators, stats, P);
+    if (runtype == RUNTYPE::NRG) output.flow.header(*Sym, coef); // "flow.json"
     if (P.h5raw && P.h5all) {
       diag.h5save(*output.h5raw, std::to_string(P.first_iteration()) + "/eigen/");
       operators.h5save(*output.h5raw, std::to_string(P.first_iteration()));

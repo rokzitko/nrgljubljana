@@ -1,0 +1,38 @@
+body { margin: 0; font: 13px/1.35 system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; color: #222; background: #fff; }
+header { display: flex; align-items: center; gap: 16px; padding: 6px 12px; border-bottom: 1px solid #ddd; flex-wrap: wrap; }
+header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+.loaders, .exports { display: flex; gap: 6px; align-items: center; }
+.exports { margin-left: auto; }
+button, .button { font: inherit; padding: 3px 9px; border: 1px solid #bbb; border-radius: 4px; background: #f7f7f7; cursor: pointer; }
+button:hover, .button:hover { background: #ececec; }
+button.small { padding: 0 6px; font-size: 11px; }
+main { display: flex; height: calc(100vh - 44px); }
+aside { width: 330px; min-width: 330px; overflow-y: auto; border-right: 1px solid #ddd; padding: 4px 10px 20px; }
+aside section { border-bottom: 1px solid #eee; padding: 6px 0; }
+aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: #555; margin: 4px 0 6px; }
+.row { margin: 4px 0; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.row input[type=number] { width: 64px; }
+.row input:not([type]) { width: 170px; }
+label.check { white-space: nowrap; }
+.info { color: #444; font-size: 12px; }
+.warnings { color: #a15c00; font-size: 12px; }
+.warnings div { margin: 3px 0; }
+.sectorlist { max-height: 260px; overflow-y: auto; font-size: 12px; column-width: 145px; }
+.sectorlist label { display: block; white-space: nowrap; }
+.colorlist { font-size: 12px; display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.colorlist label { display: flex; align-items: center; gap: 3px; }
+.colorlist input[type=color] { width: 22px; height: 16px; padding: 0; border: none; }
+#plotArea { flex: 1; overflow: auto; position: relative; padding: 16px; }
+#plot svg { display: block; box-shadow: 0 0 0 1px #e5e5e5; }
+#tooltip { position: absolute; pointer-events: none; background: rgba(255,255,255,0.95); border: 1px solid #aaa; padding: 4px 7px; font-size: 12px; border-radius: 3px; white-space: pre; }
+#status { color: #666; font-size: 12px; margin-top: 8px; }
+.dragover { outline: 3px dashed #1f77b4; outline-offset: -8px; }
+.tdpanel { border-left: 2px solid #ddd; padding-left: 6px; margin: 6px 0; }
+.tdpanel .row input:not([type]) { width: 120px; }
+.tdpanel .row input.expr { width: 150px; }
+.hint { font-size: 11px; color: #777; }
+.cmplist { max-height: 220px; overflow-y: auto; font-size: 12px; margin-top: 4px; }
+.cmplist .row { margin: 2px 0; flex-wrap: nowrap; }
+.cmplist label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
+.cmplist input:not([type]) { width: 120px; font-size: 11px; }
+.results { font-size: 11px; background: #f7f7f7; border: 1px solid #eee; padding: 4px 6px; white-space: pre-wrap; margin: 6px 0 0; }

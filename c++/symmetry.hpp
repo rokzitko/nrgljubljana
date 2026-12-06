@@ -157,6 +157,8 @@ class Symmetry {
    Symmetry &operator=(Symmetry &&) = delete;
    virtual ~Symmetry() {}
    [[nodiscard]] const auto &input_subspaces() const { return In; }
+   [[nodiscard]] const Invar &invar_singlet() const noexcept { return InvarSinglet; }
+   [[nodiscard]] const Invar &invar_f() const noexcept { return Invar_f; }
    auto QN_subspace(const size_t i) const { my_assert(i < P.combs); return QN[i]; }
    auto ancestor(const Invar &I, const size_t i) const {
      my_assert(i < P.combs);

@@ -56,6 +56,7 @@ use a fresh directory to keep results from different probes separate.
 | `*_dens_*.h5` | `savebins=true` for a real-frequency spectrum with z sensitivities | Versioned HDF5 spectral weights and z sensitivities. |
 | `dhdz-states.dat` | `adaptive_broadening=true` | Physical energy slopes for the seed and each iteration. Columns are iteration index, quoted sector, zero-based state index, and slope. The seed index is `Ninit` for full shells or `Ninit*channels` for matrix interleaving. |
 | `annotated.dat` | `dumpannotated>0` | RG-flow diagnostic. |
+| `flow.json`, `flow.jsonl` | `dumpflow>0` | Machine-readable RG flow for the flow viewer. |
 | `energies.nrg` | `dumpenergies=true` | Eigenspectrum diagnostic. |
 | `states.nrg` | `dumpstates=true` | Energy/vector diagnostic. |
 | `report.nrg` | `reportdiagonal>0` | Per-sector diagonal-observable report. |
@@ -158,6 +159,34 @@ number alone.
 
 `width_td` is a minimum display width and `prec_td` is the number of
 general-format significant digits. Values can exceed the requested width.
+
+### Averaged Thermodynamics: `td-avg.dat` And `td-avg.json`
+
+`tdavg -c -j` writes the $z$-averaged table `td-avg.dat`, with the reference
+subtracted if one is given (see [`tdavg`](tools.md#tdavg)). It has the
+columns of `td`, under the copied header, with one row per temperature of the
+merged mesh. `td-avg.json` records how the table was made:
+
+```json
+{
+  "format": "nrgljubljana-tdavg",
+  "format_version": 1,
+  "program": "tdavg",
+  "version": "2026.12",
+  "output": {"file": "td-avg.dat", "sha256": "…", "rows": 124, "header": true},
+  "input": {"file": "td.dat", "sha256": "…", "size": 39518, "columns": ["T", "<Sz^2>", "…"],
+            "blocks": [{"rows": 61, "Tmin": 9.5e-10, "Tmax": 1.02}, "…"]},
+  "reference": {"file": "td-ref.dat", "…": "as input"},
+  "method": {"average": "arithmetic mean over the input blocks", "reference_mode": "subtract block by block",
+             "mesh": "union of the block temperatures", "mesh_relative_merge_tolerance": 1e-06,
+             "interpolation": "linear in T", "extrapolation": "constant-endpoint"}
+}
+```
+
+`reference` is `null` without a reference, and `columns` is `null` when the
+input has no header matching its column count. `sha256` is the SHA-256 hash of
+the file named in `file`. A modified `td-avg.dat` no longer matches
+`output.sha256`.
 
 ## Expectation Values: `custom`
 
@@ -491,6 +520,55 @@ Entries are sorted by energy. At least `dumpannotated` entries are retained,
 and a degeneracy group crossing the cutoff is completed. `dumpscaled`,
 `dumpabs`, `dumpEscale`, `dumpprecision`, and `grouptol` control energy units
 and presentation.
+
+### `flow.json` And `flow.jsonl`
+
+With `dumpflow>0` the NRG phase writes two files for the RG flow viewer
+(`tools/flowviewer`, command `nrgflow`). They contain the information that
+`annotated.dat` leaves implicit: the iteration number, the energy scale, the
+quantum-number structure, and the multiplicities.
+
+`flow.json` is written once, at the start of the NRG phase. It is a JSON
+object with these keys:
+
+| Key | Meaning |
+| --- | --- |
+| `format`, `format_version` | `"nrgljubljana-flow"`, `1` |
+| `version` | Solver version. |
+| `records` | Name of the record file, `"flow.jsonl"`. |
+| `symtype`, `channels`, `coeffactor`, `substeps`, `Ninit`, `Nmax` | As in the solver parameters. |
+| `Lambda`, `z`, `discretization`, `bandrescale`, `betabar` | Discretization and temperature parameters. |
+| `quantum_numbers` | Stored quantum numbers in order, `[{"name": "Q", "type": "additive"}, ...]`; `type` is `additive`, `multiplicative`, or `modN`. |
+| `invar_singlet`, `invar_f` | Stored quantum numbers of a singlet operator and of the conduction-band operator $f$. |
+| `chain` | Wilson-chain coefficient tables `xi`, `zeta` (and `xiR`, `zetaR`, `delta`, `kappa` when present), in units of `bandrescale`. Each is a list of tables (channels, then spin blocks) indexed by the site $n$. Complex coefficients are written as `[re, im]`. |
+| `matrix_chain` | `true` for a matrix Wilson chain (`chain_file`); the scalar tables are then absent. |
+| `params` | Every solver parameter, `{"value": "...", "supplied": true/false}`. |
+| `param_file` | Verbatim copy of `param`, including the model parameters read by the initializer. |
+
+`flow.jsonl` has one JSON object per line and per iteration, appended and
+flushed as the calculation proceeds:
+
+```text
+{"N": 2, "ndx": 1, "last": false, "omega": 0.51007, "T": 0.51007, "E0": -1.4579, "nlevels": 126,
+ "nkept": 100, "nkept_states": 208, "Ecut": 4.7407, "Edisc": 5.1130,
+ "levels": [[0, [0,1], 1, 1], [0.18993, [-1,2], 2, 1], ...]}
+```
+
+`N` is the iteration number printed in the log, `Iteration N/Nmax`. With
+`calc0=true` the first record, `N=Ninit`, is the initial Hamiltonian
+("Before NRG iteration"). The blocks of `annotated.dat` correspond one to one
+to these records. `omega` is the energy scale $\omega_N$ = `SCALE(N)` and
+`T` = $\omega_N/\bar\beta$. `E0` is the accumulated ground-state energy of
+the shell in absolute units. Each level is
+`[E/omega_N, stored quantum numbers, multiplicity, kept]`, where $E$ is
+measured from the ground state of the shell and `kept` is 1 for retained
+multiplets. The lowest `dumpflow` levels are written, extended to complete a
+degeneracy group within `grouptol`. Levels are multiplets: a sector of
+multiplicity $d$ contributes one entry per eigenvalue, counted $d$ times in
+`nkept_states`. `nlevels` and `nkept` count all multiplets of the shell. `Ecut`
+is the highest kept and `Edisc` the lowest discarded energy, in units of
+$\omega_N$ (`null` if absent). Energies have 12 significant digits. They do
+not depend on `dumpscaled`, `dumpabs`, `dumpEscale`, or `dumpprecision`.
 
 ### `energies.nrg` And `states.nrg`
 

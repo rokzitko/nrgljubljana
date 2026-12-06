@@ -32,6 +32,7 @@ public:
     my_assert(n < table.size());
     return table[n];
   }
+  [[nodiscard]] auto size() const noexcept { return table.size(); }
   // Index of the last coefficient still included in the table
   [[nodiscard]] auto max() const {
     my_assert(table.size() >= 1);
@@ -84,6 +85,10 @@ public:
   [[nodiscard]] auto max(const t_ch alpha) const {
     my_assert(alpha < tabs.size());
     return tabs[alpha].max();
+  }
+  [[nodiscard]] auto size(const t_ch alpha) const { // number of coefficients in table alpha (may be 0)
+    my_assert(alpha < tabs.size());
+    return tabs[alpha].size();
   }
   void set(const t_ndx N, const t_ch alpha, const t_coef val) { // used in tridiag.hpp
     my_assert(alpha < tabs.size());

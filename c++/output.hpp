@@ -26,6 +26,7 @@
 #include "symmetry.hpp"
 #include "h5.hpp"
 #include "eigen.hpp"
+#include "flow.hpp"
 
 namespace NRG {
 
@@ -134,6 +135,7 @@ struct Output {
   const RUNTYPE runtype;
   const Params &P;
   Annotated annotated;
+  FlowOutput flow;          // "flow.json", "flow.jsonl"
   std::ofstream Fenergies;  // all energies (different file for NRG and for DMNRG)
   std::ofstream Fstates;    // all states
   std::ofstream Freport;    // select state energies and diagonal matrix elements of singlet operators
@@ -146,7 +148,7 @@ struct Output {
          const std::string filename_report = "report.nrg"s,
          const std::string filename_custom = "custom",
          const std::string filename_customfdm = "customfdm")
-    : runtype(runtype_), P(P_), annotated(P_)
+    : runtype(runtype_), P(P_), annotated(P_), flow(P_)
     {
       if (runtype == RUNTYPE::NRG) {
         if (P.dumpenergies) Fenergies = safe_open(filename_energies);

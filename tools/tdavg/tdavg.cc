@@ -31,6 +31,7 @@
 #include <common/version.hpp>
 
 #include "../common/diagnostics.hpp"
+#include "../common/provenance.hpp"
 
 using namespace std;
 
@@ -44,6 +45,8 @@ bool reference_default_found = false;
 
 bool copycomments      = false;
 string lastcommentline = "";
+bool write_json        = false; // -j: write the provenance record <output>.json
+string input_header, reference_header; // last comment line before the first block (column names)
 
 using dvec = vector<double>;
 
@@ -70,6 +73,7 @@ void usage(ostream &F = cout) {
   F << " -vv -- include detailed input diagnostics" << endl;
   F << " -V, --version -- show project version and exit" << endl;
   F << " -c -- copy the last input comment to the output" << endl;
+  F << " -j, --json -- also write a provenance record (td-avg.json, or <input>.avg.json)" << endl;
 }
 
 // Check for the existance of a regular file.
@@ -83,16 +87,18 @@ bool file_exists(string filename) {
 void cmd_line(int argc, char *argv[]) {
   const option long_options[] = {
     {"help", no_argument, nullptr, 'h'},
+    {"json", no_argument, nullptr, 'j'},
     {nullptr, 0, nullptr, 0},
   };
   int c;
-  while ((c = getopt_long(argc, argv, "hvc", long_options, nullptr)) != -1) {
+  while ((c = getopt_long(argc, argv, "hvcj", long_options, nullptr)) != -1) {
     switch (c) {
       case 'h':
         usage();
         exit(EXIT_SUCCESS);
       case 'v': ++verbosity; break;
       case 'c': copycomments = true; break;
+      case 'j': write_json = true; break;
       default: abort();
     }
   }
@@ -151,7 +157,7 @@ ostream &operator<<(ostream &os, const Vec &v) {
   return os;
 }
 
-DataType load(const string &filename) {
+DataType load(const string &filename, string *header = nullptr) {
   ifstream f(filename.c_str());
   if (!f.good() || f.eof() || !f.is_open()) {
     cerr << "Error opening file " << filename << endl;
@@ -165,6 +171,7 @@ DataType load(const string &filename) {
     getline(f, line);
     if (verbosity >= 2) cerr << "##" << line << endl;
     if (copycomments) lastcommentline = line;
+    if (header) *header = line;
   }
   do {
     multiVec data; // contains data for one block
@@ -207,14 +214,14 @@ DataType load(const string &filename) {
 
 // Load all the input data.
 void read_files() {
-  input = load(name);
+  input = load(name, &input_header);
   Nz    = input.size();
   if (Nz == 0) {
     cerr << "Failed loading the input data!" << endl;
     exit(1);
   }
   if (ref_name != "") {
-    reference           = load(ref_name);
+    reference           = load(ref_name, &reference_header);
     unsigned int Nz_ref = reference.size();
     if (Nz != Nz_ref) {
       cerr << "Reference data sets do not match the input!" << endl;
@@ -401,6 +408,56 @@ void report_configuration(const string &output_name) {
   report.write(cerr);
 }
 
+// Column names from a header line "# T col1 col2 ...", as a JSON array; null if absent or inconsistent.
+string json_columns(const string &header) {
+  if (header.empty()) return "null";
+  istringstream is(header.substr(1));
+  vector<string> names;
+  for (string w; is >> w;) names.push_back(w);
+  if (names.size() != columns + 1) return "null";
+  string out = "[";
+  for (size_t i = 0; i < names.size(); i++) out += (i ? ", " : "") + NRG::Tools::json_str(names[i]);
+  return out + "]";
+}
+
+string json_file(const string &filename, const DataType &data, const string &header) {
+  struct stat st{};
+  stat(filename.c_str(), &st);
+  string out = "{\"file\": " + NRG::Tools::json_str(filename) + ", \"sha256\": " + NRG::Tools::json_str(NRG::Tools::file_sha256(filename)) +
+               ", \"size\": " + to_string(st.st_size) + ", \"columns\": " + json_columns(header) + ", \"blocks\": [";
+  for (size_t i = 0; i < data.size(); i++) {
+    double Tmin = data[i].front().first, Tmax = Tmin;
+    for (const auto &[T, v] : data[i]) { Tmin = min(Tmin, T); Tmax = max(Tmax, T); }
+    out += string(i ? ", " : "") + "{\"rows\": " + to_string(data[i].size()) + ", \"Tmin\": " + NRG::Tools::json_num(Tmin) +
+           ", \"Tmax\": " + NRG::Tools::json_num(Tmax) + "}";
+  }
+  return out + "]}";
+}
+
+// Provenance record of the averaged output: inputs with hashes, method, and output hash.
+void save_json(const string &json_name, const string &output_name, const size_t rows) {
+  ofstream J(json_name.c_str());
+  if (!J) {
+    cerr << "Failed opening " << json_name << endl;
+    exit(1);
+  }
+  J << "{\n";
+  J << "  \"format\": \"nrgljubljana-tdavg\",\n";
+  J << "  \"format_version\": 1,\n";
+  J << "  \"program\": \"tdavg\",\n";
+  J << "  \"version\": " << NRG::Tools::json_str(NRG::Tools::project_version) << ",\n";
+  J << "  \"output\": {\"file\": " << NRG::Tools::json_str(output_name) << ", \"sha256\": "
+    << NRG::Tools::json_str(NRG::Tools::file_sha256(output_name)) << ", \"rows\": " << rows
+    << ", \"header\": " << (copycomments && !lastcommentline.empty() ? "true" : "false") << "},\n";
+  J << "  \"input\": " << json_file(name, input, input_header) << ",\n";
+  J << "  \"reference\": " << (ref_name.empty() ? string("null") : json_file(ref_name, reference, reference_header)) << ",\n";
+  J << "  \"method\": {\"average\": \"arithmetic mean over the input blocks\", \"reference_mode\": "
+    << (ref_name.empty() ? "\"none\"" : "\"subtract block by block\"")
+    << ", \"mesh\": \"union of the block temperatures\", \"mesh_relative_merge_tolerance\": " << NRG::Tools::json_num(EPS)
+    << ", \"interpolation\": \"linear in T\", \"extrapolation\": \"constant-endpoint\"}\n";
+  J << "}\n";
+}
+
 void hello() {
   cout << PROGRAM << " - " << DESCRIPTION << endl;
 }
@@ -426,5 +483,11 @@ int main(int argc, char *argv[]) {
   multiVec result = avg();
   if (copycomments && lastcommentline != "") OF << lastcommentline << endl;
   save(result, OF);
+  OF.close();
+  if (write_json) {
+    const string json_name = output_name.substr(0, output_name.size() - 4) + ".json"; // td-avg.dat -> td-avg.json
+    save_json(json_name, output_name, result.size());
+    cout << "Provenance written to " << json_name << endl;
+  }
   return 0;
 }

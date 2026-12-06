@@ -1,0 +1,1 @@
+{"run": "z1", "view": {"td": {"show": true, "source": "zavg", "auto_ref": true, "showZ": true}}, "style": {"legend": {"show": true, "loc": "outside right", "ncol": 1}}, "figure": {"width_cm": 10, "height_cm": 12}}

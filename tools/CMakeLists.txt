@@ -76,3 +76,5 @@ target_link_libraries(instantiate PRIVATE nrgljubljana_c)
 target_sources(matrix PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/matrix/parser.cc)
 
 add_subdirectory(solver_workflow)
+
+include(${PROJECT_SOURCE_DIR}/CMake/flowviewer.cmake)

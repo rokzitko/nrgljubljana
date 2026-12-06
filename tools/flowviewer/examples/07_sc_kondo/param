@@ -1,0 +1,18 @@
+# Spin-1/2 Kondo impurity in a BCS superconductor, T_K > Delta: Kondo-screened singlet ground state (YSR state).
+[extra]
+spin=1/2
+Jkondo=0.3
+B=0
+
+[param]
+symtype=SPSU2
+model=KONDO
+bcsgap=0.0001
+Lambda=2.0
+Nmax=50
+discretization=Z
+z=1.0
+keepenergy=10
+keep=3000
+dumpflow=400
+dumpannotated=400

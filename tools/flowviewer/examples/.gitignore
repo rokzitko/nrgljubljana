@@ -1,0 +1,11 @@
+# Solver outputs of the examples (regenerate with ./run.sh CASE) and the figure.json files of ./figures.sh are not
+# tracked; inputs, READMEs, figure settings and the rendered figures are.
+*/*
+!*/param
+!*/README.md
+!*/*.png
+!*/*.svg
+!*/figure*-settings.json
+!*/ref.param
+!*/zvalues
+!*/sweep

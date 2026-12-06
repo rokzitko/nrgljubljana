@@ -270,6 +270,7 @@ void perform_basic_measurements_impl(const Step &step,
   output.dump_energies(step.ndx(), diag, rescaled_by);      // "energies.nrg"
   output.dump_states(step.ndx(), diag, rescaled_by);        // "states.nrg"
   output.annotated.dump(step, diag, stats, Sym.multfnc()); // "annotated.dat"
+  output.flow.dump(step, diag, stats, Sym.multfnc());      // "flow.jsonl"
   calculate_TD(step, td_diag, stats, Sym, P);               // "td"
 }
 

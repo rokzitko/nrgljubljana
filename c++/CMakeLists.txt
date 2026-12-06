@@ -47,6 +47,7 @@ target_include_directories(nrgljubljana_c     PUBLIC $<BUILD_INTERFACE:${PROJECT
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/c++/include/range-v3>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/tools>
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/nrgljubljana>)
+target_compile_definitions(nrgljubljana_c PRIVATE NRG_PROJECT_VERSION="${PROJECT_VERSION}")
 target_compile_definitions(nrgljubljana_c PUBLIC
   NRG_SYM_BASIC
   $<$<BOOL:${SYM_MORE}>:NRG_SYM_MORE>

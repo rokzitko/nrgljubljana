@@ -16,6 +16,7 @@
 #include <memory>
 #include <optional>
 #include <regex>
+#include <sstream>
 #include <ostream>
 #include <utility>
 #include <list>
@@ -95,6 +96,8 @@ class parambase {
    virtual void set_str(const std::string &new_value) = 0;
    virtual void dump(std::ostream &F = std::cout) = 0;
    virtual void h5save(H5Easy::File &file, std::string path) = 0;
+   [[nodiscard]] virtual std::string value_str() const = 0; // current value, with full precision for doubles
+   [[nodiscard]] virtual bool is_supplied() const noexcept = 0;
    [[nodiscard]] auto getkeyword() const noexcept { return keyword; }
    [[nodiscard]] auto getdesc() const noexcept { return desc; }
 };
@@ -122,6 +125,12 @@ class param : public parambase {
    void h5save(H5Easy::File &file, std::string path) override {
      h5_dump_scalar(file, path + "/" + keyword, data);
    }
+   [[nodiscard]] std::string value_str() const override {
+     std::ostringstream s;
+     s << std::boolalpha << std::setprecision(std::numeric_limits<double>::max_digits10) << data;
+     return s.str();
+   }
+   [[nodiscard]] bool is_supplied() const noexcept override { return !is_default; }
    // This line enables to access parameters using an object as a rvalue
    [[nodiscard]] inline operator const T &() const noexcept { return data; }
    [[nodiscard]] inline T value() const noexcept { return data; }
@@ -401,6 +410,10 @@ class Params {
   param<size_t> dumpprecision{"dumpprecision", "Dump with # digits of precision", "8", all};                    // N
   param<bool> dumpgroups{"dumpgroups", "Dump by grouping degenerate states", "true", all};                      // N
   param<double> grouptol{"grouptol", "Energy tolerance for considering two states as degenerate", "1e-6", all}; // N
+
+  // Number of lowest levels (multiplets) per iteration to save in the machine-readable RG-flow files "flow.json"
+  // (metadata) and "flow.jsonl" (one record per iteration), read by the flowviewer tool. 0 disables the output.
+  param<size_t> dumpflow{"dumpflow", "Number of levels to dump to flow.jsonl", "0", all}; // N
 
   // Dump diagonal matrix elements of singlet operators. This is
   // particularly useful in the presence of the gap, where the matrix
@@ -816,6 +829,13 @@ class Params {
   void validate_after_data_file() {
     if (Nmax == 0) throw std::invalid_argument("Nmax must be greater than 0.");
     if (Nmax <= first_iteration()) throw std::invalid_argument("Nmax must be greater than Ninit.");
+  }
+
+  // Call f(keyword, value, supplied) for every user-configurable parameter, in keyword order.
+  template <typename F> void for_each_param(F &&f) const {
+    std::vector<const parambase *> v(all.begin(), all.end());
+    std::sort(v.begin(), v.end(), [](auto a, auto b) { return a->getkeyword() < b->getkeyword(); });
+    for (const auto *i : v) f(i->getkeyword(), i->value_str(), i->is_supplied());
   }
 
   void dump(std::ostream &F = std::cout) {

@@ -54,6 +54,29 @@ add_test(NAME installed_hooks COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOUR
   ${MPIEXEC_EXECUTABLE} ${MPIEXEC_PREFLAGS} ${MPIEXEC_NUMPROC_FLAG} 2)
 set_tests_properties(installed_hooks PROPERTIES TIMEOUT 600 PROCESSORS 2 ENVIRONMENT "${TEST_BUILD_ENV}")
 
+# RG flow viewer: the solver's dumpflow output, the viewer model (needs Node.js), the nrgflow server and the
+# matplotlib renderer (skipped without matplotlib).
+set(flowviewer_test "${PROJECT_SOURCE_DIR}/tools/flowviewer/test")
+add_test(NAME flowviewer_dumpflow COMMAND ${Python3_EXECUTABLE} ${flowviewer_test}/check_dumpflow.py $<TARGET_FILE:nrg>
+  ${CMAKE_CURRENT_SOURCE_DIR}/c++/test65_algorithms_mats ${CMAKE_CURRENT_BINARY_DIR}/flowviewer_dumpflow)
+set_tests_properties(flowviewer_dumpflow PROPERTIES TIMEOUT 300 LABELS flowviewer ENVIRONMENT "${TEST_BUILD_ENV}")
+find_program(NODE_EXECUTABLE node)
+if(NODE_EXECUTABLE)
+  add_test(NAME flowviewer_model COMMAND ${NODE_EXECUTABLE} ${flowviewer_test}/test_model.js)
+  set_tests_properties(flowviewer_model PROPERTIES TIMEOUT 120 LABELS flowviewer)
+  add_test(NAME flowviewer_tdavg COMMAND ${NODE_EXECUTABLE} ${flowviewer_test}/check_tdavg.js $<TARGET_FILE:tdavg>
+    ${CMAKE_CURRENT_SOURCE_DIR}/tools/tdavg/tdavg1 ${CMAKE_CURRENT_BINARY_DIR}/flowviewer_tdavg)
+  set_tests_properties(flowviewer_tdavg PROPERTIES TIMEOUT 120 LABELS flowviewer)
+  add_test(NAME flowviewer_analysis COMMAND ${NODE_EXECUTABLE} ${flowviewer_test}/check_analysis.js $<TARGET_FILE:nrginit++>
+    $<TARGET_FILE:nrg> ${CMAKE_CURRENT_BINARY_DIR}/flowviewer_analysis)
+  set_tests_properties(flowviewer_analysis PROPERTIES TIMEOUT 600 LABELS flowviewer ENVIRONMENT "${TEST_BUILD_ENV}")
+  add_test(NAME flowviewer_python COMMAND ${Python3_EXECUTABLE} ${flowviewer_test}/test_python.py ${NODE_EXECUTABLE})
+else()
+  message(STATUS "Node.js not found: flowviewer_model is not registered and flowviewer_python skips rendering")
+  add_test(NAME flowviewer_python COMMAND ${Python3_EXECUTABLE} ${flowviewer_test}/test_python.py)
+endif()
+set_tests_properties(flowviewer_python PROPERTIES TIMEOUT 300 LABELS flowviewer)
+
 add_subdirectory(c++)
 add_subdirectory(nrginit++)
 add_subdirectory(c++sym_basic)

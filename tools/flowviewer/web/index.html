@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NRG Ljubljana RG flow viewer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="flowviewer.css">
+</head>
+<body>
+<header>
+  <h1>RG flow viewer</h1>
+  <div class="loaders">
+    <select id="runSelect" title="Loaded runs"></select>
+    <label class="button">Open files…<input type="file" id="fileInput" multiple hidden></label>
+    <label class="button">Open directory…<input type="file" id="dirInput" webkitdirectory multiple hidden></label>
+    <label class="button" title="Restore the settings saved in a figure.json file">Load settings…<input type="file" id="stateInput" accept=".json" hidden></label>
+    <label id="liveBox" class="check" hidden title="Reload flow.jsonl while the calculation runs"><input type="checkbox" id="live"> live</label> <span id="liveInfo" class="hint"></span>
+  </div>
+  <div class="exports">
+    <button id="exportSVG">SVG</button>
+    <button id="exportPNG">PNG</button>
+    <button id="exportPDF" title="Rendered by matplotlib through the nrgflow server">PDF</button>
+    <button id="exportJSON" title="Settings, input-file hashes and the resolved figure">figure.json</button>
+    <button id="exportPY" title="matplotlib script that renders figure.json">figure.py</button>
+    <input id="exportBase" value="figure" size="10" title="Base name of exported files">
+  </div>
+</header>
+<main>
+  <aside id="controls">
+    <section>
+      <h2>Run</h2>
+      <div id="runInfo" class="info">Open a calculation directory, or drop flow.json, flow.jsonl, annotated.dat, param, data files here.</div>
+      <div id="warnings" class="warnings"></div>
+      <label class="check"><input type="checkbox" id="relcharge"> charges relative to ground state</label>
+    </section>
+    <section>
+      <h2>Selection</h2>
+      <div class="row">Parity
+        <label class="check"><input type="radio" name="parity" value="even"> even</label>
+        <label class="check"><input type="radio" name="parity" value="odd"> odd</label>
+        <label class="check"><input type="radio" name="parity" value="both"> both</label>
+      </div>
+      <div class="row"><label>Levels per sector <input type="number" id="maxPerSector" min="0" step="1"></label></div>
+      <div class="row"><label>Max. y <input type="number" id="Emax" step="any"></label></div>
+      <div class="row"><label title="JavaScript expression in the physical quantum numbers (Q, S, Sz, I, P, ...) or the stored ones (SS, SSZ, ...)">Filter <input id="filter" placeholder="e.g. Q==0 &amp;&amp; S&lt;=1"></label></div>
+    </section>
+    <section>
+      <h2>Axes</h2>
+      <div class="row"><label>x <select id="xq"></select></label>
+        <input type="number" id="xmin" step="any" placeholder="min"> <input type="number" id="xmax" step="any" placeholder="max"></div>
+      <div class="row"><label>y <select id="yscaling"></select></label></div>
+      <div class="row" id="refRow"><label>E<sub>ref</sub> <select id="yrefmode"><option value="sector">lowest level in sector</option><option value="value">fixed energy</option></select></label>
+        <select id="yref"></select> <input type="number" id="yrefvalue" step="any" title="Reference energy in the units of the model parameters; empty: the superconducting gap Δ (bcsgap × bandrescale)"></div>
+      <div class="row"><input type="number" id="ymin" step="any" placeholder="min"> <input type="number" id="ymax" step="any" placeholder="max">
+        <label class="check"><input type="checkbox" id="ylog"> log</label></div>
+    </section>
+    <section>
+      <h2>Style</h2>
+      <div class="row"><label>Colour by <select id="colorBy"></select></label></div>
+      <div class="row"><label>Marker by <select id="markerBy"></select></label></div>
+      <div class="row"><label>Draw <select id="mode"><option value="lines">lines</option><option value="points">points</option><option value="both">lines and points</option></select></label></div>
+      <div class="row"><label>Line width <input type="number" id="lw" step="0.1" min="0"></label> <label>Marker <input type="number" id="ms" step="0.5" min="0"></label></div>
+      <div class="row"><label>Legend <select id="legendLoc"><option>upper right</option><option>upper left</option><option>lower right</option><option>lower left</option><option>outside right</option><option>none</option></select></label>
+        <label>cols <input type="number" id="legendNcol" min="1" step="1"></label></div>
+      <div class="row"><label class="check"><input type="checkbox" id="rightLabels"> label sectors at the right edge</label></div>
+      <div id="colorList" class="colorlist"></div>
+    </section>
+    <section>
+      <h2>Sectors <button id="secAll" class="small">all</button> <button id="secNone" class="small">none</button></h2>
+      <div id="sectorList" class="sectorlist"></div>
+    </section>
+    <section>
+      <h2>Thermodynamics</h2>
+      <div class="row"><label><input type="checkbox" id="tdShow"> panels below the flow</label> <label>height <input type="number" id="tdRatio" step="0.05" min="0.1" title="Height of each panel relative to the flow panel"></label></div>
+      <div id="tdBox">
+      <div class="row"><label>data <select id="tdSource"><option value="run">td of this run</option><option value="zavg">z-average of runs</option><option value="file">tdavg output (td-avg.dat)</option></select></label>
+        <button id="tdSuggest" class="small" title="Find the z runs of this calculation and a matching conduction-band reference (model=CLEAN)">suggest</button></div>
+      <div class="row" id="tdZrunsRow"><label>z runs <input id="tdZruns" list="tdDirs" title="Directories with td and param, separated by spaces"></label></div>
+      <div class="row" id="tdRefRow"><label>reference <input id="tdRefruns" list="tdDirs" placeholder="none" title="Conduction-band calculation(s) subtracted z by z, directories separated by spaces"></label></div>
+      <div class="row" id="tdFileRow"><label>tdavg <select id="tdFile"></select></label></div>
+      <div class="row"><label><input type="checkbox" id="tdShowZ"> individual z curves</label></div>
+      <div id="tdPanels"></div>
+      <div class="row"><button id="tdAdd" class="small">+ panel</button> <span id="tdInfo" class="hint"></span></div>
+      <datalist id="tdDirs"></datalist>
+      </div>
+    </section>
+    <section id="cmpSection">
+      <h2>Compare runs</h2>
+      <div class="hint">Checked runs are drawn dashed with open markers, on the flow and the Fermi-liquid panels. Labels: the parameters that differ, or the text entered.</div>
+      <div id="cmpList" class="cmplist"></div>
+    </section>
+    <section id="swSection">
+      <h2>Parameter sweep</h2>
+      <div class="row"><label><input type="checkbox" id="swShow"> sweep figure instead of the flow</label></div>
+      <div id="swBox">
+      <div class="row"><label>runs <input id="swPattern" placeholder="e.g. sweep/*" title="Run paths matching this pattern; * within a directory name, ** across directories"></label> <span id="swCount" class="hint"></span></div>
+      <div class="row"><label>x <input id="swX" title="Expression: parameters as p.NAME (p.U, p.Gamma, p.delta), pi"></label> <label class="check"><input type="checkbox" id="swXlog"> log</label></div>
+      <div class="row"><input type="number" id="swXmin" step="any" placeholder="min"> <input type="number" id="swXmax" step="any" placeholder="max"> <input id="swXlabel" placeholder="x label (automatic)"></div>
+      <div class="row"><label>levels at N <input type="number" id="swN" step="1" placeholder="last"></label></div>
+      <div id="swPanels"></div>
+      <div class="row"><button id="swAdd" class="small">+ panel</button> <button id="swCSV" class="small" title="Table of the plotted values">CSV</button></div>
+      <div class="hint">Panel expressions: plateau values of the Fermi-liquid fit (delta, TK, R, Delta, u, …), parameters p.NAME, pi; <code>levels</code>: the lowest levels of the sectors at iteration N (selection and styles of the flow view).</div>
+      </div>
+    </section>
+    <section id="anSection">
+      <h2>Analysis</h2>
+      <div class="row"><label><input type="checkbox" id="anFp"> label fixed points</label> <label>levels below <input type="number" id="anEcut" step="0.1" min="0.5" title="Levels compared with the fixed-point spectra, in units of ω_N"> ω<sub>N</sub></label></div>
+      <div class="row"><label><input type="checkbox" id="anQp"> Fermi-liquid parameters (panels)</label></div>
+      <div id="anBox">
+      <div class="row"><label>records <select id="anParity"><option value="auto">auto</option><option value="0">even N</option><option value="1">odd N</option></select></label>
+        <label>plateau N <input type="number" id="anNmin" step="1" placeholder="auto"></label><input type="number" id="anNmax" step="1" placeholder="auto"></div>
+      <div class="row"><label>height <input type="number" id="anRatio" step="0.05" min="0.1"></label></div>
+      <div id="anPanels"></div>
+      <div class="row"><button id="anAdd" class="small">+ panel</button> <span id="anVars" class="hint"></span></div>
+      </div>
+      <pre id="anResults" class="results" hidden></pre>
+    </section>
+    <section>
+      <h2>Figure</h2>
+      <div class="row"><label>Width [cm] <input type="number" id="width_cm" step="0.1" placeholder="auto" title="Empty: fill the width of the window"></label> <label>Height [cm] <input type="number" id="height_cm" step="0.1"></label></div>
+      <div class="row"><label>Font <select id="font_family"><option>serif</option><option>sans-serif</option></select></label> <label>Size [pt] <input type="number" id="font_size" step="0.5"></label></div>
+      <div class="row"><label>x label <input id="xlabel" placeholder="automatic"></label></div>
+      <div class="row"><label>y label <input id="ylabel" placeholder="automatic"></label></div>
+      <div class="row"><label>Title <input id="title"></label></div>
+      <div class="row"><label>x ticks <input id="xticks" placeholder="automatic"></label></div>
+      <div class="row"><label>y ticks <input id="yticks" placeholder="automatic"></label></div>
+      <div class="row"><label>Zoom on screen <input type="range" id="zoom" min="0.3" max="3" step="0.05" value="1"></label></div>
+    </section>
+  </aside>
+  <section id="plotArea">
+    <div id="plot"></div>
+    <div id="tooltip" hidden></div>
+    <div id="status"></div>
+  </section>
+</main>
+<script src="js/qn.js"></script>
+<script src="js/parse.js"></script>
+<script src="js/model.js"></script>
+<script src="js/td.js"></script>
+<script src="js/analysis.js"></script>
+<script src="js/plot.js"></script>
+<script src="js/sweep.js"></script>
+<script src="js/figure.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

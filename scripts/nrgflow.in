@@ -1,0 +1,4 @@
+#!/bin/sh
+# nrgflow: open NRG Ljubljana results in the RG flow viewer. See share/ljubljana/flowviewer/README.md.
+here=$(cd "$(dirname "$0")" && pwd)
+exec "${PYTHON:-python3}" "$here/@flowviewer_from_bin@/python/nrgflow.py" "$@"

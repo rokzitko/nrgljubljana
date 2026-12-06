@@ -1,0 +1,10 @@
+# Reference calculation for 12_siam_thermo: the conduction band alone, with the same discretization.
+[param]
+symtype=QS
+model=CLEAN
+Lambda=2.0
+Nmax=60
+discretization=Z
+z=1.0
+keepenergy=10
+keep=3000
