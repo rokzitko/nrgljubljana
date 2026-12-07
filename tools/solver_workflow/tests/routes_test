@@ -3,7 +3,8 @@
 #
 # Usage: routes_test <QS template directory> <work dir> <workflow_routes>
 # Gamma = 0.04 (1 + 0.3 omega) on [-1, 1], 401 nodes: Delta.dat of the nrgchain route (N1, N2) and Gamma_11-re.dat
-# of the mixchain route. Twists z = 1/2 (N1, M1) and z = 1 (N2, M2).
+# of the mixchain and chain_file routes. Twists z = 1/2 (N1, M1, C1) and z = 1 (N2, M2, C2). The chain_file route has
+# no template: nrginit++ with model.m, the Hamiltonian of the template's SIAM.m with eps1 = delta and U1 = U.
 set -euo pipefail
 
 template="$1"
@@ -42,6 +43,26 @@ fdm=true
 fdmexpv=true
 data_has_rescaled_energies=false'
 
+chain_param='[param]
+symtype=QS
+model=model.m
+U=0.1
+delta=-0.05
+tri=none
+chain_file=chain.dat
+discretization=Z
+Lambda=2
+Nmax=20
+polarized=false
+bandrescale=1
+keep=1000
+keepenergy=8
+T=1e-3
+ops=n_d n_d^2 hop0 A_d
+specd=A_d-A_d
+fdm=true
+fdmexpv=true'
+
 for twist in 1 2; do
   z=$(awk -v i=$twist 'BEGIN { printf "%.17g", i / 2 }')
   for route in N M; do
@@ -51,6 +72,10 @@ for twist in 1 2; do
     printf '%s\nz=%s\n' "$param" "$z" >"$directory/param"
   done
   cp "$work_dir/Gamma_11-re.dat" "$work_dir/N$twist/Delta.dat"
+  directory="$work_dir/C$twist"
+  mkdir "$directory"
+  printf '%s\nz=%s\n' "$chain_param" "$z" >"$directory/param"
+  printf 'def1ch[1];\nH = H0 + U hubbard[d[]] + delta number[d[]] + Hc;\n' >"$directory/model.m"
 done
 
 "$driver" "$work_dir"

@@ -83,8 +83,9 @@ data_has_rescaled_energies=false
             directory = root / name
             (directory / "inputs").mkdir(parents=True)
             shutil.copytree(args.template, directory / "template")
+            # At eps1=-U1/2 the B seed distinguishes Accelerate from Conda's LAPACK re-export.
             text = parameter if name == "A" else parameter.replace("Lambda=2", "Lambda=3").replace(
-                "z=0.7", "z=0.35").replace("tridiag_method=lanczos", "tridiag_method=rkpw").replace("eps1=-0.13", "eps1=-0.25")
+                "z=0.7", "z=0.35").replace("tridiag_method=lanczos", "tridiag_method=rkpw").replace("eps1=-0.13", "eps1=-0.2")
             (directory / "inputs/solver.param").write_text(text)
             (directory / "param").write_text(text)
             (directory / "Delta.dat").write_text("-1 0.15\n-0.5 0.18\n-0.01 0.2\n0.01 0.21\n0.5 0.23\n1 0.25\n")

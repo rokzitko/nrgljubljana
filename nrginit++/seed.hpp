@@ -34,7 +34,9 @@ struct SeedLayout {
   std::vector<std::size_t> mirror_positions{}; // Model orbital index to position in lrchain.
   std::vector<std::size_t> orbital_channels{}; // Charge or isospin factor of each orbital for separate channel symmetries.
   std::vector<int> orbital_charges{}; // Tz per electron in each orbital.
-  std::optional<int> impurity_index{}; // Label of d[index] when the single impurity is indexed.
+  // The model orbitals listed in impuritybasis, in its order: entry k is impurity orbital k of the seed. Empty when the
+  // model gives no impuritybasis, and the declared orbitals d[], a[] are used as they are.
+  std::vector<std::size_t> impurity_basis{};
   std::optional<std::size_t> singly_occupied_orbital{}; // Orbital in seed order selected by BASISRULE.
   std::array<std::optional<int>, 2> local_spin{}; // Doubled angular momenta of the neutral impurity factors.
   bool second_spin_ket = false; // Both factors contribute to the spin projection when MAKESPINKET is a list.
@@ -68,6 +70,14 @@ struct MixingTables {
   std::vector<AbelianShell::cmpl> zeta;
 };
 
+// The site-zero blocks of a chain read from chain_file, row-major in its modes (channel-major, spin up first).
+struct SeedMatrices {
+  std::size_t modes = 0, spins = 2;
+  std::vector<AbelianShell::cmpl> coupling, onsite, pairing; // V/sqrt(pi), E 0, D 0
+  // Whether the per-channel symbols (gammaPolCh, thetaCh, coefzeta, coefdelta) describe the blocks exactly.
+  bool diagonal = true;
+};
+
 struct SeedChain {
   std::size_t nmax;
   // One block per channel, with all spin-up channels before spin-down for polarized bands.
@@ -75,6 +85,11 @@ struct SeedChain {
   std::vector<Tools::NrgChain::StarData> stars;
   std::vector<MixingTables> rungs{};
   bool omit_coefficients = false;
+  // The impurity coupling of each block, V/sqrt(pi), when the chain is read from chain_file.
+  std::vector<AbelianShell::cmpl> coupling{};
+  // The onsite pairing D 0 (up, down) of the channel of each block, when the chain is read from chain_file.
+  std::vector<AbelianShell::cmpl> pairing{};
+  std::optional<SeedMatrices> matrices{};
 };
 
 struct PairingTables {

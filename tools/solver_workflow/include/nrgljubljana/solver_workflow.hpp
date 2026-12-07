@@ -5,7 +5,7 @@
 
 namespace NRG::Workflow {
 
-inline constexpr unsigned workflow_api_version = 4;
+inline constexpr unsigned workflow_api_version = 5;
 
 enum class Branch { positive, negative };
 
@@ -37,6 +37,20 @@ struct InitializerResult {
 // parameter file is never modified. data_file is the absolute published path.
 InitializerResult instantiate(const InitializerOptions &);
 InitializerResult instantiate(const InitializerOptions &, const std::string &diagnostic_file);
+
+struct SeedOptions {
+  std::string calculation_directory;
+};
+
+struct SeedResult {
+  std::string data_file;
+};
+
+// nrginit++ on the parameter file param of calculation_directory, with the model files it names there: writes data
+// (and dhdz.in with adaptive_broadening), or data.in and its companion matrices with options=GENERATE_TEMPLATE.
+// data_file is the absolute path of data, or of data.in for a template.
+SeedResult generate_seed(const SeedOptions &);
+SeedResult generate_seed(const SeedOptions &, const std::string &diagnostic_file);
 
 void solve(const std::string &calculation_directory, const std::string &absolute_scratch_directory);
 void solve(const std::string &calculation_directory, const std::string &absolute_scratch_directory, const std::string &diagnostic_file);

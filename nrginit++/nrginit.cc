@@ -1,10 +1,12 @@
+#include "initialize.hpp"
+
 #include "dmft.hpp"
 #include "model.hpp"
 
 #include "chain-length.hpp"
 #include "common/flat_siam.hpp"
+#include "matrix-chain.hpp"
 #include "common/scalar-derivative.hpp"
-#include "common/version.hpp"
 #include "nrgchain/nrgchain.hpp"
 #include "parameter_sections.hpp"
 #include "read-input.hpp"
@@ -17,6 +19,7 @@
 #include <iostream>
 #include <iterator>
 #include <limits>
+#include <numbers>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -57,9 +60,79 @@ SeedWilsonChannel seed_channel(const Chain::WilsonChannel &channel) {
   return {channel.theta, {channel.xi.begin(), channel.xi.end()}, {channel.zeta.begin(), channel.zeta.end()}};
 }
 
+// Site zero of the chain in chain_file: the coupling V 0 and the onsite energies E 0, diagonal in the physical modes.
+// The solver reads the rest of the chain from the same file.
+SeedChain supplied_chain(const Params &params, const unsigned nmax, const std::size_t channels, const bool complex_data) {
+  const auto &filename = params.chain_file.value();
+  const auto &symtype = params.symtype.value();
+  const auto spins = find_symmetry_traits(symtype)->spins;
+  const auto chain = MatrixChain::read(filename, symtype, channels, spins, params.Ninit.value(), params.substeps);
+  const auto &header = chain.header;
+  const auto equal = [](const double a, const double b) { return std::abs(a - b) <= 1e-13 * std::max(std::abs(a), std::abs(b)); };
+  if (!equal(header.z, params.z) || !equal(header.lambda, params.Lambda) || !equal(header.band, params.bandrescale))
+    throw std::invalid_argument(filename + ": z, Lambda and bandrescale must match param");
+  if (!chain.coupling.size()) throw std::invalid_argument(filename + ": the seed requires the coupling block V 0");
+  if (!chain.onsite.at(0).size()) throw std::invalid_argument(filename + ": the seed requires the onsite block E 0");
+  const bool paired = find_symmetry_traits(symtype)->pairing;
+  const auto pairing = chain.pairing.at(0).size() ? chain.pairing[0] : MatrixChain::Matrix::Zero(chain.onsite[0].rows(), chain.onsite[0].cols()).eval();
+  if (!paired && pairing.cwiseAbs().maxCoeff() != 0.0)
+    throw std::invalid_argument(filename + ": the pairing block D 0 requires a symtype with pairing");
+
+  const auto coupling = MatrixChain::check_coupling(chain.coupling, filename, symtype, channels, spins, params.substeps);
+  const auto &onsite = chain.onsite[0];
+  if (!complex_data)
+    for (const auto &[kind, block] : {std::pair{'V', &coupling}, std::pair{'E', &onsite}, std::pair{'D', &pairing}})
+      if (block->imag().cwiseAbs().maxCoeff() != 0.0)
+        throw std::invalid_argument(fmt::format("{}: a complex {} 0 requires options=COMPLEX", filename, kind));
+
+  // The per-channel symbols describe the chain when V 0 and E 0 are diagonal, D 0 pairs only the two spins of a channel,
+  // and, without polarized=true, the spins agree. Small entries count at 1e-12 of the local scale, as in the solver's
+  // validation: all of V 0, or E 0 with D 0 and the first bond.
+  const auto magnitude = [](const MatrixChain::Matrix &block) { return block.size() ? block.cwiseAbs().maxCoeff() : 0.0; };
+  const auto coupling_scale = magnitude(coupling);
+  const auto onsite_scale = std::max({magnitude(onsite), magnitude(pairing), magnitude(chain.hopping.at(0))});
+  const auto modes = static_cast<::Eigen::Index>(channels * spins);
+  bool diagonal = true;
+  for (::Eigen::Index i = 0; i < modes; ++i)
+    for (::Eigen::Index j = 0; j < modes; ++j) {
+      if (i == j) continue;
+      diagonal = diagonal && std::abs(coupling(i, j)) <= 1e-12 * coupling_scale && std::abs(onsite(i, j)) <= 1e-12 * onsite_scale;
+      if (!(spins == 2 && i / 2 == j / 2)) diagonal = diagonal && std::abs(pairing(i, j)) <= 1e-12 * onsite_scale;
+    }
+  if (!params.polarized && spins == 2)
+    for (::Eigen::Index i = 0; i < modes; i += 2)
+      diagonal = diagonal && std::abs(coupling(i, i) - coupling(i + 1, i + 1)) <= 1e-12 * coupling_scale &&
+                 std::abs(onsite(i, i) - onsite(i + 1, i + 1)) <= 1e-12 * onsite_scale;
+
+  const auto root_pi = std::sqrt(std::numbers::pi_v<double>);
+  SeedMatrices matrices{static_cast<std::size_t>(modes), spins, {}, {}, {}, diagonal};
+  for (::Eigen::Index i = 0; i < modes; ++i)
+    for (::Eigen::Index j = 0; j < modes; ++j) {
+      matrices.coupling.push_back(coupling(i, j) / root_pi);
+      matrices.onsite.push_back(onsite(i, j));
+      matrices.pairing.push_back(pairing(i, j));
+    }
+
+  const std::size_t blocks = params.polarized ? 2 : 1;
+  SeedChain result{nmax, {}, {}};
+  result.omit_coefficients = true;
+  for (const auto index : range0(channels * blocks)) {
+    const auto mode = static_cast<::Eigen::Index>((index % channels) * spins + index / channels);
+    if (paired) {
+      const auto channel = static_cast<::Eigen::Index>(index % channels);
+      result.pairing.push_back(pairing(2 * channel, 2 * channel + 1));
+    }
+    result.coefficients.push_back(SeedWilsonChannel{std::norm(coupling(mode, mode)), {}, std::vector<AbelianShell::cmpl>{onsite(mode, mode)}});
+    result.coupling.push_back(coupling(mode, mode) / root_pi);
+  }
+  result.matrices = std::move(matrices);
+  return result;
+}
+
 SeedChain prepare_chain(const ParameterSection &settings, const ParameterSection &dmft, ParameterSection chain_parameters,
                         const Params &params, const unsigned nmax, const std::size_t channels, const bool complex_data,
                         const fs::path &staging) {
+  if (params.matrix_chain_requested()) return supplied_chain(params, nmax, channels, complex_data);
   const bool deferred = params.tri.value() == "cpp";
   const auto band = SIAM::setting(settings, "band", "flat");
   const bool cosine = band == "cosine";
@@ -204,7 +277,9 @@ void publish_outputs(const fs::path &staged, const std::vector<std::string> &fil
   }
 }
 
-void initialize() {
+} // namespace
+
+std::string initialize() {
   const auto sections = read_parameter_sections(read_text("param"));
   if (!sections.contains("param")) throw std::invalid_argument("param: missing [param] section");
   const auto &settings = sections.at("param");
@@ -264,9 +339,10 @@ void initialize() {
   const auto directory = fs::path(staging.get());
   if (template_mode) {
     const auto model = evaluate_model(settings, extra, params);
-    publish_outputs(directory, write_template(directory, model.hamiltonian, SIAM::seed_scale(params), nmax,
-                                              symtype, model.layout, model.observables));
-    return;
+    const auto files = write_template(directory, model.hamiltonian, SIAM::seed_scale(params), nmax, symtype, model.layout,
+                                      model.observables);
+    publish_outputs(directory, files);
+    return files.back();
   }
   if (params.adaptive_broadening) {
     const auto band = SIAM::setting(settings, "band", "flat");
@@ -321,7 +397,7 @@ void initialize() {
   if (!params.adaptive_broadening) {
     stage_seed(nullptr);
     fs::rename(staged, "data");
-    return;
+    return "data";
   }
 
   const auto z = params.z.value();
@@ -353,25 +429,7 @@ void initialize() {
     Tools::write_scalar_chain_derivatives(derivative_file, nmax, stencil, chain.coefficients, first_chain.coefficients, second_chain.coefficients);
   derivative_file.close();
   publish_outputs(directory, {"dhdz.in", "data"});
+  return "data";
 }
 
-} // namespace
 } // namespace NRG::Initializer
-
-int main(const int argc, char *argv[]) {
-  if (NRG::Tools::report_version_if_requested(argc, argv, "nrginit++")) return EXIT_SUCCESS;
-  if (argc == 2 && (std::string_view(argv[1]) == "--help" || std::string_view(argv[1]) == "-h")) {
-    std::cout << "Usage: nrginit++\nRead param in the current calculation directory and generate data,\n"
-                 "or data.in and its companion matrices with options=GENERATE_TEMPLATE.\n";
-    return EXIT_SUCCESS;
-  }
-  try {
-    if (argc != 1) throw std::invalid_argument("Expected no arguments. Use --help for usage.");
-    NRG::Initializer::initialize();
-    std::cout << "Success!\n";
-    return EXIT_SUCCESS;
-  } catch (const std::exception &error) {
-    std::cerr << "nrginit++: " << error.what() << '\n';
-    return EXIT_FAILURE;
-  }
-}

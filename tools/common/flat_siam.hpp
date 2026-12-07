@@ -123,7 +123,15 @@ inline void validate_scope(const ParameterSection &settings, const Params &param
                   "band=cosine", "discretization=Yoshida or Z");
   require_setting(!parse_bool(setting(settings, "hardgap", "false")) || band == "asymode", "hardgap=true", "band=asymode");
   require_setting(setting(settings, "wilsonchain", "legacy") == "legacy", "wilsonchain", "legacy");
-  require_setting(!params.matrix_chain_requested(), "chain_file", "scalar chain generation");
+  if (params.matrix_chain_requested()) {
+    require_setting(tri == "none", "chain_file", "tri=none");
+    require_setting(!settings.contains("band") && !settings.contains("Gamma"), "chain_file",
+                    "no band or Gamma setting (the coupling and the bath come from the chain)");
+    require_setting(params.Ninit.value() == 0, "chain_file", "Ninit=0");
+    require_setting(std::ranges::none_of(settings, [](const auto &entry) { return entry.first.starts_with("bcsgap"); }),
+                    "chain_file", "no bcsgap (the pairing comes from the chain)");
+    require_setting(!settings.contains("globalB") && !settings.contains("globalh"), "chain_file", "no globalB or globalh");
+  }
 
   require_setting(!parse_bool(setting(settings, "spinless", "false")) || spinless || symtype == "QS",
                   "spinless=true", "symtype=QS, SL, or SL3");

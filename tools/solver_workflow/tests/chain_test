@@ -1,6 +1,6 @@
 #!/bin/bash
 # Prepare the Gamma inputs of the mixchain regression cases, run mixchain --Nz 2 on each, and compare
-# discretize_hybridization with its chain.dat files (workflow_chain).
+# discretize_hybridization and write_chain_file with its chain.dat files (workflow_chain).
 #
 # Usage: chain_test <project source dir> <tools build dir> <work dir> <workflow_chain>
 set -euo pipefail
@@ -35,5 +35,11 @@ cases=(flat mixchain_qs mixchain_u1 mixchain_u1_rotated mixchain_spsu2 complex)
 for name in "${cases[@]}"; do
   (cd "$name" && "$tools_dir/mixchain" --Nz 2 param-mixchain >mixchain.log 2>&1) || { echo "mixchain failed in $name"; tail "$name/mixchain.log"; exit 1; }
 done
+
+# The Nambu case once more with chain_version=2, in version-2/ of its directory: what write_chain_file must reproduce
+mkdir mixchain_spsu2/version-2
+cp mixchain_spsu2/Gamma_*.dat mixchain_spsu2/version-2/
+printf '%s\nchain_version=2\n' "$(cat mixchain_spsu2/param-mixchain)" >mixchain_spsu2/version-2/param-mixchain
+(cd mixchain_spsu2/version-2 && "$tools_dir/mixchain" --Nz 2 param-mixchain >mixchain.log 2>&1) || { echo "mixchain failed in mixchain_spsu2/version-2"; exit 1; }
 
 "$driver" "${cases[@]}"

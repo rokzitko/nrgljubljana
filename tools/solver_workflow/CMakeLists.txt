@@ -1,5 +1,6 @@
 add_library(nrgljubljana_workflow SHARED workflow.cc discretize.cc chain.cc fdm.cc output.cc preparation.cc ../instantiate/instantiate.cc
-  $<TARGET_OBJECTS:nrgchain_core>)
+  $<TARGET_OBJECTS:nrgchain_core> $<TARGET_OBJECTS:nrginit_core> $<TARGET_OBJECTS:nrginit_model>
+  $<TARGET_OBJECTS:nrginit_wolfram>)
 add_library(nrgljubljana::workflow ALIAS nrgljubljana_workflow)
 target_compile_features(nrgljubljana_workflow PUBLIC cxx_std_20)
 target_compile_definitions(nrgljubljana_workflow PRIVATE NRG_INSTANTIATE_NO_MAIN)
@@ -8,8 +9,10 @@ nrgljubljana_apply_strict_floating_point(nrgljubljana_workflow)
 target_include_directories(nrgljubljana_workflow
   PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
   PRIVATE ${PROJECT_BINARY_DIR}/tools/generated ${CMAKE_CURRENT_SOURCE_DIR}/../nrgchain)
-target_link_libraries(nrgljubljana_workflow PRIVATE $<BUILD_INTERFACE:nrgljubljana::numerics>
-  $<BUILD_INTERFACE:nrgljubljana_c> Eigen3::Eigen project_warnings gsl Threads::Threads)
+# Resolve LAPACK through the solver core before numerics' GSL CBLAS dependency:
+# on macOS, Conda's libcblas also exports dsyev_ and zheev_.
+target_link_libraries(nrgljubljana_workflow PRIVATE $<BUILD_INTERFACE:nrgljubljana_c>
+  $<BUILD_INTERFACE:nrgljubljana::numerics> Eigen3::Eigen project_warnings gsl Threads::Threads)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   # The matching private core must precede an older same-SONAME LD_LIBRARY_PATH entry.
   # Put this after link options: MPI may contribute --enable-new-dtags there.
@@ -17,7 +20,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 set_target_properties(nrgljubljana_workflow PROPERTIES
   EXPORT_NAME workflow VERSION ${PROJECT_VERSION}
-  WORKFLOW_API_VERSION 4 EXPORT_PROPERTIES WORKFLOW_API_VERSION
+  WORKFLOW_API_VERSION 5 EXPORT_PROPERTIES WORKFLOW_API_VERSION
   BUILD_RPATH "${PROJECT_BINARY_DIR}/c++")
 if(APPLE)
   set_target_properties(nrgljubljana_workflow PROPERTIES INSTALL_RPATH "@loader_path/nrgljubljana/workflow")
@@ -116,6 +119,17 @@ if(NRGLJUBLJANA_BUILD_TESTS_ENABLED)
     ${CMAKE_CURRENT_BINARY_DIR}/vs_nrgchain $<TARGET_FILE:workflow_vs_nrgchain>)
   set_tests_properties(solver_workflow_vs_nrgchain PROPERTIES TIMEOUT 300 ENVIRONMENT "${workflow_test_env}")
 
+  # generate_seed against the nrginit++ executable: a built-in model, a custom model, a template with phonons
+  add_executable(workflow_seed tests/seed.cc)
+  add_dependencies(workflow_seed nrginit++)
+  target_compile_features(workflow_seed PRIVATE cxx_std_20)
+  target_link_libraries(workflow_seed PRIVATE nrgljubljana::workflow project_warnings
+    $<$<BOOL:${ASAN}>:asan> $<$<BOOL:${UBSAN}>:ubsan>)
+  add_test(NAME solver_workflow_seed COMMAND workflow_seed $<TARGET_FILE:nrginit++> ${CMAKE_CURRENT_BINARY_DIR}/seed
+    ${PROJECT_SOURCE_DIR}/test/nrginit/nrginit0_minimal ${PROJECT_SOURCE_DIR}/test/c++/test42_model_1orb
+    ${PROJECT_SOURCE_DIR}/test/nrginit/nrginit50_GENERATE_TEMPLATE)
+  set_tests_properties(solver_workflow_seed PROPERTIES TIMEOUT 300 ENVIRONMENT "${workflow_test_env}")
+
   # instantiate with supplied coefficients against the instantiate that computes them
   add_executable(workflow_instantiate_chain tests/instantiate_chain.cc)
   add_dependencies(workflow_instantiate_chain nrginit++)
@@ -136,6 +150,16 @@ if(NRGLJUBLJANA_BUILD_TESTS_ENABLED)
   add_test(NAME solver_workflow_routes COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/routes_test
     ${PROJECT_SOURCE_DIR}/test/mixchain+nrgrun/templates/QS ${CMAKE_CURRENT_BINARY_DIR}/routes $<TARGET_FILE:workflow_routes>)
   set_tests_properties(solver_workflow_routes PROPERTIES TIMEOUT 600 ENVIRONMENT "${workflow_test_env}")
+
+  # the two-orbital model of the two-orbital-qs template from one chain, by the template and by chain_file with the
+  # matrix seed of nrginit++
+  add_executable(workflow_matrix_seed tests/matrix_seed.cc)
+  target_compile_features(workflow_matrix_seed PRIVATE cxx_std_20)
+  target_link_libraries(workflow_matrix_seed PRIVATE nrgljubljana::workflow nrgljubljana::numerics project_warnings
+    $<$<BOOL:${ASAN}>:asan> $<$<BOOL:${UBSAN}>:ubsan>)
+  add_test(NAME solver_workflow_matrix_seed COMMAND workflow_matrix_seed
+    ${PROJECT_SOURCE_DIR}/share/workflow/templates/two-orbital-qs ${CMAKE_CURRENT_BINARY_DIR}/matrix-seed)
+  set_tests_properties(solver_workflow_matrix_seed PROPERTIES TIMEOUT 600 ENVIRONMENT "${workflow_test_env}")
 
   # the readers of solver_output.hpp on the stored outputs of the regression tests
   add_executable(workflow_output tests/output.cc)

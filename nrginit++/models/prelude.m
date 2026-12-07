@@ -237,22 +237,48 @@ gammaPolch3 := gammaPolCh[3];
 
 andersonDot[op_] := delta number[op] + U/2 isozsq[op];
 
+(* The site-zero blocks of a chain read from chain_file (SEEDMATRIX): mode i of the file is spin seedModeSpin[i] of
+   channel seedModeChannel[i]. The impurity side of V pairs mode i with the orbital of impuritybasis in that channel
+   (one orbital per channel) or with its only orbital; without impuritybasis, with d[] in every channel, as
+   hybridizationTerm. One orbital for several channels takes no V between channels (seedSingleOrbital). *)
+seedBath[i_] := fop[seedModeChannel[i], 0];
+seedImpurities := If[ValueQ[impuritybasis], impuritybasis, {d[]}];
+seedImpurity[list_, i_] := If[Length[list] == 1, Part[list, 1],
+  If[Length[list] == CHANNELS, Part[list, seedModeChannel[i] + 1],
+    MyError["The impurity coupling V of chain_file needs impuritybasis with one impurity orbital, or one per channel"]]];
+(* E 0 as sum_ij E_ij c_i^dag c_j minus the constant of HBANDonsite (tr E/2, spinless tr E); D 0 as
+   1/2 sum_ij D_ij c_i^dag c_j^dag + h.c. *)
+seedSiteZero := Sum[E0[i, i] (number[seedBath[i], seedModeSpin[i]] - If[SPINLESS, 1, 1/2]), {i, seedModes[]}]
+  + Sum[withAdjoint[E0[i, j], hoppingElement[seedBath[i], seedBath[j], seedModeSpin[i], seedModeSpin[j]]],
+        {i, seedModes[]}, {j, i + 1, seedModes[]}]
+  + If[SUPERCONDUCTING,
+       Sum[withAdjoint[D0[i, j], pairCreation[seedBath[i], seedBath[j], seedModeSpin[i], seedModeSpin[j]]],
+           {i, seedModes[]}, {j, i + 1, seedModes[]}], 0];
+(* V/sqrt(pi) as sum_ij hybV_ij d_i^dag f_0j + h.c. *)
+seedHybridization := If[NRDOTS == 0, 0, With[{list = seedImpurities}, (
+  If[Length[list] == 1 && CHANNELS > 1, seedSingleOrbital[]];
+  Sum[withAdjoint[hybV[i, j], hoppingElement[seedImpurity[list, i], seedBath[j], seedModeSpin[i], seedModeSpin[j]]],
+      {i, seedModes[]}, {j, seedModes[]}])]];
+
 defNormalBand[channels_Integer, dots_Integer] := (
   declareModelOrbitals[channels, dots];
   CHANNELS = channels;
   NRDOTS = dots;
-  H0 = Sum[HBANDonsite[ch, i], {ch, CHANNELS}, {i, 0, Ninit}]
-     + Sum[HBANDhop[ch, i], {ch, CHANNELS}, {i, 1, Ninit}];
-  If[SUPERCONDUCTING,
-    H0 = H0 + Sum[pairingTerm[fop[ch-1, i], coefdelta[ch, i]], {ch, CHANNELS}, {i, 0, Ninit}]
-      + Sum[singletPairingTerm[fop[ch-1, i-1], fop[ch-1, i], coefkappa[ch, i-1]], {ch, CHANNELS}, {i, 1, Ninit}]
+  If[SEEDMATRIX,
+    H0 = seedSiteZero,
+    H0 = Sum[HBANDonsite[ch, i], {ch, CHANNELS}, {i, 0, Ninit}]
+       + Sum[HBANDhop[ch, i], {ch, CHANNELS}, {i, 1, Ninit}];
+    If[SUPERCONDUCTING,
+      H0 = H0 + Sum[pairingTerm[fop[ch-1, i], coefdelta[ch, i]], {ch, CHANNELS}, {i, 0, Ninit}]
+        + Sum[singletPairingTerm[fop[ch-1, i-1], fop[ch-1, i], coefkappa[ch, i-1]], {ch, CHANNELS}, {i, 1, Ninit}]
+    ]
   ];
   If[RUNGS,
     H0 = H0 + Sum[genhop[coefrung[rungChannel[1, spin], i], f[0, i], f[1, i], spin], {i, 0, Ninit}, {spin, 0, 1}]
       + Sum[genhop[coefxiR[rungChannel[ch, spin], i-1], f[ch-1, i-1], f[2-ch, i], spin], {ch, 2}, {i, 1, Ninit}, {spin, 0, 1}]
   ];
   H1 = If[NRDOTS > 0, andersonDot[d[]], 0];
-  Hc = If[NRDOTS > 0, Sum[hybridizationTerm[ch], {ch, CHANNELS}], 0];
+  If[SEEDMATRIX, Hc := seedHybridization, Hc = If[NRDOTS > 0, Sum[hybridizationTerm[ch], {ch, CHANNELS}], 0]];
   If[NRDOTS == 2, Ha = andersonDot[a[]]];
 );
 

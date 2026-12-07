@@ -7,10 +7,12 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <optional>
 #include <ostream>
 #include <stdexcept>
 #include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #include <Eigen/Dense>
@@ -102,11 +104,11 @@ void write_block(std::ostream &out, const char *name, const unsigned int site, c
   }
 }
 
-} // namespace detail
-
-template<typename S> void save_chain(const Chain<S> &chain, const ChainFileHeader &header, std::ostream &out) {
-  const auto &d        = chain.diagnostics;
-  const auto continued = first_continued_site(chain, header.untabulated_to - header.untabulated_from);
+// The chain file of version 1, with E and T multiplied by factor and the given continued_from_site.
+template<typename S>
+void write_chain(const Chain<S> &chain, const ChainFileHeader &header, const std::optional<unsigned int> continued,
+                 const double factor, std::ostream &out) {
+  const auto &d = chain.diagnostics;
   out << std::setprecision(18);
   out << "# mixchain Wilson chain" << std::endl;
   out << "# channels=" << chain.channels << " Nmax=" << chain.Nmax << " z=" << header.z << " Lambda=" << header.Lambda
@@ -123,12 +125,53 @@ template<typename S> void save_chain(const Chain<S> &chain, const ChainFileHeade
       << (d.sensitive_from_site ? std::to_string(*d.sensitive_from_site) : std::string("none")) << std::endl;
   out << (is_complex_v<S> ? "# block n i j Re Im" : "# block n i j value") << std::endl;
 
-  // The chain is built in the rescaled band; E_n and T_n are written in the units of the input. V is invariant under
-  // the rescaling and is written as it is.
-  detail::write_block(out, "V", 0, chain.V);
-  for (unsigned int n = 0; n < chain.E.size(); n++) detail::write_block(out, "E", n, chain.E[n], header.bandrescale);
-  for (unsigned int n = 0; n < chain.T.size(); n++) detail::write_block(out, "T", n, chain.T[n], header.bandrescale);
+  write_block(out, "V", 0, chain.V);
+  for (unsigned int n = 0; n < chain.E.size(); n++) write_block(out, "E", n, chain.E[n], factor);
+  for (unsigned int n = 0; n < chain.T.size(); n++) write_block(out, "T", n, chain.T[n], factor);
   out.flush();
+}
+
+// The chain file of version 2, with E, T, D and A multiplied by factor.
+template<typename S>
+void write_spin_mode_chain(const SpinModeChain<S> &chain, const ChainFileHeader &header, const double factor, std::ostream &out) {
+  out << std::setprecision(18);
+  out << "# mixchain Wilson chain" << std::endl;
+  out << "# version=2 channels=" << chain.modes << " Nmax=" << chain.Nmax << " z=" << header.z << " Lambda=" << header.Lambda
+      << " bandrescale=" << header.bandrescale << " complex=" << (is_complex_v<S> ? 1 : 0) << std::endl;
+  out << "# anomalous_coupling=" << chain.anomalous_coupling << std::endl;
+  out << (is_complex_v<S> ? "# block n i j Re Im" : "# block n i j value") << std::endl;
+  write_block(out, "V", 0, chain.V);
+  for (const auto &[name, blocks] : {std::pair{"E", &chain.E}, std::pair{"T", &chain.T}, std::pair{"D", &chain.D}, std::pair{"A", &chain.A}})
+    for (unsigned int n = 0; n < blocks->size(); n++) write_block(out, name, n, (*blocks)[n], factor);
+  out.flush();
+}
+
+} // namespace detail
+
+// The chain is built in the rescaled band; E_n and T_n are written in the units of the input. V is invariant under
+// the rescaling and is written as it is.
+template<typename S> void save_chain(const Chain<S> &chain, const ChainFileHeader &header, std::ostream &out) {
+  detail::write_chain(chain, header, first_continued_site(chain, header.untabulated_to - header.untabulated_from),
+                      header.bandrescale, out);
+}
+
+// VERSION 2: THE CHAIN IN SPIN MODES
+//
+// A chain in spin modes (to_spin_modes) is written as version 2 of the chain file of nrg: the header has version=2 and
+// no gauge, channels is the number of modes, and the rows carry the blocks V, E, T, D and A, with the meaning of
+// SpinModeChain. The units are those of version 1: E, T, D and A carry bandrescale, V does not. The header line after
+// it records the anomalous coupling that was left out of V.
+template<typename S> void save_spin_mode_chain(const SpinModeChain<S> &chain, const ChainFileHeader &header, std::ostream &out) {
+  detail::write_spin_mode_chain(chain, header, header.bandrescale, out);
+}
+
+template<typename S>
+void save_spin_mode_chain(const SpinModeChain<S> &chain, const ChainFileHeader &header, const std::string &filename) {
+  std::ofstream F;
+  NRG::Tools::open_output(F, filename, 18);
+  save_spin_mode_chain(chain, header, F);
+  F.close();
+  if (!F) throw std::runtime_error("Error writing " + filename + ".");
 }
 
 // THE MATRIX FILES

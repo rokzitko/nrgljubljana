@@ -54,10 +54,15 @@ Header parse_header(std::istream &input, const std::string &file) {
       return it->second;
     };
     const auto version = keys.contains("version") ? from_string<unsigned>(get("version")) : 1;
-    const auto gauge = get("gauge");
-    if (gauge == "nambu") throw std::invalid_argument("convert Nambu data to physical E, T, D and A blocks first");
-    if (!(version == 1 && gauge == "polar") && !(version == 2 && gauge == "physical"))
-      throw std::invalid_argument("unsupported version or gauge");
+    if (version == 1) {
+      const auto gauge = get("gauge");
+      if (gauge == "nambu") throw std::invalid_argument("write Nambu chains as version 2 (mixchain chain_version=2)");
+      if (gauge != "polar") throw std::invalid_argument("unsupported gauge " + gauge);
+    } else if (version == 2) {
+      if (keys.contains("gauge")) throw std::invalid_argument("version 2 has no gauge field");
+    } else {
+      throw std::invalid_argument("unsupported version " + std::to_string(version));
+    }
     const auto modes = from_string<unsigned>(get("channels")), last = from_string<unsigned>(get("Nmax"));
     const auto complex = from_string<unsigned>(get("complex"));
     const double z = number(get("z")), lambda = number(get("Lambda")), band = number(get("bandrescale"));
@@ -234,13 +239,15 @@ Chain read_blocks(std::istream &input, const std::string &filename, Header heade
   if (input.bad()) throw std::runtime_error("Error reading " + filename);
 
   const auto extent = static_cast<std::size_t>(last) + 1;
-  Chain chain{header, std::vector<Matrix>(extent), std::vector<Matrix>(extent), std::vector<Matrix>(extent), std::vector<Matrix>(extent)};
+  Chain chain{header, std::vector<Matrix>(extent), std::vector<Matrix>(extent), std::vector<Matrix>(extent), std::vector<Matrix>(extent),
+              Matrix{}};
   for (auto &[key, block] : blocks) {
     const auto &[kind, n] = key;
     if (std::find(block.seen.begin(), block.seen.end(), false) != block.seen.end())
       throw std::invalid_argument(fmt::format("{}: incomplete {} block at site {}", filename, kind, n));
-    if (kind == 'V') continue; // Seed metadata.
-    auto &target = (kind == 'E' ? chain.onsite : kind == 'T' ? chain.hopping : kind == 'D' ? chain.pairing : chain.anomalous)[n];
+    // V 0 is not iterated by the solver; the seed generator uses it.
+    auto &target = kind == 'V' ? chain.coupling
+                               : (kind == 'E' ? chain.onsite : kind == 'T' ? chain.hopping : kind == 'D' ? chain.pairing : chain.anomalous)[n];
     if (dim == modes) {
       target = std::move(block.values);
     } else {
@@ -308,6 +315,21 @@ Chain read_derivative(std::istream &input, Header header, const std::string &sym
   header.modes = channels * spins;
   header.complex = true;
   return read_blocks(input, "dhdz.in matrix section", header, symmetry, channels, spins, seed_site, substeps, true, allow_complex);
+}
+
+Matrix check_coupling(const Matrix &coupling, const std::string &filename, const std::string &symmetry, std::size_t channels,
+                      std::size_t spins, bool substeps) {
+  if (coupling.rows() != coupling.cols() || static_cast<std::size_t>(coupling.rows()) != channels * spins)
+    throw std::invalid_argument(fmt::format("{}: V 0 must be {} by {}", filename, channels * spins, channels * spins));
+  const Projector projector(symmetry, channels, spins, substeps);
+  Eigen::Index i{}, j{};
+  long double change{};
+  auto projected = projector.project(coupling, 'T', 0, i, j, change);
+  const auto scale = magnitude(coupling);
+  if (!projected.allFinite() || change > 1e-12L * scale)
+    throw std::invalid_argument(fmt::format("{}: V 0 entry ({},{}) violates symtype={} (correction {:.6g}, scale {:.6g})",
+                                           filename, i + 1, j + 1, symmetry, static_cast<double>(change), static_cast<double>(scale)));
+  return projected;
 }
 
 } // namespace NRG::MatrixChain

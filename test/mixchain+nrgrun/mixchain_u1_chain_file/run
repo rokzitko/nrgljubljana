@@ -1,0 +1,55 @@
+#!/bin/bash
+set -euo pipefail
+# $1 = PROJECT_SOURCE_DIR, $2 = PROJECT_BINARY_DIR, $3 = this directory
+#
+# The SIAM of mixchain_u1_rotated, whose bath and field are turned by pi/3 so that V 0, E 0 and the hoppings mix the
+# spins, twice: through the SIAM/U1 template with the coefficient sets staged from the chain, and with the seed from
+# nrginit++ and the chain from chain.dat (model.m, the Hamiltonian of the template's SIAM.m). Both are the same
+# Hamiltonian, so the thermodynamics and the observables agree to the accuracy of the solver, <S_x> with its sign.
+#
+# make_input.sh writes Gamma as a density, and the template takes V as the coupling. nrginit++ takes
+# Gamma = pi rho |v|^2, the coupling being V/sqrt(pi), so the chain_file route discretizes pi Gamma instead: the same E
+# and T, and V larger by sqrt(pi).
+source_dir=$1
+build_dir=$2
+test_dir=$3
+shared_dir=$(cd "$(dirname "$test_dir")" && pwd)
+
+export PATH="$build_dir/tools:$build_dir/c++:$PATH"
+initializer=$build_dir/nrginit++/nrginit++
+PHI=1.0471975511965976   # pi/3
+
+rm -rf template chain_file
+mkdir template chain_file
+
+cd template
+cp -r "$shared_dir/templates/U1/." .
+cp "$test_dir/param" "$test_dir/param-mixchain" .
+sh "$shared_dir/mixchain_u1_rotated/make_input.sh" "$PHI"
+mixchain param-mixchain > mixchain.log 2>&1 || { cat mixchain.log; echo "template: mixchain failed"; exit 1; }
+perl "$shared_dir/stage_U1.pl"
+./instantiate
+cd ..
+
+cd chain_file
+cp "$test_dir/param-chain-file" param
+cp "$test_dir/param-mixchain" "$test_dir/model.m" .
+sh "$shared_dir/mixchain_u1_rotated/make_input.sh" "$PHI"
+for file in Gamma_*-re.dat; do
+  perl -lane 'printf "%.17g %.17g\n", $F[0], 3.14159265358979323846 * $F[1]' "$file" > scaled && mv scaled "$file"
+done
+mixchain param-mixchain > mixchain.log 2>&1 || { cat mixchain.log; echo "chain_file: mixchain failed"; exit 1; }
+"$initializer" > init.log 2>&1 || { cat init.log; echo "chain_file: nrginit++ failed"; exit 1; }
+cd ..
+
+for route in template chain_file; do
+  cd "$route"
+  if ! "$build_dir/c++/nrg" > log 2>&1; then tail -20 log; echo "$route: abnormal termination"; exit 1; fi
+  [ -f DONE ] || { echo "$route: no DONE"; exit 1; }
+  cd ..
+done
+grep -q "Reading Wilson coefficients from chain.dat" chain_file/log || { echo "chain_file: chain.dat not read"; exit 1; }
+
+echo "=== comparison"
+perl "$shared_dir/compare_relative.pl" --tol=1e-8 --floor=1e-10 template chain_file td
+perl "$shared_dir/compare_observables.pl" --tol=1e-8 --ops=n_d,n_d^2,n_d_u,n_d_d,SZd,SXd,hop0 template chain_file
