@@ -9,21 +9,18 @@ settings, see [native templates](../../docs/docs/nrginit-workflow.md#reusable-te
 
 ## Implementation gaps
 
-Native templates are real and single-channel. Generate `data` directly with
-`nrginit++` (which supports both) for:
+Native templates are real. Templates of several channels require a flat band
+(one Wilson chain, used in every channel); with mirror symmetry each term
+must conserve the mirror parity on its own (mirror-related terms share one
+parameter). Generate `data` directly with `nrginit++` for:
 
-- **Several channels.** `nrginit++` writes one `hybridization` and one `zeta0`
-  symbol for all channels and only the `f 0` operator; `instantiate` generates
-  one Wilson chain from `Gamma`. Needed: per-channel bath symbols, `Gamma1`,
-  `Gamma2` (and `bcsgap1`, `bcsgap2`) with one chain per channel, and tests of
-  the mirror (LR), channel-symmetry and two-channel models.
 - **Complex models** (`options=COMPLEX`). The recipes hold real numbers, the
   expression evaluator is real, and the seed is diagonalized and written as
   real. Needed: complex recipe entries and arithmetic (including symbolic
   phases), a complex Hermitian diagonalization, and complex `data` and
   `seed.vec` output.
 
-Neither restriction is physical. The direct route covers both, including
+The restriction is not physical. The direct route covers it, including
 TDNRG preparation (`tdnrg/quench.py` uses it by default).
 
 `instantiate --spin1-kondo` builds a native reduced seed for `SP2KSU2`

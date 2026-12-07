@@ -1212,7 +1212,8 @@ void check_fixed_parameters(const std::filesystem::path &template_file, const Pa
 NRG::Spawn::MatrixEvaluator make_matrix_evaluator(const ParamSections &sections, const NRG::Tools::NrgChain::WilsonData &wilson,
                                                  const NRG::Workflow::detail::QSMixing *mixing = nullptr,
                                                  const NRG::Params *flat_siam_params = nullptr,
-                                                 const std::optional<double> pairing_gap = std::nullopt) {
+                                                 const std::optional<std::vector<double>> &pairing_gaps = std::nullopt) {
+  const auto pairing_gap = pairing_gaps ? std::optional<double>(pairing_gaps->front()) : std::nullopt;
   NRG::Spawn::MatrixEvalContext context;
   const auto extra = sections.values.find("extra");
   if (extra != sections.values.end()) context.variables = numeric_variables(extra->second);
@@ -1231,13 +1232,25 @@ NRG::Spawn::MatrixEvaluator make_matrix_evaluator(const ParamSections &sections,
     context.variables[std::string(SIAM::hybridization_symbol)] = hybridization;
     if (pairing_gap) context.flat_hybridization = hybridization;
     context.variables[std::string(SIAM::bath_onsite_symbol)] = channel.zeta.front();
+    // The legacy per-channel hybridizations, as in direct generation: from Gamma1, Gamma2, Gamma3 with a flat band.
+    for (size_t i = 1; i <= 3; ++i) {
+      const auto width = context.variables.find("Gamma" + std::to_string(i));
+      const bool flat = SIAM::setting(sections.values.at("param"), "band", "flat") == "flat";
+      context.variables[std::string(SIAM::channel_hybridization_symbol) + std::to_string(i)] =
+          flat && width != context.variables.end() ? std::sqrt(2.0 / M_PI * correction * width->second) : hybridization;
+    }
   }
   context.wilson = wilson;
   context.mixing = mixing;
   context.pairing_gap = pairing_gap;
   // Recipes of symmetries that admit pairing (SPU1, NONE, P, SPZ4, ...) contain the bath pairing symbol even without a
   // gap; it is then zero, as in direct generation.
-  context.variables[std::string(SIAM::bath_pairing_symbol)] = pairing_gap ? *pairing_gap : 0.0;
+  // A template of several channels uses one pairing symbol per channel, or (mirror symmetry) a common symbol that is
+  // defined only if all gaps are equal.
+  const bool equal_gaps = !pairing_gaps || std::ranges::all_of(*pairing_gaps, [&](const double gap) { return gap == pairing_gaps->front(); });
+  if (equal_gaps) context.variables[std::string(SIAM::bath_pairing_symbol)] = pairing_gap ? *pairing_gap : 0.0;
+  for (size_t channel = 0; channel < (pairing_gaps ? pairing_gaps->size() : 0); ++channel)
+    context.variables[SIAM::channel_pairing_symbol(channel)] = (*pairing_gaps)[channel];
   return NRG::Spawn::MatrixEvaluator(std::move(context));
 }
 
@@ -1373,14 +1386,44 @@ bool is_flat_pairing_template(const NRG::ParameterSection &settings, const bool 
   return native ? traits && traits->pairing : symtype == "SPSU2" && settings.contains("bcsgap");
 }
 
-double flat_pairing_gap(const NRG::ParameterSection &settings, const NRG::Params &params) {
+// The scaled gap of each channel: bcsgap for all channels, or bcsgap1, bcsgap2, ... (one per channel), as in direct
+// generation; zero if omitted.
+std::vector<double> flat_pairing_gaps(const NRG::ParameterSection &settings, const NRG::Params &params, const size_t channels) {
   SIAM::validate_scope(settings, params);
   SIAM::require_setting(params.Ninit.value() == 0 && !params.substeps, "pairing template", "Ninit=0 and substeps=false");
   SIAM::require_setting(params.tri == "old" || params.tri == "rkpw", "pairing template", "tri=old or tri=rkpw");
-  const auto gap = NRG::Tools::parse_parameter_double(SIAM::setting(settings, "bcsgap", "0"), "bcsgap");
-  const auto scaled = gap * params.bandrescale.value();
-  if (!std::isfinite(scaled) || (gap != 0.0 && scaled == 0.0)) throw std::invalid_argument("Scaled bcsgap is out of machine range");
-  return scaled;
+  const auto scaled_gap = [&](const std::string &name) {
+    const auto gap = NRG::Tools::parse_parameter_double(SIAM::setting(settings, name, "0"), name);
+    const auto scaled = gap * params.bandrescale.value();
+    if (!std::isfinite(scaled) || (gap != 0.0 && scaled == 0.0)) throw std::invalid_argument("Scaled " + name + " is out of machine range");
+    return scaled;
+  };
+  if (settings.contains("bcsgap")) return std::vector<double>(channels, scaled_gap("bcsgap"));
+  std::vector<double> gaps(channels, 0.0);
+  size_t supplied = 0;
+  for (size_t channel = 0; channel < channels; ++channel)
+    if (const auto name = "bcsgap" + std::to_string(channel + 1); settings.contains(name)) {
+      gaps[channel] = scaled_gap(name);
+      ++supplied;
+    }
+  if (supplied != 0 && supplied != channels) throw std::invalid_argument("param: specify bcsgap or one bcsgap value per channel");
+  if (SIAM::without_mirror(params.symtype.value()) != params.symtype.value() && std::ranges::adjacent_find(gaps, std::not_equal_to{}) != gaps.end())
+    throw std::invalid_argument("Mirror symmetry requires equal pairing in both channels");
+  return gaps;
+}
+
+// The channel count of a template (from its data.in header).
+size_t template_channels(const std::filesystem::path &template_file) {
+  std::ifstream input(template_file);
+  return NRG::read_data_header(input).channels;
+}
+
+// A native template of several channels with a flat band: the same Wilson chain in each channel, as in direct generation.
+void replicate_flat_channels(NRG::Tools::NrgChain::WilsonData &wilson, const NrgChainInvocation &invocation, const size_t channels) {
+  if (channels == wilson.channels.size()) return;
+  if (wilson.channels.size() != 1 || !invocation.flat_band_discretization)
+    throw std::invalid_argument("A template of several channels requires band=flat.");
+  wilson.channels.resize(channels, wilson.channels.front());
 }
 
 void run_diag_seed_only(const Options &options) {
@@ -1393,12 +1436,13 @@ void run_diag_seed_only(const Options &options) {
   const bool flat_pairing = is_flat_pairing_template(settings, flat_siam);
   const bool flat_template = flat_siam || flat_pairing;
   auto params = flat_template ? make_instantiate_params(options.param_filename) : nullptr;
+  const auto channels = flat_siam ? template_channels(template_file) : 1;
   std::optional<double> scale_override;
-  std::optional<double> pairing_gap;
+  std::optional<std::vector<double>> pairing_gaps;
   if (flat_siam) {
     SIAM::validate_template_scope(settings, *params);
   }
-  if (flat_pairing) pairing_gap = flat_pairing_gap(settings, *params);
+  if (flat_pairing) pairing_gaps = flat_pairing_gaps(settings, *params, channels);
   if (flat_template) {
     scale_override = SIAM::seed_scale(*params);
   }
@@ -1408,18 +1452,19 @@ void run_diag_seed_only(const Options &options) {
   write_param_section_files(sections, options.param_filename);
   if (!params) params = make_instantiate_params(options.param_filename);
 
-  const auto wilson = calculate_template_wilson(nrgchain, ".");
+  auto wilson = calculate_template_wilson(nrgchain, ".");
   if (wilson.channels.size() != 1)
     throw std::runtime_error("Only single-channel Wilson generation is supported in this instantiate slice.");
   validate_native_siam_onsite(template_kind, wilson.channels.front());
   write_wilson_channel(wilson.channels.front(), 1);
+  replicate_flat_channels(wilson, nrgchain, channels);
 
-  auto evaluator = make_matrix_evaluator(sections, wilson, nullptr, flat_template ? params.get() : nullptr, pairing_gap);
+  auto evaluator = make_matrix_evaluator(sections, wilson, nullptr, flat_template ? params.get() : nullptr, pairing_gaps);
 
   if (flat_siam) check_fixed_parameters(template_file, sections);
   DataTemplateReader data_in(template_file, nullptr, scale_override);
   const auto header = read_template_header(data_in);
-  if (header.channels != 1) throw std::runtime_error("Only single-channel data.in templates are supported in this slice.");
+  if (header.channels != channels) throw std::runtime_error("The data.in channel count does not match the Wilson coefficients.");
   initialize_template_symmetry(*params, header);
   const auto seed = read_seed_data(data_in, header.subspaces, evaluator, template_dir, true);
   std::cout << "E_gs=" << std::setprecision(18) << seed.ground_energy << '\n';
@@ -1487,12 +1532,12 @@ double run_full_instantiation(const Options &options, const std::optional<unsign
     write_staged_param_section_files(sections, options.param_filename, staging_dir, legacy_artifacts);
   auto params = make_instantiate_params(options.param_filename, staging_dir);
   const auto *mixing = supplied ? supplied->mixing : nullptr;
-  const auto coefficient_channels = supplied ? supplied->data.channels.size() : 1;
+  const auto coefficient_channels = supplied ? supplied->data.channels.size() : flat_siam ? template_channels(template_file) : 1;
   std::optional<double> scale_override;
-  std::optional<double> pairing_gap;
+  std::optional<std::vector<double>> pairing_gaps;
   if (flat_template) {
     if (flat_siam) SIAM::validate_template_scope(settings, *params);
-    if (flat_pairing) pairing_gap = flat_pairing_gap(settings, *params);
+    if (flat_pairing) pairing_gaps = flat_pairing_gaps(settings, *params, coefficient_channels);
     scale_override = SIAM::seed_scale(*params);
     if (supplied) {
       if (coefficient_channels != 1 || mixing)
@@ -1529,8 +1574,8 @@ double run_full_instantiation(const Options &options, const std::optional<unsign
       throw std::invalid_argument("data.in channel count does not match the supplied Wilson coefficients.");
   }
 
-  const auto wilson = supplied ? supplied->data
-                               : calculate_template_wilson(*nrgchain, staging_dir);
+  auto wilson = supplied ? supplied->data : calculate_template_wilson(*nrgchain, staging_dir);
+  if (!supplied && flat_siam) replicate_flat_channels(wilson, *nrgchain, coefficient_channels);
   if (wilson.channels.size() != coefficient_channels)
     throw std::runtime_error("The generated Wilson coefficients do not match the requested channels.");
   validate_native_siam_onsite(template_kind, wilson.channels.front());
@@ -1541,7 +1586,7 @@ double run_full_instantiation(const Options &options, const std::optional<unsign
   const auto polarized = params->polarized.value();
   if (polarized) throw std::runtime_error("Spin-polarized coefficient tables are not supported in this instantiate slice.");
 
-  auto evaluator = make_matrix_evaluator(sections, wilson, mixing, flat_template ? params.get() : nullptr, pairing_gap);
+  auto evaluator = make_matrix_evaluator(sections, wilson, mixing, flat_template ? params.get() : nullptr, pairing_gaps);
   NRG::Tools::NrgChain::WilsonData first_chain, second_chain;
   std::optional<SeedDerivativeEvaluators> seed_derivatives;
   if (params->adaptive_broadening) {
@@ -1557,8 +1602,8 @@ double run_full_instantiation(const Options &options, const std::optional<unsign
     first_chain = at_twist(stencil.first, "first_twist");
     second_chain = at_twist(stencil.second, "second_twist");
     seed_derivatives.emplace(SeedDerivativeEvaluators{
-        stencil, make_matrix_evaluator(sections, first_chain, mixing, flat_template ? params.get() : nullptr, pairing_gap),
-        make_matrix_evaluator(sections, second_chain, mixing, flat_template ? params.get() : nullptr, pairing_gap)});
+        stencil, make_matrix_evaluator(sections, first_chain, mixing, flat_template ? params.get() : nullptr, pairing_gaps),
+        make_matrix_evaluator(sections, second_chain, mixing, flat_template ? params.get() : nullptr, pairing_gaps)});
   }
 
   std::ostringstream data_buffer;
@@ -1577,10 +1622,11 @@ double run_full_instantiation(const Options &options, const std::optional<unsign
   const auto tail = process_template_tail(data_in, data_buffer, seed, evaluator, template_dir, params->channels * params->perchannel);
   if (tail.ground_energy != seed.ground_energy) throw std::runtime_error("Internal ground-energy mismatch while instantiating data.");
   write_z_coefficients(data_buffer, wilson, params->coefchannels, nmax);
-  if (pairing_gap) {
+  if (pairing_gaps) {
     data_buffer << "Z\n";
-    write_coefficient_table(data_buffer, std::vector<double>(nmax + 1, *pairing_gap), nmax);
-    write_coefficient_table(data_buffer, std::vector<double>(nmax + 1, 0.0), nmax);
+    for (const auto gap : *pairing_gaps) write_coefficient_table(data_buffer, std::vector<double>(nmax + 1, gap), nmax);
+    for (size_t channel = 0; channel < pairing_gaps->size(); ++channel)
+      write_coefficient_table(data_buffer, std::vector<double>(nmax + 1, 0.0), nmax);
   }
   if (mixing && params->rungs) write_x_coefficients(data_buffer, *mixing, nmax);
 

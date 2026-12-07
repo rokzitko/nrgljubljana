@@ -1118,9 +1118,12 @@ WL::Evaluator make_model_evaluator(ModelOrbitals &orbitals, const std::string_vi
     if (args.size() != 1) location.fail("Expand expects one scalar or operator expression");
     // Arithmetic and nc already expand the native operator expression.
     if (std::holds_alternative<Operator>(args[0]) || std::holds_alternative<WL::TensorOperator>(args[0])) return args[0];
+    // A template keeps the model parameters symbolic: a sum or product with symbolic coefficients stays as it is.
+    if (std::holds_alternative<WL::Symbol>(args[0])) return args[0];
+    if (const auto *call = std::get_if<WL::CallPtr>(&args[0]); call && ((*call)->head == "Plus" || (*call)->head == "Times")) return args[0];
     static_cast<void>(WL::complex(args[0], location));
     return args[0];
-  });
+  }, WL::Evaluator::BuiltinArguments::symbolic);
   // Model parameters are resolved as numerical values.
   evaluator.add_builtin("snegrealconstants", [](const WL::Location &, const WL::Arguments) -> WL::Value { return {}; });
   evaluator.add_builtin("VMV", [&orbitals](const WL::Location &location, const WL::Arguments args) {
@@ -1400,6 +1403,14 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
       SIAM::require_setting(Tools::parse_parameter_double(SIAM::setting(extra, "tpp", "0"), "tpp") == 0.0, "model=SL3", "tpp=0");
     bind_extra(evaluator, extra);
   }
+  if (!chain_for) {
+    // In a template the legacy symbols stay symbolic. instantiate evaluates them as in direct generation: from Gamma1,
+    // Gamma2 or Gamma3 in [extra] with a flat band, otherwise as gammaPolCh.
+    for (const auto i : range1(3)) {
+      const auto name = std::string(SIAM::channel_hybridization_symbol) + std::to_string(i);
+      evaluator.bind(name, WL::Symbol{name, {}});
+    }
+  }
   if (chain_for) {
     if (band == "flat") {
       // These legacy symbols use Gamma1, Gamma2 or Gamma3 directly with the flat-band weight.
@@ -1420,8 +1431,9 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
   evaluator.add_builtin("coefzeta", [&](const WL::Location &location, const WL::Arguments args) -> WL::Value {
     const auto [channel, site] = coefficient_index(args, layout, spin_blocks, location);
     // With isospin symmetry the band is particle-hole symmetric and the onsite energies vanish (an onsite term would
-    // break the symmetry in a template, where each symbolic term is checked separately).
-    if (!chain_for) return SIAM::has_isospin(symtype) ? WL::Value(WL::Exact(0)) : WL::Value(WL::Symbol{std::string(SIAM::bath_onsite_symbol), location});
+    // break the symmetry in a template, where each symbolic term is checked separately). The flat band is symmetric too.
+    if (!chain_for)
+      return SIAM::has_isospin(symtype) || band == "flat" ? WL::Value(WL::Exact(0)) : WL::Value(WL::Symbol{std::string(SIAM::bath_onsite_symbol), location});
     return WL::machine_number(chain_for(layout.channels).coefficients.at(channel).zeta.at(site), location);
   });
   if (params.rungs) {
@@ -1465,7 +1477,12 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
   if (superconducting) {
     evaluator.add_builtin("coefdelta", [&](const WL::Location &location, const WL::Arguments args) -> WL::Value {
       const auto [channel, site] = coefficient_index(args, layout, spin_blocks, location);
-      if (!chain_for) return WL::Symbol{std::string(SIAM::bath_pairing_symbol), location};
+      if (!chain_for) {
+        // One symbol per channel (instantiate resolves it from bcsgap, or bcsgap1, bcsgap2, ...). Mirror symmetry
+        // requires equal gaps: there the channels share one symbol, since each channel's term alone breaks the symmetry.
+        if (base != symtype || layout.channels * spin_blocks == 1) return WL::Symbol{std::string(SIAM::bath_pairing_symbol), location};
+        return WL::Symbol{SIAM::channel_pairing_symbol(channel), location};
+      }
       prepare_pairing();
       return WL::machine_number(pairing.delta.at(channel).at(site), location);
     });
@@ -1503,10 +1520,41 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
   }
   resolve_spin_kets(evaluator, orbitals.layout, symtype, script.location);
   orbitals.spin_kets_resolved = true;
+  // The channel structure of the symmetries with several channels (it does not depend on the model parameters).
+  const auto resolve_channel_layout = [&] {
+    if (base != symtype) {
+      SIAM::require_setting(traits.supports_channels(layout.channels), "symtype=" + symtype, "two conduction channels");
+      resolve_mirror_positions(evaluator, orbitals.layout, script.location);
+    }
+    if (SIAM::has_channel_symmetries(symtype)) {
+      SIAM::require_setting(traits.supports_channels(layout.channels), "symtype=" + symtype, "two conduction channels");
+      resolve_orbital_channels(evaluator, orbitals.layout, script.location);
+    }
+    if (symtype == "SL3") {
+      SIAM::require_setting(traits.supports_channels(layout.channels), "symtype=SL3", "three conduction channels");
+      resolve_orbital_channels(evaluator, orbitals.layout, script.location);
+    }
+    if (SIAM::has_orbital_projection(symtype)) {
+      SIAM::require_setting(traits.supports_channels(layout.channels), "symtype=" + symtype, "three conduction channels");
+      resolve_orbital_charges(evaluator, orbitals, symtype, script.location);
+    }
+    if (SIAM::has_orbital_angular_momentum(symtype)) {
+      SIAM::require_setting(traits.supports_channels(layout.channels), "symtype=" + symtype, "three conduction channels");
+      SIAM::require_setting(layout.impurities == 0, "symtype=" + symtype, "zero fermionic impurity orbitals");
+      if (symtype == "QJ") {
+        if (const auto triplets = evaluator.lookup("qjImpurityTriplets")) {
+          const auto *list = std::get_if<WL::CallPtr>(&*triplets);
+          if (!list || (*list)->head != "List" || !(*list)->arguments.empty())
+            script.location.fail("A bath-only QJ model requires empty qjImpurityTriplets");
+        }
+      }
+    }
+  };
   if (!chain_for) {
     auto symbolic = local_qs_template ? evaluator.evaluate(WL::parse("<model parameters>", "H /. params")) : *evaluator.lookup("H");
     if (local_qs_template && (!layout.local_spin[0] || layout.local_spin[1] || layout.has_phonons()))
       script.location.fail("A local QS template requires one localized spin");
+    resolve_channel_layout();
     // BASISRULE (e.g. the singly occupied orbital of a projected Kondo model) restricts the template's seed basis.
     resolve_basis_rule(evaluator, orbitals, symtype, script.location);
     if (local_qs_template && (layout.singly_occupied_orbital || layout.basis_projection || layout.charge_cutoff))
@@ -1518,35 +1566,9 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
   auto resolved = evaluator.evaluate(WL::parse("<model parameters>", "H /. params"));
   if (SIAM::has_isospin(symtype)) resolve_isospin_signs(evaluator, orbitals.layout, symtype, script.location);
   if (superconducting) prepare_pairing();
-  if (base != symtype) {
-    SIAM::require_setting(traits.supports_channels(layout.channels), "symtype=" + symtype, "two conduction channels");
-    resolve_mirror_positions(evaluator, orbitals.layout, script.location);
-    if (pairing.delta.size() == 2 && pairing.delta[0] != pairing.delta[1])
-      script.location.fail("Mirror symmetry requires equal pairing in both channels");
-  }
-  if (SIAM::has_channel_symmetries(symtype)) {
-    SIAM::require_setting(traits.supports_channels(layout.channels), "symtype=" + symtype, "two conduction channels");
-    resolve_orbital_channels(evaluator, orbitals.layout, script.location);
-  }
-  if (symtype == "SL3") {
-    SIAM::require_setting(traits.supports_channels(layout.channels), "symtype=SL3", "three conduction channels");
-    resolve_orbital_channels(evaluator, orbitals.layout, script.location);
-  }
-  if (SIAM::has_orbital_projection(symtype)) {
-    SIAM::require_setting(traits.supports_channels(layout.channels), "symtype=" + symtype, "three conduction channels");
-    resolve_orbital_charges(evaluator, orbitals, symtype, script.location);
-  }
-  if (SIAM::has_orbital_angular_momentum(symtype)) {
-    SIAM::require_setting(traits.supports_channels(layout.channels), "symtype=" + symtype, "three conduction channels");
-    SIAM::require_setting(layout.impurities == 0, "symtype=" + symtype, "zero fermionic impurity orbitals");
-    if (symtype == "QJ") {
-      if (const auto triplets = evaluator.lookup("qjImpurityTriplets")) {
-        const auto *list = std::get_if<WL::CallPtr>(&*triplets);
-        if (!list || (*list)->head != "List" || !(*list)->arguments.empty())
-          script.location.fail("A bath-only QJ model requires empty qjImpurityTriplets");
-      }
-    }
-  }
+  resolve_channel_layout();
+  if (base != symtype && pairing.delta.size() == 2 && pairing.delta[0] != pairing.delta[1])
+    script.location.fail("Mirror symmetry requires equal pairing in both channels");
   resolve_basis_rule(evaluator, orbitals, symtype, script.location);
   orbitals.layout.spin_up_only = symtype == "QS" && parse_bool(SIAM::setting(settings, "spinless", "false"));
   if (layout.spin_up_only && layout.has_spin_kets()) script.location.fail("A spin-up-only QS seed cannot include local spin kets");

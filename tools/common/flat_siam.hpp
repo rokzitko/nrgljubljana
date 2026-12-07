@@ -30,6 +30,10 @@ inline constexpr std::string_view template_onsite_marker = "# nrginit++ symbolic
 inline constexpr std::string_view hybridization_symbol = "hybridization";
 inline constexpr std::string_view bath_onsite_symbol = "zeta0";
 inline constexpr std::string_view bath_pairing_symbol = "pairing0";
+// Template symbols of several channels: gammaPolch1, gammaPolch2, gammaPolch3 from Gamma1, Gamma2, Gamma3 in [extra], and
+// pairing0_ch1, pairing0_ch2, ... from bcsgap1, bcsgap2, ... in [param] (channel index from 1).
+inline constexpr std::string_view channel_hybridization_symbol = "gammaPolch";
+inline std::string channel_pairing_symbol(const std::size_t channel) { return std::string(bath_pairing_symbol) + "_ch" + std::to_string(channel + 1); }
 
 inline std::string setting(const ParameterSection &values, const std::string &key, std::string fallback = {}) {
   const auto found = values.find(key);
@@ -198,16 +202,22 @@ inline void validate_template_scope(const ParameterSection &settings, const Para
     require_setting(tokens == std::vector<std::string>{"GENERATE_TEMPLATE", "GENERATE_TEMPLATE_ALL"} && symtype == "QS" && model.ends_with(".m"),
                     "options=GENERATE_TEMPLATE GENERATE_TEMPLATE_ALL", "a local QS model");
   } else {
-    // Any single-channel model (built-in or local) at Ninit=0: the model parameters stay symbolic and instantiate reads
-    // them from [extra]. Other options (e.g. Nph=, read by a local model) pass through to the model.
+    // Any model (built-in or local, one or several channels) at Ninit=0: the model parameters stay symbolic and
+    // instantiate reads them from [extra]. Other options (e.g. Nph=, read by a local model) pass through to the model.
     for (const auto &token : tokens)
       require_setting(token == "GENERATE_TEMPLATE" || token.find('=') != std::string::npos, "options",
                       "GENERATE_TEMPLATE and model options of the form name=value");
-    // Symmetry types whose templates agree with direct generation (test/templates/check_templates.py).
-    constexpr std::array<std::string_view, 14> supported{"QS", "QSZ", "U1", "NONE", "P", "QSZ4", "SPZ4", "SPU1", "SPSU2", "SL",
-                                                         "ISO", "ISOSZ", "ISO2", "SU2"};
-    require_setting(std::ranges::find(supported, std::string_view(symtype)) != supported.end(), "options=GENERATE_TEMPLATE",
-                    "symtype=QS, QSZ, U1, NONE, P, QSZ4, SPZ4, SPU1, SPSU2, SL, ISO, ISOSZ, ISO2, or SU2");
+    // Symmetry types whose templates agree with direct generation (test/templates/check_templates.py). The symplectic
+    // SP2KSU2 and SP2KSZ have their own seed (instantiate --spin1-kondo).
+    constexpr std::array<std::string_view, 30> supported{"QS", "QSZ", "U1", "NONE", "P", "QSZ4", "SPZ4", "SPU1", "SPSU2", "SL",
+                                                         "ISO", "ISOSZ", "ISO2", "SU2", "SL3", "QSLR", "QSZLR", "ISOLR", "ISO2LR",
+                                                         "ISOSZLR", "SPSU2LR", "SPU1LR", "QST", "QSTZ", "QSZTZ", "QJ", "PP",
+                                                         "DBLQSZ", "DBLSU2", "DBLISOSZ"};
+    if (std::ranges::find(supported, std::string_view(symtype)) == supported.end()) {
+      std::string names;
+      for (const auto name : supported) names += (names.empty() ? "" : ", ") + std::string(name);
+      require_setting(false, "options=GENERATE_TEMPLATE", "symtype=" + names);
+    }
   }
   const auto *traits = find_symmetry_traits(symtype);
   const bool paired = traits && traits->pairing;

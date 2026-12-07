@@ -657,13 +657,13 @@ With `PARAMPRE`, the native initializer resolves model parameters before
 constructing the numerical Hamiltonian.
 
 Use `GENERATE_TEMPLATE` (with model options such as `Nph=value`) for a
-single-channel built-in or local model at `Ninit=0` with `substeps=false`;
+built-in or local model at `Ninit=0` with `substeps=false`;
 see [reusable templates](nrginit-workflow.md#reusable-templates) for the
-supported symmetry types. Choose a flat band with `tri=old` or `tri=rkpw`,
-or `band=manual` with `tri=manual`. The bundle stores the requested `ops`.
+supported symmetry types and models. Choose a flat band with `tri=old` or `tri=rkpw`,
+or (one channel) `band=manual` with `tri=manual`. The bundle stores the requested `ops`.
 When creating `data` from the bundle, `instantiate` resolves the model
 parameters from `[extra]` (`U`, `delta`, and `Gamma` also from `[param]`),
-the pairing gap `bcsgap`, and uses the current Wilson-chain and
+the pairing gap `bcsgap` (or `bcsgap1`, `bcsgap2`, ... per channel), and uses the current Wilson-chain and
 energy-scaling settings.
 
 A local single-channel QS model with one spinful impurity orbital and one

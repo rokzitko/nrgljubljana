@@ -967,18 +967,33 @@ Wilson and impurity orbitals. The solver adds each new Wilson site.
 
 A template keeps the model parameters symbolic, so one bundle serves many
 parameter sets. Set `Ninit=0` and `options=GENERATE_TEMPLATE` in `[param]`,
-with one of the symmetry types QS, QSZ, U1, NONE, P, QSZ4, SPZ4, SPU1, SPSU2,
-SL, ISO, ISOSZ, ISO2, or SU2, and any single-channel model: the built-in
+with any symmetry type except the symplectic SP2KSU2 and SP2KSZ (which have
+their own seed, `instantiate --spin1-kondo`), and any model: the built-in
 SIAM (with its variants, including the projected `variant=KONDO`), KONDO,
-TWOKONDO, SIDE, CLEAN, or a local model file, with any number of impurity
-orbitals, spin kets, a phonon mode, or a basis projector `BASISRULE` (which
-must not depend on the model parameters).
+TWOKONDO, SIDE, CLEAN, the several-channel ONE, 3CH1 and SL3, or a local
+model file, with any number of impurity orbitals and channels, spin kets, a
+phonon mode, or a basis projector `BASISRULE` (which must not depend on the
+model parameters).
 Model options such as `Nph=3` follow `GENERATE_TEMPLATE` in `options`.
 Leave `substeps=false`. `instantiate` reads the values of the model parameters
 (`U`, `delta`, `eps`, `B`, `t`, `Jkondo`, `omega`, `g`, ...) from `[extra]`;
 a parameter of the template missing there is an error.
-The symmetries that admit pairing (SPSU2, SPU1, NONE, P, SPZ4) take the
-constant bath gap `bcsgap` (zero if omitted), also resolved by `instantiate`.
+The symmetries that admit pairing (SPSU2, SPU1, NONE, P, SPZ4, PP, and the
+mirror SPSU2LR and SPU1LR) take the constant bath gap `bcsgap` (zero if
+omitted), also resolved by `instantiate`.
+
+With several channels, the band must be flat (`band=flat`); `instantiate`
+uses the same Wilson chain in every channel, as direct generation does. The
+gap is `bcsgap` for all channels or `bcsgap1`, `bcsgap2`, ... per channel,
+and the legacy hybridizations `gammaPolch1` to `gammaPolch3` (as in
+`model=SL3`) take `Gamma1` to `Gamma3` from `[extra]`. With mirror
+symmetry (the LR types), each term of a template must conserve the mirror
+parity on its own: mirror-related terms must share one parameter, as
+`Jkondo` in
+`projectedKondo[Jkondo (spinspin[f[0], d[]] + spinspin[f[1], d[]])]`.
+Separate couplings (`model=ONE` with `Jkondo1` and `Jkondo2`) are refused;
+generate such `data` directly. Unequal gaps with mirror symmetry are refused
+as in direct generation.
 
 A term that breaks the symmetry, such as a field \(B S_z\) with spin SU(2)
 (QS, SPSU2, ISO, ISO2, SL) or the level \(\delta(n_d-1)\) with isospin
@@ -986,8 +1001,8 @@ symmetry (ISO, ISOSZ, ISO2, SU2), is allowed, as in direct generation, only
 if its coefficient vanishes. The template then fixes these parameters at
 zero (a `# fixed` line in `data.in`), and `instantiate` refuses other values.
 Templates and direct generation give the same solver results; the `data`
-files can differ by rotations within degenerate levels. For other symmetry
-types, several channels, or complex models, generate `data` directly with
+files can differ by rotations within degenerate levels. For SP2KSU2,
+SP2KSZ, or complex models, generate `data` directly with
 `nrginit++` (see the
 [implementation gaps](https://github.com/rokzitko/nrgljubljana/blob/master/tools/instantiate/README.md#implementation-gaps)
 of `instantiate`).

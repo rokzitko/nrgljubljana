@@ -86,8 +86,8 @@ def main():
     write(os.path.join(root, "inst", "param"), BASE.format(symtype="QS", variant="MAGFIELDEPS") + EXTRA.format(U=0.3, eps=-0.12, B=0.01))
     result = run([instantiate, "--template-dir", "../bundle"], os.path.join(root, "inst"))
     check(result.returncode != 0 and "fixes B=0" in result.stdout, "QS template refuses B != 0 when instantiated")
-    _, result = template("DBLQSZ-EPS", "DBLQSZ", "EPS", dict(U=0.3, eps=-0.12, B=0.0))
-    check(result.returncode != 0 and "symtype=QS, QSZ" in result.stdout, "DBLQSZ template is refused")
+    _, result = template("SP2KSU2-EPS", "SP2KSU2", "EPS", dict(U=0.3, eps=-0.12, B=0.0))
+    check(result.returncode != 0 and "symtype=QS, QSZ" in result.stdout, "SP2KSU2 template is refused")
     print("QSZ templates:", "FAILED" if failures else "OK")
     return 1 if failures else 0
 

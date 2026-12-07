@@ -14,6 +14,11 @@ rotations within degenerate levels, so they are not compared. Cases:
 - local models: one orbital, two orbitals, and one orbital with a phonon mode (options=Nph=3);
 - local models with a basis projector BASISRULE: one orbital, two orbitals (nc of two projectors),
   and with a phonon mode.
+- several channels: the built-in two- and three-channel Kondo models (ONE, 3CH1), SL3 with per-channel
+  Gamma1..Gamma3, local two-channel models with per-channel bath gaps bcsgap1, bcsgap2, the mirror
+  (LR) symmetries with one coupling for both channels, the channel and orbital symmetries (DBL*, PP,
+  QST, QSTZ, QSZTZ, QJ) with bath-only or local models; mirror-related terms with separate couplings
+  are refused, as are unequal gaps with mirror symmetry and several channels without a flat band.
 A term that breaks the symmetry is allowed only with a zero coefficient; the template then fixes
 the parameter at zero, and instantiate refuses another value. Unsupported symmetry types are
 refused when the template is generated. Needs NumPy (exit 77 without it).
@@ -40,9 +45,9 @@ bandrescale=1.0
 discretization=Z
 Lambda=3
 z=1.0
-Nmax=5
+Nmax={nmax}
 tri=old
-keep=300
+keep={keep}
 keepenergy=-1
 keepmin=0
 T=1e-3
@@ -67,7 +72,7 @@ Jdd=0.05
 spin=1/2
 spin1=1/2
 spin2=1
-"""
+{extra}"""
 LOCAL = "def1ch[1];\nH = delta number[d[]] + U/2 pow[number[d[]]-1, 2] + Hc + H0;\n"
 LOCAL2 = ("def1ch[2];\nH = delta (number[d[]] + number[a[]]) + U/2 (pow[number[d[]]-1, 2] + pow[number[a[]]-1, 2])"
           " + t hop[d[], a[]] + Hc + H0;\n")
@@ -76,6 +81,38 @@ HOLSTEIN = ("def1ch[1];\nnph = ToExpression @ optionvalue[\"Nph\"];\nMAKEPHONON 
             " + g nc[number[d[]]-1, phononplus[nph] + phononminus[nph]] + Hc + H0;\n")
 PROJ = "def1ch[1];\nBASISRULE = \"projector1[d[]]\";\nH = Hc + H0;\n"
 PROJ2 = "def1ch[2];\nBASISRULE = nc[projector1[d[]], projector1[a[]]];\nH = Jdd spinspin[d[], a[]] + Hc + H0;\n"
+# Several channels.
+EXTRA_CHANNELS = "Jkondo3=0.1\neps1=-0.1\neps2=-0.05\neps3=0.02\nGamma1=0.04\nGamma2=0.06\nGamma3=0.03\nV=0.1\n"
+LOCAL_2CH = "def2ch[1];\nH = delta number[d[]] + U/2 pow[number[d[]]-1, 2] + Hc + H0;\n"
+KONDO_LR = "def2ch[1];\nnnop[d[]] = -1;\nprojectedKondo[Jkondo (spinspin[f[0], d[]] + spinspin[f[1], d[]])];\nH = H0 + H1 + Hc;\n"
+BATH_3CH = "def3ch[0];\nH0 = H0 /. {f[t_, 0, s_] :> f[t, -1, s], f[t_, 1, s_] :> f[t, 0, s], f[t_, 2, s_] :> f[t, +1, s]};\nH = H0;\n"
+ORBITAL_3CH = ("def3ch[1];\n{name}ImpurityCharges = {{d[] -> 0}};\nH0 = H0 /. f[ca_, ch_, sp_] :> f[ca, 1 - ch, sp];\n"
+               "H = Expand[eps number[d[]] + V hop[f[0], d[]] + H0];\n")
+MULTICHANNEL = [  # (symtype, model, variant, [param] lines, model file, delta, Nmax, keep)
+    ("QS", "ONE", "KONDO", "", None, None, 4, 300),
+    ("QSZ", "ONE", "KONDO", "", None, None, 4, 300),
+    ("QS", "3CH1", "KONDO", "", None, None, 3, 300),
+    ("SL3", "SL3", "", "", None, None, 4, 300),
+    ("QS", "model.m", "", "", LOCAL_2CH, None, 4, 300),
+    ("SPSU2", "model.m", "", "bcsgap1=0.01\nbcsgap2=0.02\n", LOCAL_2CH, None, 4, 300),
+    ("NONE", "model.m", "", "bcsgap1=0.01\nbcsgap2=0.02\n", LOCAL_2CH, None, 4, 300),
+    ("QSLR", "model.m", "", "", KONDO_LR, None, 4, 300),
+    ("QSZLR", "model.m", "", "", KONDO_LR, None, 4, 300),
+    ("ISOLR", "model.m", "", "", KONDO_LR, 0, 4, 300),
+    ("ISOSZLR", "model.m", "", "", KONDO_LR, 0, 4, 300),
+    ("SPSU2LR", "model.m", "", "bcsgap=0.01\n", LOCAL_2CH, None, 4, 300),
+    ("SPU1LR", "model.m", "", "bcsgap=0.01\n", LOCAL_2CH, None, 4, 300),
+    ("ISO2LR", "ZERO", "", "", None, 0, 2, 300),
+    ("PP", "ZERO", "", "bcsgap=0.01\n", None, 0, 2, 300),
+    # Untruncated: with truncation the bath-only DBLQSZ calculation depends on rounding (cuts degenerate levels).
+    ("DBLQSZ", "ZERO", "", "", None, 0, 2, 100000),
+    ("DBLSU2", "ZERO", "", "", None, 0, 2, 300),
+    ("DBLISOSZ", "ZERO", "", "", None, 0, 2, 300),
+    ("QST", "model.m", "", "", BATH_3CH, 0, 2, 300),
+    ("QJ", "model.m", "", "", BATH_3CH, 0, 2, 300),
+    ("QSTZ", "model.m", "", "", ORBITAL_3CH.format(name="qstz"), 0, 2, 300),
+    ("QSZTZ", "model.m", "", "", ORBITAL_3CH.format(name="qsztz"), 0, 2, 300),
+]
 PROJH = ("def1ch[1];\nBASISRULE = \"projector1[d[]]\";\nnph = ToExpression @ optionvalue[\"Nph\"];\nMAKEPHONON = 1;\n"
          "H = omega phononnumber[nph] + g nc[spinz[d[]], phononplus[nph] + phononminus[nph]] + Hc + H0;\n")
 MODELS = {  # name: (model, [param] options, model file)
@@ -114,17 +151,19 @@ def main():
     def run(cmd, cwd):
         return subprocess.run(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
-    def prepare(label, symtype, model="SIAM", variant="", options="", model_file=None, delta=None, B=None):
+    def prepare(label, symtype, model="SIAM", variant="", options="", model_file=None, delta=None, B=None, more_param="",
+                nmax=5, keep=300, extra=""):
         d = os.path.join(work, label.replace(" ", "-"))
         delta = (0 if symtype in ISOSPIN else 0.04) if delta is None else delta
         B = (0 if symtype in SPIN_SU2 else 0.01) if B is None else B
-        gap = "bcsgap=0.01\n" if symtype in PAIRING else ""
+        gap = "bcsgap=0.01\n" if symtype in PAIRING and "bcsgap" not in more_param else ""
         for sub in ("bundle", "direct", "inst"):
             os.makedirs(os.path.join(d, sub))
             words = (["GENERATE_TEMPLATE"] if sub == "bundle" else []) + ([options] if options else [])
-            more = gap + (f"options={' '.join(words)}\n" if words else "")
+            more = gap + more_param + (f"options={' '.join(words)}\n" if words else "")
             with open(os.path.join(d, sub, "param"), "w") as f:
-                f.write(BASE.format(symtype=symtype, model=model, variant=variant, more=more, delta=delta, B=B))
+                f.write(BASE.format(symtype=symtype, model=model, variant=variant, more=more, delta=delta, B=B, nmax=nmax,
+                                    keep=keep, extra=extra))
             if model_file:
                 with open(os.path.join(d, sub, "model.m"), "w") as f:
                     f.write(model_file)
@@ -158,6 +197,27 @@ def main():
             label = f"{symtype} {name}"
             compare(label, prepare(label, symtype, model, options=options, model_file=model_file))
 
+    for symtype, model, variant, more_param, model_file, delta, nmax, keep in MULTICHANNEL:
+        label = f"{symtype} {model} {variant} several channels".replace("  ", " ")
+        compare(label, prepare(label, symtype, model, variant, model_file=model_file, delta=delta, B=0, more_param=more_param,
+                               nmax=nmax, keep=keep, extra=EXTRA_CHANNELS))
+    # Mirror symmetry: the terms of two separate couplings each break it, so the template is refused (direct generation
+    # needs Jkondo1 = Jkondo2); unequal gaps are refused by instantiate, as in direct generation.
+    d = prepare("ISOLR ONE KONDO", "ISOLR", "ONE", "KONDO", delta=0, B=0, nmax=4, extra=EXTRA_CHANNELS)
+    result = run([nrginit], os.path.join(d, "bundle"))
+    check(result.returncode != 0 and "mirror parity" in result.stdout, "ISOLR ONE KONDO (Jkondo1, Jkondo2): template refused")
+    d = prepare("SPSU2LR unequal gaps", "SPSU2LR", "model.m", model_file=LOCAL_2CH, B=0, more_param="bcsgap1=0.01\nbcsgap2=0.02\n",
+                nmax=4, extra=EXTRA_CHANNELS)
+    result = [run([nrginit], os.path.join(d, "bundle")), run([instantiate, "--template-dir", "../bundle"], os.path.join(d, "inst"))]
+    check(result[0].returncode == 0 and result[1].returncode != 0 and "equal pairing" in result[1].stdout,
+          "SPSU2LR: instantiate refuses unequal gaps")
+    d = prepare("QS ONE KONDO manual", "QS", "ONE", "KONDO", B=0, nmax=4, extra=EXTRA_CHANNELS)
+    with open(os.path.join(d, "bundle", "param")) as f:
+        text = f.read()
+    with open(os.path.join(d, "bundle", "param"), "w") as f:
+        f.write(text.replace("band=flat\n", "band=manual\n").replace("tri=old\n", "tri=manual\n"))
+    result = run([nrginit], os.path.join(d, "bundle"))
+    check(result.returncode != 0 and "band=flat" in result.stdout, "QS ONE KONDO with band=manual: template refused")
     # A symmetry-breaking term with a nonzero coefficient is refused; with a zero coefficient the template fixes it.
     d = prepare("QS KONDO field", "QS", "KONDO", B=0.01)
     result = run([nrginit], os.path.join(d, "bundle"))
@@ -181,9 +241,9 @@ def main():
     result = [run([nrginit], os.path.join(d, "bundle")), run([instantiate, "--template-dir", "../bundle"], os.path.join(d, "inst"))]
     check(result[0].returncode == 0 and result[1].returncode != 0 and "Unknown variable: t" in result[1].stdout,
           "QSZ SIDE: instantiate refuses a missing parameter")
-    d = prepare("DBLQSZ refused", "DBLQSZ")
+    d = prepare("SP2KSU2 refused", "SP2KSU2")
     result = run([nrginit], os.path.join(d, "bundle"))
-    check(result.returncode != 0 and not os.path.exists(os.path.join(d, "bundle", "data.in")), "DBLQSZ: template refused")
+    check(result.returncode != 0 and not os.path.exists(os.path.join(d, "bundle", "data.in")), "SP2KSU2: template refused")
     print("templates:", "FAILED" if failures else "OK")
     return 1 if failures else 0
 

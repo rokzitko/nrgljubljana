@@ -265,6 +265,9 @@ void initialize() {
   const auto directory = fs::path(staging.get());
   if (template_mode) {
     const auto model = evaluate_model(settings, extra, params);
+    // instantiate generates one flat-band chain and uses it in every channel, as direct generation does.
+    SIAM::require_setting(model.layout.channels == 1 || SIAM::setting(settings, "band", "flat") == "flat",
+                          "options=GENERATE_TEMPLATE with several channels", "band=flat");
     // Numerical [extra] values (with the defaults of U, delta and Gamma that instantiate uses).
     std::map<std::string, double> parameters;
     for (const auto &[name, value] : extra) {

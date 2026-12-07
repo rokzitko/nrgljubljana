@@ -1347,9 +1347,13 @@ std::vector<std::string> write_template_seed(const fs::path &directory, const WL
   // BASISRULE: the recipes and operators are written in the retained states. A singly occupied orbital (projector1)
   // is the odd occupation parity n - 2 n_up n_down of that orbital, as in make_subspaces of the shells.
   auto projector = represent_basis_projection<double>(seed, symtype, layout, spec);
-  if (const auto single = layout.singly_occupied_orbital) {
+  if (const auto position = layout.singly_occupied_orbital) {
     using namespace AbelianShell;
-    const auto odd = number(*single) + (-2.0) * product(number(*single, Spin::up), number(*single, Spin::down));
+    // singly_occupied_orbital is a position in the basis order (reordered by reflection with mirror symmetry); the
+    // operator takes the model orbital index.
+    std::size_t single = 0;
+    while (layout.basis_orbital(single) != *position) ++single;
+    const auto odd = number(single) + (-2.0) * product(number(single, Spin::up), number(single, Spin::down));
     projector = represent_tensor_hamiltonian<double>(WL::TensorOperator{{odd, {}}}, seed, spec, symtype, layout, "BASISRULE");
   }
   if (projector) {
@@ -1389,7 +1393,7 @@ std::vector<std::string> write_template_seed(const fs::path &directory, const WL
     out << '\n';
   }
   out << "#!9\n"
-      << "1 " << nmax << ' ' << subspaces.size() << "\n# SCALE " << scale << '\n';
+      << layout.channels << ' ' << nmax << ' ' << subspaces.size() << "\n# SCALE " << scale << '\n';
   std::vector<std::string> files;
   for (const auto &[sector, subspace] : subspaces) {
     std::ostringstream filename;
@@ -1423,7 +1427,7 @@ std::vector<std::string> write_template_seed(const fs::path &directory, const WL
     files.push_back(name);
   }
 
-  write_fermion(out, seed, subspaces, symtype, layout, 0, false);
+  for (const auto channel : range0(layout.channels)) write_fermion(out, seed, subspaces, symtype, layout, channel, false);
   out << "e\n1\n"; // instantiate replaces the ground-energy placeholder.
   for (const auto &observable : observables) {
     const auto name = "op." + observable.name;
@@ -1442,8 +1446,7 @@ std::vector<std::string> write_template_seed(const fs::path &directory, const WL
 std::vector<std::string> write_template(const fs::path &directory, const WL::Value &hamiltonian, const double scale, const unsigned nmax,
                                         const std::string_view symtype, const SeedLayout &layout, const std::vector<Observable> &observables,
                                         const std::map<std::string, double> &parameters) {
-  if (layout.channels != 1 || layout.ninit != 0)
-    throw std::invalid_argument("Templates require a single channel and Ninit=0");
+  if (layout.ninit != 0) throw std::invalid_argument("Templates require Ninit=0");
   // The same seed basis as in direct generation (write_seed_impl): SU(2)-coupled shells for the symmetries with a
   // non-Abelian factor, Abelian shells otherwise.
   if (uses_su2_shell(symtype)) {
