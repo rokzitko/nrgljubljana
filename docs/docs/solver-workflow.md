@@ -37,8 +37,11 @@ directory (see [Seeds From nrginit++](#seeds-from-nrginit)), and
 `write_chain_file` in `<nrgljubljana/solver_chain.hpp>` (see
 [Chains For The Solver](#chains-for-the-solver)).
 
+Level 6 adds `describe_model`, the channels and impurity orbitals of the model
+in a calculation directory (see [Seeds From nrginit++](#seeds-from-nrginit)).
+
 The build-tree and exported `nrgljubljana::workflow` targets also expose the
-custom `WORKFLOW_API_VERSION` property, currently `5`. Read it with `get_target_property` at configure time. Consumers of the
+custom `WORKFLOW_API_VERSION` property, currently `6`. Read it with `get_target_property` at configure time. Consumers of the
 new overloads must link a library that provides them.
 
 Build in the upstream root using the same configuration as the core, especially
@@ -161,6 +164,21 @@ matrices with `options=GENERATE_TEMPLATE`. Its scope is that of `nrginit++`
 the files are the executable's byte for byte (test `solver_workflow_seed`).
 `SeedResult.data_file` is the absolute path of `data`, or of `data.in` for a
 template. Errors are thrown as exceptions with the message `nrginit++` prints.
+
+```cpp
+const auto model = describe_model({"/work/case"});
+// model.channels: 2, model.impurity_orbitals: {"d[1]", "d[2]"}
+```
+
+`describe_model` evaluates the model of `param` as `generate_seed` does, up to
+the layout of the seed, and writes nothing. It returns the conduction channels
+K of the band declaration (`defKch[n]`) and the impurity orbitals in the order
+of the seed: the entries of `impuritybasis`, or the declared `d[]`, `a[]`,
+`b[]` without it. The model's parameters need not be bound and the model need
+not assign `H`, so a host can learn the structure of a model before it has the
+values of its parameters; no observables are evaluated (`ops` is not read).
+Errors of the declarations (an unknown symmetry type, `impuritybasis` with a
+Wilson orbital or a repeated orbital) are thrown as by `generate_seed`.
 
 ## Discretization From Gamma In Memory
 

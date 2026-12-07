@@ -159,6 +159,17 @@ SeedResult generate_seed(const SeedOptions &options, const std::string &diagnost
   });
 }
 
+ModelDescription describe_model(const ModelDescriptionOptions &options) {
+  return describe_model(options, {});
+}
+
+ModelDescription describe_model(const ModelDescriptionOptions &options, const std::string &diagnostic_file) {
+  return prepare(options.calculation_directory, diagnostic_file, [] {
+    auto description = Initializer::describe();
+    return ModelDescription{description.channels, std::move(description.impurity_orbitals)};
+  });
+}
+
 namespace detail {
 
 // The guard of the calls that use no calculation directory; diagnostic_file is resolved against the working directory.

@@ -24,6 +24,7 @@
 #include <string_view>
 #include <type_traits>
 #include <utility>
+#include <variant>
 
 namespace NRG::Initializer {
 std::string read_text(const std::filesystem::path &path) {
@@ -902,6 +903,24 @@ void bind_extra(WL::Evaluator &evaluator, const ParameterSection &extra) {
   evaluator.bind("params", WL::make_call("List", {}, std::move(rules)));
 }
 
+// The declared impurity orbitals d[], a[], b[], in the order of the seed.
+constexpr std::array impurity_names{"d", "a", "b"};
+
+// The impurity orbitals in the order of the seed, as written in the model: "d[]", "a[]", or "d[1]" for an indexed one.
+std::vector<std::string> impurity_labels(const ModelOrbitals &orbitals) {
+  const auto &layout = orbitals.layout;
+  const auto wilson_count = layout.wilson_orbital_count();
+  std::vector<std::size_t> sites = layout.impurity_basis;
+  if (sites.empty())
+    for (const auto index : range0(layout.impurities)) sites.push_back(wilson_count + index);
+  std::vector<std::string> labels;
+  for (const auto site : sites) {
+    if (site < layout.orbital_count()) labels.push_back(std::string(impurity_names.at(site - wilson_count)) + "[]");
+    else labels.push_back(fmt::format("d[{}]", orbitals.indexed_impurities.at(site - layout.orbital_count())));
+  }
+  return labels;
+}
+
 WL::Evaluator make_model_evaluator(ModelOrbitals &orbitals, const std::string_view symtype, const ParameterSection &settings) {
   using namespace AbelianShell;
   const auto &traits = *find_symmetry_traits(symtype);
@@ -941,8 +960,7 @@ WL::Evaluator make_model_evaluator(ModelOrbitals &orbitals, const std::string_vi
     if (angular_momentum && orbitals.layout.impurities != 0) location.fail("QST and QJ require zero fermionic impurity orbitals");
     return {};
   });
-  constexpr std::array impurity_names{"d", "a", "b"};
-  evaluator.set_fermion_arguments([&orbitals, orbital_labels, impurity_names](const AbelianShell::Fermion &factor,
+  evaluator.set_fermion_arguments([&orbitals, orbital_labels](const AbelianShell::Fermion &factor,
                                                               const std::string_view head, const std::size_t arity)
                                     -> std::optional<std::vector<WL::Value>> {
     const auto &layout = orbitals.layout;
@@ -1330,10 +1348,12 @@ void export_legacy_operator(WL::Evaluator &evaluator, const std::string &name, c
   evaluator.evaluate_call("mtDoubletOp", location, {name, std::move(components)});
 }
 
-} // namespace
+// What the evaluation of a model returns: the seed's Hamiltonian, a template's symbolic one, or the description.
+enum class Purpose { seed, template_hamiltonian, description };
 
-Model evaluate_model(const ParameterSection &settings, const ParameterSection &extra, const Params &params,
-                     const PrepareChain &chain_for, const bool complex_data, const std::optional<int> floquet_cutoff) {
+std::variant<Model, ModelDescription> evaluate(const ParameterSection &settings, const ParameterSection &extra, const Params &params,
+                                               const PrepareChain &chain_for, const bool complex_data,
+                                               const std::optional<int> floquet_cutoff, const Purpose purpose) {
   const auto model = SIAM::setting(settings, "model", "SIAM");
   const auto variant = SIAM::setting(settings, "variant");
   const auto band = SIAM::setting(settings, "band", "flat");
@@ -1387,7 +1407,7 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
     return evaluate_parameter_expression("ToExpression", "!" + std::get<std::string>(args[0]));
   });
   double gamma = 0.0;
-  const bool local_qs_template = !chain_for && symtype == "QS" && model.ends_with(".m") && SIAM::setting(settings, "options").find("GENERATE_TEMPLATE_ALL") != std::string::npos;
+  const bool local_qs_template = purpose == Purpose::template_hamiltonian && symtype == "QS" && model.ends_with(".m") && SIAM::setting(settings, "options").find("GENERATE_TEMPLATE_ALL") != std::string::npos;
   if (local_qs_template || chain_for) {
     const auto numbers = SIAM::model_parameters(settings, extra, real_model_parameter);
     gamma = numbers.Gamma;
@@ -1608,7 +1628,7 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
   evaluator.evaluate(script);
   resolve_impurity_basis(evaluator, orbitals, script.location);
   orbitals.layout.floquet_cutoff = floquet_cutoff;
-  if (!evaluator.has_value("H")) script.location.fail("Model must assign the Hamiltonian to H");
+  if (purpose != Purpose::description && !evaluator.has_value("H")) script.location.fail("Model must assign the Hamiltonian to H");
   const auto basis_hook = SIAM::setting(settings, "hook_basis");
   if (!basis_hook.empty()) {
     if (floquet_cutoff) evaluate_unit_basis_hook(basis_hook);
@@ -1646,6 +1666,7 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
       }
     }
   };
+  if (purpose == Purpose::description) return ModelDescription{layout.channels, impurity_labels(orbitals)};
   if (!chain_for) {
     auto symbolic = local_qs_template ? evaluator.evaluate(WL::parse("<model parameters>", "H /. params")) : *evaluator.lookup("H");
     if (local_qs_template && (!layout.local_spin[0] || layout.local_spin[1] || layout.has_phonons()))
@@ -1657,7 +1678,7 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
       script.location.fail("A local QS template requires an unprojected spin and fermion basis");
     // The isospin signs of the orbitals do not depend on the parameters; templates need them for the seed basis.
     if (SIAM::has_isospin(symtype)) resolve_isospin_signs(evaluator, orbitals.layout, symtype, script.location);
-    return {layout, std::move(symbolic), {}, prepare_observables(params.ops, orbitals, symtype, evaluator)};
+    return Model{layout, std::move(symbolic), {}, prepare_observables(params.ops, orbitals, symtype, evaluator)};
   }
   auto resolved = evaluator.evaluate(WL::parse("<model parameters>", "H /. params"));
   if (SIAM::has_isospin(symtype)) resolve_isospin_signs(evaluator, orbitals.layout, symtype, script.location);
@@ -1715,7 +1736,19 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
   auto seed_hamiltonian = std::holds_alternative<WL::TensorOperator>(resolved) ? std::move(resolved)
       : WL::Value(orbitals.to_seed_operator(resolved, script.location));
   auto observables = prepare_observables(params.ops, orbitals, symtype, evaluator);
-  return {layout, std::move(seed_hamiltonian), std::move(pairing), std::move(observables)};
+  return Model{layout, std::move(seed_hamiltonian), std::move(pairing), std::move(observables)};
+}
+
+} // namespace
+
+Model evaluate_model(const ParameterSection &settings, const ParameterSection &extra, const Params &params,
+                     const PrepareChain &chain_for, const bool complex_data, const std::optional<int> floquet_cutoff) {
+  const auto purpose = chain_for ? Purpose::seed : Purpose::template_hamiltonian;
+  return std::get<Model>(evaluate(settings, extra, params, chain_for, complex_data, floquet_cutoff, purpose));
+}
+
+ModelDescription describe_model(const ParameterSection &settings, const ParameterSection &extra, const Params &params) {
+  return std::get<ModelDescription>(evaluate(settings, extra, params, {}, false, {}, Purpose::description));
 }
 
 namespace {
