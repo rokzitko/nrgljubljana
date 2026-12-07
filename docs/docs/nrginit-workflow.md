@@ -966,7 +966,8 @@ Wilson and impurity orbitals. The solver adds each new Wilson site.
 ### Reusable templates
 
 A template keeps the model parameters symbolic, so one bundle serves many
-parameter sets. Set `Ninit=0` and `options=GENERATE_TEMPLATE` in `[param]`,
+parameter sets. Set `Ninit=0` and `options=GENERATE_TEMPLATE` in `[param]`
+(add `COMPLEX` for a complex model),
 with any symmetry type except the symplectic SP2KSU2 and SP2KSZ (which have
 their own seed, `instantiate --spin1-kondo`), and any model: the built-in
 SIAM (with its variants, including the projected `variant=KONDO`), KONDO,
@@ -1000,12 +1001,15 @@ A term that breaks the symmetry, such as a field \(B S_z\) with spin SU(2)
 symmetry (ISO, ISOSZ, ISO2, SU2), is allowed, as in direct generation, only
 if its coefficient vanishes. The template then fixes these parameters at
 zero (a `# fixed` line in `data.in`), and `instantiate` refuses other values.
+A complex template keeps phases symbolic: a hopping
+`genhop[t Exp[I phi], d[], a[]]` stays a function of `t` and `phi`, and
+`instantiate` evaluates it in complex arithmetic. The model parameters in
+`[extra]` are real numbers.
 Templates and direct generation give the same solver results; the `data`
-files can differ by rotations within degenerate levels. For SP2KSU2,
-SP2KSZ, or complex models, generate `data` directly with
-`nrginit++` (see the
-[implementation gaps](https://github.com/rokzitko/nrgljubljana/blob/master/tools/instantiate/README.md#implementation-gaps)
-of `instantiate`).
+files can differ by rotations within degenerate levels. For the cases that
+templates do not cover (SP2KSU2, SP2KSZ, and the
+[restrictions of `instantiate`](https://github.com/rokzitko/nrgljubljana/blob/master/tools/instantiate/README.md#implementation-gaps)),
+generate `data` directly with `nrginit++`.
 Set `band=flat` with `tri=old` or `tri=rkpw` for a flat band, or (QS and QSZ
 without pairing) `band=manual` and `tri=manual` for
 [imported scalar tables](#manual-scalar-chains).

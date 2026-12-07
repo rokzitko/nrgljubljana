@@ -234,6 +234,7 @@ void initialize() {
   std::optional<int> floquet_cutoff;
   if (template_mode) {
     SIAM::validate_template_scope(settings, params);
+    complex_data = std::ranges::find(tokens, "COMPLEX") != tokens.end();
   } else {
     for (const auto &option : tokens) {
       if (option == "COMPLEX") complex_data = true;
@@ -264,7 +265,7 @@ void initialize() {
   const auto chain_parameters = SIAM::chain_parameters(settings, params, nmax);
   const auto directory = fs::path(staging.get());
   if (template_mode) {
-    const auto model = evaluate_model(settings, extra, params);
+    const auto model = evaluate_model(settings, extra, params, {}, complex_data);
     // instantiate generates one flat-band chain and uses it in every channel, as direct generation does.
     SIAM::require_setting(model.layout.channels == 1 || SIAM::setting(settings, "band", "flat") == "flat",
                           "options=GENERATE_TEMPLATE with several channels", "band=flat");
@@ -282,7 +283,7 @@ void initialize() {
     parameters.try_emplace("delta", defaults.delta);
     parameters.try_emplace("Gamma", defaults.Gamma);
     publish_outputs(directory, write_template(directory, model.hamiltonian, SIAM::seed_scale(params), nmax,
-                                              symtype, model.layout, model.observables, parameters));
+                                              symtype, model.layout, model.observables, parameters, complex_data));
     return;
   }
   if (params.adaptive_broadening) {

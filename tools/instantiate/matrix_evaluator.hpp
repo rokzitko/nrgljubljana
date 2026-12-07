@@ -2,6 +2,7 @@
 #define _instantiate_matrix_evaluator_hpp_
 
 #include <cmath>
+#include <complex>
 #include <cstddef>
 #include <cstdlib>
 #include <cctype>
@@ -10,6 +11,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -31,14 +33,19 @@ struct MatrixEvalContext {
   std::optional<double> flat_hybridization{};
 };
 
-class MatrixEvaluator {
+// Evaluates the matrix recipes of a template in real (S = double) or complex (S = std::complex<double>) arithmetic. A
+// complex value (I, Complex[re, im]) in a real recipe is an error.
+template <typename S>
+class BasicMatrixEvaluator {
  private:
+  static constexpr bool complex = std::is_same_v<S, std::complex<double>>;
+
   struct Value {
     bool scalar = true;
-    double number = 0.0;
+    S number = 0.0;
     std::vector<Value> items;
 
-    static Value scalar_value(const double value) { return Value{true, value, {}}; }
+    static Value scalar_value(const S value) { return Value{true, value, {}}; }
     static Value list_value(std::vector<Value> values) { return Value{false, 0.0, std::move(values)}; }
   };
 
@@ -116,8 +123,12 @@ class MatrixEvaluator {
     return value;
   }
 
-  double lookup_variable(const std::string &name) const {
+  S lookup_variable(const std::string &name) const {
     if (name == "Pi" || name == "pi") return M_PI;
+    if (name == "I") {
+      if constexpr (complex) return S(0.0, 1.0);
+      else throw error("Complex value I in a real template.");
+    }
     const auto it = context.variables.find(name);
     if (it == context.variables.end()) throw error("Unknown variable: " + name);
     return it->second;
@@ -135,7 +146,18 @@ class MatrixEvaluator {
     return values[static_cast<size_t>(index)];
   }
 
-  static int integral_argument(const double value, const std::string &name) {
+  // A real argument (of a coefficient index, Complex, ...).
+  double real_argument(const S value, const std::string &name) const {
+    if constexpr (complex) {
+      if (value.imag() != 0.0) throw error(fmt::format("{} argument must be real.", name));
+      return value.real();
+    } else {
+      return value;
+    }
+  }
+
+  int integral_argument(const S argument, const std::string &name) const {
+    const auto value = real_argument(argument, name);
     const auto rounded = std::round(value);
     if (!std::isfinite(rounded) || rounded < std::numeric_limits<int>::min() ||
         rounded > std::numeric_limits<int>::max() || std::abs(value - rounded) > 1e-12)
@@ -143,11 +165,28 @@ class MatrixEvaluator {
     return static_cast<int>(rounded);
   }
 
-  double call_function(const std::string &name, const std::vector<double> &args) const {
+  S call_function(const std::string &name, const std::vector<S> &args) const {
     if ((name == "Sqrt" || name == "sqrt") && args.size() == 1) return std::sqrt(args[0]);
-    if (name == "exp" && args.size() == 1) return std::exp(args[0]);
+    if ((name == "exp" || name == "Exp") && args.size() == 1) return std::exp(args[0]);
     if (name == "log" && args.size() == 1) return std::log(args[0]);
-    if (name == "Conjugate" && args.size() == 1) return args[0];
+    if (name == "Cos" && args.size() == 1) return std::cos(args[0]);
+    if (name == "Sin" && args.size() == 1) return std::sin(args[0]);
+    if (name == "Power" && args.size() == 2) return std::pow(args[0], args[1]);
+    if (name == "Re" && args.size() == 1) return std::real(args[0]);
+    if (name == "Im" && args.size() == 1) return std::imag(args[0]);
+    if (name == "Conjugate" && args.size() == 1) {
+      if constexpr (complex) return std::conj(args[0]);
+      else return args[0];
+    }
+    if (name == "Complex" && args.size() == 2) {
+      const auto re = real_argument(args[0], name);
+      const auto im = real_argument(args[1], name);
+      if constexpr (complex) return S(re, im);
+      else {
+        if (im != 0.0) throw error("Complex value in a real template.");
+        return re;
+      }
+    }
     if (name == "gammaPolCh" && args.size() == 1) {
       const auto ch = integral_argument(args[0], name);
       const auto &coeffs = channel(ch);
@@ -190,8 +229,8 @@ class MatrixEvaluator {
     throw error(fmt::format("Unsupported function {} with {} argument(s).", name, args.size()));
   }
 
-  std::vector<double> parse_arguments(const char closing) {
-    std::vector<double> args;
+  std::vector<S> parse_arguments(const char closing) {
+    std::vector<S> args;
     skip_ignored();
     if (consume(closing)) return args;
     while (true) {
@@ -201,7 +240,7 @@ class MatrixEvaluator {
     }
   }
 
-  double parse_primary() {
+  S parse_primary() {
     skip_ignored();
     if (consume('(')) {
       const auto value = parse_expression();
@@ -218,21 +257,21 @@ class MatrixEvaluator {
     return parse_number();
   }
 
-  double parse_unary() {
+  S parse_unary() {
     skip_ignored();
     if (consume('+')) return parse_unary();
     if (consume('-')) return -parse_unary();
     return parse_primary();
   }
 
-  double parse_product() {
+  S parse_product() {
     auto value = parse_unary();
     while (true) {
       if (consume('*')) {
         value *= parse_unary();
       } else if (consume('/')) {
         const auto denom = parse_unary();
-        if (denom == 0.0) throw error("Division by zero.");
+        if (denom == S(0.0)) throw error("Division by zero.");
         value /= denom;
       } else {
         return value;
@@ -240,7 +279,7 @@ class MatrixEvaluator {
     }
   }
 
-  double parse_expression() {
+  S parse_expression() {
     auto value = parse_product();
     while (true) {
       if (consume('+')) {
@@ -267,28 +306,28 @@ class MatrixEvaluator {
     }
   }
 
-  static double scalar(const Value &value) {
+  static S scalar(const Value &value) {
     if (!value.scalar) throw std::runtime_error("Scalar value expected inside matrix.");
     return value.number;
   }
 
-  static Matrix_traits<double> to_matrix(const Value &value) {
+  static Matrix_traits<S> to_matrix(const Value &value) {
     if (value.scalar) {
-      Matrix_traits<double> matrix(1, 1);
+      Matrix_traits<S> matrix(1, 1);
       matrix(0, 0) = value.number;
       return matrix;
     }
-    if (value.items.empty()) return Matrix_traits<double>(0, 0);
+    if (value.items.empty()) return Matrix_traits<S>(0, 0);
 
     const bool matrix_form = !value.items.front().scalar;
     if (!matrix_form) {
-      Matrix_traits<double> matrix(1, static_cast<::Eigen::Index>(value.items.size()));
+      Matrix_traits<S> matrix(1, static_cast<::Eigen::Index>(value.items.size()));
       for (size_t col = 0; col < value.items.size(); ++col) matrix(0, static_cast<::Eigen::Index>(col)) = scalar(value.items[col]);
       return matrix;
     }
 
     const auto cols = value.items.front().items.size();
-    Matrix_traits<double> matrix(static_cast<::Eigen::Index>(value.items.size()), static_cast<::Eigen::Index>(cols));
+    Matrix_traits<S> matrix(static_cast<::Eigen::Index>(value.items.size()), static_cast<::Eigen::Index>(cols));
     for (size_t row = 0; row < value.items.size(); ++row) {
       if (value.items[row].scalar) throw std::runtime_error("Cannot mix scalars and rows in a matrix.");
       if (value.items[row].items.size() != cols) throw std::runtime_error("Matrix rows must have equal length.");
@@ -313,9 +352,9 @@ class MatrixEvaluator {
   }
 
  public:
-  explicit MatrixEvaluator(MatrixEvalContext context_) : context(std::move(context_)) {}
+  explicit BasicMatrixEvaluator(MatrixEvalContext context_) : context(std::move(context_)) {}
 
-  Matrix_traits<double> evaluate_matrix(std::string text, std::string source_name = "<matrix>") {
+  Matrix_traits<S> evaluate_matrix(std::string text, std::string source_name = "<matrix>") {
     reject_shell_escapes(text, source_name);
     input = std::move(text);
     source = std::move(source_name);
@@ -328,6 +367,8 @@ class MatrixEvaluator {
     return to_matrix(value);
   }
 };
+
+using MatrixEvaluator = BasicMatrixEvaluator<double>;
 
 } // namespace NRG::Spawn
 

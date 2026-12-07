@@ -31,9 +31,9 @@ inline constexpr std::string_view hybridization_symbol = "hybridization";
 inline constexpr std::string_view bath_onsite_symbol = "zeta0";
 inline constexpr std::string_view bath_pairing_symbol = "pairing0";
 // Template symbols of several channels: gammaPolch1, gammaPolch2, gammaPolch3 from Gamma1, Gamma2, Gamma3 in [extra], and
-// pairing0_ch1, pairing0_ch2, ... from bcsgap1, bcsgap2, ... in [param] (channel index from 1).
+// pairing0ch1, pairing0ch2, ... from bcsgap1, bcsgap2, ... in [param] (channel index from 1).
 inline constexpr std::string_view channel_hybridization_symbol = "gammaPolch";
-inline std::string channel_pairing_symbol(const std::size_t channel) { return std::string(bath_pairing_symbol) + "_ch" + std::to_string(channel + 1); }
+inline std::string channel_pairing_symbol(const std::size_t channel) { return std::string(bath_pairing_symbol) + "ch" + std::to_string(channel + 1); }
 
 inline std::string setting(const ParameterSection &values, const std::string &key, std::string fallback = {}) {
   const auto found = values.find(key);
@@ -205,8 +205,8 @@ inline void validate_template_scope(const ParameterSection &settings, const Para
     // Any model (built-in or local, one or several channels) at Ninit=0: the model parameters stay symbolic and
     // instantiate reads them from [extra]. Other options (e.g. Nph=, read by a local model) pass through to the model.
     for (const auto &token : tokens)
-      require_setting(token == "GENERATE_TEMPLATE" || token.find('=') != std::string::npos, "options",
-                      "GENERATE_TEMPLATE and model options of the form name=value");
+      require_setting(token == "GENERATE_TEMPLATE" || token == "COMPLEX" || token.find('=') != std::string::npos, "options",
+                      "GENERATE_TEMPLATE, COMPLEX, and model options of the form name=value");
     // Symmetry types whose templates agree with direct generation (test/templates/check_templates.py). The symplectic
     // SP2KSU2 and SP2KSZ have their own seed (instantiate --spin1-kondo).
     constexpr std::array<std::string_view, 30> supported{"QS", "QSZ", "U1", "NONE", "P", "QSZ4", "SPZ4", "SPU1", "SPSU2", "SL",
@@ -219,6 +219,10 @@ inline void validate_template_scope(const ParameterSection &settings, const Para
       require_setting(false, "options=GENERATE_TEMPLATE", "symtype=" + names);
     }
   }
+  // The archived SDS convention reverses the second channel's gap on the sites after site zero; instantiate writes a
+  // constant gap.
+  require_setting(!(model == "ONE" && setting(settings, "variant") == "SDS"), "options=GENERATE_TEMPLATE",
+                  "a model other than model=ONE with variant=SDS (generate its data directly)");
   const auto *traits = find_symmetry_traits(symtype);
   const bool paired = traits && traits->pairing;
   // Symmetries that admit pairing take the constant gap bcsgap (zero if omitted), a template parameter, with a flat band.

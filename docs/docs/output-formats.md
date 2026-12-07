@@ -1123,9 +1123,15 @@ with a leading `# nrginit++ QS SIAM` marker. The `DIAG` lines reference
 for the scaled bath onsite energy at site zero when the template has the
 `# nrginit++ symbolic bath onsite` marker and a band other than the flat one
 (whose onsite energies vanish). Templates of several channels write one `f`
-block per channel, use `pairing0_ch1`, `pairing0_ch2`, ... for the
+block per channel, use `pairing0ch1`, `pairing0ch2`, ... for the
 per-channel gaps (one `pairing0` with mirror symmetry), and `gammaPolch1` to
-`gammaPolch3` for the legacy per-channel hybridizations. The inline `f`, `s`,
+`gammaPolch3` for the legacy per-channel hybridizations.
+A complex template has a `# COMPLEX` header line. Its recipes write complex
+numbers as `Complex[re, im]` and split each term with a symbolic coefficient
+`f` that can be complex into `Re[f]` and `Im[f]` parts with Hermitian
+matrices; its inline operator matrices use `(re,im)` entries, as in `data`.
+With `--seed-vectors`, `seed.vec` then has a `values complex` line and lists
+the real and imaginary part of each component. The inline `f`, `s`,
 `d`, and `t` blocks use the basis before diagonalization. Each `op.NAME`
 companion lists the observable's matrices with the relevant sector labels.
 For a doublet or triplet the label is the ordered pair of bra and ket sectors.

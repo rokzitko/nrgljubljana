@@ -19,6 +19,9 @@ rotations within degenerate levels, so they are not compared. Cases:
   (LR) symmetries with one coupling for both channels, the channel and orbital symmetries (DBL*, PP,
   QST, QSTZ, QSZTZ, QJ) with bath-only or local models; mirror-related terms with separate couplings
   are refused, as are unequal gaps with mirror symmetry and several channels without a flat band.
+- complex models (options=COMPLEX): a two-orbital ring threaded by a flux (QS, QSZ, U1), the
+  built-in SIAM, a phase-rotated hybridization in one and two channels (QS, SPSU2) with the
+  imaginary observable Iy_d; a non-Hermitian H is refused, as is model=ONE with variant=SDS.
 A term that breaks the symmetry is allowed only with a zero coefficient; the template then fixes
 the parameter at zero, and instantiate refuses another value. Unsupported symmetry types are
 refused when the template is generated. Needs NumPy (exit 77 without it).
@@ -88,6 +91,22 @@ KONDO_LR = "def2ch[1];\nnnop[d[]] = -1;\nprojectedKondo[Jkondo (spinspin[f[0], d
 BATH_3CH = "def3ch[0];\nH0 = H0 /. {f[t_, 0, s_] :> f[t, -1, s], f[t_, 1, s_] :> f[t, 0, s], f[t_, 2, s_] :> f[t, +1, s]};\nH = H0;\n"
 ORBITAL_3CH = ("def3ch[1];\n{name}ImpurityCharges = {{d[] -> 0}};\nH0 = H0 /. f[ca_, ch_, sp_] :> f[ca, 1 - ch, sp];\n"
                "H = Expand[eps number[d[]] + V hop[f[0], d[]] + H0];\n")
+# Complex models: a ring through d and a with a flux phi, and the phase-rotated hybridization of test/complex.
+EXTRA_COMPLEX = "phi=0.7\nGamma1=0.04\nGamma2=0.06\n"
+RING = ("def1ch[2];\nH = delta (number[d[]] + number[a[]]) + U/2 (pow[number[d[]]-1, 2] + pow[number[a[]]-1, 2])"
+        " + genhop[t Exp[I phi], d[], a[]] + gammaPolCh[1] hop[f[0], a[]] + Hc + H0;\n")
+PHASE = "def1ch[1];\nHc = gammaPolch1 hopphi[f[0], d[], phi/2];\nH = H0 + H1 + Hc;\n"
+PHASE_2CH = "def2ch[1];\nHc = gammaPolch1 hopphi[f[0], d[], phi/2] + gammaPolch2 hopphi[f[1], d[], -phi/2];\nH = H0 + H1 + Hc;\n"
+NONHERMITIAN = "def1ch[1];\nH = delta number[d[]] + I t number[d[]] + U/2 pow[number[d[]]-1, 2] + Hc + H0;\n"
+COMPLEX = [  # (name, symtype, model, [param] lines, model file, delta, Nmax)
+    ("ring", "QS", "model.m", "", RING, None, 5),
+    ("ring", "QSZ", "model.m", "", RING, None, 5),
+    ("ring", "U1", "model.m", "", RING, None, 5),
+    ("SIAM", "QS", "SIAM", "", None, None, 5),
+    ("phase", "QS", "model.m", "ops=q_d q_d^2\n", PHASE, None, 5),
+    ("phase", "SPSU2", "model.m", "bcsgap1=0.01\nops=q_d q_d^2 Ix_d Iy_d\n", PHASE, 0, 5),
+    ("phase two channels", "SPSU2", "model.m", "bcsgap1=0.01\nbcsgap2=0.02\nops=q_d Ix_d Iy_d\n", PHASE_2CH, 0, 4),
+]
 MULTICHANNEL = [  # (symtype, model, variant, [param] lines, model file, delta, Nmax, keep)
     ("QS", "ONE", "KONDO", "", None, None, 4, 300),
     ("QSZ", "ONE", "KONDO", "", None, None, 4, 300),
@@ -201,6 +220,16 @@ def main():
         label = f"{symtype} {model} {variant} several channels".replace("  ", " ")
         compare(label, prepare(label, symtype, model, variant, model_file=model_file, delta=delta, B=0, more_param=more_param,
                                nmax=nmax, keep=keep, extra=EXTRA_CHANNELS))
+    for name, symtype, model, more_param, model_file, delta, nmax in COMPLEX:
+        label = f"{symtype} {name} complex"
+        compare(label, prepare(label, symtype, model, options="COMPLEX", model_file=model_file, delta=delta, B=0.01 if symtype in
+                               ("QSZ", "U1") else 0, more_param=more_param, nmax=nmax, extra=EXTRA_COMPLEX))
+    d = prepare("QS non-Hermitian", "QS", "model.m", options="COMPLEX", model_file=NONHERMITIAN, B=0, extra=EXTRA_COMPLEX)
+    result = run([nrginit], os.path.join(d, "bundle"))
+    check(result.returncode != 0 and "not Hermitian" in result.stdout, "complex template of a non-Hermitian H: refused")
+    d = prepare("SPSU2 ONE SDS", "SPSU2", "ONE", "SDS", B=0, nmax=4, extra=EXTRA_COMPLEX)
+    result = run([nrginit], os.path.join(d, "bundle"))
+    check(result.returncode != 0 and "variant=SDS" in result.stdout, "SPSU2 ONE SDS (reversed second gap): template refused")
     # Mirror symmetry: the terms of two separate couplings each break it, so the template is refused (direct generation
     # needs Jkondo1 = Jkondo2); unequal gaps are refused by instantiate, as in direct generation.
     d = prepare("ISOLR ONE KONDO", "ISOLR", "ONE", "KONDO", delta=0, B=0, nmax=4, extra=EXTRA_CHANNELS)

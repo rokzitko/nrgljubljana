@@ -414,14 +414,17 @@ struct TemplateHeader {
   size_t subspaces = 0;
 };
 
+// S: double for a real template, std::complex<double> for a complex one (# COMPLEX in data.in).
+template <typename S>
 struct SeedSubspace {
   std::string qn_line;
   NRG::Invar qn;
   size_t dimension = 0;
   std::vector<double> eigenvalues;
-  NRG::Matrix_traits<double> eigenvectors;
+  NRG::Matrix_traits<S> eigenvectors;
 };
 
+template <typename S = double>
 struct SeedData {
   // FNV-1a fingerprint of the seed basis: quantum numbers, dimensions and Hamiltonian recipes of all subspaces.
   // Two instantiations with equal fingerprints use the same basis in every seed subspace.
@@ -429,9 +432,9 @@ struct SeedData {
   double factor = 1.0;
   double smallest = std::numeric_limits<double>::max();
   double ground_energy = 0.0;
-  std::vector<SeedSubspace> subspaces;
+  std::vector<SeedSubspace<S>> subspaces;
   std::map<NRG::Invar, size_t> dimensions;
-  std::map<NRG::Invar, NRG::Matrix_traits<double>> eigenvectors;
+  std::map<NRG::Invar, NRG::Matrix_traits<S>> eigenvectors;
   std::map<NRG::Invar, NRG::Matrix_traits<double>> derivatives;
 };
 
@@ -440,23 +443,26 @@ struct SeedDerivativeEvaluators {
   NRG::Spawn::MatrixEvaluator first, second;
 };
 
+template <typename S>
 struct MatrixElementData {
   std::string qn_line;
   NRG::Invar bra;
   NRG::Invar ket;
-  NRG::Matrix_traits<double> matrix;
+  NRG::Matrix_traits<S> matrix;
 };
 
+template <typename S>
 struct MatrixBlockData {
   std::string header_line;
   char block_type = '\0';
-  std::vector<MatrixElementData> elements;
+  std::vector<MatrixElementData<S>> elements;
 };
 
+template <typename S>
 struct TemplateTailData {
   bool has_ground_energy = false;
   double ground_energy = 0.0;
-  std::vector<MatrixBlockData> matrix_blocks;
+  std::vector<MatrixBlockData<S>> matrix_blocks;
 };
 
 std::string legacy_qn_name(const NRG::Invar &qn) {
@@ -910,35 +916,69 @@ void report_configuration(const Options &options, const NrgChainInvocation &invo
   report.write(std::cerr);
 }
 
-NRG::Matrix_traits<double> parse_inline_matrix(const std::vector<std::string> &rows, const size_t expected_cols,
-                                               const std::string &context) {
-  NRG::Matrix_traits<double> matrix(static_cast<Eigen::Index>(rows.size()), static_cast<Eigen::Index>(expected_cols));
+// A complex entry is written as (re,im), as nrginit++ writes it.
+std::complex<double> parse_complex_value(const std::string &token, const std::string &context) {
+  std::istringstream in(token);
+  std::complex<double> value;
+  if (!(in >> value) || !(in >> std::ws).eof() || !std::isfinite(value.real()) || !std::isfinite(value.imag()))
+    throw std::runtime_error("Invalid complex matrix element '" + token + "' for " + context + ".");
+  return value;
+}
+
+template <typename S>
+NRG::Matrix_traits<S> parse_inline_matrix(const std::vector<std::string> &rows, const size_t expected_cols, const std::string &context) {
+  NRG::Matrix_traits<S> matrix(static_cast<Eigen::Index>(rows.size()), static_cast<Eigen::Index>(expected_cols));
   for (size_t row = 0; row < rows.size(); ++row) {
     const auto tokens = fields(rows[row]);
     if (tokens.size() != expected_cols)
       throw std::runtime_error("Inline matrix dimension mismatch for " + context + ".");
-    for (size_t col = 0; col < expected_cols; ++col)
-      matrix(static_cast<Eigen::Index>(row), static_cast<Eigen::Index>(col)) = parse_double_value(tokens[col], context);
+    for (size_t col = 0; col < expected_cols; ++col) {
+      auto &entry = matrix(static_cast<Eigen::Index>(row), static_cast<Eigen::Index>(col));
+      if constexpr (std::is_same_v<S, double>) entry = parse_double_value(tokens[col], context);
+      else entry = tokens[col].starts_with('(') ? parse_complex_value(tokens[col], context) : S(parse_double_value(tokens[col], context));
+    }
   }
   return matrix;
 }
 
-void write_matrix(std::ostream &out, const NRG::Matrix_traits<double> &matrix) {
+double chop(const double value) { return std::abs(value) > 1e-14 ? value : 0.0; }
+
+template <typename S>
+void write_matrix(std::ostream &out, const NRG::Matrix_traits<S> &matrix) {
   out << std::setprecision(18);
   for (Eigen::Index row = 0; row < matrix.rows(); ++row) {
     for (Eigen::Index col = 0; col < matrix.cols(); ++col) {
       if (col != 0) out << ' ';
       const auto value = matrix(row, col);
-      out << (std::abs(value) > 1e-14 ? value : 0.0);
+      if constexpr (std::is_same_v<S, double>) out << chop(value);
+      else out << S(chop(value.real()), chop(value.imag()));
     }
     out << '\n';
   }
 }
 
-SeedData read_seed_data(DataTemplateReader &data_in, const size_t subspaces, NRG::Spawn::MatrixEvaluator &evaluator,
-                        const std::filesystem::path &template_dir, const bool write_legacy_outputs,
-                        const std::filesystem::path &output_dir = ".", SeedDerivativeEvaluators *derivatives = nullptr) {
-  SeedData seed;
+// Seed eigenvectors, one per row: a real row has its first largest component positive, a complex one real and positive.
+template <typename S>
+auto diagonalise_seed(NRG::Matrix_traits<S> &matrix) {
+  if constexpr (std::is_same_v<S, double>) {
+    auto raw = NRG::diagonalise_dsyev(matrix);
+    NRG::Spawn::canonicalize_seed_eigenvectors(raw.vec);
+    return raw;
+  } else {
+    auto raw = NRG::diagonalise_zheev(matrix);
+    NRG::Spawn::canonicalize_seed_eigenvectors(raw.vec);
+    return raw;
+  }
+}
+
+template <typename S>
+SeedData<S> read_seed_data(DataTemplateReader &data_in, const size_t subspaces, NRG::Spawn::BasicMatrixEvaluator<S> &evaluator,
+                           const std::filesystem::path &template_dir, const bool write_legacy_outputs,
+                           const std::filesystem::path &output_dir = ".", SeedDerivativeEvaluators *derivatives = nullptr) {
+  constexpr bool complex = !std::is_same_v<S, double>;
+  if (complex && (write_legacy_outputs || derivatives))
+    throw std::invalid_argument("A complex template supports neither --generate-temporaries, --diag-seed-only nor adaptive broadening.");
+  SeedData<S> seed;
 
   for (size_t subspace = 0; subspace < subspaces; ++subspace) {
     const auto qn_line = data_in.next_data_line();
@@ -967,39 +1007,46 @@ SeedData read_seed_data(DataTemplateReader &data_in, const size_t subspaces, NRG
     if (matrix.rows() != static_cast<Eigen::Index>(expected_size) || matrix.cols() != static_cast<Eigen::Index>(expected_size))
       throw std::runtime_error("Matrix dimension mismatch for " + qn_name + ".");
 
-    if (write_legacy_outputs) {
-      save_text_matrix(output_dir / ("ham." + qn_name), matrix);
-      save_text_matrix(output_dir / "ham", matrix);
+    if constexpr (!complex) {
+      if (write_legacy_outputs) {
+        save_text_matrix(output_dir / ("ham." + qn_name), matrix);
+        save_text_matrix(output_dir / "ham", matrix);
+      }
     }
 
     NRG::Matrix_traits<double> physical_derivative;
-    if (derivatives) {
-      const auto first = derivatives->first.evaluate_matrix(recipe, matrix_file);
-      const auto second = derivatives->second.evaluate_matrix(recipe, matrix_file);
-      if (first.rows() != matrix.rows() || first.cols() != matrix.cols() || second.rows() != matrix.rows() || second.cols() != matrix.cols())
-        throw std::invalid_argument("Neighboring twists changed the seed dimensions.");
-      const auto &stencil = derivatives->stencil;
-      physical_derivative = stencil.weight_first * (first - matrix) + stencil.weight_second * (second - matrix);
+    if constexpr (!complex) {
+      if (derivatives) {
+        const auto first = derivatives->first.evaluate_matrix(recipe, matrix_file);
+        const auto second = derivatives->second.evaluate_matrix(recipe, matrix_file);
+        if (first.rows() != matrix.rows() || first.cols() != matrix.cols() || second.rows() != matrix.rows() || second.cols() != matrix.cols())
+          throw std::invalid_argument("Neighboring twists changed the seed dimensions.");
+        const auto &stencil = derivatives->stencil;
+        physical_derivative = stencil.weight_first * (first - matrix) + stencil.weight_second * (second - matrix);
+      }
     }
-    auto raw = NRG::diagonalise_dsyev(matrix);
-    NRG::Spawn::canonicalize_seed_eigenvectors(raw.vec);
-    if (derivatives) {
-      const NRG::Matrix_traits<double> rotated = raw.vec * physical_derivative * raw.vec.transpose();
-      seed.derivatives.emplace(qn, (rotated + rotated.transpose()) * 0.5);
+    auto raw = diagonalise_seed<S>(matrix);
+    if constexpr (!complex) {
+      if (derivatives) {
+        const NRG::Matrix_traits<double> rotated = raw.vec * physical_derivative * raw.vec.transpose();
+        seed.derivatives.emplace(qn, (rotated + rotated.transpose()) * 0.5);
+      }
     }
     for (auto &value : raw.val) value *= seed.factor;
     if (!raw.val.empty()) seed.smallest = std::min(seed.smallest, raw.val.front());
 
-    if (write_legacy_outputs) {
-      save_values(output_dir / "val", raw.val);
-      save_binary_matrix(output_dir / "vec", raw.vec);
-      save_binary_matrix(output_dir / ("vec." + qn_name), raw.vec);
+    if constexpr (!complex) {
+      if (write_legacy_outputs) {
+        save_values(output_dir / "val", raw.val);
+        save_binary_matrix(output_dir / "vec", raw.vec);
+        save_binary_matrix(output_dir / ("vec." + qn_name), raw.vec);
+      }
     }
 
     if (seed.dimensions.contains(qn)) throw std::runtime_error("Duplicate seed subspace " + qn_name + ".");
     seed.dimensions[qn] = expected_size;
     seed.eigenvectors[qn] = raw.vec;
-    seed.subspaces.push_back(SeedSubspace{*qn_line, qn, expected_size, std::move(raw.val), std::move(raw.vec)});
+    seed.subspaces.push_back(SeedSubspace<S>{*qn_line, qn, expected_size, std::move(raw.val), std::move(raw.vec)});
   }
 
   if (seed.subspaces.empty() || seed.smallest == std::numeric_limits<double>::max())
@@ -1011,28 +1058,35 @@ SeedData read_seed_data(DataTemplateReader &data_in, const size_t subspaces, NRG
 // seed.vec: the seed eigenvectors in the template basis, one eigenvector per row, in the order of the eigenvalues in
 // data. Two runs instantiated from one template (equal basis fingerprints) give the overlap V_f V_i^T of their seed
 // eigenbases, the starting point of the TDNRG overlap recursion (docs/docs/tdnrg.md).
-void write_seed_vectors(const std::filesystem::path &filename, const SeedData &seed, const std::uint64_t data_fingerprint) {
+template <typename S>
+void write_seed_vectors(const std::filesystem::path &filename, const SeedData<S> &seed, const std::uint64_t data_fingerprint) {
   std::ostringstream out;
   out << "# NRG Ljubljana seed eigenvectors\n"
       << "# Per subspace: quantum numbers, dimension, eigenvalues as in data, then one eigenvector per row.\n"
       << "basis " << seed.basis_fingerprint << '\n'
       << "data " << data_fingerprint << '\n'
       << "subspaces " << seed.subspaces.size() << '\n';
+  // Complex entries as real and imaginary parts.
+  if constexpr (!std::is_same_v<S, double>) out << "values complex\n";
   out << std::setprecision(18);
   for (const auto &subspace : seed.subspaces) {
     out << subspace.qn_line << '\n' << subspace.dimension << '\n';
     for (size_t i = 0; i < subspace.eigenvalues.size(); ++i) out << (i ? " " : "") << subspace.eigenvalues[i] - seed.smallest;
     out << '\n';
     for (Eigen::Index row = 0; row < subspace.eigenvectors.rows(); ++row) {
-      for (Eigen::Index col = 0; col < subspace.eigenvectors.cols(); ++col)
-        out << (col ? " " : "") << subspace.eigenvectors(row, col);
+      for (Eigen::Index col = 0; col < subspace.eigenvectors.cols(); ++col) {
+        const auto value = subspace.eigenvectors(row, col);
+        if constexpr (std::is_same_v<S, double>) out << (col ? " " : "") << value;
+        else out << (col ? " " : "") << value.real() << ' ' << value.imag();
+      }
       out << '\n';
     }
   }
   write_text_file_checked(filename, out.str());
 }
 
-void write_seed_energy_block(std::ostream &out, const SeedData &seed) {
+template <typename S>
+void write_seed_energy_block(std::ostream &out, const SeedData<S> &seed) {
   out << std::setprecision(18);
   for (const auto &subspace : seed.subspaces) {
     out << subspace.qn_line << '\n';
@@ -1045,9 +1099,10 @@ void write_seed_energy_block(std::ostream &out, const SeedData &seed) {
   }
 }
 
-NRG::Matrix_traits<double> read_operator_matrix(DataTemplateReader &data_in, const std::string &first_line,
+template <typename S>
+NRG::Matrix_traits<S> read_operator_matrix(DataTemplateReader &data_in, const std::string &first_line,
                                                 const size_t rows, const size_t cols,
-                                                NRG::Spawn::MatrixEvaluator &evaluator,
+                                                NRG::Spawn::BasicMatrixEvaluator<S> &evaluator,
                                                 const std::filesystem::path &template_dir,
                                                 const std::string &context) {
   if (!first_line.empty() && first_line.front() == 'o') {
@@ -1064,16 +1119,17 @@ NRG::Matrix_traits<double> read_operator_matrix(DataTemplateReader &data_in, con
     if (!line) throw std::runtime_error("Unexpected end of data.in while reading matrix for " + context + ".");
     matrix_rows.push_back(*line);
   }
-  return parse_inline_matrix(matrix_rows, cols, context);
+  return parse_inline_matrix<S>(matrix_rows, cols, context);
 }
 
-MatrixBlockData read_matrix_block(const std::string &header_line, DataTemplateReader &data_in, const SeedData &seed,
-                                  NRG::Spawn::MatrixEvaluator &evaluator, const std::filesystem::path &template_dir) {
+template <typename S>
+MatrixBlockData<S> read_matrix_block(const std::string &header_line, DataTemplateReader &data_in, const SeedData<S> &seed,
+                                     NRG::Spawn::BasicMatrixEvaluator<S> &evaluator, const std::filesystem::path &template_dir) {
   const auto count_line = data_in.next_data_line();
   if (!count_line) throw std::runtime_error("Unexpected end of data.in while reading matrix-element count.");
   const auto count = parse_size_t_value(*count_line, "matrix-element count");
 
-  MatrixBlockData block;
+  MatrixBlockData<S> block;
   block.header_line = header_line;
   block.block_type = header_line.front();
   block.elements.reserve(count);
@@ -1098,20 +1154,27 @@ MatrixBlockData read_matrix_block(const std::string &header_line, DataTemplateRe
     const auto first_matrix_line = data_in.next_data_line();
     if (!first_matrix_line) throw std::runtime_error("Unexpected end of data.in while reading matrix for " + qn1_name + " -> " + qn2_name + ".");
     const auto matrix = read_operator_matrix(data_in, *first_matrix_line, dim1, dim2, evaluator, template_dir, qn1_name + " -> " + qn2_name);
-    const auto intermediate = NRG::matrix_prod<double>(matrix, NRG::trans(vec2_it->second));
-    NRG::Matrix_traits<double> transformed = NRG::matrix_prod<double>(vec1_it->second, intermediate);
-    block.elements.push_back(MatrixElementData{*qn_line, qn1, qn2, std::move(transformed)});
+    // Rows of the eigenvector matrices are the seed eigenstates: O' = V1 O V2^+.
+    NRG::Matrix_traits<S> transformed;
+    if constexpr (std::is_same_v<S, double>) {
+      const auto intermediate = NRG::matrix_prod<double>(matrix, NRG::trans(vec2_it->second));
+      transformed = NRG::matrix_prod<double>(vec1_it->second, intermediate);
+    } else {
+      transformed = vec1_it->second * matrix * vec2_it->second.adjoint();
+    }
+    block.elements.push_back(MatrixElementData<S>{*qn_line, qn1, qn2, std::move(transformed)});
   }
 
   return block;
 }
 
-void write_matrix_block(std::ostream &out, const MatrixBlockData &block) {
+template <typename S>
+void write_matrix_block(std::ostream &out, const MatrixBlockData<S> &block) {
   out << block.header_line << '\n';
   out << block.elements.size() << '\n';
   for (const auto &element : block.elements) {
     out << element.qn_line << '\n';
-    write_matrix(out, element.matrix);
+    write_matrix<S>(out, element.matrix);
   }
 }
 
@@ -1120,10 +1183,11 @@ bool is_operator_block(const char block_type) {
          block_type == 'o' || block_type == 'g' || block_type == 'q';
 }
 
-TemplateTailData process_template_tail(DataTemplateReader &data_in, std::ostream &out, const SeedData &seed,
-                                       NRG::Spawn::MatrixEvaluator &evaluator, const std::filesystem::path &template_dir,
-                                       const size_t expected_wilson_blocks) {
-  TemplateTailData tail;
+template <typename S>
+TemplateTailData<S> process_template_tail(DataTemplateReader &data_in, std::ostream &out, const SeedData<S> &seed,
+                                          NRG::Spawn::BasicMatrixEvaluator<S> &evaluator, const std::filesystem::path &template_dir,
+                                          const size_t expected_wilson_blocks) {
+  TemplateTailData<S> tail;
   size_t wilson_blocks = 0;
   while (const auto line = data_in.next_data_line()) {
     const auto block_type = line->front();
@@ -1209,7 +1273,8 @@ void check_fixed_parameters(const std::filesystem::path &template_file, const Pa
   }
 }
 
-NRG::Spawn::MatrixEvaluator make_matrix_evaluator(const ParamSections &sections, const NRG::Tools::NrgChain::WilsonData &wilson,
+template <typename S = double>
+NRG::Spawn::BasicMatrixEvaluator<S> make_matrix_evaluator(const ParamSections &sections, const NRG::Tools::NrgChain::WilsonData &wilson,
                                                  const NRG::Workflow::detail::QSMixing *mixing = nullptr,
                                                  const NRG::Params *flat_siam_params = nullptr,
                                                  const std::optional<std::vector<double>> &pairing_gaps = std::nullopt) {
@@ -1251,11 +1316,11 @@ NRG::Spawn::MatrixEvaluator make_matrix_evaluator(const ParamSections &sections,
   if (equal_gaps) context.variables[std::string(SIAM::bath_pairing_symbol)] = pairing_gap ? *pairing_gap : 0.0;
   for (size_t channel = 0; channel < (pairing_gaps ? pairing_gaps->size() : 0); ++channel)
     context.variables[SIAM::channel_pairing_symbol(channel)] = (*pairing_gaps)[channel];
-  return NRG::Spawn::MatrixEvaluator(std::move(context));
+  return NRG::Spawn::BasicMatrixEvaluator<S>(std::move(context));
 }
 
 void write_derivative_input(const std::filesystem::path &path, const std::filesystem::path &data, const NRG::Params &params,
-                            const SeedData &seed, size_t nmax, const NRG::ZStencil &stencil,
+                            const SeedData<> &seed, size_t nmax, const NRG::ZStencil &stencil,
                             const NRG::Tools::NrgChain::WilsonData &base, const NRG::Tools::NrgChain::WilsonData &first,
                             const NRG::Tools::NrgChain::WilsonData &second) {
   std::ostringstream out;
@@ -1364,7 +1429,7 @@ void run_spin1_kondo(const Options &options) {
 }
 
 void register_full_legacy_artifacts(ArtifactManifest &artifacts, const std::filesystem::path &staging_dir,
-                                    const SeedData &seed) {
+                                    const SeedData<> &seed) {
   const std::vector<std::string> filenames = {
       "xi.dat",     "zeta.dat",  "theta.dat", "de_pos.dat", "de_neg.dat", "du_pos.dat", "du_neg.dat",
       "xi1.dat",    "zeta1.dat", "theta1.dat", "ham",        "val",        "vec",
@@ -1459,6 +1524,7 @@ void run_diag_seed_only(const Options &options) {
   write_wilson_channel(wilson.channels.front(), 1);
   replicate_flat_channels(wilson, nrgchain, channels);
 
+  if (NRG::complex_data(template_file.string())) throw std::invalid_argument("--diag-seed-only does not support complex templates.");
   auto evaluator = make_matrix_evaluator(sections, wilson, nullptr, flat_template ? params.get() : nullptr, pairing_gaps);
 
   if (flat_siam) check_fixed_parameters(template_file, sections);
@@ -1586,7 +1652,10 @@ double run_full_instantiation(const Options &options, const std::optional<unsign
   const auto polarized = params->polarized.value();
   if (polarized) throw std::runtime_error("Spin-polarized coefficient tables are not supported in this instantiate slice.");
 
-  auto evaluator = make_matrix_evaluator(sections, wilson, mixing, flat_template ? params.get() : nullptr, pairing_gaps);
+  // A complex template (# COMPLEX in data.in) is evaluated, diagonalized and written in complex arithmetic.
+  const bool complex = NRG::complex_data(template_file.string());
+  if (complex && (params->adaptive_broadening || options.generate_temporaries))
+    throw std::invalid_argument("A complex template supports neither --generate-temporaries nor adaptive broadening.");
   NRG::Tools::NrgChain::WilsonData first_chain, second_chain;
   std::optional<SeedDerivativeEvaluators> seed_derivatives;
   if (params->adaptive_broadening) {
@@ -1606,53 +1675,59 @@ double run_full_instantiation(const Options &options, const std::optional<unsign
         make_matrix_evaluator(sections, second_chain, mixing, flat_template ? params.get() : nullptr, pairing_gaps)});
   }
 
-  std::ostringstream data_buffer;
+  const auto finish = [&]<typename S>() -> double {
+    auto evaluator = make_matrix_evaluator<S>(sections, wilson, mixing, flat_template ? params.get() : nullptr, pairing_gaps);
+    std::ostringstream data_buffer;
 
-  if (flat_siam) check_fixed_parameters(template_file, sections);
-  DataTemplateReader data_in(template_file, &data_buffer, scale_override);
-  const auto header = read_template_header(data_in);
-  if (header.channels != coefficient_channels)
-    throw std::runtime_error("The data.in channel count does not match the Wilson coefficients.");
-  initialize_template_symmetry(*params, header);
-  data_buffer << header.channels << ' ' << nmax << ' ' << header.subspaces << '\n';
+    if (flat_siam) check_fixed_parameters(template_file, sections);
+    DataTemplateReader data_in(template_file, &data_buffer, scale_override);
+    const auto header = read_template_header(data_in);
+    if (header.channels != coefficient_channels)
+      throw std::runtime_error("The data.in channel count does not match the Wilson coefficients.");
+    initialize_template_symmetry(*params, header);
+    data_buffer << header.channels << ' ' << nmax << ' ' << header.subspaces << '\n';
 
-  const auto seed = read_seed_data(data_in, header.subspaces, evaluator, template_dir, options.generate_temporaries, staging_dir,
-                                   seed_derivatives ? &*seed_derivatives : nullptr);
-  write_seed_energy_block(data_buffer, seed);
-  const auto tail = process_template_tail(data_in, data_buffer, seed, evaluator, template_dir, params->channels * params->perchannel);
-  if (tail.ground_energy != seed.ground_energy) throw std::runtime_error("Internal ground-energy mismatch while instantiating data.");
-  write_z_coefficients(data_buffer, wilson, params->coefchannels, nmax);
-  if (pairing_gaps) {
-    data_buffer << "Z\n";
-    for (const auto gap : *pairing_gaps) write_coefficient_table(data_buffer, std::vector<double>(nmax + 1, gap), nmax);
-    for (size_t channel = 0; channel < pairing_gaps->size(); ++channel)
-      write_coefficient_table(data_buffer, std::vector<double>(nmax + 1, 0.0), nmax);
-  }
-  if (mixing && params->rungs) write_x_coefficients(data_buffer, *mixing, nmax);
+    const auto seed = read_seed_data(data_in, header.subspaces, evaluator, template_dir, options.generate_temporaries, staging_dir,
+                                     seed_derivatives ? &*seed_derivatives : nullptr);
+    write_seed_energy_block(data_buffer, seed);
+    const auto tail = process_template_tail(data_in, data_buffer, seed, evaluator, template_dir, params->channels * params->perchannel);
+    if (tail.ground_energy != seed.ground_energy) throw std::runtime_error("Internal ground-energy mismatch while instantiating data.");
+    write_z_coefficients(data_buffer, wilson, params->coefchannels, nmax);
+    if (pairing_gaps) {
+      data_buffer << "Z\n";
+      for (const auto gap : *pairing_gaps) write_coefficient_table(data_buffer, std::vector<double>(nmax + 1, gap), nmax);
+      for (size_t channel = 0; channel < pairing_gaps->size(); ++channel)
+        write_coefficient_table(data_buffer, std::vector<double>(nmax + 1, 0.0), nmax);
+    }
+    if (mixing && params->rungs) write_x_coefficients(data_buffer, *mixing, nmax);
 
-  const auto data_text = data_buffer.str();
-  validate_generated_data(options.param_filename, data_text, staging_dir);
+    const auto data_text = data_buffer.str();
+    validate_generated_data(options.param_filename, data_text, staging_dir, !std::is_same_v<S, double>);
 
-  const auto staged_data = staging_dir / "data";
-  write_text_file_checked(staged_data, data_text);
-  if (seed_derivatives) {
-    const auto staged_derivative = staging_dir / "dhdz.in";
-    write_derivative_input(staged_derivative, staged_data, *params, seed, nmax, seed_derivatives->stencil, wilson, first_chain, second_chain);
-    publish_file(staged_derivative, data_destination.parent_path() / "dhdz.in");
-  }
-  if (options.generate_temporaries) {
-    register_full_legacy_artifacts(legacy_artifacts, staging_dir, seed);
-    for (const auto &[destination, staged] : legacy_artifacts) publish_file(staged, destination);
-  }
-  if (options.seed_vectors) {
-    const auto staged_vectors = staging_dir / "seed.vec";
-    write_seed_vectors(staged_vectors, seed, NRG::checkpoint_file_fingerprint(staged_data.string()));
-    publish_file(staged_vectors, data_destination.parent_path() / "seed.vec");
-  }
-  publish_file(staged_data, data_destination);
+    const auto staged_data = staging_dir / "data";
+    write_text_file_checked(staged_data, data_text);
+    if constexpr (std::is_same_v<S, double>) {
+      if (seed_derivatives) {
+        const auto staged_derivative = staging_dir / "dhdz.in";
+        write_derivative_input(staged_derivative, staged_data, *params, seed, nmax, seed_derivatives->stencil, wilson, first_chain, second_chain);
+        publish_file(staged_derivative, data_destination.parent_path() / "dhdz.in");
+      }
+      if (options.generate_temporaries) {
+        register_full_legacy_artifacts(legacy_artifacts, staging_dir, seed);
+        for (const auto &[destination, staged] : legacy_artifacts) publish_file(staged, destination);
+      }
+    }
+    if (options.seed_vectors) {
+      const auto staged_vectors = staging_dir / "seed.vec";
+      write_seed_vectors(staged_vectors, seed, NRG::checkpoint_file_fingerprint(staged_data.string()));
+      publish_file(staged_vectors, data_destination.parent_path() / "seed.vec");
+    }
+    publish_file(staged_data, data_destination);
 
-  std::cout << "E_gs=" << std::setprecision(18) << seed.ground_energy << '\n';
-  return seed.ground_energy;
+    std::cout << "E_gs=" << std::setprecision(18) << seed.ground_energy << '\n';
+    return seed.ground_energy;
+  };
+  return complex ? finish.template operator()<std::complex<double>>() : finish.template operator()<double>();
 }
 
 void run_wilson_only(const Options &options) {

@@ -613,13 +613,14 @@ Matrix_traits<S> project_tensor_operator(const Matrix_traits<Complex> &uncoupled
 
 template <scalar S, typename Bath>
 Matrix_traits<S> represent_tensor_hamiltonian(const WL::Value &value, const TensorSeed<Bath> &seed, const SU2Shell::Spec &spec,
-                                             const std::string_view symtype, const SeedLayout &layout, const std::string_view subject = "H") {
+                                             const std::string_view symtype, const SeedLayout &layout, const std::string_view subject = "H",
+                                             const bool hermitian = true) {
   const auto represented = in_uncoupled_basis(WL::as_tensor_operator(value, {}), seed, layout);
   if (!represented.allFinite()) throw std::invalid_argument(std::string(subject) + " has nonfinite matrix elements");
   const auto magnitude = represented.cwiseAbs().maxCoeff();
   if (magnitude != 0.0) {
     const Matrix_traits<Complex> normalized = represented.unaryExpr([magnitude](const Complex z) { return z / magnitude; });
-    if ((normalized - normalized.adjoint()).cwiseAbs().maxCoeff() > symmetry_tolerance)
+    if (hermitian && (normalized - normalized.adjoint()).cwiseAbs().maxCoeff() > symmetry_tolerance)
       throw std::invalid_argument(std::string(subject) + " is not Hermitian");
     const auto check = [&](const WL::TensorOperator &op) {
       const auto generator = in_uncoupled_basis(op, seed);
@@ -674,6 +675,15 @@ void write_recipe(std::ostream &out, const Index rows, const Index cols, WriteEl
     out << '}';
   }
   out << '}';
+}
+
+// A number in a template recipe: Complex[re, im] for a complex one.
+std::string complex_literal(const Complex value) {
+  std::ostringstream out;
+  out << std::setprecision(std::numeric_limits<double>::max_digits10);
+  if (value.imag() == 0.0) out << value.real();
+  else out << "Complex[" << value.real() << ", " << value.imag() << ']';
+  return std::move(out).str();
 }
 
 std::ofstream open_template_output(const fs::path &file) {
@@ -865,7 +875,8 @@ void write_tensor(std::ostream &out, const std::string_view header, const Tensor
         ket.insertor(*companion, ", ") << "}}, ";
       }
       write_recipe(*companion, projected.rows(), projected.cols(), [&](const Index row, const Index col) {
-        *companion << projected(row, col);
+        if constexpr (is_complex<S>::value) *companion << complex_literal(projected(row, col));
+        else *companion << projected(row, col);
       });
       *companion << '}';
     }
@@ -968,20 +979,74 @@ void write_observable(std::ostream &out, const Observable &observable, const She
   }
 }
 
+template <scalar S>
 struct TemplateTerm {
   std::string factor;
-  Matrix matrix;
+  Matrix_traits<S> matrix;
 };
 
-// Preserve the real scalar factors that instantiate will resolve.
-void collect_factors(const WL::Value &value, const WL::Location &location, const WL::Value *&op, std::ostringstream &scalar) {
+// The symbolic coefficient of a template term, in the syntax of instantiate's recipes (also valid Wolfram Language):
+// model parameters (real) as names, numbers, and the scalar functions of the evaluator. real is false if the
+// coefficient can be complex (a complex number or a function other than the real Cos and Sin).
+struct TemplateFactor {
+  std::string text;
+  bool real = true;
+  std::set<std::string> symbols;
+};
+
+void print_scalar(const WL::Value &value, const WL::Location &location, std::ostream &out, TemplateFactor &factor) {
+  if (const auto *symbol = std::get_if<WL::Symbol>(&value)) {
+    out << symbol->name;
+    factor.symbols.insert(symbol->name);
+    return;
+  }
+  if (const auto *call = std::get_if<WL::CallPtr>(&value)) {
+    const auto &head = (*call)->head;
+    const auto &args = (*call)->arguments;
+    constexpr std::array<std::string_view, 7> functions{"Power", "Sqrt", "Exp", "Cos", "Sin", "Conjugate", "Complex"};
+    if (head == "Times" || head == "Plus") {
+      out << '(';
+      for (const auto i : range0(args.size())) {
+        if (i) out << (head == "Times" ? " * " : " + ");
+        print_scalar(args[i], (*call)->location, out, factor);
+      }
+      out << ')';
+      return;
+    }
+    if (std::ranges::find(functions, head) == functions.end()) location.fail("Unsupported function " + head + " in a template coefficient");
+    // Model parameters are real: Conjugate of a parameter is the parameter.
+    if (head == "Conjugate" && args.size() == 1 && std::holds_alternative<WL::Symbol>(args[0])) {
+      print_scalar(args[0], (*call)->location, out, factor);
+      return;
+    }
+    if (head != "Cos" && head != "Sin") factor.real = false;
+    out << head << '[';
+    for (const auto i : range0(args.size())) {
+      if (i) out << ", ";
+      print_scalar(args[i], (*call)->location, out, factor);
+    }
+    out << ']';
+    return;
+  }
+  const auto number = WL::complex(value, location);
+  if (number.imag() == 0.0) {
+    out << number.real();
+  } else {
+    out << "Complex[" << number.real() << ", " << number.imag() << ']';
+    factor.real = false;
+  }
+}
+
+// Preserve the scalar factors that instantiate will resolve.
+void collect_factors(const WL::Value &value, const WL::Location &location, const WL::Value *&op, std::ostringstream &scalar,
+                     TemplateFactor &factor) {
   if (const auto *call = std::get_if<WL::CallPtr>(&value)) {
     if ((*call)->head == "Times") {
-      for (const auto &arg : (*call)->arguments) collect_factors(arg, (*call)->location, op, scalar);
+      for (const auto &arg : (*call)->arguments) collect_factors(arg, (*call)->location, op, scalar, factor);
       return;
     }
     if ((*call)->head == "Conjugate" && (*call)->arguments.size() == 1 && std::holds_alternative<WL::Symbol>((*call)->arguments[0])) {
-      collect_factors((*call)->arguments[0], (*call)->location, op, scalar);
+      collect_factors((*call)->arguments[0], (*call)->location, op, scalar, factor);
       return;
     }
   }
@@ -992,13 +1057,9 @@ void collect_factors(const WL::Value &value, const WL::Location &location, const
   }
 
   if (scalar.tellp() != std::streampos(0)) scalar << " * ";
-  if (const auto *symbol = std::get_if<WL::Symbol>(&value)) {
-    // A model parameter that instantiate reads from [extra] (or the hybridization, bath onsite energy and pairing
-    // that it computes from the chain).
-    scalar << symbol->name;
-  } else {
-    scalar << WL::real(value, location);
-  }
+  // A model parameter that instantiate reads from [extra] (or the hybridization, bath onsite energy and pairing that it
+  // computes from the chain), a number, or a scalar function of them.
+  print_scalar(value, location, scalar, factor);
 }
 
 // The expression as a sum of products: each product is a list of factors (with their locations), sums inside products
@@ -1030,16 +1091,24 @@ std::vector<TemplateProduct> expand_products(const WL::Value &value, const WL::L
   return {{{&value, location}}};
 }
 
-void collect_template_operators(const WL::Value &value, const WL::Location &location, std::map<std::string, WL::TensorOperator> &operators) {
+struct TemplateOperator {
+  WL::TensorOperator op;
+  TemplateFactor factor;
+};
+
+void collect_template_operators(const WL::Value &value, const WL::Location &location, std::map<std::string, TemplateOperator> &operators) {
   for (const auto &product : expand_products(value, location)) {
     const WL::Value *op = nullptr;
     std::ostringstream scalar;
     scalar << std::setprecision(std::numeric_limits<double>::max_digits10);
-    for (const auto &[factor, where] : product) collect_factors(*factor, where, op, scalar);
+    TemplateFactor factor;
+    for (const auto &[item, where] : product) collect_factors(*item, where, op, scalar, factor);
     auto components = WL::as_tensor_operator(op ? *op : WL::Value(WL::Exact(1)), location);
     // Pair creation and annihilation share a coefficient and are Hermitian together.
-    auto &sum = operators[std::move(scalar).str()];
-    std::ranges::move(components, std::back_inserter(sum));
+    factor.text = std::move(scalar).str();
+    auto &entry = operators[factor.text];
+    entry.factor = std::move(factor);
+    std::ranges::move(components, std::back_inserter(entry.op));
   }
 }
 
@@ -1058,15 +1127,6 @@ void write_channel_tables(std::ostream &out, const std::size_t channels, const s
       }
       out << value << '\n';
     }
-  }
-}
-
-void canonicalize_complex_eigenvectors(Matrix_traits<Complex> &vectors) {
-  for (Index row = 0; row < vectors.rows(); ++row) {
-    Index pivot = 0;
-    const auto magnitude = vectors.row(row).cwiseAbs().maxCoeff(&pivot);
-    vectors.row(row) *= std::conj(vectors(row, pivot)) / magnitude;
-    vectors(row, pivot) = magnitude;
   }
 }
 
@@ -1148,8 +1208,7 @@ void write_diagonalized_seed(std::ostream &out, const Matrix_traits<S> &represen
       if (!std::isfinite(energy)) throw std::runtime_error("Seed diagonalization returned a nonfinite energy");
     ground = std::min(ground, diagonalized.val.front());
     if (retained.size() != 0) diagonalized.vec = (diagonalized.vec * retained).eval();
-    if constexpr (is_complex<S>::value) canonicalize_complex_eigenvectors(diagonalized.vec);
-    else Spawn::canonicalize_seed_eigenvectors(diagonalized.vec);
+    Spawn::canonicalize_seed_eigenvectors(diagonalized.vec);
     subspace.energies = std::move(diagonalized.val);
     subspace.eigenvectors = std::move(diagonalized.vec);
     if (tangent) {
@@ -1338,15 +1397,24 @@ std::vector<std::string> vanishing_parameters(const std::string &factor, const s
   return vanishes ? zero : std::vector<std::string>{};
 }
 
-template <typename Seed>
+// The value of a template coefficient for generic values of its parameters.
+Complex generic_value(const TemplateFactor &factor) {
+  if (factor.text.empty()) return 1.0;
+  WL::Evaluator evaluator;
+  double value = 0.3;
+  for (const auto &name : factor.symbols) evaluator.bind(name, (value += 0.0731));
+  return WL::complex(evaluator.evaluate(WL::parse("<template coefficient>", factor.text)), {});
+}
+
+template <scalar S, typename Seed>
 std::vector<std::string> write_template_seed(const fs::path &directory, const WL::Value &hamiltonian, const double scale, const unsigned nmax,
                                              const std::string_view symtype, const SeedLayout &layout,
                                              const std::vector<Observable> &observables, const Seed &seed, const SU2Shell::Spec &spec,
                                              const std::map<std::string, double> &parameters) {
-  auto subspaces = make_subspaces<double>(seed, symtype, layout);
+  auto subspaces = make_subspaces<S>(seed, symtype, layout);
   // BASISRULE: the recipes and operators are written in the retained states. A singly occupied orbital (projector1)
   // is the odd occupation parity n - 2 n_up n_down of that orbital, as in make_subspaces of the shells.
-  auto projector = represent_basis_projection<double>(seed, symtype, layout, spec);
+  auto projector = represent_basis_projection<S>(seed, symtype, layout, spec);
   if (const auto position = layout.singly_occupied_orbital) {
     using namespace AbelianShell;
     // singly_occupied_orbital is a position in the basis order (reordered by reflection with mirror symmetry); the
@@ -1354,7 +1422,7 @@ std::vector<std::string> write_template_seed(const fs::path &directory, const WL
     std::size_t single = 0;
     while (layout.basis_orbital(single) != *position) ++single;
     const auto odd = number(single) + (-2.0) * product(number(single, Spin::up), number(single, Spin::down));
-    projector = represent_tensor_hamiltonian<double>(WL::TensorOperator{{odd, {}}}, seed, spec, symtype, layout, "BASISRULE");
+    projector = represent_tensor_hamiltonian<S>(WL::TensorOperator{{odd, {}}}, seed, spec, symtype, layout, "BASISRULE");
   }
   if (projector) {
     for (auto &subspace : subspaces | ranges::views::values)
@@ -1363,13 +1431,29 @@ std::vector<std::string> write_template_seed(const fs::path &directory, const WL
     std::erase_if(subspaces, [](const auto &entry) { return entry.second.retained.rows() == 0 && entry.second.retained.cols() != 0; });
     if (subspaces.empty()) throw std::invalid_argument("BASISRULE removes every seed state");
   }
-  std::map<std::string, WL::TensorOperator> operators;
+  std::map<std::string, TemplateOperator> operators;
   collect_template_operators(hamiltonian, {}, operators);
-  std::vector<TemplateTerm> terms;
+  std::vector<TemplateTerm<S>> terms;
   std::set<std::string> fixed;
-  for (auto &[factor, op] : operators) {
+  // A complex template writes each term f O as Re(f) (O + O^+)/2 + Im(f) i (O - O^+)/2, the same Hermitian H, so that
+  // each term is Hermitian (with a real f only the first). H itself must be Hermitian: checked for generic parameters.
+  Matrix_traits<Complex> generic;
+  for (auto &[factor, entry] : operators) {
     try {
-      terms.push_back({factor, represent_tensor_hamiltonian<double>(std::move(op), seed, spec, symtype, layout)});
+      if constexpr (is_complex<S>::value) {
+        const auto represented = represent_tensor_hamiltonian<S>(std::move(entry.op), seed, spec, symtype, layout, "H", false);
+        generic = generic.size() ? (generic + generic_value(entry.factor) * represented).eval() : (generic_value(entry.factor) * represented).eval();
+        const Matrix_traits<S> even = (represented + represented.adjoint()) * 0.5;
+        const Matrix_traits<S> odd = (represented - represented.adjoint()) * Complex(0.0, 0.5);
+        if (entry.factor.real) {
+          terms.push_back({factor, even});
+        } else {
+          terms.push_back({"Re[" + factor + "]", even});
+          if (odd.cwiseAbs().maxCoeff() != 0.0) terms.push_back({"Im[" + factor + "]", odd});
+        }
+      } else {
+        terms.push_back({factor, represent_tensor_hamiltonian<S>(std::move(entry.op), seed, spec, symtype, layout)});
+      }
     } catch (const std::invalid_argument &error) {
       // A term that breaks the symmetry: allowed only if its coefficient vanishes (e.g. a field B=0 with spin SU(2), or
       // the level delta=0 with isospin symmetry), as in direct generation. The template then fixes it at zero.
@@ -1381,12 +1465,18 @@ std::vector<std::string> write_template_seed(const fs::path &directory, const WL
       fixed.insert(zero.begin(), zero.end());
     }
   }
+  if (generic.size() != 0) {
+    const auto magnitude = generic.cwiseAbs().maxCoeff();
+    if (magnitude != 0.0 && (generic - generic.adjoint()).cwiseAbs().maxCoeff() > symmetry_tolerance * magnitude)
+      throw std::invalid_argument("H is not Hermitian");
+  }
 
   const std::string main_file = "data.in";
   auto out = open_template_output(directory / main_file);
   const auto marker = symtype == "SPSU2" ? Tools::FlatSIAM::pairing_template_marker
       : layout.has_spin_kets() ? Tools::FlatSIAM::spin_template_marker : Tools::FlatSIAM::template_marker;
   out << marker << '\n' << Tools::FlatSIAM::template_onsite_marker << "\n# Input file for NRG Ljubljana\n# symtype " << symtype << '\n';
+  if constexpr (is_complex<S>::value) out << "# COMPLEX\n";
   if (!fixed.empty()) {
     out << Tools::FlatSIAM::template_fixed_marker;
     for (const auto &name : fixed) out << ' ' << name;
@@ -1400,7 +1490,7 @@ std::vector<std::string> write_template_seed(const fs::path &directory, const WL
     filename << "ham_";
     sector.insertor(filename, ".");
     const auto name = std::move(filename).str();
-    std::vector<Matrix_traits<double>> blocks;
+    std::vector<Matrix_traits<S>> blocks;
     for (const auto &term : terms) blocks.push_back(restrict_to_retained(project(term.matrix, subspace, subspace), subspace, subspace));
     const auto size = subspace.retained.size() != 0 ? static_cast<std::size_t>(subspace.retained.rows()) : subspace.basis_states.size();
     out << sector << '\n' << size << "\nDIAG " << name << '\n';
@@ -1415,7 +1505,8 @@ std::vector<std::string> write_template_seed(const fs::path &directory, const WL
         if (!first) recipe << " + ";
         first = false;
         if (term.factor.empty() || value != 1.0) {
-          recipe << value;
+          if constexpr (is_complex<S>::value) recipe << complex_literal(value);
+          else recipe << value;
           if (!term.factor.empty()) recipe << " * ";
         }
         recipe << term.factor;
@@ -1445,8 +1536,12 @@ std::vector<std::string> write_template_seed(const fs::path &directory, const WL
 
 std::vector<std::string> write_template(const fs::path &directory, const WL::Value &hamiltonian, const double scale, const unsigned nmax,
                                         const std::string_view symtype, const SeedLayout &layout, const std::vector<Observable> &observables,
-                                        const std::map<std::string, double> &parameters) {
+                                        const std::map<std::string, double> &parameters, const bool complex_data) {
   if (layout.ninit != 0) throw std::invalid_argument("Templates require Ninit=0");
+  const auto write = [&](const auto &seed, const SU2Shell::Spec &spec) {
+    if (complex_data) return write_template_seed<Complex>(directory, hamiltonian, scale, nmax, symtype, layout, observables, seed, spec, parameters);
+    return write_template_seed<double>(directory, hamiltonian, scale, nmax, symtype, layout, observables, seed, spec, parameters);
+  };
   // The same seed basis as in direct generation (write_seed_impl): SU(2)-coupled shells for the symmetries with a
   // non-Abelian factor, Abelian shells otherwise.
   if (uses_su2_shell(symtype)) {
@@ -1455,13 +1550,13 @@ std::vector<std::string> write_template(const fs::path &directory, const WL::Val
     auto seed = layout.has_spin_kets() && spin_ket_total_spin(symtype) && !layout.spectator_spin
         ? couple_spin_kets(shell, layout, symtype) : product_tensor_kets(shell, layout, symtype);
     if (layout.parity_matched_orbital) select_matching_parity(seed, symtype, layout);
-    return write_template_seed(directory, hamiltonian, scale, nmax, symtype, layout, observables, seed, spec, parameters);
+    return write(seed, spec);
   }
   const auto kind = AbelianShell::kind_from_name(symtype == "SL3" ? "SL" : std::string(symtype));
   const AbelianShell::Shell shell(kind, layout.orbital_count());
   auto seed = product_tensor_kets(shell, layout, symtype);
   if (layout.parity_matched_orbital) select_matching_parity(seed, symtype, layout);
-  return write_template_seed(directory, hamiltonian, scale, nmax, symtype, layout, observables, seed, SU2Shell::Spec{}, parameters);
+  return write(seed, SU2Shell::Spec{});
 }
 
 

@@ -4,7 +4,7 @@ Used by the examples, diagnostics and use cases in this directory. A calculation
 ROOT/z<k> holds i/ (tdnrg=initial) and f/ (tdnrg=final), each prepared by nrginit++ (which writes
 seed.vec because tdnrg is set). This works for every model and symmetry type that nrginit++
 supports, real or complex (options=COMPLEX in param). With template=True, both runs are instead
-instantiated from one nrginit++ template in bundle/ (real models).
+instantiated from one nrginit++ template in bundle/.
 
     from quench import QuenchSetup, run_quench
     setup = QuenchSetup(param={...}, initial={...}, final={...})

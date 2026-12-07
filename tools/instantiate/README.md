@@ -9,19 +9,34 @@ settings, see [native templates](../../docs/docs/nrginit-workflow.md#reusable-te
 
 ## Implementation gaps
 
-Native templates are real. Templates of several channels require a flat band
-(one Wilson chain, used in every channel); with mirror symmetry each term
-must conserve the mirror parity on its own (mirror-related terms share one
-parameter). Generate `data` directly with `nrginit++` for:
+Native templates cover real and complex (`options=COMPLEX`) models with one
+or several channels, for every symmetry type except SP2KSU2 and SP2KSZ (see
+`--spin1-kondo` below). Generate `data` directly with `nrginit++` for:
 
-- **Complex models** (`options=COMPLEX`). The recipes hold real numbers, the
-  expression evaluator is real, and the seed is diagonalized and written as
-  real. Needed: complex recipe entries and arithmetic (including symbolic
-  phases), a complex Hermitian diagonalization, and complex `data` and
-  `seed.vec` output.
+- several channels without a flat band (`instantiate` uses one flat-band
+  chain in every channel);
+- mirror-related terms with separate parameters under a mirror (LR)
+  symmetry, such as `model=ONE` with `Jkondo1` and `Jkondo2` (each term of a
+  template must conserve the mirror parity on its own);
+- `model=ONE` with `variant=SDS` (its second gap changes sign after site
+  zero);
+- a model parameter inside an operator function, such as
+  `pow[number[d[]] - phi, 2]` (`model=SU4`), and observables that substitute
+  the numerical `params`;
+- a complex gap (`bcsgap=!...`), a parameter given as an expression in
+  `[extra]`, and, for complex templates, `--generate-temporaries`,
+  `--diag-seed-only`, adaptive broadening and the workflow API.
 
-The restriction is not physical. The direct route covers it, including
-TDNRG preparation (`tdnrg/quench.py` uses it by default).
+None of these restrictions is physical. The direct route covers them,
+including TDNRG preparation (`tdnrg/quench.py` uses it by default).
+
+A complex template writes the Hamiltonian \(H=\sum_k f_kO_k\), with symbolic
+coefficients \(f_k\), as its Hermitian part
+\(H=\sum_k[\mathrm{Re}f_k\,(O_k+O_k^\dagger)/2+\mathrm{Im}f_k\,i(O_k-O_k^\dagger)/2]\),
+in which each recipe term is Hermitian. `nrginit++` checks that \(H\) is
+Hermitian for generic parameter values. The seed is
+diagonalized with `zheev`; each eigenvector's first largest component is
+made real and positive.
 
 `instantiate --spin1-kondo` builds a native reduced seed for `SP2KSU2`
 or `SP2KSZ`. Use `--bath-only` with the same settings in a separate

@@ -656,8 +656,9 @@ irreducible boundary-fermion matrices. `WRITE` adds standalone debugging dumps.
 With `PARAMPRE`, the native initializer resolves model parameters before
 constructing the numerical Hamiltonian.
 
-Use `GENERATE_TEMPLATE` (with model options such as `Nph=value`) for a
-built-in or local model at `Ninit=0` with `substeps=false`;
+Use `GENERATE_TEMPLATE` (with `COMPLEX` for a complex model and model
+options such as `Nph=value`) for a built-in or local model at `Ninit=0` with
+`substeps=false`;
 see [reusable templates](nrginit-workflow.md#reusable-templates) for the
 supported symmetry types and models. Choose a flat band with `tri=old` or `tri=rkpw`,
 or (one channel) `band=manual` with `tri=manual`. The bundle stores the requested `ops`.
