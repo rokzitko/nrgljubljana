@@ -9,8 +9,10 @@ nrgljubljana_apply_strict_floating_point(nrgljubljana_workflow)
 target_include_directories(nrgljubljana_workflow
   PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
   PRIVATE ${PROJECT_BINARY_DIR}/tools/generated ${CMAKE_CURRENT_SOURCE_DIR}/../nrgchain)
-target_link_libraries(nrgljubljana_workflow PRIVATE $<BUILD_INTERFACE:nrgljubljana::numerics>
-  $<BUILD_INTERFACE:nrgljubljana_c> Eigen3::Eigen project_warnings gsl Threads::Threads)
+# Resolve LAPACK through the solver core before numerics' GSL CBLAS dependency:
+# on macOS, Conda's libcblas also exports dsyev_ and zheev_.
+target_link_libraries(nrgljubljana_workflow PRIVATE $<BUILD_INTERFACE:nrgljubljana_c>
+  $<BUILD_INTERFACE:nrgljubljana::numerics> Eigen3::Eigen project_warnings gsl Threads::Threads)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   # The matching private core must precede an older same-SONAME LD_LIBRARY_PATH entry.
   # Put this after link options: MPI may contribute --enable-new-dtags there.

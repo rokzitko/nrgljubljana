@@ -29,10 +29,15 @@ macro(add_tool exec_name)
   set_target_properties(${exec_name} PROPERTIES POSITION_INDEPENDENT_CODE ON BUILD_RPATH "${PROJECT_BINARY_DIR}/c++")
 
   # Link dependencies
-  target_link_libraries(${exec_name} PRIVATE openmp Threads::Threads Boost::boost Boost::mpi Boost::serialization blas_lapack gmp gsl dl hdf5 HighFive fmt::fmt-header-only range-v3 Eigen3::Eigen
-        $<$<BOOL:${ASAN}>:asan>
-        $<$<BOOL:${UBSAN}>:ubsan>
-  )
+  if("${exec_name}" STREQUAL "instantiate")
+    # The core supplies the solver dependencies, including LAPACK before GSL's CBLAS.
+    target_link_libraries(instantiate PRIVATE nrgljubljana_c gsl Threads::Threads)
+  else()
+    target_link_libraries(${exec_name} PRIVATE openmp Threads::Threads Boost::boost Boost::mpi Boost::serialization blas_lapack gmp gsl dl hdf5 HighFive fmt::fmt-header-only range-v3 Eigen3::Eigen
+          $<$<BOOL:${ASAN}>:asan>
+          $<$<BOOL:${UBSAN}>:ubsan>
+    )
+  endif()
 
   # Install executables
   install(TARGETS ${exec_name} EXPORT nrgljubljana-targets RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
@@ -70,7 +75,6 @@ endforeach()
 
 target_sources(instantiate PRIVATE $<TARGET_OBJECTS:nrgchain_core>)
 target_include_directories(instantiate PRIVATE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/nrgchain>)
-target_link_libraries(instantiate PRIVATE nrgljubljana_c)
 
 # Additional source file for 'matrix' tool
 target_sources(matrix PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/matrix/parser.cc)
