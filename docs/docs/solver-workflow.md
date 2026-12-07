@@ -32,9 +32,13 @@ Level 3 adds `read_parameter_sections` and, in `<nrgljubljana/solver_chain.hpp>`
 `instantiate` overload and `validate_preparation_parameters` with `ChainSource`, and
 the output readers of `<nrgljubljana/solver_output.hpp>` (see output-formats.md).
 
+Level 5 adds `generate_seed`, which runs `nrginit++` in a calculation
+directory (see [Seeds From nrginit++](#seeds-from-nrginit)), and
+`write_chain_file` in `<nrgljubljana/solver_chain.hpp>` (see
+[Chains For The Solver](#chains-for-the-solver)).
+
 The build-tree and exported `nrgljubljana::workflow` targets also expose the
-custom `WORKFLOW_API_VERSION` property, currently `4` for two-orbital matrix
-support. Read it with `get_target_property` at configure time. Consumers of the
+custom `WORKFLOW_API_VERSION` property, currently `5`. Read it with `get_target_property` at configure time. Consumers of the
 new overloads must link a library that provides them.
 
 Build in the upstream root using the same configuration as the core, especially
@@ -138,6 +142,26 @@ exceptions. The CLI's other existing modes remain available through the CLI.
 `ground_energy` is returned directly from seed diagonalization in the same
 absolute units as the generated `e` block, not extracted from stdout.
 
+## Seeds From nrginit++
+
+```cpp
+#include <nrgljubljana/solver_workflow.hpp>
+
+using namespace NRG::Workflow;
+const auto seed = generate_seed({"/work/case"});
+solve("/work/case", "/work/scratch");
+```
+
+`generate_seed` does what `nrginit++` does when run in the calculation
+directory: it reads `param` there, together with the model files it names
+(`model=X.m`, `modeloperators.m`, `hook_basis`), and writes `data` (and
+`dhdz.in` with `adaptive_broadening=true`), or `data.in` and its companion
+matrices with `options=GENERATE_TEMPLATE`. Its scope is that of `nrginit++`
+([nrginit workflow](nrginit-workflow.md#native-qs-anderson-initialization)), and
+the files are the executable's byte for byte (test `solver_workflow_seed`).
+`SeedResult.data_file` is the absolute path of `data`, or of `data.in` for a
+template. Errors are thrown as exceptions with the message `nrginit++` prints.
+
 ## Discretization From Gamma In Memory
 
 `discretize_hybridization` in `<nrgljubljana/solver_chain.hpp>` builds the
@@ -221,6 +245,61 @@ is a node of `FSOL` (z a multiple of `outputstep`, as for Nz = 2 and 4 at the
 default 1/64). Otherwise `nrgchain` interpolates `FSOL` linearly, and the two
 differ by that interpolation error, quadratic in `outputstep` (up to 3e-5 at
 1/64 in the test, at the first sites).
+
+## Chains For The Solver
+
+`write_chain_file(chain, path)` writes a `WilsonChain` as the `chain_file` that
+`nrg` reads and from which `nrginit++` takes the seed
+([matrix Wilson chains](matrix-wilson-chains.md)), with `mixchain`'s writer, so
+the file is the `chain.dat` that `mixchain` writes for the same Gamma, byte for
+byte (test `solver_workflow_chain`). The version follows the gauge:
+
+- polar: version 1, the chain as built;
+- nambu: version 2, in spin modes, each block of the chain read as the particle
+  and hole channels of one spin-up and one spin-down mode, as `mixchain` writes
+  it with `chain_version=2`. A particle-hole element of `V` is an anomalous
+  hybridization, which the file cannot hold: above `nambu_tolerance` (default
+  1e-8) relative to the largest element of `V` it is refused, below it is left
+  out and recorded as `anomalous_coupling`.
+
+With `tri=none` and `chain_file` in `param`, `generate_seed` then builds the seed
+from the same file and `solve` reads the chain from it, with no template and no
+coefficient tables:
+
+```cpp
+auto chains = discretize_hybridization(gamma, param, twists, nmax);
+write_chain_file(chains[i], directory + "/chain.dat");
+generate_seed({directory});
+solve(directory, scratch);
+```
+
+The seed takes Gamma as $\pi\rho|v|^2$, the convention of
+`HybridizationFunction`, so the impurity hopping is $V/\sqrt{\pi}$.
+
+**Absolute energies differ from the coefficient route by a constant.** The
+coefficient route adds the on-site term of site $n>0$ as
+$\zeta_n(n_n-1)$ in QS, subtracting the average occupancy, while `chain_file`
+takes $E_n$ as it is, $E_n n_n$. The total energy and the absolute
+thermodynamic energies (`E_fdm`, `F_fdm`) of the `chain_file` route are therefore
+larger by $\sum_{n=1}^{N_{\max}} \operatorname{tr} E_n$, the trace over the
+channels of a polar `WilsonChain`; everything relative to the ground state
+(`td`, expectation values, spectra) is the same.
+
+The test `solver_workflow_routes` runs this route as a third one, with a model
+file that has the Hamiltonian of the SIAM/QS template, and compares it with the
+`mixchain` route: `td`, `custom` and `customfdm` (by column name), and the
+spectral function to 1e-8; `E_fdm` and `F_fdm` to 1e-8 after subtracting the sum
+of $E_n$; `S_fdm` and `C_fdm` to 1e-5. FDM forms these two from the absolute
+energies, whose rounding (1e-10 relative, accumulated with different constants
+in the two routes) it amplifies by $\beta|E|$ and more; `td`, from energies
+relative to each shell, holds S and C to 1e-8.
+
+The test `solver_workflow_matrix_seed` does the same for the two-orbital model
+of the `two-orbital-qs` template, from a two-channel chain with off-diagonal
+`V`, `E` and `T`: the template with `instantiate` and `rungs=true` against
+`write_chain_file`, `generate_seed` and `solve`, with a model file that lists
+`impuritybasis = {d[1], d[2]}` and couples the orbitals with `Hc`, the seed's
+matrix hybridization ([seeds from the chain](matrix-wilson-chains.md#seeds-from-the-chain)).
 
 ## Diagnostic Routing
 

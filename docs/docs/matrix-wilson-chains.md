@@ -33,9 +33,10 @@ observables agree for the same Hamiltonian up to that constant.
 
 - The first line is `# mixchain Wilson chain`. The second line starts with
   `# ` and gives whitespace-separated `key=value` fields. Existing normal
-  `mixchain` files use `gauge=polar`. For general physical matrices use
-  `version=2 gauge=physical`. Convert `gauge=nambu` coefficients into the
-  physical basis before use.
+  `mixchain` files use `gauge=polar`. For general matrices in the spin
+  modes use `version=2`, which has no `gauge` field. `mixchain` writes a
+  superconducting (Nambu) chain in this form with `chain_gauge=nambu` and
+  `chain_version=2`; a version 1 file with `gauge=nambu` is refused.
 - The header's `channels` is the matrix dimension. For $K$ spinful channels
   use $K\times K$ normal matrices for identical up and down components, or
   $2K\times2K$ matrices in the order channel 1 up, channel 1 down, channel 2
@@ -51,8 +52,9 @@ observables agree for the same Hamiltonian up to that constant.
   is required for sites `Ninit+1..Nmax` and `T` for bonds
   `Ninit..Nmax-1`, using the header's `Nmax`. Earlier matrices and a
   terminal `T Nmax` are optional. Missing `D` and `A` matrices represent
-  zero pairing. The optional `V 0` block carries seed metadata for
-  `mixchain` workflows.
+  zero pairing. The optional `V 0` block is the impurity coupling, with
+  $V V^\dagger=\int\Gamma(\omega)\,d\omega$. The solver does not read it;
+  `nrginit++` builds the seed from it ([below](#seeds-from-the-chain)).
 - Coefficients are physical energies in the input units, with the
   `bandrescale` factor already included. The solver applies the usual NRG
   rescaling. Header `z`, `Lambda`, and `bandrescale` must match `param`.
@@ -104,6 +106,78 @@ printf '\nchain_file=chain.dat\n' >> param
 nrg
 ```
 
+## Seeds from the chain
+
+`nrginit++` takes site zero of the seed from the chain when `param` names
+`chain_file` and sets `tri=none`: the hybridization from `V 0`, the onsite
+energies of site zero from `E 0`, and for symmetry types with pairing the onsite
+pairing of site zero from `D 0`, each as a matrix over the channels and spins. The same `param` then serves
+`nrginit++` and `nrg`, which read one file.
+
+```sh
+mixchain param-mixchain
+cat > param <<'PARAM'
+[param]
+symtype=QS
+model=SIAM
+U=0.5
+delta=-0.1
+discretization=Z
+Lambda=2
+z=1
+Nmax=20
+tri=none
+chain_file=chain.dat
+PARAM
+nrginit++
+nrg
+```
+
+- The seed takes `V 0`, `E 0` and `D 0` as matrices in the modes of the
+  file (channel-major, spin up first): `hybV[i, j]` is $V_{ij}/\sqrt\pi$,
+  `E0[i, j]` and `D0[i, j]` the entries of `E 0` and `D 0`. $\Gamma$ is taken
+  as $\pi\rho|v|^2$, as `Gamma` in `param`; a chain discretized from the
+  density $\rho|v|^2$ instead needs that input multiplied by $\pi$.
+- The band declarations (`def1ch[n]` to `def4ch[n]`) set `H0` to
+  $\sum_{ij} E_{ij} f_i^\dagger f_j - \tfrac12\operatorname{tr}E$
+  ($\operatorname{tr}E$ for spinless types, the constant of the `zeta*(n-1)`
+  convention of the coefficient seeds) plus
+  $\tfrac12\sum_{ij} D_{ij} f_i^\dagger f_j^\dagger + \mathrm{H.c.}$, and `Hc`
+  to $\sum_{ij} (V_{ij}/\sqrt\pi)\, d_i^\dagger f_{0j} + \mathrm{H.c.}$.
+  Impurity mode $i$ is the spin of mode $i$ on an impurity orbital: the
+  orbital of `impuritybasis` in the channel of mode $i$ when it lists one
+  orbital per channel, or its only orbital; without `impuritybasis`, `d[]` in
+  every channel, as the coefficient seeds couple it. An orbital that serves
+  several channels takes no `V 0` between channels: such an entry above
+  $10^{-12}$ of the largest entry is an error that points to `impuritybasis`.
+  `Hc` is evaluated when the model uses it, so an `impuritybasis` set after
+  the declaration counts. `nrg` adds the sites $n>0$ as
+  $E_n n_n$, without that constant, so the absolute energies exceed those of
+  the coefficient route by the sum of the on-site energies $E_n$, $n>0$
+  ([solver workflow](solver-workflow.md#chains-for-the-solver)).
+- `V 0` must respect the symmetry type: it is projected as a hopping onto
+  site 0 with the solver's projector, and an entry that the projection
+  changes by more than $10^{-12}$ of the largest entry of `V 0` is an error,
+  which names it. `E 0` and `D 0` are checked by the reader, as every site.
+- The per-channel symbols remain for models that write their own terms:
+  `gammaPolCh[ch]` is $V_{ch,ch}/\sqrt\pi$, `thetaCh[ch]` is $|V_{ch,ch}|^2$,
+  `coefzeta[ch, 0]` the diagonal entry of `E 0`, and `coefdelta[ch, 0]` is
+  $D(ch\uparrow, ch\downarrow)$, the gap of `pairingTerm`; with
+  `polarized=true` the spin-down entries are `gammaPolCh[ch+CHANNELS]` and so
+  on. They require diagonal `V 0` and `E 0`, `D 0` within the spins of a
+  channel and, without `polarized=true`, equal spins (to $10^{-12}$ of the
+  local scale); otherwise using them is an error.
+- Header `z`, `Lambda`, and `bandrescale` must match `param`.
+- Not with `band`, `Gamma`, `bcsgap`, `globalB` or `globalh` in `[param]`
+  (the chain holds the bath), with `Ninit>0`, or with
+  `adaptive_broadening=true`, for which `nrginit++` does not write `dhdz.in`
+  from a chain.
+- A complex `V 0`, `E 0` or `D 0` requires `options=COMPLEX`.
+- Tests: `mixchain_u1_chain_file` (`V 0` mixing the spins, against the U1
+  template), `mixchain_spsu2_chain_file` (`D 0`, version 2),
+  `solver_workflow_routes` and `solver_workflow_matrix_seed` (two orbitals,
+  off-diagonal `V 0` and `E 0`, through the library).
+
 ## Complex superconducting example
 
 The example uses a real spinful `NONE` seed with `Lambda=3`, `z=1`, and
@@ -127,7 +201,7 @@ chain_file=chain.dat
 PARAM
 cat > chain.dat <<'CHAIN'
 # mixchain Wilson chain
-# channels=2 Nmax=1 z=1 Lambda=3 bandrescale=1 complex=1 version=2 gauge=physical
+# channels=2 Nmax=1 z=1 Lambda=3 bandrescale=1 complex=1 version=2
 E 1 1 1 0.05 0
 E 1 1 2 0 0
 E 1 2 1 0 0

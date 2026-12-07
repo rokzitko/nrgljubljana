@@ -7,6 +7,7 @@
 #include <iomanip>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "matrix-chain.hpp"
@@ -37,7 +38,7 @@ class MatrixChainTest : public testing::Test {
                    std::string_view extra = {}) {
     std::ofstream out(file);
     out << std::setprecision(17) << "# mixchain Wilson chain\n# channels=" << modes
-        << " Nmax=1 z=1 Lambda=2 bandrescale=1 complex=1 version=2 gauge=physical\n";
+        << " Nmax=1 z=1 Lambda=2 bandrescale=1 complex=1 version=2\n";
     block(out, 'E', 1, e);
     block(out, 'T', 0, t);
     block(out, 'D', 1, d);
@@ -66,6 +67,37 @@ TEST_F(MatrixChainTest, AcceptsAllRegisteredSymmetriesAndRejectsBrokenHermiticit
                    std::invalid_argument);
     }
   }
+}
+
+TEST_F(MatrixChainTest, HeaderVersionAndGauge) {
+  const auto read_with = [&](std::string_view header) {
+    std::ofstream out(file);
+    out << "# mixchain Wilson chain\n# channels=1 Nmax=1 z=1 Lambda=2 bandrescale=1 complex=0 " << header << "\n"
+        << "V 0 1 1 0.5\nE 1 1 1 0.1\nT 0 1 1 0.25\n";
+    out.close();
+    return NRG::MatrixChain::read(file.string(), "QS", 1, 2, 0, false);
+  };
+  const auto message = [&](std::string_view header) {
+    try {
+      static_cast<void>(read_with(header));
+    } catch (const std::invalid_argument &error) {
+      return std::string(error.what());
+    }
+    return std::string("accepted");
+  };
+  EXPECT_NO_THROW(static_cast<void>(read_with("gauge=polar")));
+  EXPECT_NO_THROW(static_cast<void>(read_with("version=1 gauge=polar")));
+  EXPECT_NO_THROW(static_cast<void>(read_with("version=2")));
+  EXPECT_NE(message("version=2 gauge=physical").find("version 2 has no gauge field"), std::string::npos);
+  EXPECT_NE(message("gauge=nambu").find("chain_version=2"), std::string::npos);
+  EXPECT_NE(message("version=1").find("missing header field gauge"), std::string::npos);
+  EXPECT_NE(message("version=3").find("unsupported version 3"), std::string::npos);
+
+  const auto chain = read_with("version=2");
+  ASSERT_EQ(chain.coupling.rows(), 2);
+  EXPECT_EQ(chain.coupling(0,0), Complex(0.5));
+  EXPECT_EQ(chain.coupling(1,1), Complex(0.5));
+  EXPECT_EQ(chain.coupling(0,1), Complex(0.0));
 }
 
 TEST_F(MatrixChainTest, ValidatesSymmetryAndInterleavingOnEverySuppliedBlock) {

@@ -65,7 +65,9 @@ Use `model=ZERO3CH` or a local model declaring `def3ch[0]`. A local
 Use [`instantiate --spin1-kondo`](howto-multichannel.md#spin-1-kondo-model-with-symplectic-symmetry)
 to prepare the native `SP2KSU2` or `SP2KSZ` spin-1 Kondo model. With a
 [matrix Wilson chain](matrix-wilson-chains.md), prepare a matching seed
-for site `Ninit` and give `chain_file` to the solver.
+for site `Ninit` and give `chain_file` to the solver. With `tri=none` and
+`chain_file` in `param`, `nrginit++` takes the seed's coupling and site-zero
+energy from that file ([seeds from the chain](matrix-wilson-chains.md#seeds-from-the-chain)).
 
 The built-in SIAM has one channel and one impurity orbital. At
 `Ninit=0`, `1`, or `2`, the seed includes Wilson sites
@@ -425,7 +427,20 @@ A local model defaults to one channel and one impurity orbital. Use
 `def1ch[n]`, `def2ch[n]`, `def3ch[n]`, or `def4ch[n]` to declare the
 channel and impurity counts before using orbitals. For a spinful seed,
 the argument `n` selects zero, one, or two impurity orbitals. Their names
-are `d[]` and `a[]`.
+are `d[]` and `a[]`. A model can instead write its impurity orbitals with
+an integer index, `d[1]`, `d[2]`, and list them in `impuritybasis`, one entry
+per declared orbital: entry k becomes impurity orbital k of the seed, in
+place of the k-th declared name, so
+
+```mathematica
+def2ch[2];
+impuritybasis = {d[1], d[2]};
+H = H0 + U hubbard[d[1]] + U hubbard[d[2]]
+  + gammaPolCh[1] hop[f[0], d[1]] + gammaPolCh[2] hop[f[1], d[2]];
+```
+
+gives the seed of the same model with `d[]` and `a[]`. Every impurity
+orbital the model and its operators use must then be in the list.
 `f[ch]` selects Wilson site zero and `f[ch,i]` selects site `i`. The orbital
 channel index `ch` starts at zero. The declarations set `H0` to the band
 Hamiltonian through `Ninit`. Coefficient functions `coefxi[ch,i]`,
@@ -623,7 +638,8 @@ For `QSZTZ`, use the name `qsztzImpurityCharges`. The Hamiltonian may
 then include a local `spinz[d[]]` term. Declare an empty charge list with
 `def3ch[0]` for a bath-only model. Use `impuritybasis = {d[index]}` to
 retain a single indexed impurity and use the same `d[index]` in the
-charge rule and the Hamiltonian.
+charge rule and the Hamiltonian (see [models and local operators](#models-and-local-operators)
+for `impuritybasis` in general).
 
 The original flat-band regression models can retain their delayed
 replacement on `H0`. The flat band contributes zero to `H0` at

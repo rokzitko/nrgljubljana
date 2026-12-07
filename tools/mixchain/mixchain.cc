@@ -208,6 +208,7 @@ void report_configuration(const Configuration &configuration, const CommandLineO
     report.value("chain_gauge", chain_gauge_name(configuration.chain.gauge));
     if (configuration.chain.gauge == ChainGauge::nambu)
       report.value("nambu_tolerance", configuration.chain.nambu_tolerance);
+    report.value("chain_version", configuration.chain_version);
   }
   report.write(std::cerr);
 }
@@ -325,7 +326,10 @@ template<typename S0> auto run_chain(const Configuration &configuration, const P
   const auto header = chain_header(star);
   const auto chain  = make_chain(star, configuration.chain);
   report_chain(chain, header, configuration.chain.sensitivity_tolerance, std::cout);
-  save_chain(chain, header, chain_file);
+  if (configuration.chain_version == 2)
+    save_spin_mode_chain(to_spin_modes(chain, configuration.chain.nambu_tolerance), header, chain_file);
+  else
+    save_chain(chain, header, chain_file);
   if (configuration.discretization_files) {
     save_chain_matrix_files(chain, header, target.directory);
     std::cout << "# matrix files written to " << (target.directory.empty() ? "." : target.directory.string())

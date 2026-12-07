@@ -1,4 +1,6 @@
 #include "model.hpp"
+
+#include <fmt/format.h>
 #include "models.hpp"
 #include "spin-ket.hpp"
 
@@ -161,16 +163,16 @@ struct ModelOrbitals {
   }
 
   std::size_t seed_orbital(const std::size_t site, const WL::Location &location) const {
-    const auto count = layout.orbital_count();
     const auto wilson_count = layout.wilson_orbital_count();
-    if (site < wilson_count || (!layout.impurity_index && site < count)) return site;
-    if (layout.impurity_index && site >= count && indexed_impurities.at(site - count) == *layout.impurity_index) return wilson_count;
+    if (site < wilson_count || (layout.impurity_basis.empty() && site < layout.orbital_count())) return site;
+    if (const auto entry = std::ranges::find(layout.impurity_basis, site); entry != layout.impurity_basis.end())
+      return wilson_count + static_cast<std::size_t>(std::distance(layout.impurity_basis.begin(), entry));
     location.fail("The expression uses an orbital outside impuritybasis");
   }
 
   AbelianShell::Operator to_seed_operator(const WL::Value &value, const WL::Location &location) const {
     auto op = WL::as_operator(value, location);
-    if (layout.impurity_index || !indexed_impurities.empty()) {
+    if (!layout.impurity_basis.empty() || !indexed_impurities.empty()) {
       std::erase_if(op, [](const auto &term) { return term.coef == WL::Complex{}; });
       for (auto &term : op)
         for (auto &fermion : term.ops) fermion.mode = 2 * seed_orbital(fermion.mode / 2, location) + fermion.mode % 2;
@@ -769,21 +771,30 @@ void resolve_orbital_channels(WL::Evaluator &evaluator, SeedLayout &layout, cons
       if (channels[layout.wilson_orbital(channel, site)] != channel) location.fail("lrchain must keep each Wilson site in its channel");
 }
 
+// impuritybasis lists one orbital per declared impurity orbital, declared (d[], a[]) or indexed (d[i]); entry k
+// becomes impurity orbital k of the seed.
+void resolve_impurity_basis(WL::Evaluator &evaluator, ModelOrbitals &orbitals, const WL::Location &location) {
+  auto &layout = orbitals.layout;
+  const auto basis = evaluator.lookup("impuritybasis");
+  if (!basis) return;
+  const auto *list = std::get_if<WL::CallPtr>(&*basis);
+  if (!list || (*list)->head != "List" || (*list)->arguments.size() != layout.impurities)
+    location.fail("impuritybasis must contain the declared impurity orbitals");
+  std::vector<std::size_t> sites;
+  for (const auto &entry : (*list)->arguments) {
+    const auto site = orbital(entry, location);
+    if (site < layout.wilson_orbital_count()) location.fail("impuritybasis must contain only impurity orbitals");
+    if (std::ranges::find(sites, site) != sites.end()) location.fail("impuritybasis must not repeat an orbital");
+    sites.push_back(site);
+  }
+  layout.impurity_basis = std::move(sites);
+}
+
 void resolve_orbital_charges(WL::Evaluator &evaluator, ModelOrbitals &orbitals, const std::string_view symtype, const WL::Location &location) {
   auto &layout = orbitals.layout;
   const auto name = symtype == "QSTZ" ? "qstzImpurityCharges" : "qsztzImpurityCharges";
   const auto count = layout.orbital_count();
   const auto wilson_count = layout.wilson_orbital_count();
-  if (const auto basis = evaluator.lookup("impuritybasis")) {
-    const auto *list = std::get_if<WL::CallPtr>(&*basis);
-    if (!list || (*list)->head != "List" || (*list)->arguments.size() != layout.impurities)
-      location.fail("impuritybasis must contain the declared impurity orbitals");
-    for (const auto &entry : (*list)->arguments) {
-      const auto site = orbital(entry, location);
-      if (site < wilson_count) location.fail("impuritybasis must contain only impurity orbitals");
-      if (site >= count) layout.impurity_index = orbitals.indexed_impurities.at(site - count);
-    }
-  }
   const auto value = evaluator.lookup(name);
   const auto *rules = value ? std::get_if<WL::CallPtr>(&*value) : nullptr;
   const auto error = std::string(name) + " must give one integer charge per impurity orbital";
@@ -910,6 +921,7 @@ WL::Evaluator make_model_evaluator(ModelOrbitals &orbitals, const std::string_vi
   evaluator.bind("SPINCOMPONENTS", traits.field || traits.perchannel > 1);
   evaluator.bind("SPINMODULOFOUR", SIAM::has_spin_modulo_four(symtype));
   evaluator.bind("SPINLESS", spinless);
+  evaluator.bind("SEEDMATRIX", false);
   evaluator.bind("GLOBALSPINZ",
                  symtype == "U1" || symtype == "QSZ" || symtype == "QSZ4" || symtype == "SU2" || SIAM::has_channel_symmetries(symtype));
   evaluator.bind("UP", WL::Exact(1));
@@ -954,13 +966,13 @@ WL::Evaluator make_model_evaluator(ModelOrbitals &orbitals, const std::string_vi
   });
   for (const auto index : range0(spinless ? impurity_names.size() : 2u)) {
     const auto name = impurity_names[index];
-    evaluator.add_builtin(name, [&orbitals, index, name, orbital_projection](const WL::Location &location, const WL::Arguments args) -> WL::Value {
+    evaluator.add_builtin(name, [&orbitals, index, name](const WL::Location &location, const WL::Arguments args) -> WL::Value {
       if (index >= orbitals.layout.impurities) location.fail(std::string(name) + "[] is unavailable for this model");
       orbitals.used = true;
-      const bool fermion = args.size() == 2 || (orbital_projection && args.size() > 2);
+      const bool fermion = args.size() == 2 || args.size() == 3;
       const auto labels = fermion ? args.subspan(1, args.size() - 2) : args;
       auto site = orbitals.layout.wilson_orbital_count() + index;
-      if (labels.size() == 1 && orbital_projection && index == 0 && orbitals.layout.impurities == 1) {
+      if (labels.size() == 1 && index == 0 && orbitals.layout.impurities >= 1) {
         const auto label = checked_integer(labels[0], std::numeric_limits<int>::min(), std::numeric_limits<int>::max(), location,
                                            "Expected an integer impurity index");
         site = orbitals.indexed_impurity(label);
@@ -1412,8 +1424,65 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
       evaluator.bind(name, WL::Symbol{name, {}});
     }
   }
+  const bool supplied_chain = params.matrix_chain_requested();
+  const bool seed_matrices = supplied_chain && static_cast<bool>(chain_for);
+  const auto matrices = [&]() -> const SeedMatrices & { return chain_for(layout.channels).matrices.value(); };
+  // The per-channel symbols hold the diagonal of the site-zero blocks; for any other chain they are refused.
+  const auto require_diagonal = [&](const WL::Location &location, const std::string_view symbol) {
+    if (seed_matrices && !matrices().diagonal)
+      location.fail(std::string(symbol) + " needs diagonal V 0 and E 0 with equal spins in chain_file; "
+                    "the Hc and H0 of the band declarations carry the full blocks");
+  };
+  evaluator.bind("SEEDMATRIX", seed_matrices);
+  if (seed_matrices) {
+    const auto mode = [&](const WL::Value &value, const WL::Location &location) {
+      return checked_index(value, 1, matrices().modes, location, "Expected a chain_file mode index in [1, modes]") - 1;
+    };
+    evaluator.add_builtin("seedModes", [&](const WL::Location &location, const WL::Arguments args) -> WL::Value {
+      if (!args.empty()) location.fail("seedModes expects no arguments");
+      return WL::Exact(matrices().modes);
+    });
+    evaluator.add_builtin("seedModeChannel", [&, mode](const WL::Location &location, const WL::Arguments args) -> WL::Value {
+      if (args.size() != 1) location.fail("seedModeChannel expects a mode index");
+      return WL::Exact(mode(args[0], location) / matrices().spins);
+    });
+    evaluator.add_builtin("seedSingleOrbital", [&](const WL::Location &location, const WL::Arguments args) -> WL::Value {
+      if (!args.empty()) location.fail("seedSingleOrbital expects no arguments");
+      const auto &m = matrices();
+      double scale = 0, largest = 0;
+      std::size_t row = 0, col = 0;
+      for (const auto i : range0(m.modes))
+        for (const auto j : range0(m.modes)) {
+          const auto value = std::abs(m.coupling[i * m.modes + j]);
+          scale = std::max(scale, value);
+          if (i / m.spins != j / m.spins && value > largest) {
+            largest = value;
+            row = i;
+            col = j;
+          }
+        }
+      if (largest > 1e-12 * scale)
+        location.fail(fmt::format("V 0 entry ({},{}) couples channels {} and {}, but one impurity orbital serves every channel; "
+                                  "give impuritybasis with one orbital per channel",
+                                  row + 1, col + 1, row / m.spins + 1, col / m.spins + 1));
+      return {};
+    });
+    evaluator.add_builtin("seedModeSpin", [&, mode](const WL::Location &location, const WL::Arguments args) -> WL::Value {
+      if (args.size() != 1) location.fail("seedModeSpin expects a mode index");
+      const auto down = matrices().spins == 2 && mode(args[0], location) % 2 == 1;
+      return WL::Exact(down ? 0 : 1);
+    });
+    for (const auto &[name, block] : std::array{std::pair{"hybV", &SeedMatrices::coupling}, std::pair{"E0", &SeedMatrices::onsite},
+                                                std::pair{"D0", &SeedMatrices::pairing}}) {
+      evaluator.add_builtin(name, [&, mode, name = name, block = block](const WL::Location &location, const WL::Arguments args) -> WL::Value {
+        if (args.size() != 2) location.fail(std::string(name) + " expects two mode indices [i, j]");
+        const auto &m = matrices();
+        return WL::machine_number((m.*block).at(mode(args[0], location) * m.modes + mode(args[1], location)), location);
+      });
+    }
+  }
   if (chain_for) {
-    if (band == "flat") {
+    if (band == "flat" && !supplied_chain) {
       // These legacy symbols use Gamma1, Gamma2 or Gamma3 directly with the flat-band weight.
       for (const auto i : range1(3)) {
         const auto channel = std::to_string(i);
@@ -1435,6 +1504,7 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
     // break the symmetry in a template, where each symbolic term is checked separately). The flat band is symmetric too.
     if (!chain_for)
       return SIAM::has_isospin(symtype) || band == "flat" ? WL::Value(WL::Exact(0)) : WL::Value(WL::Symbol{std::string(SIAM::bath_onsite_symbol), location});
+    require_diagonal(location, "coefzeta");
     return WL::machine_number(chain_for(layout.channels).coefficients.at(channel).zeta.at(site), location);
   });
   if (params.rungs) {
@@ -1451,6 +1521,13 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
     if (pairing.delta.size() == count) return;
     const auto nmax = chain_for ? chain_for(layout.channels).nmax : layout.ninit;
     pairing = {};
+    if (supplied_chain) {
+      for (const auto gap : chain_for(layout.channels).pairing) {
+        pairing.delta.push_back({gap});
+        pairing.kappa.push_back({WL::Complex{}});
+      }
+      return;
+    }
     if (params.tri.value() == "manual_nambu_new") {
       if (std::ranges::any_of(settings, [](const auto &entry) { return entry.first.starts_with("bcsgap"); }))
         throw std::invalid_argument("param: the bcsgap parameters conflict with the pairing tables of tri=manual_nambu_new");
@@ -1495,6 +1572,7 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
         if (base != symtype || layout.channels * spin_blocks == 1) return WL::Symbol{std::string(SIAM::bath_pairing_symbol), location};
         return WL::Symbol{SIAM::channel_pairing_symbol(channel), location};
       }
+      require_diagonal(location, "coefdelta");
       prepare_pairing();
       return WL::machine_number(pairing.delta.at(channel).at(site), location);
     });
@@ -1505,11 +1583,12 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
       return WL::machine_number(pairing.kappa.at(channel).at(site), location);
     });
   }
-  const bool integrated_weight = band == "asymode" || band == "dmft" || band == "cosine" || band == "manual";
+  const bool integrated_weight = supplied_chain || band == "asymode" || band == "dmft" || band == "cosine" || band == "manual";
   evaluator.add_builtin("thetaCh", [&](const WL::Location &location, const WL::Arguments args) -> WL::Value {
     const auto channel = channel_argument(args, layout.channels * spin_blocks, location);
     if (integrated_weight) {
       if (!chain_for) location.fail("An integrated bath weight is available when generating the Wilson chain");
+      require_diagonal(location, "thetaCh");
       return chain_for(layout.channels).coefficients.at(channel).theta;
     }
     return WL::Exact(2); // Total weight of an unshifted or shifted flat band.
@@ -1517,12 +1596,17 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
   evaluator.add_builtin("gammaPolCh", [&](const WL::Location &location, const WL::Arguments args) -> WL::Value {
     const auto channel = channel_argument(args, layout.channels * spin_blocks, location);
     if (!chain_for) return WL::Symbol{std::string(SIAM::hybridization_symbol), location};
+    if (supplied_chain) {
+      require_diagonal(location, "gammaPolCh");
+      return WL::machine_number(chain_for(layout.channels).coupling.at(channel), location);
+    }
     const auto weight = integrated_weight ? chain_for(layout.channels).coefficients.at(channel).theta : 2.0;
     if (band == "asymode") return SIAM::asymode_hybridization(weight);
     return SIAM::hybridization(gamma, params.bandrescale, correction, weight);
   });
   const auto script = load_model(model);
   evaluator.evaluate(script);
+  resolve_impurity_basis(evaluator, orbitals, script.location);
   orbitals.layout.floquet_cutoff = floquet_cutoff;
   if (!evaluator.has_value("H")) script.location.fail("Model must assign the Hamiltonian to H");
   const auto basis_hook = SIAM::setting(settings, "hook_basis");

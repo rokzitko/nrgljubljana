@@ -19,11 +19,21 @@ target_include_directories(nrginit_model PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${P
 target_link_libraries(nrginit_model PRIVATE nrgljubljana_c gsl project_warnings)
 nrgljubljana_apply_strict_floating_point(nrginit_model)
 
-add_executable(nrginit++ nrginit.cc dmft.cc)
+add_library(nrginit_core OBJECT nrginit.cc dmft.cc)
+target_compile_features(nrginit_core PRIVATE cxx_std_20)
+target_compile_options(nrginit_core PRIVATE ${NRG_CXX_OPT})
+target_include_directories(nrginit_core PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${PROJECT_BINARY_DIR}/tools/generated)
+target_link_libraries(nrginit_core PRIVATE nrgljubljana_c gsl project_warnings)
+nrgljubljana_apply_strict_floating_point(nrginit_core)
+
+# The same objects go into the nrginit++ executable and into the workflow library.
+set_target_properties(nrginit_wolfram nrginit_model nrginit_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+add_executable(nrginit++ main.cc)
 target_compile_features(nrginit++ PRIVATE cxx_std_20)
 target_compile_options(nrginit++ PRIVATE ${NRG_CXX_OPT})
-target_include_directories(nrginit++ PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${PROJECT_BINARY_DIR}/tools/generated)
-target_link_libraries(nrginit++ PRIVATE nrgljubljana_c gsl project_warnings nrginit_wolfram nrginit_model)
+target_include_directories(nrginit++ PRIVATE ${PROJECT_BINARY_DIR}/tools/generated)
+target_link_libraries(nrginit++ PRIVATE nrgljubljana_c gsl project_warnings nrginit_core nrginit_wolfram nrginit_model)
 target_sources(nrginit++ PRIVATE $<TARGET_OBJECTS:nrgchain_core>)
 nrgljubljana_apply_strict_floating_point(nrginit++)
 
