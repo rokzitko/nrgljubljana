@@ -46,14 +46,20 @@ def occupation(h_initial: np.ndarray, h_final: np.ndarray, T: float, times, orbi
     times = np.asarray(times, dtype=float)
     if times.ndim != 1:
         raise ValueError("times must be one-dimensional")
-    correlation = fermi_correlation(h_initial, T)
+    if not T > 0:
+        raise ValueError("T must be strictly positive")
+    initial_energies, initial_vectors = np.linalg.eigh(h_initial)
+    occupations = 0.5 * (1.0 - np.tanh(initial_energies / (2.0 * T)))
     energies, vectors = np.linalg.eigh(h_final)
-    # u(t)_j = sum_k V_0k exp(-i E_k t) V_jk; the time dependence is a phase per eigenmode.
-    projected = vectors.T @ correlation @ vectors  # C in the final eigenbasis
+    # d(t) = sum_j u_j(t) c_j with u(t)_j = sum_k V_0k exp(-i E_k t) V_jk, so n(t) = u^dag C u with
+    # C = W f(E_i) W^T. Projecting u on the initial eigenmodes, n(t) = sum_m f_m |(W^T u)_m|^2: O(N^2) per time.
+    overlap = initial_vectors.T @ vectors  # <initial mode m | final mode k>
     amplitudes = vectors[orbital, :]
-    weights = np.outer(amplitudes, amplitudes) * projected  # w_kl = V_0k V_0l C_kl
-    frequencies = energies[:, None] - energies[None, :]
-    return np.array([float(np.sum(weights * np.cos(frequencies * time))) for time in times])
+    result = []
+    for time in times:
+        projected = overlap @ (amplitudes * np.exp(-1j * energies * time))
+        result.append(float(np.sum(occupations * np.abs(projected) ** 2)))
+    return np.array(result)
 
 
 def rlm_wide_band(epsilon_initial: float, epsilon_final: float, Gamma: float, T: float, times,

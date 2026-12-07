@@ -110,7 +110,7 @@ endif()
 add_test(NAME pairing_uniform_gaps COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/pairing/check_pairing.py $<TARGET_FILE:nrginit++> $<TARGET_FILE:nrg>
   ${CMAKE_CURRENT_BINARY_DIR}/pairing_uniform_gaps ${pairing_mathematica})
-set_tests_properties(pairing_uniform_gaps PROPERTIES TIMEOUT 600 ENVIRONMENT "${TEST_BUILD_ENV}")
+set_tests_properties(pairing_uniform_gaps PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77 ENVIRONMENT "${TEST_BUILD_ENV}")
 # QSZ templates of the built-in SIAM (with and without the local field) against direct generation.
 add_test(NAME templates_qsz COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/templates_qsz/check_qsz_template.py $<TARGET_FILE:nrginit++> $<TARGET_FILE:instantiate>

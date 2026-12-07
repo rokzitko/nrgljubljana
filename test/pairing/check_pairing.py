@@ -19,7 +19,11 @@ import subprocess
 import sys
 from math import cos, exp, expm1, log, pi, sin, sqrt
 
-import numpy as np
+try:
+    import numpy as np
+except ImportError:
+    print("numpy not available: skipped")
+    sys.exit(77)
 
 TOLERANCE = 2e-5  # absolute_energies.dat has six significant digits
 LAMBDA = 2.0

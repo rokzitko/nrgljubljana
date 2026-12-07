@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from math import atan2, cos, sin, sqrt
+import os
 import unittest
 
 import numpy as np
@@ -77,6 +78,8 @@ class QuenchReferenceTests(unittest.TestCase):
             + 2 * a * b * lower[0] * upper[0] * np.cos(splitting * self.times)
         np.testing.assert_allclose(occupation(h_i, h_f, T, self.times), expected, rtol=0, atol=1e-12)
 
+    # Two dense diagonalizations of order 4000 per bandwidth: run once, not again in the discovery children of test_star.
+    @unittest.skipIf(os.environ.get("NRG_TEST_DISCOVERY_CHILD") == "1", "isolated discovery child")
     def test_wide_band_resonant_level(self):
         G, e0, e1 = 0.01, 0.0, -0.02
         equilibrium = lambda e: 0.5 - np.arctan(e / G) / np.pi
