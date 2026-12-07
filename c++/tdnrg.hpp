@@ -511,7 +511,10 @@ class TDNRG {
      const auto cf = Sym.SpecdensCheckSpinFnc();
      const auto zero_tol = 1e-10 * step.scale();
      auto &spec = req.weights;
-     for (const auto &[II, m1] : op1) {
+     for (const auto &entry : op1) {
+       // Named references, not structured bindings: clang < 16 cannot capture a binding in the lambda below.
+       const auto &II = entry.first;
+       const auto &m1 = entry.second;
        const auto &[Ij, Ii] = II;
        const auto m2_it = op2.find(II);
        if (m2_it == op2.end() || !cf(Ij, Ii, req.spin)) continue;
