@@ -637,7 +637,7 @@ if ($full_symmetries) {
         my $step = 1e-4;
         my @seeds;
         for my $value ($phase - $step, $phase, $phase + $step) {
-            write_text('param', "$sds\nbcsgap1=0.07\nbcsgap2=0.02\n\n[extra]\nphi=$value\n");
+            write_text('param', "$sds\nbcsgap1=0.07\nbcsgap2=-0.07\n\n[extra]\nphi=$value\n");
             is(run_init(), 0, "generates an SDS seed at phi=$value") or die read_text('init.log');
             push @seeds, read_text('data');
         }

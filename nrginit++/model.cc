@@ -131,9 +131,6 @@ std::vector<WL::Complex> pairing_coefficients(const ParameterSection &settings, 
       throw std::invalid_argument("param: scaled " + setting.first + " is out of machine range");
     return scaled;
   };
-  if (const auto gap = settings.find("bcsgap"); gap != settings.end())
-    return std::vector<WL::Complex>(count, scaled_gap(*gap));
-
   std::vector<WL::Complex> result(count);
   std::size_t supplied = 0;
   for (const auto channel : range0(count))
@@ -141,6 +138,10 @@ std::vector<WL::Complex> pairing_coefficients(const ParameterSection &settings, 
       result[channel] = scaled_gap(*gap);
       ++supplied;
     }
+  if (const auto gap = settings.find("bcsgap"); gap != settings.end()) {
+    if (supplied != 0) throw std::invalid_argument("param: specify either bcsgap or bcsgap1, bcsgap2, ..., not both");
+    return std::vector<WL::Complex>(count, scaled_gap(*gap));
+  }
   if (supplied != 0 && supplied != count)
     throw std::invalid_argument("param: specify bcsgap or one bcsgap value per coefficient set");
   return result;
@@ -1451,6 +1452,8 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
     const auto nmax = chain_for ? chain_for(layout.channels).nmax : layout.ninit;
     pairing = {};
     if (params.tri.value() == "manual_nambu_new") {
+      if (std::ranges::any_of(settings, [](const auto &entry) { return entry.first.starts_with("bcsgap"); }))
+        throw std::invalid_argument("param: the bcsgap parameters conflict with the pairing tables of tri=manual_nambu_new");
       for (const auto channel : range1(count)) {
         const auto suffix = count == 1 ? std::string(".dat") : std::to_string(channel) + ".dat";
         const auto load = [&](const std::string &name) {
@@ -1470,10 +1473,19 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
     for (const auto gap : pairing_coefficients(settings, count, params.bandrescale, complex_data))
       pairing.delta.emplace_back(nmax + 1, gap);
     pairing.kappa.assign(count, std::vector<WL::Complex>(nmax + 1));
-    // The archived SDS convention reverses the second gap on sites added after site zero.
-    if (model == "ONE" && variant == "SDS")
-      for (auto &gap : std::span(pairing.delta.at(1)).subspan(1)) gap = -gap;
   };
+  // ONE/SDS combines the two leads into even and odd channels with the real couplings Cos[phi/4] and Sin[phi/4]; making
+  // the odd coupling real reverses the odd channel's gap on every site. It is the S-D-S junction only for
+  // bcsgap2 = -bcsgap1: with equal gaps the dot couples to one combination of the channels and phi drops out.
+  if (superconducting && model == "ONE" && variant == "SDS") {
+    const bool opposite = !settings.contains("bcsgap") && settings.contains("bcsgap1") && settings.contains("bcsgap2") && [&] {
+      const auto gaps = pairing_coefficients(settings, 2, 1.0, complex_data);
+      return gaps[1] == -gaps[0];
+    }();
+    if (!opposite)
+      throw std::invalid_argument("model=ONE variant=SDS is an S-D-S junction only with opposite gaps in the even and odd channels: "
+                                  "set bcsgap1=Delta and bcsgap2=-Delta");
+  }
   if (superconducting) {
     evaluator.add_builtin("coefdelta", [&](const WL::Location &location, const WL::Arguments args) -> WL::Value {
       const auto [channel, site] = coefficient_index(args, layout, spin_blocks, location);

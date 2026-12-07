@@ -101,6 +101,7 @@ Module[{t = {}},
 
   (* Current operator *)
   t = Join[t, mtSingletOp["cur0", current[d[], f[0]] ] ];
+  If[MODEL == "ONE" && VARIANT == "SDS", t = Join[t, mtSingletOp["jc2", jc2 /. params] ] ];
 
   (* Isospin operators *)
   t = Join[t, mtSingletOp["pair_d", nc[d[CR,UP], d[CR, DO]] ] ];

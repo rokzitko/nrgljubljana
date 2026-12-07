@@ -4,14 +4,14 @@ phi=!Pi/3
 [param]
 symtype=SPSU2
 model=ONE
-variant=SDSCORRECT
+variant=SDS
 band=flat
 discretization=Z
 U=0.36
 delta=0.11
 Gamma=0.18
 bcsgap1=0.17
-bcsgap2=0.29
+bcsgap2=-0.17
 gap=0.23
 Nmax=1
 prec=80

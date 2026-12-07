@@ -30,6 +30,7 @@ awk '
   END { if (!found) exit 1 }
 ' "$archive"
 printf '2\n' > theta.dat
-awk '/^(band|tri)=/ {next} {print} /^\[param\]$/ {print "band=manual\ntri=manual_nambu_new"}' "$fixture/param" > param
+# The tables carry the gaps: bcsgap settings would conflict with them.
+awk '/^(band|tri|bcsgap[0-9]*)=/ {next} {print} /^\[param\]$/ {print "band=manual\ntri=manual_nambu_new"}' "$fixture/param" > param
 exec bash "$source_root/test/nrginit++/run" "$source_root" "$build_root" "$fixture" "$initializer" solve \
   perl "$source_root/test/nrginit/compare-degenerate-data.pl" --sector-fields 1 "$fixture/data"

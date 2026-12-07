@@ -67,8 +67,7 @@ If[RKPW && isSC[],
   (* Only reconstruct the normal scalar chain; prescribed constant pairing
      tables are added below. Runtime star handoff does not carry those tables. *)
   Module[{keys},
-    keys = If[paramexists["bcsgap"], {"bcsgap"},
-      If[COEFCHANNELS >= 2, Table["bcsgap" <> ToString[a], {a, COEFCHANNELS}], {}]];
+    keys = If[paramexists["bcsgap"], {"bcsgap"}, Table["bcsgap" <> ToString[a], {a, COEFCHANNELS}]];
     If[TRI != "rkpw" || BAND != "flat" ||
         !MemberQ[{"SPSU2", "SPU1", "SPU1LR", "SPZ4", "P", "PP", "NONE"}, SYMTYPE] || keys == {} ||
         !And @@ (paramexists /@ keys) ||
@@ -999,16 +998,36 @@ If[RKPW && isSC[] && gapdefined,
   MyError["rkpw does not support hook-defined pairing tables; use explicit constant bcsgap parameters."];
 ];
 
+(* Pairing (as in nrginit++): one gap bcsgap for every coefficient set, or a complete set bcsgap1, ..., bcsgapK for
+   the K = COEFCHANNELS coefficient sets. The gap multiplies f^dag_up f^dag_down on every Wilson-chain site, site 0
+   included (its complex conjugate multiplies f_down f_up). Without a gap parameter, hook_bcs, or tri=manual_nambu
+   tables, the pairing is zero. *)
+channelgapkeys = Table["bcsgap" <> ToString[a], {a, COEFCHANNELS}];
+channelgapcount = Count[paramexists /@ channelgapkeys, True];
+If[paramexists["bcsgap"] && channelgapcount > 0,
+  MyError["Specify either bcsgap or bcsgap1, ..., bcsgap" <> ToString[COEFCHANNELS] <> ", not both."];
+];
+If[0 < channelgapcount < COEFCHANNELS,
+  MyError["Specify bcsgap or one gap per coefficient set: bcsgap1, ..., bcsgap" <> ToString[COEFCHANNELS] <> "."];
+];
+If[(paramexists["bcsgap"] || channelgapcount > 0) && (gapdefined || StringStartsQ[TRI, "manual_nambu"]),
+  MyError["The bcsgap parameters conflict with the pairing tables of " <> If[gapdefined, "hook_bcs", "tri=" <> TRI] <> "."];
+];
+
 If[!gapdefined && paramexists["bcsgap"],
   gapdefined = True;
   scdelta[_][_] = paramnum["bcsgap"];
   sckappa[_][_] = 0;
 ];
 
-(* Channel-specific pairing: a complete set bcsgap1, ..., bcsgapK for the K = COEFCHANNELS coefficient channels. *)
-If[!gapdefined && COEFCHANNELS >= 2 && And @@ Table[paramexists["bcsgap" <> ToString[a]], {a, COEFCHANNELS}],
+If[!gapdefined && channelgapcount == COEFCHANNELS,
   gapdefined = True;
   Do[scdelta[a][_] = paramnum["bcsgap" <> ToString[a]], {a, COEFCHANNELS}];
+  sckappa[_][_] = 0;
+];
+
+If[!gapdefined && !StringStartsQ[TRI, "manual_nambu"],
+  scdelta[_][_] = 0;
   sckappa[_][_] = 0;
 ];
 

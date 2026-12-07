@@ -18,8 +18,8 @@ or several channels, for every symmetry type except SP2KSU2 and SP2KSZ (see
 - mirror-related terms with separate parameters under a mirror (LR)
   symmetry, such as `model=ONE` with `Jkondo1` and `Jkondo2` (each term of a
   template must conserve the mirror parity on its own);
-- `model=ONE` with `variant=SDS` (its second gap changes sign after site
-  zero);
+- `model=ONE` with `variant=SDS` (`nrginit++` checks its opposite gaps
+  `bcsgap2=-bcsgap1`; `instantiate` does not);
 - a model parameter inside an operator function, such as
   `pow[number[d[]] - phi, 2]` (`model=SU4`), and observables that substitute
   the numerical `params`;

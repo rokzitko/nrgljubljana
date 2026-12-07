@@ -43,7 +43,7 @@ annihilator[mode_] := SparseArray[
 
 checkSuperconductingSeed[seed_, complexSDS_] := Module[
   {destroy, create, occupation, identity, dotCharge, bath, dot, tunnel, pair,
-   bathSign, hamiltonian, alternative, ground, sectors, projection, block, expected, actual},
+   hamiltonian, alternative, ground, sectors, projection, block, expected, actual},
   destroy = annihilator /@ Range[0, 5];
   create = ConjugateTranspose /@ destroy;
   occupation = MapThread[Dot, {create, destroy}];
@@ -51,21 +51,21 @@ checkSuperconductingSeed[seed_, complexSDS_] := Module[
   dotCharge = occupation[[1]] + occupation[[2]];
   dot = 11/100 dotCharge + 9/50 (dotCharge - identity).(dotCharge - identity);
   pair[up_, down_] := create[[up]].create[[down]] + destroy[[down]].destroy[[up]];
-  bath = -23/100 (Total[occupation[[3 ;; 6]]] - 2 identity) + 17/100 pair[3, 4] + 29/100 pair[5, 6];
+  (* SDS: opposite gaps in the even and odd channels; COMPLEXSDS: the leads' own gaps. *)
+  bath = -23/100 (Total[occupation[[3 ;; 6]]] - 2 identity) + 17/100 pair[3, 4] + If[complexSDS, 29/100, -17/100] pair[5, 6];
   tunnel[amplitude_, firstBathSpin_] := Sum[
     amplitude create[[firstBathSpin + spin]].destroy[[1 + spin]] +
       Conjugate[amplitude] create[[1 + spin]].destroy[[firstBathSpin + spin]],
     {spin, 0, 1}];
-  bathSign = If[complexSDS, 1, -1];
-  hamiltonian = dot + bathSign bath + If[complexSDS,
+  hamiltonian = dot + bath + If[complexSDS,
     tunnel[Sqrt[7/(100 Pi)] Exp[I Pi/6], 3] + tunnel[Sqrt[16/(100 Pi)], 5],
     Sqrt[2 (18/100)/Pi] (tunnel[Cos[Pi/12], 3] + tunnel[Sin[Pi/12], 5])];
   hamiltonian = N[Normal[hamiltonian]];
   ground = Min[Eigenvalues[hamiltonian]];
   check["physical ground-state energy", Abs[seed["ground"] - ground] < 2 10^-12];
   If[!complexSDS,
-    alternative = Sort[Eigenvalues[hamiltonian + N[Normal[2 bath]]]];
-    check["reversing the SDSCORRECT bath sign changes excitation energies",
+    alternative = Sort[Eigenvalues[hamiltonian + N[Normal[34/100 pair[5, 6]]]]];
+    check["equal gaps in the SDS channels change the excitation energies",
       Max[Abs[(alternative - First[alternative]) - (Sort[Eigenvalues[hamiltonian]] - ground)]] > 10^-3]];
   sectors = seed["sectors"];
   check["complete SPSU2 spin sectors", Sort[sectors[[All, 1]]] == {{1}, {2}, {3}, {4}}];
@@ -106,7 +106,7 @@ Switch[Environment["NRG_SEED_CASE"],
       {coupling, DiagonalMatrix[{-21/100, 31/100}]}
     }]],
   "nrginit_complexsds", checkSuperconductingSeed[seed, True],
-  "nrginit_sdscorrect", checkSuperconductingSeed[seed, False],
+  "nrginit_sds", checkSuperconductingSeed[seed, False],
   _, Print["Unknown seed test"]; Exit[1]
 ];
 Print["Seed checks passed for ", Environment["NRG_SEED_CASE"]];

@@ -897,13 +897,26 @@ If[ MODEL == "ONE" && VARIANT == "SIAMKONDO",
   nnop[d[]] = -1; (* Override back *)
 ];
 
-(* Superconductor-dot-superconductor system. cf. M.S. Choi, PRL 2004 *)
+(* Superconductor-dot-superconductor system. cf. M.S. Choi, PRL 2004. The phases +-phi/2 of the two gaps are moved
+   into the hybridizations, and the leads are combined into even and odd channels with the real couplings Cos[phi/4]
+   and Sin[phi/4]. Making the odd coupling real (f_odd -> i f_odd) reverses the odd channel's gap on every site, so
+   the model is the S-D-S junction only for bcsgap2 = -bcsgap1. With equal gaps, the dot couples to one combination
+   of the channels and phi drops out. VARIANT=COMPLEXSDS keeps the lead basis and takes equal gaps. *)
+sdsgapcheck[] := If[isSC[] && !(!paramexists["bcsgap"] && paramexists["bcsgap1"] && paramexists["bcsgap2"] &&
+    paramnum["bcsgap2"] == -paramnum["bcsgap1"]),
+  MyError["MODEL=" <> MODEL <> " VARIANT=" <> VARIANT <> " is an S-D-S junction only with opposite gaps in the even and odd ",
+    "channels: set bcsgap1=Delta and bcsgap2=-Delta (or use VARIANT=COMPLEXSDS with a common bcsgap)."];
+];
+
 If[ MODEL == "ONE" && VARIANT == "SDS",  
   def2ch[1];
+  sdsgapcheck[];
 
   (* For phi=0, Delta=0, we recover a single-channel problem with the usual hybridisation strength. *)
   Hc = gammaPol hop[f[0], d[]] Cos[phi/4] +
        gammaPol hop[f[1], d[]] Sin[phi/4];
+  (* The Josephson current in units of e/hbar is twice the phase derivative (operator jc2, as in nrginit++). *)
+  jc2 = (gammaPol hop[f[1], d[]] Cos[phi/4] - gammaPol hop[f[0], d[]] Sin[phi/4])/2;
   
   H = H0 + H1 + Hc;
 ];
@@ -922,9 +935,12 @@ If[ MODEL == "ONE" && VARIANT == "FLUX",
   lrchain = {f[0], d[], f[1]};
 ];
 
-(* The following model corrects a sign error in VARIANT == "SDS". *)
-(* In practice, the difference is, however, very small. *)
+(* This variant compensated an earlier gap-sign convention by reversing H0 (the terms of Wilson-chain site 0). The
+   gap now has the same sign on every site, so the reversal makes site 0 inconsistent with the rest of the chain. *)
 If[ MODEL == "ONE" && VARIANT == "SDSCORRECT",  
+  MyError["MODEL=ONE VARIANT=SDSCORRECT is inconsistent: -H0 reverses the pairing and on-site energy of Wilson-chain ",
+    "site 0, while the following sites keep their sign. Use VARIANT=SDS with bcsgap1=Delta and bcsgap2=-Delta, or ",
+    "VARIANT=COMPLEXSDS."];
   def2ch[1];
 
   (* For phi=0, Delta=0, we recover a single-channel problem
@@ -952,6 +968,7 @@ If[ MODEL == "ONE" && VARIANT == "COMPLEXSDS",
 
 If[ MODEL == "ONE" && VARIANT == "SDSMAGFIELD",
   def2ch[1];
+  sdsgapcheck[];
 
   (* For phi=0, Delta=0, we recoved a single-channel problem
      with the usual hybridisation strength. *)

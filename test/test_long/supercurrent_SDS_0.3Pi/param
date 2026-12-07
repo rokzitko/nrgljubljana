@@ -14,7 +14,8 @@ discretization=Z
 z=1
 Lambda=8.
 
-bcsgap=0.0008877
+bcsgap1=0.0008877
+bcsgap2=-0.0008877
 
 Tmin=1e-10
 

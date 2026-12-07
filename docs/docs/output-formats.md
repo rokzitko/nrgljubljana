@@ -990,9 +990,7 @@ SPU1 uses the single sector label `2*Sz+1`, and SPSU2 uses `2*S+1`.
 For pairing symmetries the `Z` blocks store the pairing tables followed by the
 anomalous-hopping tables. The native
 constant-pairing path writes `bandrescale * bcsgap` at each applicable
-site and zero anomalous hoppings. `ONE/SDS` writes the second pairing
-table with the supplied sign at site zero and the reversed sign from
-site one through `Nmax`. The `Z` tables extend through `Nmax` with both
+site and zero anomalous hoppings. The `Z` tables extend through `Nmax` with both
 full and deferred normal chains. The current operator `jc2` is stored
 in an `sjc2` block.
 

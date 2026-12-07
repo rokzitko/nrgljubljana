@@ -325,18 +325,19 @@ couplings in `ONE`. Use `substeps=true` for interleaved iteration with
 a symmetry such as `QS`. The archived `ONE` inputs also use `JKONDONEW`.
 
 `model=ONE` with `variant=SDS` prepares the superconducting junction
-from the archived current tests. Use an unpolarized flat band and a
+in even and odd channels. Use an unpolarized flat band and a
 pairing symmetry such as `SPSU2`. Set the phase `phi` in `[extra]` and
 request `ops=jc2` for the current. The two hybridizations are weighted
-by $\cos(\varphi/4)$ and $\sin(\varphi/4)$. The second channel's gap
-changes sign from Wilson site one onward.
-[Superconducting junctions](howto-superconducting.md#archived-sds-junction)
+by $\cos(\varphi/4)$ and $\sin(\varphi/4)$. The odd channel needs the
+opposite gap: set `bcsgap1=Delta` and `bcsgap2=-Delta`; other gaps are refused.
+[Superconducting junctions](howto-superconducting.md#sds-junction-in-even-and-odd-channels)
 
 For SPU1, SPSU2, their LR variants, SPZ4, P, PP, or NONE, set
 `bcsgap` in `[param]` for all channels
 or specify `bcsgap1`, ..., `bcsgapK` for all K coefficient sets,
-ordered as the normal-chain tables. Omitting these settings gives zero
-pairing. `bandrescale` multiplies each pairing coefficient. This term
+ordered as the normal-chain tables (not both, and not an incomplete set).
+Omitting these settings gives zero pairing. Each gap has the same sign on
+every Wilson site. `bandrescale` multiplies each pairing coefficient. This term
 appears in `H0` on all retained Wilson sites and is written through
 `Nmax` for either full or deferred normal-chain reconstruction.
 `coefdelta[ch,i]` gives the physical pairing coefficient in a local

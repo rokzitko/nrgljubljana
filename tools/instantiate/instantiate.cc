@@ -1463,7 +1463,6 @@ std::vector<double> flat_pairing_gaps(const NRG::ParameterSection &settings, con
     if (!std::isfinite(scaled) || (gap != 0.0 && scaled == 0.0)) throw std::invalid_argument("Scaled " + name + " is out of machine range");
     return scaled;
   };
-  if (settings.contains("bcsgap")) return std::vector<double>(channels, scaled_gap("bcsgap"));
   std::vector<double> gaps(channels, 0.0);
   size_t supplied = 0;
   for (size_t channel = 0; channel < channels; ++channel)
@@ -1471,6 +1470,10 @@ std::vector<double> flat_pairing_gaps(const NRG::ParameterSection &settings, con
       gaps[channel] = scaled_gap(name);
       ++supplied;
     }
+  if (settings.contains("bcsgap")) {
+    if (supplied != 0) throw std::invalid_argument("param: specify either bcsgap or bcsgap1, bcsgap2, ..., not both");
+    gaps.assign(channels, scaled_gap("bcsgap"));
+  }
   if (supplied != 0 && supplied != channels) throw std::invalid_argument("param: specify bcsgap or one bcsgap value per channel");
   if (SIAM::without_mirror(params.symtype.value()) != params.symtype.value() && std::ranges::adjacent_find(gaps, std::not_equal_to{}) != gaps.end())
     throw std::invalid_argument("Mirror symmetry requires equal pairing in both channels");

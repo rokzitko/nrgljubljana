@@ -188,8 +188,14 @@ the default layout and both external-matrix options.
 The Mathematica seed checks for `LRSPIN`, `hook_basis`, and `band=manual_V`
 verify exchange parity and singlet–triplet splitting, the sector dimensions
 after adding a spin, and the scalar and spin-mixing hybridization spectra.
-The `COMPLEXSDS` and `SDSCORRECT` tests compare each spin projection with
+The `COMPLEXSDS` and `SDS` (opposite gaps) tests compare each spin projection with
 an independent finite-cluster Hamiltonian.
+`pairing_uniform_gaps` (`test/pairing`) runs untruncated NRG from both initializers
+and compares the last-shell spectrum with exact diagonalization of a chain with the
+same gap on every site: one-channel `bcsgap` and `bcsgap1`, two channels with gaps
+of opposite sign, complex gaps, and `ONE/SDS` with `bcsgap2=-bcsgap1` against the
+junction in the lead basis. It also checks the refusals (no `data`): `SDS` with
+equal gaps, `bcsgap` with `bcsgap1`, ..., an incomplete set, and `SDSCORRECT`.
 The `legacy_qsz2` pair regenerates the two-orbital `SU4` seed and
 checks both spin-resolved impurity spectra and the spin and occupation
 correlations.
@@ -311,12 +317,11 @@ test compares the signed `O_fxx` singlet transition with the boundary
 fermion matrix element.
 With `TEST_LONG=ON`, the `supercurrent_SDS_0.3Pi` and
 `supercurrent_SDS_0.5Pi` pairs compare the phase-dependent seeds,
-pairing tables, and signed Josephson currents on both backends. The
-custom-model test checks `jc2` against the ground-energy derivative
-for a seed with different gaps in the two channels.
+pairing tables (opposite gaps on every site), and signed Josephson
+currents on both backends. The custom-model test checks `jc2` against the
+ground-energy derivative.
 The Mathematica `supercurrent_SDS_0.5Pi_prepare` pair also checks both
-backends. Its fixture applies the archived sign convention to the second
-pairing table after generating the seed.
+backends and that the generated tables hold opposite gaps on every site.
 The `legacy_dblsu2_2` and `legacy_dblisosz2` pairs exercise `KONDO2CH`
 with separate channel isospins. A separate check verifies unequal
 exchange in the two channels. With `TEST_LONG=ON`, the native suite also

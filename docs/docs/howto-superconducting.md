@@ -26,7 +26,10 @@ for the phase convention.
 
 For the standard flat-band models, `bcsgap` sets a constant pairing amplitude $\Delta$ on all sites, in units of the half-bandwidth.
 Different channels can have different gaps through a complete set `bcsgap1`, ..., `bcsgapK`, one for each
-coefficient channel (with `polarized=true` there are twice as many coefficient channels). Example: Anderson impurity
+coefficient channel (with `polarized=true` there are twice as many coefficient channels). Give either `bcsgap` or the
+complete set; both initializers refuse both together and an incomplete set, and take zero pairing if neither is given.
+The gap of a channel has the same sign on every site, site 0 included, in `nrginit++`, `nrginit`, and the solver
+(`test/pairing/check_pairing.py` compares untruncated NRG with exact diagonalization of the finite chain). Example: Anderson impurity
 in a superconductor with a field on the impurity, as in `test/c++sym_conventions/conv_spinresolved_sc_1ch_SPU1`:
 
 ```ini
@@ -79,15 +82,39 @@ H = Expand[H0 + Himp + Hc];
 with `symtype=SPSU2` (or `SPU1`, `P` with a field). `test/c++sym_conventions/conv_pairing_2ch_*` checks complex,
 channel-dependent gaps for `SPSU2`, `SPU1`, `SPZ4`, `P`, `NONE`, and `PP` against each other.
 
-## Archived SDS Junction
+## SDS Junction In Even And Odd Channels
 
-With `nrginit++`, select `model=ONE`, `variant=SDS`, and `symtype=SPSU2`
-for the archived `supercurrent_SDS` calculations. Set `phi` in `[extra]`
-to the phase in radians and `bcsgap` in `[param]` to the gap. This
-convention keeps the supplied gaps at site zero and reverses the
-second gap from site one onward. `ops=jc2` requests the operator
-$2\partial H/\partial\varphi$. With physical energy units restored,
-multiplying its expectation value by $e/\hbar$ gives the current.
+`model=ONE` with `variant=SDS` describes a dot between two superconductors with gaps $\Delta e^{\pm i\varphi/2}$
+and equal hybridization, in the even/odd construction of M.-S. Choi et al. (2004). A gauge transformation moves the
+phases into the hybridizations, $V e^{\mp i\varphi/4}$, and the even and odd lead combinations couple to the dot with
+$\sqrt{2}V\cos(\varphi/4)$ and $-i\sqrt{2}V\sin(\varphi/4)$. Making the odd coupling real ($f_{\text{odd}}\to i
+f_{\text{odd}}$) reverses the odd channel's gap on every site. The model is therefore the junction only with opposite
+gaps:
+
+```ini
+[extra]
+phi=!0.5 Pi
+
+[param]
+symtype=SPSU2
+model=ONE
+variant=SDS
+bcsgap1=0.0008877
+bcsgap2=-0.0008877
+ops=jc2
+```
+
+Both initializers refuse `variant=SDS` (and, in `nrginit`, `SDSMAGFIELD`) with a superconducting symmetry unless
+`bcsgap2=-bcsgap1`: with equal gaps the dot couples to one combination of the channels and $\varphi$ drops out.
+`nrginit` refuses `variant=SDSCORRECT`, which reversed the site-0 terms of `H0` to compensate an earlier sign
+convention. `variant=COMPLEXSDS` (`nrginit`) keeps the lead basis, with a common `bcsgap` and the phase in one
+hybridization; for equal couplings its spectrum equals that of `SDS` with opposite gaps.
+`ops=jc2` requests the operator $2\partial H/\partial\varphi$. With physical energy units restored, multiplying its
+expectation value by $e/\hbar$ gives the current.
+
+The `supercurrent_SDS_0.3Pi` and `supercurrent_SDS_0.5Pi` tests ($U=0$, $\Gamma=0.03847$, $\Lambda=8$) give
+$j_c/\Delta=0.4251$ and $0.6702$, against $0.4161$ and $0.6556$ for the continuum flat band. At $\varphi=\pi/2$ and
+$\Lambda=4$, $j_c/\Delta=0.6552$; the remaining differences are discretization and truncation errors.
 
 ## Energy-Dependent Pairing
 

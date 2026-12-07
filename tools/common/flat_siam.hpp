@@ -219,8 +219,8 @@ inline void validate_template_scope(const ParameterSection &settings, const Para
       require_setting(false, "options=GENERATE_TEMPLATE", "symtype=" + names);
     }
   }
-  // The archived SDS convention reverses the second channel's gap on the sites after site zero; instantiate writes a
-  // constant gap.
+  // ONE/SDS requires opposite gaps in its even and odd channels (bcsgap2 = -bcsgap1), which nrginit++ checks when it
+  // generates data and instantiate does not.
   require_setting(!(model == "ONE" && setting(settings, "variant") == "SDS"), "options=GENERATE_TEMPLATE",
                   "a model other than model=ONE with variant=SDS (generate its data directly)");
   const auto *traits = find_symmetry_traits(symtype);

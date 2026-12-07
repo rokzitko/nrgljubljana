@@ -5,7 +5,7 @@ $_ = `tail -n 1 c-jc2.dat`;
 chomp;
 my ($t, $j0) = split;
 
-$Delta = `getparam bcsgap`;
+$Delta = `getparam bcsgap1`;
 
 $j = $j0/$Delta;
 

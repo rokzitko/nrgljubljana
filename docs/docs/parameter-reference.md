@@ -240,8 +240,8 @@ singly occupied impurity with two exchange couplings `Jkondo1` and
 With `variant=KONDO`, `SIAM` uses the single coupling `Jkondo`, and
 `3CH1` uses `Jkondo1`, `Jkondo2`, and `Jkondo3` at `Ninit=0`.
 Both models retain one electron on the impurity.
-`ONE` with `variant=SDS` uses an unpolarized flat band and a pairing
-symmetry such as `SPSU2`. Set the phase in radians using `phi` in
+`ONE` with `variant=SDS` uses an unpolarized flat band, a pairing
+symmetry such as `SPSU2`, and opposite gaps `bcsgap1=Delta`, `bcsgap2=-Delta`. Set the phase in radians using `phi` in
 `[extra]`. For example, `phi=!0.3 Pi` uses the expression evaluator.
 Use `ops=jc2` to request the current operator.
 [Models and local operators](nrginit-workflow.md#models-and-local-operators)
@@ -255,11 +255,12 @@ include up to eight orbitals total.
 With `tri=cpp`, the saved normal coefficient tables end at `Ninit`.
 Native SPU1, SPSU2, their LR variants, SPZ4, P, PP, and NONE write pairing
 through `Nmax` with either full or deferred normal-chain reconstruction. A finite
-`bcsgap` applies to all coefficient sets and takes
-precedence over a complete set `bcsgap1`, ..., `bcsgapK`. Omitting the
+`bcsgap` applies to all coefficient sets; a complete set `bcsgap1`, ...,
+`bcsgapK` gives one gap per set. The initializers refuse both together, an
+incomplete set, and gaps with the tables of `tri=manual_nambu_new`. Omitting the
 gap settings selects zero pairing. The physical coefficient is the
-configured gap times `bandrescale`. `ONE/SDS` reverses the second
-coefficient set's gap from site one onward.
+configured gap times `bandrescale`, the same on every Wilson site. `ONE/SDS`
+requires `bcsgap2=-bcsgap1`.
 For direct complex seeds, add `COMPLEX` to `options` and prefix a
 gap expression with `!`, as in `bcsgap=!0.1+0.1I`. See
 [complex seeds](nrginit-workflow.md#complex-seeds).

@@ -18,16 +18,11 @@ my $first_gap = $pairing + 2;
 my $second_gap = $first_gap + $last + 2;
 die "Mismatched SDS pairing table lengths\n" unless $lines[$second_gap - 1] eq $lines[$first_gap - 1];
 
-# The archived current calculation has the opposite gap on the second
-# channel after site zero. The seed contains equal gaps on the two sites.
+# Opposite gaps in the even and odd channels, the same on every site.
 for my $site (0 .. $last) {
-    die "Expected equal positive gaps at site $site\n"
-        unless $lines[$first_gap + $site] eq $lines[$second_gap + $site] && 0 + $lines[$second_gap + $site] > 0;
-    $lines[$second_gap + $site] = '-' . $lines[$second_gap + $site] if $site > 0;
+    die "Expected opposite gaps at site $site\n"
+        unless 0 + $lines[$first_gap + $site] > 0 && $lines[$second_gap + $site] eq '-' . $lines[$first_gap + $site];
 }
-open my $out, '>', 'data' or die "data: $!\n";
-print {$out} @lines;
-close $out or die "data: $!\n";
 
 system($^X, "$root/test/nrginit/compare-degenerate-data.pl", '--sector-fields', '1', "$fixture/data", 'data') == 0
     or die "SDS seed comparison failed\n";
