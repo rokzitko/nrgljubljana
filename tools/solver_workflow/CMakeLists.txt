@@ -169,6 +169,14 @@ if(NRGLJUBLJANA_BUILD_TESTS_ENABLED)
   add_test(NAME solver_workflow_describe COMMAND workflow_describe ${CMAKE_CURRENT_BINARY_DIR}/describe)
   set_tests_properties(solver_workflow_describe PROPERTIES TIMEOUT 300 ENVIRONMENT "${workflow_test_env}")
 
+  # side-coupled impurity orbitals in the seed of chain_file: a side dot listed in impuritybasis against SIDE
+  add_executable(workflow_side_seed tests/side_seed.cc)
+  target_compile_features(workflow_side_seed PRIVATE cxx_std_20)
+  target_link_libraries(workflow_side_seed PRIVATE nrgljubljana::workflow nrgljubljana::numerics project_warnings
+    $<$<BOOL:${ASAN}>:asan> $<$<BOOL:${UBSAN}>:ubsan>)
+  add_test(NAME solver_workflow_side_seed COMMAND workflow_side_seed ${CMAKE_CURRENT_BINARY_DIR}/side-seed)
+  set_tests_properties(solver_workflow_side_seed PROPERTIES TIMEOUT 600 ENVIRONMENT "${workflow_test_env}")
+
   # the readers of solver_output.hpp on the stored outputs of the regression tests
   add_executable(workflow_output tests/output.cc)
   target_compile_features(workflow_output PRIVATE cxx_std_20)
