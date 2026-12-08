@@ -729,9 +729,9 @@ SPU1 uses the single sector label `2*Sz+1`, and SPSU2 uses `2*S+1`.
 For pairing symmetries the `Z` blocks store the pairing tables followed by the
 anomalous-hopping tables. The native
 constant-pairing path writes `bandrescale * bcsgap` at each applicable
-site and zero anomalous hoppings. `ONE/SDS` writes the second pairing
-table with the supplied sign at site zero and the reversed sign from
-site one through `Nmax`. The `Z` tables extend through `Nmax` with both
+site and zero anomalous hoppings. For `ONE/SDS` the two pairing tables
+have opposite signs from site zero through `Nmax`, consistent with the
+pairing already included in the seed. The `Z` tables extend through `Nmax` with both
 full and deferred normal chains. The current operator `jc2` is stored
 in an `sjc2` block.
 
@@ -851,7 +851,7 @@ kernel version.
 
 For a real single-channel SPSU2 template with `band=flat`, `instantiate`
 resolves `gammaPolCh` from the hybridization parameters and `coefdelta`
-from the real `bcsgap` value. The generated `Z` block carries the same
+from the real `bcsgap` or `bcsgap1` value. The generated `Z` block carries the same
 constant pairing on all sites and zero anomalous hopping.
 
 With `options=GENERATE_TEMPLATE`, `nrginit++` writes a version-9 `data.in`

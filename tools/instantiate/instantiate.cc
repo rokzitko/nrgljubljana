@@ -1302,17 +1302,15 @@ void register_full_legacy_artifacts(ArtifactManifest &artifacts, const std::file
 }
 
 bool is_flat_pairing_template(const NRG::ParameterSection &settings) {
-  return SIAM::setting(settings, "symtype") == "SPSU2" && SIAM::setting(settings, "band") == "flat" && settings.contains("bcsgap");
+  return SIAM::setting(settings, "symtype") == "SPSU2" && SIAM::setting(settings, "band", "flat") == "flat" &&
+         SIAM::constant_gap_setting(settings, 1) != settings.end();
 }
 
 double flat_pairing_gap(const NRG::ParameterSection &settings, const NRG::Params &params) {
   SIAM::validate_scope(settings, params);
   SIAM::require_setting(params.Ninit.value() == 0 && !params.substeps, "SPSU2 pairing template", "Ninit=0 and substeps=false");
   SIAM::require_setting(params.tri == "old" || params.tri == "rkpw", "SPSU2 pairing template", "tri=old or tri=rkpw");
-  const auto gap = NRG::Tools::parse_parameter_double(SIAM::setting(settings, "bcsgap"), "bcsgap");
-  const auto scaled = gap * params.bandrescale.value();
-  if (!std::isfinite(scaled) || (gap != 0.0 && scaled == 0.0)) throw std::invalid_argument("Scaled bcsgap is out of machine range");
-  return scaled;
+  return SIAM::template_pairing_gap(settings, params.bandrescale);
 }
 
 void run_diag_seed_only(const Options &options) {
@@ -1322,6 +1320,7 @@ void run_diag_seed_only(const Options &options) {
   const auto template_kind = native_siam_template(template_file);
   const bool flat_siam = template_kind != NativeSiamTemplate::none;
   const auto &settings = sections.values.at("param");
+  SIAM::validate_gap_indices(settings, 1); // The seed-only workflow accepts single-channel templates.
   const bool flat_pairing = is_flat_pairing_template(settings);
   const bool flat_template = flat_siam || flat_pairing;
   auto params = flat_template ? make_instantiate_params(options.param_filename) : nullptr;
@@ -1399,6 +1398,8 @@ double run_full_instantiation(const Options &options, const std::optional<unsign
   const auto template_kind = native_siam_template(template_file);
   const bool flat_siam = template_kind != NativeSiamTemplate::none;
   const auto &settings = sections.values.at("param");
+  const auto coefficient_channels = supplied ? supplied->data.channels.size() : 1;
+  SIAM::validate_gap_indices(settings, coefficient_channels); // Only scalar unpolarized chains are supported here.
   const bool flat_pairing = is_flat_pairing_template(settings);
   const bool flat_template = flat_siam || flat_pairing;
   std::optional<NrgChainInvocation> nrgchain;
@@ -1418,7 +1419,6 @@ double run_full_instantiation(const Options &options, const std::optional<unsign
     write_staged_param_section_files(sections, options.param_filename, staging_dir, legacy_artifacts);
   auto params = make_instantiate_params(options.param_filename, staging_dir);
   const auto *mixing = supplied ? supplied->mixing : nullptr;
-  const auto coefficient_channels = supplied ? supplied->data.channels.size() : 1;
   std::optional<double> scale_override;
   std::optional<double> pairing_gap;
   if (flat_template) {

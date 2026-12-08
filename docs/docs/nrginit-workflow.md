@@ -141,7 +141,9 @@ the tabulated weight directly, and a nonnegative `Gamma` multiplies it.
 For SPU1 and SPSU2, `band=manual` with `tri=manual_nambu_new` also reads
 `scdelta.dat` and `sckappa.dat` for onsite and intersite pairing.
 Supply both through `Nmax`, using the same numbering and units as `xi`
-and `zeta`. The initializer includes pairing on all retained sites and
+and `zeta`. These **files** still follow the coefficient-set layout: in a
+polarized one-channel calculation supply both numbered file sets, with
+the same singlet pairing for both spins. The initializer includes pairing on all retained sites and
 bonds in the seed Hamiltonian.
 Use `options=COMPLEX` and two columns for complex hopping or pairing
 coefficients. The columns give the real and imaginary parts on each site.
@@ -258,12 +260,12 @@ For a phase current, take `D[Hc, phi]` with `phi` still symbolic,
 then substitute the numerical `params` in the observable.
 
 To instantiate an archived real, single-channel SPSU2 template, specify
-`band=flat` with a real `bcsgap` and run `instantiate --template-dir DIR`
+`band=flat` with a real `bcsgap` or `bcsgap1` and run `instantiate --template-dir DIR`
 with the saved `data.in` and recipes in `DIR`.
 
 For a local one-mode SPSU2 Anderson–Holstein model, use
 `options=GENERATE_TEMPLATE Nph=value` to write a new symbolic bundle.
-Set `band=flat` and `bcsgap` and keep the phonon cutoff fixed when changing
+Set `band=flat` and `bcsgap` (or `bcsgap1`) and keep the phonon cutoff fixed when changing
 `omega`, `g`, the pairing gap, or the impurity parameters with `instantiate`.
 
 Local SPU1 models can append a finite Floquet mode coordinate with
@@ -300,7 +302,9 @@ Local models can also use `anomaloushop[f[0], d[]]` and SNEG
 fermion expressions such as `f[CR, 0, UP]` and `d[AN, DO]`.
 
 `model=SU4` hybridizes `d[]` and `a[]` with separate Wilson channels
-and uses the charging term $U(n_d+n_a-\varphi)^2/2$. Set `phi` for
+and uses the charging term $U(n_d+n_a-\varphi)^2/2$. For a polarized
+bath the up-spin hoppings use coefficient sets 1 and 2, the down-spin
+hoppings sets 3 and 4, in the same dot order. Set `phi` for
 $\varphi$ and use `B` and `Borb` for the spin and orbital fields.
 In QSZ, `Ppar` and `Pperp` measure parallel and antiparallel spin
 occupations of the two singly occupied dots. `Sz` and `Sxy` give the
@@ -321,18 +325,19 @@ correction factor for `discretization=Y`. For `ISOLR`, set equal
 couplings in `ONE`. Use `substeps=true` for interleaved iteration with
 a symmetry such as `QS`. The archived `ONE` inputs also use `JKONDONEW`.
 
-`model=ONE` with `variant=SDS` prepares the superconducting junction
-from the archived current tests. Use an unpolarized flat band and a
-pairing symmetry such as `SPSU2`. Set the phase `phi` in `[extra]` and
-request `ops=jc2` for the current. The two hybridizations are weighted
-by $\cos(\varphi/4)$ and $\sin(\varphi/4)$. The second channel's gap
-changes sign from Wilson site one onward.
-[Superconducting junctions](howto-superconducting.md#archived-sds-junction)
+`model=ONE` with `variant=SDS` prepares a [symmetric superconducting junction](howto-superconducting.md#symmetric-sds-junction).
+Use an unpolarized flat band, a pairing symmetry such as `SPSU2`, and
+opposite real gaps, e.g. `bcsgap1=0.05` and `bcsgap2=-0.05`. Each gap
+keeps its supplied sign from site zero onward. Set `phi` in `[extra]`
+and request `ops=jc2` for the current. A local model using the same real
+hoppings can call `sdsgapcheck[]` after `def2ch[1]` to check its inputs.
 
 For SPU1, SPSU2, their LR variants, SPZ4, P, PP, or NONE, set
 `bcsgap` in `[param]` for all channels
-or specify `bcsgap1`, ..., `bcsgapK` for all K coefficient sets,
-ordered as the normal-chain tables. Omitting these settings gives zero
+or specify `bcsgap1`, ..., `bcsgapK` for the K physical channels. Spin
+polarization doubles the number of normal tables, not the number of
+independent onsite singlet gaps. In a one-channel run `bcsgap1` suffices
+and nonzero `bcsgap2` is an error. Omitting these settings gives zero
 pairing. `bandrescale` multiplies each pairing coefficient. This term
 appears in `H0` on all retained Wilson sites and is written through
 `Nmax` for either full or deferred normal-chain reconstruction.
@@ -777,8 +782,8 @@ of the first spin with bath channel zero. Use `S1Z`, `S1Z2`, `S2Z`, and
 
 Use `options=COMPLEX` with direct `data` generation. A gap expression
 such as `bcsgap=!0.1+0.1I` sets the coefficient of pair creation.
-Its complex conjugate multiplies pair annihilation. Each coefficient
-set can supply its own gap, and reflected channels use equal gaps for
+Its complex conjugate multiplies pair annihilation. Each physical channel
+can supply its own gap, shared by both spins. Reflected channels use equal gaps for
 the left–right symmetries. The normal Wilson chain can be full or
 deferred.
 
@@ -845,7 +850,8 @@ that supports that triplet.
 | QS and SPSU2 triplet | `sigma_d`, `sigma_a`, `sigma_f` |
 | QSLR and SPSU2LR triplet on a central impurity | `sigma_d` |
 | QS, QSLR, SPSU2, SPSU2LR, and QST triplet on a spin ket | `S` |
-| QSZ, QSZLR, SPU1, ISOSZ, ISOSZLR, DBLISOSZ, DBLQSZ, DBLSU2, SU2, U1, NONE, P, and PP spin ket singlets | `SX`, `SY`, `SZ`, `SX2`, `SY2`, `SZ2` |
+| QSZ, QSZLR, SPU1, ISOSZ, ISOSZLR, DBLISOSZ, and DBLQSZ spin ket singlets (same-sector projections only) | `SZ`, `SZ2`; `SX2`, `SY2` for expectations, not full dynamics; `SX`, `SY` have no transverse matrix elements in these blocks |
+| DBLSU2, SU2, U1, NONE, P, and PP spin ket singlets | `SX`, `SY`, `SZ`, `SX2`, `SY2`, `SZ2` |
 | QSZ4 and SPZ4 spin ket singlets | `SZ`, `SZ2`, `SX2`, `SY2` |
 | QSZ4 and SPZ4 spin ket triplets | `SX`, `SY`, `SP`, `SM` |
 | QSZ and ISOSZ spin ket composite fermion | `O_f` |
@@ -1118,6 +1124,14 @@ in `data.in`. Run `instantiate --template-dir .` to evaluate the recipes and
 write numerical `data`. `WRITE` can also produce `basis`, `ham_*`, `op.*`, and `opf*`
 debugging dumps. `writedir` sets the output directory for these Mathematica
 expressions. `data`, `data.in`, and `mmalog` go in the calculation directory.
+
+After changing a model, operator definition, or sign convention, regenerate in
+a fresh calculation directory with `READHAM` and `READOPS` omitted. Omit
+`READBASIS` too if the basis changed. These files are looked up by name, not
+checked against the current definitions; `readdir` and the parent directory can
+supply old copies. Removing only `data` is not sufficient. For a template,
+regenerate `data.in` and its referenced recipes together. No cache files need
+to be deleted to do a clean regeneration.
 
 A normal successful invocation exits with status zero and prints `Success!`.
 Initialization errors normally print `Aborting.` and exit nonzero. Always check
@@ -1407,7 +1421,7 @@ chain, then adds prescribed constant pairing tables; it is not a general
 superconducting tridiagonalization algorithm. This path requires `band=flat`
 and an explicit finite real `bcsgap` (including `bcsgap=0`), or a complete
 channel-specific set of finite real values `bcsgap1`, ..., `bcsgapK`, one for
-each of the K coefficient channels.
+each of the K physical channels, even when `polarized=true`.
 
 Custom pairing hooks, other superconducting symmetries, non-flat bands, and
 matrix/Nambu/rung/`pol2x2` chains are outside this allowance. Deferred

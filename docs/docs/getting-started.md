@@ -306,10 +306,10 @@ The same build supports `ISO`, `ISO2`, and `ISOSZ` for
 particle-hole-symmetric flat bands. Use `ISOSZ` for a local field
 on a particle-hole-symmetric SIAM with `delta=0`.
 
-For the archived superconducting junction, set `symtype=SPSU2`,
-`model=ONE`, and `variant=SDS`. Set `bcsgap` in `[param]`, `phi` in
-`[extra]`, and `ops=jc2` for the current.
-[Archived SDS junction](howto-superconducting.md#archived-sds-junction)
+For the [symmetric superconducting junction](howto-superconducting.md#symmetric-sds-junction),
+set `symtype=SPSU2`, `model=ONE`, and `variant=SDS`. Supply opposite real
+gaps in `[param]`, for example `bcsgap1=0.05` and `bcsgap2=-0.05`, and the
+phase `phi` in `[extra]`. Request `ops=jc2` for the current.
 
 With `SYM_ALL=ON`, `nrginit++` also prepares real flat-band seeds for
 `U1`, `NONE`, `P`, `PP`, `QSZ4`, and `SPZ4`.

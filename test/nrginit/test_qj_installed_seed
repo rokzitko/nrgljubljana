@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cmake=$1
+install_tree=$2
+destination=$3
+kernel=$4
+perl=$5
+here=$(cd "$(dirname "$0")" && pwd)
+fixture="$here/../c++sym_conventions/conv_orbital_3ch_QJ"
+work=$(mktemp -d "$PWD/qj-installed.XXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+
+# DESTDIR confines both relative and absolute install destinations.
+DESTDIR="$work/install" "$cmake" --install "$install_tree" --prefix /stage
+[[ $destination = /* ]] || destination="/stage/$destination"
+package="$work/install$destination"
+[[ -f "$package/QJbasis.m" ]] || { echo "Missing installed $package/QJbasis.m" >&2; exit 1; }
+
+# Both . and .. are module search roots. Neither may supply the basis.
+mkdir "$work/case"
+cp "$fixture/param" "$fixture/model.m" "$work/case/"
+cd "$work/case"
+# Keep HOME for licensing, not for user init files or modules.
+NRG_INIT_NO_USER_MODULES=1 "$package/nrginit" "$kernel"
+
+# Compare (Q, 2J+1) eigenspace block norms and the fixture's unmodified Wilson tables.
+"$perl" "$here/compare-degenerate-data.pl" --sector-fields 2 "$fixture/data" data

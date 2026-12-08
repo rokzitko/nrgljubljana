@@ -29,14 +29,15 @@ TRIDIAGMETHOD = paramdefault["tridiag_method", "lanczos"];
 If[!MemberQ[{"lanczos", "rkpw"}, TRIDIAGMETHOD],
   MyError["Unknown tridiag_method backend: ", TRIDIAGMETHOD, "; expected lanczos or rkpw."];
 ];
+literalParamZeroQ[key_] := StringMatchQ[StringTrim[data["param"][key]],
+  RegularExpression["[+-]?(0+(\\.0*)?|\\.0+)([eE][+-]?[0-9]+)?"]];
 If[TRI == "cpp",
   (* The star handoff cannot encode corrections applied to every chain site.
      Require literal zero without floating conversion, also in the C++ reader. *)
   Module[{keys = {"gap"}},
     If[POLARIZED && MemberQ[{"SPU1", "SPZ4", "P", "PP", "NONE"}, SYMTYPE], AppendTo[keys, "globalh"]];
     Do[
-      If[paramexists[key] && !StringMatchQ[stripws[data["param"][key]],
-          RegularExpression["[+-]?(0+(\\.0*)?|\\.0+)([eE][+-]?[0-9]+)?"]],
+      If[paramexists[key] && !literalParamZeroQ[key],
         MyError["tri=cpp does not carry all-site onsite corrections: ", key,
           " must be omitted or a literal numeric zero. Use full initializer reconstruction and regenerate data."];
       ], {key, keys}];
@@ -60,22 +61,49 @@ as encoded in defaultchaintype[] *)
 (* matrix = enforce matrix interface *)
 defaultchaintype[_] := "legacy";
 WILSONCHAIN = paramdefault["wilsonchain", defaultchaintype[SYMTYPE]];
+(* Numbered constants name physical channels, not spin-resolved slots. Check
+   unused suffixes even when a scalar takes precedence; never evaluate padding. *)
+bcsGapKeys = Module[{physical, numbered, supplied},
+  physical = Table["bcsgap" <> ToString[a], {a, CHANNELS}];
+  numbered = Select[listkeywords["param"], StringMatchQ[#, RegularExpression["bcsgap[0-9]+"]] &];
+  Do[If[!literalParamZeroQ[key],
+    MyError[key, " is not a physical channel for CHANNELS=", CHANNELS, "; omit it or supply a literal numeric zero."]],
+    {key, Complement[numbered, physical]}];
+  supplied = Select[physical, paramexists];
+  If[TrueQ[requireSDSGaps] && paramexists["bcsgap"] && supplied =!= {},
+    MyError[MODEL, "/", VARIANT, ": do not mix scalar bcsgap and numbered physical gaps."]];
+  Which[paramexists["bcsgap"], {"bcsgap"}, supplied === {} || supplied === physical, supplied,
+    True, $Failed]
+];
+(* Evaluate !expressions once: the checked values are the ones applied below. *)
+constantBCSGaps[] := constantBCSGaps[] = If[bcsGapKeys === $Failed,
+  MyError["Specify bcsgap or channel-complete bcsgap1, bcsgap2, ... (one per physical channel)."], paramnum /@ bcsGapKeys];
+If[TrueQ[requireSDSGaps],
+  (* cpp writes only the seed prefix here. Do not mix it with an external
+     pairing source that need not use the same signs on subsequent sites. *)
+  If[MemberQ[{"cpp", "none", "manual_nambu", "manual_nambu_new"}, TRI] || WILSONCHAIN != "legacy" ||
+      paramdefault["chain_file", ""] =!= "" || paramdefault["hook_bcs", ""] =!= "",
+    MyError[MODEL, "/", VARIANT, " requires full legacy output with constant bcsgap parameters; do not supply chain_file, a pairing hook or manual pairing tables."]];
+  With[{gaps = constantBCSGaps[]},
+    If[gaps =!= {},
+      If[!MatchQ[Quiet[N[gaps]], {_Real..}] || !TrueQ[Sign[First[gaps] + Last[gaps]] == 0],
+        MyError[MODEL, "/", VARIANT, " requires opposite real BCS gaps. Set bcsgap2 = -bcsgap1 (scalar bcsgap is only valid at zero)."]];
+      If[Sign[First[gaps]] != 0 && (!isSC[] || !MatchQ[Quiet[N[bandrescale]], _Real]),
+        MyError[MODEL, "/", VARIANT, " requires a pairing symmetry and real bandrescale for nonzero bcsgap1 and bcsgap2."]];
+    ];
+  ];
+];
 If[RKPW && (POL2x2 || RUNGS || BAND == "nambu" || WILSONCHAIN != "legacy"),
   MyError["rkpw requires scalar chains; matrix, Nambu and rung chains are not supported."];
 ];
 If[RKPW && isSC[],
   (* Only reconstruct the normal scalar chain; prescribed constant pairing
      tables are added below. Runtime star handoff does not carry those tables. *)
-  Module[{keys},
-    keys = If[paramexists["bcsgap"], {"bcsgap"},
-      If[COEFCHANNELS >= 2, Table["bcsgap" <> ToString[a], {a, COEFCHANNELS}], {}]];
-    If[TRI != "rkpw" || BAND != "flat" ||
-        !MemberQ[{"SPSU2", "SPU1", "SPU1LR", "SPZ4", "P", "PP", "NONE"}, SYMTYPE] || keys == {} ||
-        !And @@ (paramexists /@ keys) ||
-        !And @@ (MatchQ[Quiet[N[paramnum[#]]], _Real] & /@ keys),
-      MyError["rkpw superconducting-symmetry support requires full tri=rkpw, an audited scalar flat-band symmetry, ",
-        "and explicit finite constant bcsgap or channel-complete bcsgap1, bcsgap2, ...; cpp/none pairing-table handoff is unsupported."];
-    ];
+  If[TRI != "rkpw" || BAND != "flat" ||
+      !MemberQ[{"SPSU2", "SPU1", "SPU1LR", "SPZ4", "P", "PP", "NONE"}, SYMTYPE] ||
+      !MatchQ[Quiet[N[constantBCSGaps[]]], {_Real..}],
+    MyError["rkpw superconducting-symmetry support requires full tri=rkpw, an audited scalar flat-band symmetry, ",
+      "and explicit finite constant bcsgap or channel-complete bcsgap1, bcsgap2, ...; cpp/none pairing-table handoff is unsupported."];
   ];
 ];
 If[RKPW,
@@ -995,21 +1023,25 @@ zeta[a_][n_] := dzeta[a][n] +
 gapdefined = False;
 
 hookfile["hook_bcs"];
-If[RKPW && isSC[] && gapdefined,
-  MyError["rkpw does not support hook-defined pairing tables; use explicit constant bcsgap parameters."];
-];
-
-If[!gapdefined && paramexists["bcsgap"],
-  gapdefined = True;
-  scdelta[_][_] = paramnum["bcsgap"];
-  sckappa[_][_] = 0;
-];
-
-(* Channel-specific pairing: a complete set bcsgap1, ..., bcsgapK for the K = COEFCHANNELS coefficient channels. *)
-If[!gapdefined && COEFCHANNELS >= 2 && And @@ Table[paramexists["bcsgap" <> ToString[a]], {a, COEFCHANNELS}],
-  gapdefined = True;
-  Do[scdelta[a][_] = paramnum["bcsgap" <> ToString[a]], {a, COEFCHANNELS}];
-  sckappa[_][_] = 0;
+SetAttributes[pairingDefinedQ, HoldFirst];
+pairingDefinedQ[s_] := OwnValues[s] =!= {} || DownValues[s] =!= {} || SubValues[s] =!= {};
+Module[{custom, gaps},
+  (* A site-specific definition takes precedence over a constant pattern, even
+     if the model or hook did not set gapdefined. *)
+  custom = gapdefined || pairingDefinedQ[scdelta] || pairingDefinedQ[sckappa];
+  If[(TrueQ[requireSDSGaps] || (RKPW && isSC[])) && (custom || pairingDefinedQ[coefdelta] || pairingDefinedQ[coefkappa]),
+    MyError[If[TrueQ[requireSDSGaps], MODEL <> "/" <> VARIANT, "rkpw"],
+      " does not support hook-defined pairing tables; use explicit constant bcsgap parameters."]];
+  If[!gapdefined && !(custom && bcsGapKeys === $Failed),
+    gaps = constantBCSGaps[];
+    If[gaps === {} && isSC[] && !custom, gaps = {0}];
+    If[gaps =!= {},
+      If[Length[gaps] == 1, scdelta[_][_] = First[gaps],
+        Do[scdelta[a][_] = gaps[[1 + Mod[a - 1, CHANNELS]]], {a, COEFCHANNELS}]];
+      sckappa[_][_] = 0;
+      gapdefined = True;
+    ];
+  ];
 ];
 
 (* *** Bulk magnetic field support. *** *)

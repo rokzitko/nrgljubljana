@@ -3,10 +3,11 @@
 This document records removals of deprecated or obsolete features, newest first.
 Dates use `YYYY-MM-DD` and identify when the feature was removed.
 
-## 2026-12-08: ONE/SDSCORRECT Model Variant
+## 2026-12-08: SDS Junction Gap Convention and ONE/SDSCORRECT
 
-- The Mathematica initializer now rejects `model=ONE` with `variant=SDSCORRECT`. Its `-H0` reversed the onsite energy and pairing at Wilson site zero but not on subsequent sites.
-- Use `ONE/SDS` for the same real hopping terms with the correct bath sign, or `ONE/COMPLEXSDS` for complex hopping with independent channel couplings. Regenerate affected seeds and rerun calculations.
+- `ONE/SDS` no longer reproduces the archived convention of equal gaps at site zero and opposite gaps only on later sites. Both initializers require opposite real gaps for the superconducting junction in the even/odd basis. Replace nonzero `bcsgap` with, for example, `bcsgap1=0.05` and `bcsgap2=-0.05`. Do not flip any entries in the generated `data` file.
+- The Mathematica initializer rejects `ONE/SDSCORRECT`. Its `-H0` reversed the bath Hamiltonian of the **entire initial cluster** (site zero by default, including internal bath hoppings for `Ninit>0`), but not the sites subsequently added by the solver. Use `ONE/SDS` for symmetric leads with real hopping, or Mathematica's `ONE/COMPLEXSDS` for the physical-lead model with independent couplings and complex hopping. The latter uses `Gamma1`, `Gamma2`, and `phi` in `[extra]` and does not require opposite gaps.
+- Regenerate affected seeds and rerun the solver. Do not reuse a Hamiltonian or operator cache from the old convention: omit `READHAM` and `READOPS`, and regenerate any template and its companion files together. See [clean regeneration](docs/docs/nrginit-workflow.md#working-directory-and-results).
 
 ## 2026-12-03 Initializer Settings
 

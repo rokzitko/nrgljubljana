@@ -38,6 +38,35 @@ inline void require_setting(const bool enabled, const std::string_view name, con
   if (!enabled) throw std::invalid_argument("param: " + std::string(name) + " requires " + std::string(supported) + " in nrginit++");
 }
 
+inline void validate_gap_indices(const ParameterSection &settings, const std::size_t channels) {
+  constexpr std::string_view prefix = "bcsgap";
+  const auto physical = range1(channels);
+  for (const auto &[key, value] : settings) {
+    if (!key.starts_with(prefix)) continue;
+    const auto suffix = std::string_view(key).substr(prefix.size());
+    if (suffix.empty() || suffix.find_first_not_of("0123456789") != std::string_view::npos) continue;
+    if (std::any_of(physical.begin(), physical.end(), [suffix](const auto ch) { return suffix == std::to_string(ch); })) continue;
+    // An unused channel may be padded with a literal zero, not an expression or an underflowed nonzero value.
+    if (!value.starts_with('!') && parse_parameter_double(value, key) == 0.0) continue;
+    throw std::invalid_argument("param: " + key + " is outside the physical channel range 1.." + std::to_string(channels) +
+                                "; remove it or set it to zero");
+  }
+}
+
+inline auto constant_gap_setting(const ParameterSection &settings, const std::size_t channel) {
+  const auto global = settings.find("bcsgap");
+  return global != settings.end() ? global : settings.find("bcsgap" + std::to_string(channel));
+}
+
+inline double template_pairing_gap(const ParameterSection &settings, const double bandrescale) {
+  const auto source = constant_gap_setting(settings, 1);
+  require_setting(source != settings.end(), "SPSU2 templates", "bcsgap or bcsgap1");
+  const auto gap = parse_parameter_double(source->second, source->first);
+  const auto scaled = gap * bandrescale;
+  if (!std::isfinite(scaled) || (gap != 0.0 && scaled == 0.0)) throw std::invalid_argument("Scaled " + source->first + " is out of machine range");
+  return scaled;
+}
+
 inline std::string_view without_mirror(std::string_view symtype) {
   if (symtype.ends_with("LR")) symtype.remove_suffix(2);
   return symtype;
@@ -182,6 +211,7 @@ inline void validate_scope(const ParameterSection &settings, const Params &param
 }
 
 inline void validate_template_scope(const ParameterSection &settings, const Params &params) {
+  validate_gap_indices(settings, 1); // Native templates have one physical channel.
   require_setting(setting(settings, "hook_basis").empty(), "hook_basis", "direct seed generation");
   const auto options = setting(settings, "options");
   const bool paired = params.symtype.value() == "SPSU2";
@@ -201,7 +231,8 @@ inline void validate_template_scope(const ParameterSection &settings, const Para
       }
     }
     require_setting(options.empty() || (generate && cutoff), "SPSU2 templates", "GENERATE_TEMPLATE and one Nph option");
-    require_setting(setting(settings, "model").ends_with(".m") && settings.contains("bcsgap"), "SPSU2 templates", "a local model and bcsgap");
+    require_setting(model.ends_with(".m"), "SPSU2 templates", "a local model");
+    static_cast<void>(template_pairing_gap(settings, params.bandrescale));
   } else if (local_qs) {
     std::istringstream input(options);
     std::vector<std::string> tokens(std::istream_iterator<std::string>{input}, {});

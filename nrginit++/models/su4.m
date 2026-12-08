@@ -1,6 +1,6 @@
 (* Two-orbital charging model from nrginit/models.m. *)
 def2ch[2];
-Hc = gammaPolCh[1] hop[f[0], d[]] + gammaPolCh[2] hop[f[1], a[]];
+Hc = hybridizationTerm[1, d[]] + hybridizationTerm[2, a[]];
 H1 = (delta-Borb) number[d[]] + B spinz[d[]];
 Ha = (delta+Borb) number[a[]] + B spinz[a[]];
 Had = U/2 pow[number[d[]] + number[a[]] - phi, 2];

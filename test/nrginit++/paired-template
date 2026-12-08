@@ -25,3 +25,40 @@ mv data instantiated.data
 sed 's/^options=GENERATE_TEMPLATE /options=/' changed.param > param
 "$initializer"
 perl "$source_root/test/nrginit/compare-degenerate-data.pl" --sector-fields 1 data instantiated.data
+
+# Generate with just the physical channel key and the default flat band. Zero padding at instantiation is inert.
+sed -e 's/^bcsgap=/bcsgap1=/' -e '/^band=flat$/d' changed.param > param
+rm -- data data.in
+"$initializer"
+[[ ! -e data && -s data.in ]]
+cp param indexed.param
+printf '\nbcsgap2=0.0\n' >> indexed.param
+"$instantiate" --param indexed.param --template-dir .
+perl "$source_root/test/nrginit/compare-degenerate-data.pl" --sector-fields 1 instantiated.data data
+
+expected=$(awk '$0 == "e" {getline; print; exit}' instantiated.data)
+for input in changed.param indexed.param; do
+  for bundle in . "$fixture"; do
+    "$instantiate" --diag-seed-only --param "$input" --template-dir "$bundle" > diag.log
+    awk -F= -v e="$expected" '$1 == "E_gs" && ($2-e)^2 < 1e-24 {ok=1} END {exit !ok}' diag.log || {
+      echo "Seed-only energy for $input ($bundle) differs from $expected" >&2; exit 1;
+    }
+  done
+done
+
+reject_extra_gap() {
+  if "$@" > rejected.log 2>&1; then
+    echo "Unexpected success for out-of-range bcsgap2: $*" >&2; return 1
+  fi
+  grep -Eq 'bcsgap2.*physical channel' rejected.log || { cat rejected.log >&2; return 1; }
+}
+for input in changed.param indexed.param; do
+  sed '/^bcsgap2=/d' "$input" > param
+  printf '\nbcsgap2=0.125\n' >> param
+  reject_extra_gap "$initializer"
+  reject_extra_gap "$instantiate" --template-dir .
+  reject_extra_gap "$instantiate" --diag-seed-only --template-dir "$fixture"
+done
+# With only the invalid key an unmarked archived template must not fall through to generic Wilson generation.
+sed 's/^bcsgap=/bcsgap2=/' changed.param > param
+reject_extra_gap "$instantiate" --template-dir "$fixture"

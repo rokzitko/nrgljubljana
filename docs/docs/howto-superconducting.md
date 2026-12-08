@@ -26,7 +26,8 @@ for the phase convention.
 
 For the standard flat-band models, `bcsgap` sets a constant pairing amplitude $\Delta$ on all sites, in units of the half-bandwidth.
 Different channels can have different gaps through a complete set `bcsgap1`, ..., `bcsgapK`, one for each
-coefficient channel (with `polarized=true` there are twice as many coefficient channels). Example: Anderson impurity
+**physical channel**. An onsite singlet pairs the two spins on the same site. Even with `polarized=true`, a
+one-channel bath takes just `bcsgap1` (or `bcsgap`); nonzero `bcsgap2` is an error. Example: Anderson impurity
 in a superconductor with a field on the impurity, as in `test/c++sym_conventions/conv_spinresolved_sc_1ch_SPU1`:
 
 ```ini
@@ -42,6 +43,7 @@ delta=0.1
 Gamma=0.1
 bcsgap=0.1
 Lambda=3.0
+Nmax=2
 T=0.05
 ops=A_d n_d SZd
 specd=A_d-A_d-u A_d-A_d-d
@@ -79,15 +81,43 @@ H = Expand[H0 + Himp + Hc];
 with `symtype=SPSU2` (or `SPU1`, `P` with a field). `test/c++sym_conventions/conv_pairing_2ch_*` checks complex,
 channel-dependent gaps for `SPSU2`, `SPU1`, `SPZ4`, `P`, `NONE`, and `PP` against each other.
 
-## Archived SDS Junction
+## Symmetric SDS Junction
 
-With `nrginit++`, select `model=ONE`, `variant=SDS`, and `symtype=SPSU2`
-for the archived `supercurrent_SDS` calculations. Set `phi` in `[extra]`
-to the phase in radians and `bcsgap` in `[param]` to the gap. This
-convention keeps the supplied gaps at site zero and reverses the
-second gap from site one onward. `ops=jc2` requests the operator
-$2\partial H/\partial\varphi$. With physical energy units restored,
-multiplying its expectation value by $e/\hbar$ gives the current.
+For two identical superconducting leads coupled equally to the dot, `ONE/SDS`
+puts the phase difference in **real** impurity hoppings proportional to
+$\cos(\varphi/4)$ and $\sin(\varphi/4)$. Its two Wilson chains are the even
+and rephased odd combinations of the physical leads. The odd-channel rephasing
+changes the sign of a pair of creation operators. Supply opposite real gaps
+**on every site, including site zero**:
+
+```ini
+[param]
+symtype=SPSU2
+model=ONE
+variant=SDS
+band=flat
+bcsgap1=0.05
+bcsgap2=-0.05
+Nmax=4
+ops=jc2
+
+[extra]
+phi=!Pi/2
+```
+
+Do not also set `bcsgap`. Equal nonzero gaps would make the two chains identical,
+so rotating their real hopping amplitudes could remove the phase altogether.
+For the normal limit, set both gaps to zero. This opposite-sign rule does **not**
+apply to a model written in the physical left/right basis above or to Mathematica's
+`ONE/COMPLEXSDS` with complex tunneling.
+
+`nrginit++` exports `jc2` for `ONE/SDS`. With Mathematica, or with a local
+`model.m`, use the [tested model and operator definitions](https://github.com/rokzitko/nrgljubljana/tree/master/test/test_long/supercurrent_SDS_physical).
+The model calls `sdsgapcheck[]` after `def2ch[1]`. The physical current is
+$(e/\hbar)\langle \texttt{jc2}\rangle$, where `jc2` is $2\partial H/\partial\varphi$.
+See [Karrasch, Oguri and Meden, Appendix A, Eqs. (42), (44), (46) and (48)](https://arxiv.org/html/0711.0671v2#A1)
+for the transformation, gap signs, hopping and current, and
+[Choi et al., Eqs. (5) and (6)](https://doi.org/10.1103/PhysRevB.70.020502) for the Wilson chain and its initial site.
 
 ## Energy-Dependent Pairing
 

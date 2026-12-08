@@ -5,6 +5,8 @@ If[VARIANT == "KONDO" || VARIANT == "JKONDONEW",
 ];
 If[VARIANT == "SIAMFIELD", H1 = H1 + B spinz[d[]]];
 If[VARIANT == "SDS",
+  (* Real even/odd hoppings require opposite onsite gaps, including in the seed. *)
+  sdsgapcheck[];
   Module[{angle, first, second},
     angle = phi/4;
     first = hybridizationTerm[1];

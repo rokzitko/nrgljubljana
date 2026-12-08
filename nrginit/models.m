@@ -897,9 +897,14 @@ If[ MODEL == "ONE" && VARIANT == "SIAMKONDO",
   nnop[d[]] = -1; (* Override back *)
 ];
 
-(* Superconductor-dot-superconductor system. cf. M.S. Choi, PRL 2004 *)
+(* Symmetric superconducting junction in the real even/odd gauge. The
+   Cos[phi/4], Sin[phi/4] hoppings require bcsgap1=Delta, bcsgap2=-Delta
+   on every Wilson site, including site zero. See Karrasch et al.,
+   Phys. Rev. B 77, 024517 (2008), Appendix A, Eqs. (44) and (46);
+   Choi et al., Phys. Rev. B 70, 020502(R) (2004). *)
 If[ MODEL == "ONE" && VARIANT == "SDS",  
   def2ch[1];
+  sdsgapcheck[];
 
   (* For phi=0, Delta=0, we recover a single-channel problem with the usual hybridisation strength. *)
   Hc = gammaPol hop[f[0], d[]] Cos[phi/4] +
@@ -923,7 +928,8 @@ If[ MODEL == "ONE" && VARIANT == "FLUX",
 ];
 
 If[ MODEL == "ONE" && VARIANT == "SDSCORRECT",
-  MyError["ONE/SDSCORRECT incorrectly reversed the bath terms at site zero but not on subsequent sites. Use ONE/SDS or ONE/COMPLEXSDS."];
+  MyError["ONE/SDSCORRECT reversed the bath Hamiltonian inside the initial cluster, but not on sites added by the solver. ",
+    "Use ONE/SDS with opposite real bcsgap1 and bcsgap2, or ONE/COMPLEXSDS for physical leads."];
 ];
 
 (* Fully general SD-QD-SD model. *)
@@ -941,8 +947,9 @@ If[ MODEL == "ONE" && VARIANT == "COMPLEXSDS",
 
 If[ MODEL == "ONE" && VARIANT == "SDSMAGFIELD",
   def2ch[1];
+  sdsgapcheck[];
 
-  (* For phi=0, Delta=0, we recoved a single-channel problem
+  (* For phi=0, Delta=0, we recover a single-channel problem
      with the usual hybridisation strength. *)
   Hc = gammaPol hop[f[0], d[]] Cos[phi/4] +
        gammaPol hop[f[1], d[]] Sin[phi/4];
@@ -1252,7 +1259,7 @@ If[ MODEL == "THREE" && (VARIANT == "NEWTQD" || VARIANT == "NEWTQD3"),
 If[ MODEL == "SU4",
   def2ch[2];
 
-  Hc = gammaPolCh[1] hop[f[0], d[]] + gammaPolCh[2] hop[f[1], a[]];
+  Hc = hybridizationTerm[1, d[]] + hybridizationTerm[2, a[]];
 
   H1 = (delta-Borb) number[d[]] + B spinz[d[]];
   Ha = (delta+Borb) number[a[]] + B spinz[a[]];
@@ -1260,8 +1267,15 @@ If[ MODEL == "SU4",
   Had = U/2 pow[number[d[]] + number[a[]] - phi, 2];
   
   If[VARIANT == "MIXING",
-    Hc = (gammaPolCh[1] hop[f[0], d[]] + gammaPolCh[2] hop[f[1], a[]]) Sqrt[Cos[beta]] +
-         (gammaPolCh[1] hop[f[0], a[]] + gammaPolCh[2] hop[f[1], d[]]) Sqrt[Sin[beta]];
+    If[!option["GENERATE_TEMPLATE"] && !TrueQ[finiteRealNumberQ[extrabeta] && Cos[extrabeta] >= 0 && Sin[extrabeta] >= 0],
+      MyError["SU4/MIXING requires a real beta in [extra] with nonnegative cosine and sine."]
+    ];
+    (* Keep beta symbolic for parameter sweeps. genhop conjugates the reverse
+       hopping without assuming the square roots are real for symbolic beta. *)
+    With[{direct = genhop[Sqrt[Cos[beta]], ##] &, crossed = genhop[Sqrt[Sin[beta]], ##] &},
+      Hc = hybridizationTerm[1, d[], direct] + hybridizationTerm[2, a[], direct] +
+           hybridizationTerm[1, a[], crossed] + hybridizationTerm[2, d[], crossed];
+    ];
   ];
     
   H = H0 + H1 + Ha + Hc + Had;

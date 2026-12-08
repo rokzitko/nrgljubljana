@@ -67,8 +67,19 @@ Block[{isSC, SYMTYPE, COEFCHANNELS, CHANNELS, BAND},
     loadWilson[pairs];
     check["channel-complete prescribed pairing " <> ToString[channels],
       And @@ Table[close[Flatten[scdeltatable[a]], ConstantArray[a/8, 5]], {a, channels}]],
-    {channels, {2, 3}}];
+    {channels, {1, 2, 3}}];
   expectError["incomplete prescribed pairing", loadWilson[{{"tri", "rkpw"}, {"bcsgap1", "0"}, {"bcsgap2", "0"}}], "channel-complete"];
+  Block[{POLARIZED = True, SYMTYPE = "SPU1"},
+    CHANNELS = 1; COEFCHANNELS = 2;
+    loadWilson[{{"tri", "rkpw"}, {"bcsgap1", "0.125"}}];
+    check["single numbered gap in both spin blocks", Table[Flatten[scdeltatable[a]], {a, 2}] == ConstantArray[1/8, {2, 5}]];
+    expectError["spin block is not a second gap", loadWilson[{{"tri", "rkpw"}, {"bcsgap1", "0"}, {"bcsgap2", "0.25"}}], "not a physical channel"];
+    CHANNELS = 2; COEFCHANNELS = 4;
+    loadWilson[{{"tri", "rkpw"}, {"bcsgap1", "0.125"}, {"bcsgap2", "0.25"}, {"bcsgap4", "-0.0e+12"}}];
+    check["two numbered gaps in spin-block order", Table[Flatten[scdeltatable[a]], {a, 4}] ==
+      (ConstantArray[#, 5] & /@ {1/8, 1/4, 1/8, 1/4})];
+    expectError["numbered RKPW gap must be real", loadWilson[{{"tri", "rkpw"}, {"bcsgap1", "0"}, {"bcsgap2", "!I"}}], "explicit finite constant"];
+  ];
   COEFCHANNELS = CHANNELS = 1;
   expectError["missing prescribed pairing", loadWilson[{{"tri", "rkpw"}}], "explicit finite constant"];
   Do[expectError["invalid prescribed pairing " <> gap, loadWilson[{{"tri", "rkpw"}, {"bcsgap", gap}}], "explicit finite constant"],
@@ -83,6 +94,8 @@ Block[{isSC, SYMTYPE, COEFCHANNELS, CHANNELS, BAND},
   Block[{hookfile},
     hookfile["hook_bcs"] := (gapdefined = True);
     expectError["no custom pairing tables", loadWilson[{{"tri", "rkpw"}, {"bcsgap", "0"}}], "hook-defined pairing"];
+    hookfile["hook_bcs"] := (scdelta[1][0] = I);
+    expectError["no unchecked site-zero override", loadWilson[{{"tri", "rkpw"}, {"bcsgap", "0"}}], "hook-defined pairing"];
   ];
 ];
 

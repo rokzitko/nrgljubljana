@@ -24,9 +24,9 @@ H = Expand[H0 + Himp + Hc];
 
 The bath can also differ between channels: with `band=dmft`, the hybridization function in the `[dmft]` block may
 depend on the coefficient-set index `ch` (1-based; with `polarized=true`, sets $1..K$ are spin up and $K+1..2K$ spin
-down), e.g. `gamma=If[ch<=2, 1+0.7 eps, 1-0.5 eps]`. A superconducting gap can be
-set per channel with `bcsgap1`, `bcsgap2`, ... (see [Superconducting baths](howto-superconducting.md)). With
-`polarized=true` the coefficient sets are doubled: sets $1, \dots, K$ for spin up, $K+1, \dots, 2K$ for spin down.
+down), e.g. `gamma=If[ch<=2, 1+0.7 eps, 1-0.5 eps]`. In contrast, the
+[constant singlet gap](howto-superconducting.md#constant-gap) has just one value per physical channel:
+`bcsgap1`, ..., `bcsgapK`, regardless of polarization.
 
 ## Symmetry And Cost
 

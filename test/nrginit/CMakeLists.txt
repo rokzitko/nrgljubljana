@@ -45,6 +45,14 @@ endforeach()
 add_test(NAME nrginit_retired_settings
          COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/retired-settings ${PROJECT_SOURCE_DIR}/test/nrginit/run ${Mathematica_KERNEL_EXECUTABLE})
 
+# MIXING is a legacy SU4 variant.
+foreach(su4_case IN ITEMS polarized unpolarized polarized_mixing)
+  add_test(NAME nrginit_su4_${su4_case}
+    COMMAND ${PERL_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/su4-polarized.pl ${su4_case}
+            ${CMAKE_CURRENT_SOURCE_DIR}/run ${Mathematica_KERNEL_EXECUTABLE})
+  set_tests_properties(nrginit_su4_${su4_case} PROPERTIES ENVIRONMENT "${TEST_BUILD_ENV}")
+endforeach()
+
 add_test(NAME nrginit_bool_parser
          COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/test_bool_parser ${PROJECT_SOURCE_DIR} ${Mathematica_KERNEL_EXECUTABLE})
 
@@ -74,6 +82,12 @@ if(NRGLJUBLJANA_INSTALL_NRGINIT)
   set_tests_properties(nrginit_qsztz_one_step PROPERTIES TIMEOUT 180
     ENVIRONMENT "${TEST_BUILD_ENV};MKL_NUM_THREADS=1;OPENBLAS_NUM_THREADS=1;OMP_NUM_THREADS=1"
     ENVIRONMENT_MODIFICATION "LD_LIBRARY_PATH=path_list_prepend:$<TARGET_FILE_DIR:nrgljubljana_c>;DYLD_LIBRARY_PATH=path_list_prepend:$<TARGET_FILE_DIR:nrgljubljana_c>")
+
+  add_test(NAME nrginit_qj_installed_seed
+           COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/test_qj_installed_seed
+                   ${CMAKE_COMMAND} ${PROJECT_BINARY_DIR}/nrginit ${NRGLJUBLJANA_INSTALL_NRGINIT_DIR}
+                   ${Mathematica_KERNEL_EXECUTABLE} ${PERL_EXECUTABLE})
+  set_tests_properties(nrginit_qj_installed_seed PROPERTIES TIMEOUT 180)
 endif()
 
 add_test(NAME nrginit_floquet_primitives

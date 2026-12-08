@@ -226,9 +226,10 @@ HBANDhop[ch_, i_] := If[POLARIZED,
     + genhop[coefxi[ch+CHANNELS, i-1], fop[ch-1, i-1], fop[ch-1, i], DO],
   genhop[coefxi[ch, i-1], fop[ch-1, i-1], fop[ch-1, i]]
 ];
-hybridizationTerm[ch_] := If[POLARIZED,
-  gammaPolCh[ch] hop[fop[ch-1, 0], d[], UP] + gammaPolCh[ch+CHANNELS] hop[fop[ch-1, 0], d[], DO],
-  gammaPolCh[ch] hop[fop[ch-1, 0], d[]]
+hybridizationTerm[ch_] := hybridizationTerm[ch, d[]];
+hybridizationTerm[ch_, dot_] := If[POLARIZED,
+  gammaPolCh[ch] hop[fop[ch-1, 0], dot, UP] + gammaPolCh[ch+CHANNELS] hop[fop[ch-1, 0], dot, DO],
+  gammaPolCh[ch] hop[fop[ch-1, 0], dot]
 ];
 gammaPol := gammaPolCh[1];
 gammaPolch1 := gammaPolCh[1];

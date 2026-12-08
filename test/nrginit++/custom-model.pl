@@ -5,9 +5,13 @@ use File::Spec;
 use File::Temp qw(tempdir);
 use List::Util qw(max);
 use Test::More;
+use FindBin qw($Bin);
+use lib $Bin;
+use NativeData qw(tables);
 
 my ($initializer, $fixture) = map { File::Spec->rel2abs($_) } @ARGV[0, 1];
 my $full_symmetries = $ARGV[2] // 0;
+my $more_symmetries = $ARGV[3] // $full_symmetries;
 sub read_text {
     my ($path) = @_;
     open my $in, '<', $path or die "$path: $!";
@@ -628,22 +632,29 @@ if ($full_symmetries) {
     };
 
     subtest 'SDS current is twice the phase derivative' => sub {
+        plan skip_all => 'SPSU2 not compiled' unless $more_symmetries;
         my $sds = $params =~ s/^model=custom\.m$/model=ONE\nvariant=SDS/mr;
         $sds =~ s/^symtype=QS$/symtype=SPSU2/m;
         $sds =~ s/^U=.*$/U=0/m;
         $sds =~ s/^delta=.*$/delta=0/m;
         $sds =~ s/^ops=.*$/ops=jc2/m;
-        my $phase = 0.7;
+        my $phase = -0.7;
         my $step = 1e-4;
         my @seeds;
         for my $value ($phase - $step, $phase, $phase + $step) {
-            write_text('param', "$sds\nbcsgap1=0.07\nbcsgap2=0.02\n\n[extra]\nphi=$value\n");
+            write_text('param', "$sds\nbcsgap1=0.07\nbcsgap2=-0.07\n\n[extra]\nphi=$value\n");
             is(run_init(), 0, "generates an SDS seed at phi=$value") or die read_text('init.log');
             push @seeds, read_text('data');
         }
+        # This chain extends beyond the one-step physical oracle. Check every Z entry.
+        my ($last) = $sds =~ /^Nmax=(\d+)$/m;
+        my ($tables) = $seeds[1] =~ /^Z\n(.*)/ms;
+        my @expected = map { $last, ($_) x ($last + 1) } (0.07, -0.07, 0, 0);
+        is_deeply([map { 0 + $_ } split ' ', $tables // ''], \@expected, 'constant opposite gaps and zero anomalous hopping through Nmax');
         my ($lower) = $seeds[0] =~ /^e\n(\S+)$/m;
         my ($upper) = $seeds[2] =~ /^e\n(\S+)$/m;
         my ($current) = $seeds[1] =~ /^sjc2\n\d+\n1 1\n(\S+)/m;
+        ok(defined($current) && $current < -1e-4, 'negative phase gives a nonvanishing negative ground-state current');
         ok(defined($lower) && defined($upper) && defined($current) && abs($current - ($upper - $lower) / $step) < 1e-8,
             'the signed ground-state current matches the derivative of the seed energy');
     };
@@ -857,6 +868,39 @@ MODEL
         }
     };
 }
+
+subtest 'constant gaps index physical channels in polarized baths' => sub {
+    plan skip_all => 'SPU1 not compiled' unless $more_symmetries;
+    my $base = "[param]\nsymtype=SPU1\npolarized=true\nband=flat\nbandrescale=2\nNmax=2\n";
+    my $one = "${base}model=CLEAN\ntri=old\n";
+    write_text('param', "${one}bcsgap=0.125\n");
+    is(run_init(), 0, 'scalar reference') or die read_text('init.log');
+    my $scalar = read_text('data');
+    write_text('param', "${one}bcsgap1=0.125\n");
+    is(run_init(), 0, 'one physical channel needs only bcsgap1') or die read_text('init.log');
+    is(read_text('data'), $scalar, 'numbered gap gives the same seed and both spin tables as a global gap');
+    write_text('param', "${one}bcsgap=0.125\nbcsgap1=-0.5\nbcsgap2=0\n");
+    is(run_init(), 0, 'scalar takes precedence over in-range gap and ignores zero padding') or die read_text('init.log');
+    is(read_text('data'), $scalar, 'scalar precedence is unchanged');
+    write_text('param', "${one}bcsgap1=0\nbcsgap2=0.1\n");
+    isnt(run_init(), 0, 'one polarized channel cannot accept a second nonzero gap');
+    like(read_text('init.log'), qr/bcsgap2.*physical channel/, 'diagnostic identifies bcsgap2');
+    is(read_text('data'), $scalar, 'rejection preserves the previous seed');
+
+    my $two = "${base}model=ZERO\ntri=cpp\nbcsgap1=0.125\nbcsgap2=-0.375\n";
+    write_text('param', "${two}bcsgap3=0.0\n");
+    is(run_init(), 0, 'two physical gaps with deferred normal chain') or die read_text('init.log');
+    my $seed = read_text('data');
+    my @expected = map { [($_) x 3] } (0.25, -0.75, 0.25, -0.75, (0) x 4);
+    is_deeply([tables($seed, 'Z', 8)], \@expected, 'all sites carry scaled [A,B,A,B] gaps followed by zero anomalous hoppings');
+
+    for my $global ('', "bcsgap=0.25\n") {
+        write_text('param', "${two}${global}bcsgap3=0.125\n");
+        isnt(run_init(), 0, 'spin-down set is not a third physical channel' . ($global ? ', even with a scalar gap' : ''));
+        like(read_text('init.log'), qr/bcsgap3.*physical channel/, 'diagnostic identifies the extra key');
+        is(read_text('data'), $seed, 'invalid gap preserves the previous data');
+    }
+};
 
 chdir '/' or die "chdir: $!";
 done_testing();

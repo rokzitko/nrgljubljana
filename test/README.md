@@ -200,7 +200,9 @@ energy and the excitation spectrum at each nonnegative spin projection with
 those of an independent finite-cluster Hamiltonian.
 The `legacy_qsz2` pair regenerates the two-orbital `SU4` seed and
 checks both spin-resolved impurity spectra and the spin and occupation
-correlations.
+correlations. The `su4_polarized` checks give the two dots four distinct
+spin-resolved bath weights and compare their one-particle levels and ground
+energy with analytic results. There is also a Mathematica `MIXING` case.
 The `legacy_sl3` pair compares the three-dot spinless seed, occupations,
 and both the real-frequency and time-domain spectra of `A_d`.
 The `legacy_Himp` pair checks the SIAM impurity and hybridization energy
@@ -317,15 +319,16 @@ The `legacy_iso2_kondo1` and `legacy_O_fxx` pairs cover the one-channel
 projected model and its composite-fermion spectrum. The custom-model
 test compares the signed `O_fxx` singlet transition with the boundary
 fermion matrix element.
-With `TEST_LONG=ON`, the `supercurrent_SDS_0.3Pi` and
-`supercurrent_SDS_0.5Pi` pairs compare the phase-dependent seeds,
-pairing tables, and signed Josephson currents on both backends. The
-custom-model test checks `jc2` against the ground-energy derivative
-for a seed with different gaps in the two channels.
-The Mathematica `supercurrent_SDS_0.5Pi_prepare` pair also checks both
-backends. Its local `modeloperators.m` defines `jc2` as twice the phase
-derivative of the hopping Hamiltonian. After generating the seed, the fixture
-applies the archived sign convention to the second pairing table.
+The `SDS_physical` tests run both the built-in `ONE/SDS` and a
+[local model](test_long/supercurrent_SDS_physical/model.m) at phases
+`0.3 Pi` and `0.5 Pi`, with opposite gaps on every site. For each enabled
+full-chain backend they check the signed `jc2`, all 64 seed states, and
+all 1,024 states after one solver step against an independent noninteracting
+left/right-lead calculation. The `SDS_gap_inputs` cases separately check the
+normal limit and reject inconsistent gaps. Native cases need no Wolfram kernel.
+The two `TEST_LONG` cases `supercurrent_SDS_0.3Pi` and `supercurrent_SDS_0.5Pi`
+run the solver on historical `data` with equal gaps at site zero. They are
+not references for freshly generated physical junctions.
 The `legacy_dblsu2_2` and `legacy_dblisosz2` pairs exercise `KONDO2CH`
 with separate channel isospins. A separate check verifies unequal
 exchange in the two channels. With `TEST_LONG=ON`, the native suite also

@@ -53,6 +53,7 @@ model=KONDO
 variant=ANISONEW
 bcsgap=0.1
 Lambda=3.0
+Nmax=2
 T=0.05
 ops=SZ SZ2 SX2 SY2 SX
 spect=SX-SX
@@ -65,13 +66,16 @@ For a normal bath, remove `bcsgap` and use `symtype=QSZ4`. The same problem with
 
 ## Operators
 
-For `model=KONDO`, `operators.m` defines the impurity spin operators `SZ`, `SZ2`, `SX`, `SX2`, `SY`, `SY2`, `SP`,
-`SM`. Their type depends on the symmetry:
+For `model=KONDO`, select the symmetry and operator type for the **response** you want:
 
-- `QSZ`, `SPU1`, `U1`, `P`, `NONE`: all are singlets; expectation values go to `custom`, correlators are requested with
-  `specs` (output `corr_*`).
-- `QSZ4`, `SPZ4`: `SZ`, `SZ2`, `SX2`, `SY2` are singlets; `SX`, `SY`, `SP`, `SM` change $2S_z$ by $\pm 2$ and are
-  operators of type `t`, requested with `spect` (output `spin_*`).
+- **Longitudinal:** in `QSZ` or `SPU1`, use `ops=SZ` and `specs=SZ-SZ`. Do not use `specs=SX-SX`
+  here: the singlet block keeps only transitions within the same $S_z$ sector, whereas $S_x$ changes $S_z$
+  by one. A vanishing $\langle S_x\rangle$ does not imply a vanishing transverse spectrum.
+- **Transverse, with $2S_z \bmod 4$ conserved:** use `QSZ4` (normal bath) or `SPZ4` (paired bath),
+  `ops=SX`, and `spect=SX-SX` (output `spin_*`). `SX`, `SY`, `SP`, and `SM` transfer two units of
+  $2S_z$ modulo four; `SZ`, `SZ2`, `SX2`, and `SY2` are singlets in these symmetries.
+- **Transverse field breaking that symmetry:** use `U1` for a normal bath or `P` for a paired bath,
+  with `ops=SX` and `specs=SX-SX` (output `corr_*`). Here $S_x$ preserves the conserved charge or parity.
 
 The dynamical spin susceptibility $\chi_{xx}(\omega)$ of an anisotropic spin shows the excitations between the
 anisotropy-split levels (for $S=1$ and $D>0$ the levels are at $0$ and $D \pm E$), broadened and renormalized by

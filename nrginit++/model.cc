@@ -114,38 +114,6 @@ double real_model_parameter(const std::string &value, const std::string &name) {
   return Tools::parse_parameter_double(value, name);
 }
 
-std::vector<WL::Complex> pairing_coefficients(const ParameterSection &settings, const std::size_t count, const double bandrescale,
-                                              const bool complex_data) {
-  const auto scaled_gap = [bandrescale, complex_data](const auto &setting) {
-    WL::Complex gap;
-    if (setting.second.starts_with('!')) {
-      gap = WL::complex(evaluate_parameter_expression(setting.first, setting.second), {});
-    } else {
-      gap = Tools::parse_parameter_double(setting.second, setting.first);
-    }
-    if (!complex_data && gap.imag() != 0.0)
-      throw std::invalid_argument("param: " + setting.first + " requires options=COMPLEX for a complex gap");
-    const auto scaled = gap * bandrescale;
-    if (!std::isfinite(scaled.real()) || !std::isfinite(scaled.imag())
-        || (gap.real() != 0.0 && scaled.real() == 0.0) || (gap.imag() != 0.0 && scaled.imag() == 0.0))
-      throw std::invalid_argument("param: scaled " + setting.first + " is out of machine range");
-    return scaled;
-  };
-  if (const auto gap = settings.find("bcsgap"); gap != settings.end())
-    return std::vector<WL::Complex>(count, scaled_gap(*gap));
-
-  std::vector<WL::Complex> result(count);
-  std::size_t supplied = 0;
-  for (const auto channel : range0(count))
-    if (const auto gap = settings.find("bcsgap" + std::to_string(channel + 1)); gap != settings.end()) {
-      result[channel] = scaled_gap(*gap);
-      ++supplied;
-    }
-  if (supplied != 0 && supplied != count)
-    throw std::invalid_argument("param: specify bcsgap or one bcsgap value per coefficient set");
-  return result;
-}
-
 struct ModelOrbitals {
   SeedLayout layout;
   bool used = false;
@@ -1429,6 +1397,7 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
     }
   }
   PairingTables pairing;
+  std::vector<WL::Complex> channel_gaps;
   const auto prepare_pairing = [&] {
     const auto count = layout.channels * spin_blocks;
     if (pairing.delta.size() == count) return;
@@ -1451,13 +1420,40 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
       }
       return;
     }
-    for (const auto gap : pairing_coefficients(settings, count, params.bandrescale, complex_data))
-      pairing.delta.emplace_back(nmax + 1, gap);
+    channel_gaps.assign(layout.channels, WL::Complex{});
+    std::size_t supplied = 0;
+    for (const auto ch : range0(layout.channels)) {
+      const auto gap = SIAM::constant_gap_setting(settings, ch + 1);
+      if (gap == settings.end()) continue;
+      channel_gaps[ch] = gap->second.starts_with('!') ? WL::complex(evaluate_parameter_expression(gap->first, gap->second), {})
+                                                      : Tools::parse_parameter_double(gap->second, gap->first);
+      if (!complex_data && channel_gaps[ch].imag() != 0.0)
+        throw std::invalid_argument("param: " + gap->first + " requires options=COMPLEX for a complex gap");
+      ++supplied;
+    }
+    if (supplied != 0 && supplied != layout.channels)
+      throw std::invalid_argument("param: specify bcsgap or one numbered gap for every physical channel (bcsgap1 through bcsgap" +
+                                  std::to_string(layout.channels) + ")");
+    auto scaled = channel_gaps;
+    SIAM::scale_wilson_table(scaled, params.bandrescale, "bcsgap");
+    // Coefficient sets are ordered by spin block, then physical channel.
+    for (const auto set : range0(count)) pairing.delta.emplace_back(nmax + 1, scaled[set % layout.channels]);
     pairing.kappa.assign(count, std::vector<WL::Complex>(nmax + 1));
-    // The archived SDS convention reverses the second gap on sites added after site zero.
-    if (model == "ONE" && variant == "SDS")
-      for (auto &gap : std::span(pairing.delta.at(1)).subspan(1)) gap = -gap;
   };
+  bool require_sds_gaps = false;
+  evaluator.add_builtin("sdsgapcheck", [&](const WL::Location &location, const WL::Arguments args) -> WL::Value {
+    if (!args.empty()) location.fail("sdsgapcheck[] expects no arguments");
+    // tri=none leaves later sites to an external writer; imported tables need not agree with the constants.
+    const auto &tri = params.tri.value();
+    if (!chain_for || (tri != "old" && tri != "rkpw" && tri != "cpp"))
+      location.fail("sdsgapcheck[] requires generated constant bcsgap1 and bcsgap2 (tri=old, rkpw or cpp), not a template or manual coefficients");
+    if (layout.channels != 2 || !superconducting || params.polarized || band != "flat")
+      location.fail("sdsgapcheck[] requires two unpolarized physical channels with a flat band and a pairing symmetry; call it after def2ch[1]");
+    if (settings.contains("bcsgap") && (settings.contains("bcsgap1") || settings.contains("bcsgap2")))
+      location.fail("ONE/SDS: remove bcsgap when specifying bcsgap1 and bcsgap2; the indexed gaps must be real and opposite");
+    require_sds_gaps = true;
+    return {};
+  }, WL::Evaluator::BuiltinArguments::symbolic);
   if (superconducting) {
     evaluator.add_builtin("coefdelta", [&](const WL::Location &location, const WL::Arguments args) -> WL::Value {
       const auto [channel, site] = coefficient_index(args, layout, spin_blocks, location);
@@ -1519,8 +1515,18 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
     return {layout, std::move(symbolic), {}, prepare_observables(params.ops, orbitals, symtype, evaluator)};
   }
   auto resolved = evaluator.evaluate(WL::parse("<model parameters>", "H /. params"));
+  SIAM::validate_gap_indices(settings, layout.channels);
   if (SIAM::has_isospin(symtype)) resolve_isospin_signs(evaluator, orbitals.layout, symtype, script.location);
-  if (superconducting) prepare_pairing();
+  if (superconducting) {
+    prepare_pairing();
+    if (require_sds_gaps) {
+      if (evaluator.has_value("coefdelta") || evaluator.has_value("coefkappa"))
+        script.location.fail("sdsgapcheck[] requires generated bcsgap1 and bcsgap2, not custom pairing coefficients");
+      if (channel_gaps.at(0).imag() != 0.0 || channel_gaps.at(0) != -channel_gaps.at(1))
+        script.location.fail("ONE/SDS requires opposite real gaps: set both (e.g. bcsgap1=0.1 and bcsgap2=-0.1), "
+                             "or set bcsgap=0 for the normal limit. Use a physical-lead model for independent gaps.");
+    }
+  }
   if (base != symtype) {
     SIAM::require_setting(traits.supports_channels(layout.channels), "symtype=" + symtype, "two conduction channels");
     resolve_mirror_positions(evaluator, orbitals.layout, script.location);

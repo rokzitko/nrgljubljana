@@ -1,6 +1,5 @@
 [extra]
 Gamma1=0.01
-Gamma2=0.005
 phi=!Pi/4
 
 [param]
@@ -8,7 +7,6 @@ model=siamphase.m
 symtype=SPSU2
 
 bcsgap1=1e-2
-bcsgap2=1e-2
 
 U=0.27
 delta=0

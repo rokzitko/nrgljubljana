@@ -126,17 +126,17 @@ HBAND[] := Module[{H0onsite, H0hop, H0bcs},
   MyPrint["H0=", H0];
 ];
 
+(* Spin-conserving bath-to-dot hopping. Down-spin coefficient sets follow
+   all up-spin sets; the bath orbital index is zero-based in both blocks. *)
+hybridizationTerm[ch_, dot_, hopping_:hop] := If[POLARIZED,
+  gammaPolCh[ch] hopping[f[ch-1], dot, UP] + gammaPolCh[ch+CHANNELS] hopping[f[ch-1], dot, DO],
+  gammaPolCh[ch] hopping[f[ch-1], dot]
+];
+
 (* The default band-impurity coupling Hamiltonian. *)
 HC[] := Module[{},
-  (* Note: gammaPolCh/zeta/... are indexed as ch=1, 2, ..., while f[]
-  operators are indexed as ch=0, 1, ... *)
-
-  If[!POLARIZED && !POL2x2,
-    Hc = Sum[gammaPolCh[ch] hop[f[ch-1], d[]], {ch, CHANNELS}];
-  ];
-  If[POLARIZED && !POL2x2,
-    Hc = Sum[gammaPolCh[ch]          hop[f[ch-1], d[], UP], {ch, CHANNELS}] +
-         Sum[gammaPolCh[ch+CHANNELS] hop[f[ch-1], d[], DO], {ch, CHANNELS}];
+  If[!POL2x2,
+    Hc = Sum[hybridizationTerm[ch, d[]], {ch, CHANNELS}];
   ];
   (* Added 10.9.2012 *)
   If[POL2x2,
@@ -316,6 +316,11 @@ lrextrarule = {};
 
 
 (* Some useful functions for Hamiltonian construction and error checking. *)
+(* Opt in after def2ch[]. wilson.m checks the inputs and the pairing source
+   before the seed Hamiltonian or the chain tables use them. *)
+requireSDSGaps = False;
+sdsgapcheck[] := (MyAssert[CHANNELS == 2]; requireSDSGaps = True);
+
 checkQSZ[] := If[Nor[isQSZ[], isP[], isPP[], isNONE[], isDBLQSZ[], isDBLSU2[], isDBLISOSZ[], isSU2[], isU1[],
                      isSPU1[], isSPU1LR[], isISOSZ[], isQSZ4[], isSPZ4[]],
  MyError["SYMTYPE==QSZ (and similar) only"]

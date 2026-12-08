@@ -15,7 +15,7 @@ add_test(NAME nrginit_cpp_sneg_primitives COMMAND nrginit_sneg_primitives_test)
 
 add_test(NAME nrginit_cpp_custom_model
          COMMAND ${PERL_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/custom-model.pl $<TARGET_FILE:nrginit++>
-                 ${PROJECT_SOURCE_DIR}/test/nrginit/nrginit0_minimal/param $<BOOL:${SYM_ALL}>)
+                 ${PROJECT_SOURCE_DIR}/test/nrginit/nrginit0_minimal/param $<BOOL:${SYM_ALL}> $<BOOL:${SYM_MORE}>)
 add_test(NAME nrginit_cpp_legacy_sneg_hooks
          COMMAND ${PERL_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/legacy-sneg-hooks.pl $<TARGET_FILE:nrginit++> $<TARGET_FILE:instantiate>
                  ${PROJECT_SOURCE_DIR}/test/c++/test46_adapt $<BOOL:${SYM_ALL}> $<BOOL:${SYM_MORE}>)
@@ -25,6 +25,13 @@ set_tests_properties(nrginit_cpp_wolfram nrginit_cpp_sneg_primitives nrginit_cpp
 add_test(NAME nrginit_cpp_retired_settings
          COMMAND bash ${PROJECT_SOURCE_DIR}/test/nrginit/retired-settings $<TARGET_FILE:nrginit++>)
 set_tests_properties(nrginit_cpp_retired_settings PROPERTIES ENVIRONMENT "${TEST_BUILD_ENV}" LABELS nrginit-cpp)
+
+# Manual hybridization weights need neither a reconstruction backend nor a kernel.
+foreach(su4_case IN ITEMS polarized unpolarized)
+  add_test(NAME nrginit_cpp_su4_${su4_case}
+    COMMAND ${PERL_EXECUTABLE} ${PROJECT_SOURCE_DIR}/test/nrginit/su4-polarized.pl ${su4_case} $<TARGET_FILE:nrginit++>)
+  set_tests_properties(nrginit_cpp_su4_${su4_case} PROPERTIES ENVIRONMENT "${TEST_BUILD_ENV}" LABELS nrginit-cpp)
+endforeach()
 
 foreach(fixture IN ITEMS test47_nrgchain test49_template1 test51_template2 test53_template3)
   set(source ${PROJECT_SOURCE_DIR}/test/c++/${fixture})
@@ -95,6 +102,10 @@ if(SYM_ALL AND CHAIN_TEST_BACKENDS)
       TIMEOUT 180 LABELS "nrginit-cpp;chain-${backend}"
       ENVIRONMENT "${TEST_BUILD_ENV};MKL_NUM_THREADS=1;OPENBLAS_NUM_THREADS=1;OMP_NUM_THREADS=1")
   endforeach()
+elseif(SYM_MORE AND CHAIN_TEST_BACKENDS)
+  # The short SDS oracle uses only the Python standard library. Do not require
+  # Python when building the reduced symmetry suite without that interpreter.
+  find_package(Python3 QUIET COMPONENTS Interpreter)
 endif()
 
 set(seed_fixtures
@@ -271,6 +282,30 @@ foreach(backend IN LISTS CHAIN_TEST_BACKENDS)
     set_tests_properties(nrginit_cpp_mpitest1_qs_${backend} PROPERTIES PROCESSORS 2)
   endif()
   if(SYM_MORE)
+    if(Python3_Interpreter_FOUND)
+      set(source ${PROJECT_SOURCE_DIR}/test/test_long/supercurrent_SDS_physical)
+      set(sds_checks physical)
+      list(GET CHAIN_TEST_BACKENDS 0 first_backend)
+      if(backend STREQUAL first_backend) # Input validation is independent of normal-chain reconstruction.
+        list(APPEND sds_checks gap_inputs)
+      endif()
+      foreach(frontend IN ITEMS nrginit_cpp nrginit)
+        set(sds_labels chain-generation)
+        if(frontend STREQUAL "nrginit_cpp")
+          set(sds_init $<TARGET_FILE:nrginit++>)
+          list(APPEND sds_labels nrginit-cpp)
+        elseif(Mathematica_FOUND AND SYM_ALL)
+          set(sds_init ${PROJECT_SOURCE_DIR}/test/nrginit/run "${Mathematica_KERNEL_EXECUTABLE}")
+        else()
+          continue()
+        endif()
+        foreach(check IN LISTS sds_checks)
+          add_chain_test(${frontend}_SDS_${check} ${backend} MODE initializer SOURCE ${source} INPUTS param model.m modeloperators.m
+            COMMAND "${Python3_EXECUTABLE}" -B ${source}/check.py ${check} $<TARGET_FILE:nrg> ${sds_init}
+            LABELS ${sds_labels})
+        endforeach()
+      endforeach()
+    endif()
     add_test(NAME nrginit_cpp_floquet_modes_${backend}
       COMMAND ${PERL_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/floquet-modes.pl $<TARGET_FILE:nrginit++> ${backend})
     set_tests_properties(nrginit_cpp_floquet_modes_${backend}
@@ -480,13 +515,6 @@ foreach(backend IN LISTS CHAIN_TEST_BACKENDS)
           COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/run ${PROJECT_SOURCE_DIR} ${PROJECT_BINARY_DIR} ${source} $<TARGET_FILE:nrginit++> ${mode}
                   ${PERL_EXECUTABLE} ${PROJECT_SOURCE_DIR}/test/nrginit/compare-degenerate-data.pl --sector-fields ${sector_fields} ${source}/data
           LABELS ${labels})
-      endforeach()
-      foreach(name IN ITEMS supercurrent_SDS_0.3Pi supercurrent_SDS_0.5Pi)
-        set(source ${PROJECT_SOURCE_DIR}/test/test_long/${name})
-        add_chain_test(nrginit_cpp_${name} ${backend} MODE initializer SOURCE ${source} INPUTS param
-          COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/run ${PROJECT_SOURCE_DIR} ${PROJECT_BINARY_DIR} ${source} $<TARGET_FILE:nrginit++> solve
-                  ${PERL_EXECUTABLE} ${PROJECT_SOURCE_DIR}/test/nrginit/compare-degenerate-data.pl --sector-fields 1 ${source}/data
-          LABELS nrginit-cpp)
       endforeach()
     endif()
     foreach(name IN ITEMS conv_aniso_1ch_QSZ4 conv_aniso_1ch_U1 conv_aniso_sc_1ch_P conv_aniso_sc_1ch_SPZ4)
