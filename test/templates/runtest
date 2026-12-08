@@ -11,11 +11,7 @@ if [[ "${3##*/}" == template49_ref ]]; then
   cp "$3/data" data
 else
   rm -f data
-  nrginit="$1/nrginit/nrginit"
-  if [[ -e "${nrginit}.local" ]]; then
-    nrginit="${nrginit}.local"
-  fi
-  "$nrginit" "$4"
+  "$1/test/nrginit/run" "$4"
   test -s data
 fi
 

@@ -113,6 +113,7 @@ run_scenario() {
     fail "$scenario exited $status instead of $expected_status"
 }
 
+unset NRG_INIT_NO_USER_MODULES
 run_scenario retry 0
 assert_file $'-batchinput -batchoutput\n-batchinput -batchoutput\n-batchinput -batchoutput\n' \
   "$TESTDIR/calls" 'retry invocation count or arguments'
@@ -124,6 +125,10 @@ assert_file $'No valid password found.\n' \
 
 input=$'NRGDIR="'"$(dirname "$NRGINIT")"$'";\nGet["'"$(dirname "$NRGINIT")"$'/nrginit.m"];\n'
 assert_file "$input$input$input" "$TESTDIR/inputs" 'Mathematica input on retries'
+
+NRG_INIT_NO_USER_MODULES=1 run_scenario retry 0
+isolated_args=$'-batchinput -batchoutput -noinit\n'
+assert_file "$isolated_args$isolated_args$isolated_args" "$TESTDIR/calls" 'isolated kernel arguments on retries'
 
 run_scenario successful-message 0
 assert_file $'-batchinput -batchoutput\n' "$TESTDIR/calls" \

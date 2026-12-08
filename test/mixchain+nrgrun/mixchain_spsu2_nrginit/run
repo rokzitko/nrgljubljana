@@ -21,10 +21,6 @@ shared_dir=$(cd "$(dirname "$test_dir")" && pwd)
 
 export PATH="$build_dir/tools:$build_dir/c++:$PATH"
 
-if [[ "$initializer" == "$source_dir/nrginit/nrginit" && -e "${initializer}.local" ]]; then
-  initializer="${initializer}.local"
-fi
-
 # The bath, as mixchain_spsu2/make_input.sh writes it, and the coupling that matches it on the nrginit side.
 #
 # nrginit puts gammaPol = sqrt(theta0 gammaA / pi) into the hybridisation, with theta0 = thetaCh * Gamma,

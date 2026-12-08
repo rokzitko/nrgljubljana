@@ -41,9 +41,9 @@ annihilator[mode_] := SparseArray[
     {state - 2^mode + 1, state + 1} -> (-1)^DigitCount[BitAnd[state, 2^mode - 1], 2, 1],
     Nothing], {state, 0, 63}], {64, 64}];
 
-checkSuperconductingSeed[seed_, complexSDS_] := Module[
+checkSuperconductingSeed[seed_] := Module[
   {destroy, create, occupation, identity, dotCharge, bath, dot, tunnel, pair,
-   bathSign, hamiltonian, alternative, ground, sectors, projection, block, expected, actual},
+   hamiltonian, ground, sectors, projection, block, expected, actual},
   destroy = annihilator /@ Range[0, 5];
   create = ConjugateTranspose /@ destroy;
   occupation = MapThread[Dot, {create, destroy}];
@@ -56,20 +56,13 @@ checkSuperconductingSeed[seed_, complexSDS_] := Module[
     amplitude create[[firstBathSpin + spin]].destroy[[1 + spin]] +
       Conjugate[amplitude] create[[1 + spin]].destroy[[firstBathSpin + spin]],
     {spin, 0, 1}];
-  bathSign = If[complexSDS, 1, -1];
-  hamiltonian = dot + bathSign bath + If[complexSDS,
-    tunnel[Sqrt[7/(100 Pi)] Exp[I Pi/6], 3] + tunnel[Sqrt[16/(100 Pi)], 5],
-    Sqrt[2 (18/100)/Pi] (tunnel[Cos[Pi/12], 3] + tunnel[Sin[Pi/12], 5])];
-  hamiltonian = N[Normal[hamiltonian]];
+  hamiltonian = N[Normal[dot + bath +
+    tunnel[Sqrt[7/(100 Pi)] Exp[I Pi/6], 3] + tunnel[Sqrt[16/(100 Pi)], 5]]];
   ground = Min[Eigenvalues[hamiltonian]];
   check["physical ground-state energy", Abs[seed["ground"] - ground] < 2 10^-12];
-  If[!complexSDS,
-    alternative = Sort[Eigenvalues[hamiltonian + N[Normal[2 bath]]]];
-    check["reversing the SDSCORRECT bath sign changes excitation energies",
-      Max[Abs[(alternative - First[alternative]) - (Sort[Eigenvalues[hamiltonian]] - ground)]] > 10^-3]];
   sectors = seed["sectors"];
   check["complete SPSU2 spin sectors", Sort[sectors[[All, 1]]] == {{1}, {2}, {3}, {4}}];
-  check["complex seed flag", seed["complex"] === complexSDS];
+  check["complex seed flag", seed["complex"]];
   projection = Table[Sum[BitGet[state, 2 site] - BitGet[state, 2 site + 1], {site, 0, 2}], {state, 0, 63}];
   Do[
     (* Each spin multiplet supplies one state at each allowed spin projection. *)
@@ -105,8 +98,7 @@ Switch[Environment["NRG_SEED_CASE"],
       {9/100 IdentityMatrix[2], Transpose[coupling]},
       {coupling, DiagonalMatrix[{-21/100, 31/100}]}
     }]],
-  "nrginit_complexsds", checkSuperconductingSeed[seed, True],
-  "nrginit_sdscorrect", checkSuperconductingSeed[seed, False],
+  "nrginit_complexsds", checkSuperconductingSeed[seed],
   _, Print["Unknown seed test"]; Exit[1]
 ];
 Print["Seed checks passed for ", Environment["NRG_SEED_CASE"]];

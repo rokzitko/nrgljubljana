@@ -16,6 +16,13 @@ The comparison tools are intended for numerical regression testing. They do
 not perform byte-for-byte comparison unless a test runner explicitly invokes
 `cmp` or `diff` instead.
 
+Tests that run the full Mathematica initializer use `test/nrginit/run`, not an
+installed launcher or `nrginit.local` override. It sets `NRG_INIT_NO_USER_MODULES=1`
+so the initializer loads its bundled packages and fixture-local modules without
+searching `~` or `~/nrg`. The kernel and its adaptive probes run with `-noinit`;
+`HOME` is unchanged for license discovery. Stage any required model, operator,
+or hook alongside the test's `param`.
+
 ## Native initializer
 
 The `nrginit-cpp` label covers the Wolfram and SNEG subset, local models
@@ -188,8 +195,9 @@ the default layout and both external-matrix options.
 The Mathematica seed checks for `LRSPIN`, `hook_basis`, and `band=manual_V`
 verify exchange parity and singlet–triplet splitting, the sector dimensions
 after adding a spin, and the scalar and spin-mixing hybridization spectra.
-The `COMPLEXSDS` and `SDSCORRECT` tests compare each spin projection with
-an independent finite-cluster Hamiltonian.
+On both chain backends, the `COMPLEXSDS` test compares the ground-state
+energy and the excitation spectrum at each nonnegative spin projection with
+those of an independent finite-cluster Hamiltonian.
 The `legacy_qsz2` pair regenerates the two-orbital `SU4` seed and
 checks both spin-resolved impurity spectra and the spin and occupation
 correlations.
@@ -315,8 +323,9 @@ pairing tables, and signed Josephson currents on both backends. The
 custom-model test checks `jc2` against the ground-energy derivative
 for a seed with different gaps in the two channels.
 The Mathematica `supercurrent_SDS_0.5Pi_prepare` pair also checks both
-backends. Its fixture applies the archived sign convention to the second
-pairing table after generating the seed.
+backends. Its local `modeloperators.m` defines `jc2` as twice the phase
+derivative of the hopping Hamiltonian. After generating the seed, the fixture
+applies the archived sign convention to the second pairing table.
 The `legacy_dblsu2_2` and `legacy_dblisosz2` pairs exercise `KONDO2CH`
 with separate channel isospins. A separate check verifies unequal
 exchange in the two channels. With `TEST_LONG=ON`, the native suite also

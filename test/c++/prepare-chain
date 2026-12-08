@@ -39,7 +39,7 @@ if [[ "$workflow" == test53_template3 ]]; then
   # The manual-band initializer needs a theta input even for symbolic output.
   # The template retains gammaPolCh and coefzeta for evaluation by instantiate.
   printf '1.0\n' > theta.dat
-  "$root/nrginit/nrginit" "$kernel"
+  "$root/test/nrginit/run" "$kernel"
   [[ -s data.in && ! -e data ]]
   rm -f theta.dat
 fi
@@ -52,7 +52,7 @@ case "$workflow" in
   test49_template1|test51_template2)
     "$build/tools/nrgchain" s
     [[ -s theta.dat ]]
-    "$root/nrginit/nrginit" "$kernel"
+    "$root/test/nrginit/run" "$kernel"
     [[ -s data.in && ! -e data ]]
     ;;
   test53_template3) ;;
@@ -61,7 +61,7 @@ case "$workflow" in
       "$build/tools/nrgchain"
       [[ -s xi.dat && -s zeta.dat && -s theta.dat ]]
     fi
-    "$root/nrginit/nrginit" "$kernel"
+    "$root/test/nrginit/run" "$kernel"
     ;;
 esac
 

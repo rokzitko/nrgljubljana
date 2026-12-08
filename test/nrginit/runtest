@@ -4,10 +4,6 @@ set -euo pipefail
 # $2 = CMAKE_CURRENT_SOURCE_DIR/${test}
 # $3 = Mathematica kernel executable
 # $4 = optional --degenerate-data for real QSTZ and QSZTZ fixtures with degenerate seed energies
-nrginit="$1/nrginit/nrginit"
-if [[ -e "${nrginit}.local" ]]; then
-  nrginit="${nrginit}.local"
-fi
 # Reference filenames identify generated outputs, including symbolic templates
 # and auxiliary operator/Hamiltonian tables. Never accept leftovers on reruns.
 outputs=(data data.in)
@@ -16,7 +12,7 @@ for reference in "$2/ref/"*; do
   outputs+=("${reference##*/}")
 done
 rm -f -- "${outputs[@]}"
-"$nrginit" "$3"
+"$1/test/nrginit/run" "$3"
 for primary in data data.in; do
   if [[ -f "$2/ref/$primary" && ! -s "$primary" ]]; then
     printf 'Initializer did not generate fresh %s. Skipping comparisons.\n' "$primary" >&2

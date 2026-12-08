@@ -28,9 +28,9 @@
    rok.zitko@ijs.si
 *)
 
-(* Default search path with some convenient defaults. *)
-(* Rationale: from more specialized to more generic... *)
-PACKAGEPATH = {"~", "~/nrg", NRGDIR};
+(* Test and fixture generation use the bundled packages. Calculation-local modules
+   are still resolved by loadmodule; ordinary user runs keep their overrides. *)
+PACKAGEPATH = If[Environment["NRG_INIT_NO_USER_MODULES"] === "1", {NRGDIR}, {"~", "~/nrg", NRGDIR}];
 
 (**************************************************************)
 

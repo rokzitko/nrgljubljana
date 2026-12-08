@@ -1,0 +1,4 @@
+#!/bin/sh
+# Keep HOME for kernel licensing, but never use personal initialization files or NRG modules.
+export NRG_INIT_NO_USER_MODULES=1
+exec "$(dirname "$0")/../../nrginit/nrginit" "$@"

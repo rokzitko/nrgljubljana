@@ -25,8 +25,10 @@ fi
 output_dir=$(mktemp -d) || exit 1
 trap 'rm -rf "$output_dir"' EXIT
 
+kernel_args=(-batchinput -batchoutput)
+if [[ ${NRG_INIT_NO_USER_MODULES:-} == 1 ]]; then kernel_args+=(-noinit); fi
 while true; do
-  "$MATH" -batchinput -batchoutput \
+  NRG_INIT_KERNEL="$MATH" "$MATH" "${kernel_args[@]}" \
     > >(tee "$output_dir/stdout") \
     2> >(tee "$output_dir/stderr" >&2) <<EOF
 NRGDIR="${NRGDIR}";

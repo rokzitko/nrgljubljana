@@ -82,6 +82,10 @@ Several suites depend on Mathematica being available during configuration:
 - `test/templates/`
 
 These cover the higher-level initialization and generated-input workflow.
+The tests load NRG modules from the checkout and staged fixtures, not from
+`~` or `~/nrg`. Whenever a kernel is available, `nrginit_module_isolation`
+checks this in the main kernel and both adaptive probes without changing
+`HOME` for license discovery.
 
 All four configuration conditions must be satisfied for these suites to be
 registered: `Build_Tests=ON`, `SYM_ALL=ON`,

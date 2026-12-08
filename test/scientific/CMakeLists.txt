@@ -79,16 +79,16 @@ endforeach()
 if(Mathematica_FOUND)
   add_test(NAME scientific_adaptive_derivatives
     COMMAND "${Python3_EXECUTABLE}" -B "${adaptive_validation}/check_solver.py"
-      --nrg $<TARGET_FILE:nrg> --nrginit "${PROJECT_SOURCE_DIR}/nrginit/nrginit" --kernel "${Mathematica_KERNEL_EXECUTABLE}"
+      --nrg $<TARGET_FILE:nrg> --nrginit "${PROJECT_SOURCE_DIR}/test/nrginit/run" --kernel "${Mathematica_KERNEL_EXECUTABLE}"
       --instantiate $<TARGET_FILE:instantiate> ${adaptive_readers}
       --work-root "${CMAKE_CURRENT_BINARY_DIR}/runs/$<CONFIG>/adaptive-derivatives")
   add_test(NAME scientific_adaptive_resonant_level
     COMMAND "${Python3_EXECUTABLE}" -B "${adaptive_validation}/check_physics.py"
-      --nrg $<TARGET_FILE:nrg> --nrginit "${PROJECT_SOURCE_DIR}/nrginit/nrginit" --broaden $<TARGET_FILE:broaden>
+      --nrg $<TARGET_FILE:nrg> --nrginit "${PROJECT_SOURCE_DIR}/test/nrginit/run" --broaden $<TARGET_FILE:broaden>
       --work-root "${CMAKE_CURRENT_BINARY_DIR}/runs/$<CONFIG>/adaptive-resonant-level")
   add_test(NAME scientific_adaptive_siam_calibration
     COMMAND "${Python3_EXECUTABLE}" -B "${adaptive_validation}/check_calibration.py"
-      --nrg $<TARGET_FILE:nrg> --nrginit "${PROJECT_SOURCE_DIR}/nrginit/nrginit" --kernel "${Mathematica_KERNEL_EXECUTABLE}"
+      --nrg $<TARGET_FILE:nrg> --nrginit "${PROJECT_SOURCE_DIR}/test/nrginit/run" --kernel "${Mathematica_KERNEL_EXECUTABLE}"
       --work-root "${CMAKE_CURRENT_BINARY_DIR}/runs/$<CONFIG>/adaptive-siam-calibration")
   set_tests_properties(scientific_adaptive_derivatives scientific_adaptive_resonant_level scientific_adaptive_siam_calibration PROPERTIES
     LABELS "scientific;adaptive-broadening" TIMEOUT 1000 PROCESSORS 1

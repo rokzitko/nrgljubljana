@@ -2,7 +2,7 @@
 # Regenerate the prepared 'data' files of the convention tests with nrginit (requires Mathematica).
 #
 # Usage: generate [CASE...]        (default: all cases listed in simple_tests)
-#        NRGINIT=/path/to/nrginit generate ...
+#        NRG_MATH_KERNEL=/path/to/WolframKernel generate ...
 #
 # Each case is initialized in a temporary directory from its 'param' and Mathematica files (*.m), if any. For cases
 # with a 'coefficients' file, the Wilson-chain blocks of the generated data (from the line 'z' to the end of the file)
@@ -12,7 +12,6 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-nrginit="${NRGINIT:-$here/../../nrginit/nrginit}"
 
 if [ $# -gt 0 ]; then
   cases=("$@")
@@ -24,10 +23,13 @@ fi
 for c in "${cases[@]}"; do
   src="$here/$c"
   [ -f "$src/param" ] || { echo "$c: no param file" >&2; exit 1; }
-  tmp="$(mktemp -d)"
+  # The initializer looks for fixture modules in both '.' and '..'.
+  work="$(mktemp -d)"
+  tmp="$work/case"
+  mkdir "$tmp"
   cp "$src/param" "$tmp/"
   for m in "$src"/*.m "$src"/*.dat; do [ -f "$m" ] && cp "$m" "$tmp/"; done # model and operator definitions, chain tables (tri=manual)
-  if ! (cd "$tmp" && "$nrginit" > log 2>&1) || [ ! -s "$tmp/data" ]; then
+  if ! (cd "$tmp" && "$here/../nrginit/run" "${NRG_MATH_KERNEL:-}" > log 2>&1) || [ ! -s "$tmp/data" ]; then
     echo "$c: nrginit failed, see $tmp/log" >&2
     exit 1
   fi
@@ -38,6 +40,6 @@ for c in "${cases[@]}"; do
   else
     cp "$tmp/data" "$src/data"
   fi
-  rm -rf "$tmp"
+  rm -rf "$work"
   echo "$c: data generated"
 done

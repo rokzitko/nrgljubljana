@@ -19,7 +19,7 @@ for mode in rkpw cpp; do
       cp "$source_dir/test/c++/test40_tri/param" param.input
     fi
     perl "$source_dir/test/chain-backend.pl" --backend rkpw --mode initializer --input param.input --output param
-    if ! "$source_dir/nrginit/nrginit" "$kernel" > initializer.log 2>&1; then
+    if ! "$source_dir/test/nrginit/run" "$kernel" > initializer.log 2>&1; then
       cat initializer.log
       exit 1
     fi
@@ -37,7 +37,7 @@ mkdir "$work/seed"
   cd "$work/seed"
   perl "$source_dir/test/chain-backend.pl" --backend rkpw --mode initializer \
     --input "$source_dir/test/nrginit/nrginit45_Ninit=1/param" --output param
-  if ! "$source_dir/nrginit/nrginit" "$kernel" > initializer.log 2>&1; then
+  if ! "$source_dir/test/nrginit/run" "$kernel" > initializer.log 2>&1; then
     cat initializer.log
     exit 1
   fi

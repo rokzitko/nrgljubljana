@@ -3,7 +3,7 @@ set -euo pipefail
 root=$1
 kernel=$2
 export NRG_SEED_CASE=$3
-initializer="$root/nrginit/nrginit"
+initializer="$root/test/nrginit/run"
 
 rm -f -- data data.in
 "$initializer" "$kernel"

@@ -5,7 +5,7 @@ my ($root, $build, $fixture, $kernel) = @ARGV;
 if (-e 'data') {
     unlink 'data' or die "Cannot remove stale data: $!\n";
 }
-system("$root/nrginit/nrginit", $kernel) == 0 && -s 'data' or die "SDS initialization failed\n";
+system("$root/test/nrginit/run", $kernel) == 0 && -s 'data' or die "SDS initialization failed\n";
 
 open my $in, '<', 'data' or die "data: $!\n";
 my @lines = <$in>;

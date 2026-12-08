@@ -43,7 +43,7 @@ foreach(test IN ITEMS legacy_lrspin legacy_hook_basis legacy_manual_v_scalar leg
 endforeach()
 
 add_test(NAME nrginit_retired_settings
-         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/retired-settings ${PROJECT_SOURCE_DIR}/nrginit/nrginit ${Mathematica_KERNEL_EXECUTABLE})
+         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/retired-settings ${PROJECT_SOURCE_DIR}/test/nrginit/run ${Mathematica_KERNEL_EXECUTABLE})
 
 add_test(NAME nrginit_bool_parser
          COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/test_bool_parser ${PROJECT_SOURCE_DIR} ${Mathematica_KERNEL_EXECUTABLE})

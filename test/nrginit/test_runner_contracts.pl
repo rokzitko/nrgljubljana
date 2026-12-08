@@ -2,14 +2,18 @@
 use strict;
 use warnings;
 use Cwd qw(abs_path);
+use File::Copy qw(cp);
 use File::Path qw(make_path);
 use File::Temp qw(tempdir);
 use Test::More;
 
 my $source = abs_path(shift @ARGV // die "Usage: $0 SOURCE_DIR\n");
 my $work = tempdir(CLEANUP => 1);
-make_path("$work/source/nrginit", "$work/fixture/ref", "$work/run");
-symlink "$source/test", "$work/source/test" or die "symlink test: $!";
+my $runner_dir = "$work/source/test/nrginit";
+make_path("$work/source/nrginit", $runner_dir, "$work/fixture/ref", "$work/run");
+# Keep the launcher's ../../nrginit lookup inside the mock source tree.
+cp("$source/test/nrginit/run", "$runner_dir/run") or die "copy test launcher: $!";
+symlink "$source/test/compare-ignoresigns.pl", "$work/source/test/compare-ignoresigns.pl" or die "symlink comparator: $!";
 
 sub write_file {
     my ($path, $text) = @_;
@@ -23,6 +27,7 @@ write_file("$work/source/nrginit/nrginit", <<'SH');
 #!/bin/sh
 set -eu
 touch producer-ran
+if [ "${NRG_INIT_NO_USER_MODULES:-}" = 1 ]; then touch producer-isolated; fi
 case "${1:-$MOCK_MODE}" in
   no-output) ;;
   primary-only) cp "$MOCK_REF/$MOCK_PRIMARY" "$MOCK_PRIMARY" ;;
@@ -32,6 +37,7 @@ esac
 SH
 chmod 0755, "$work/source/nrginit/nrginit" or die "chmod: $!";
 chdir "$work/run" or die "chdir: $!";
+delete $ENV{NRG_INIT_NO_USER_MODULES};
 
 for my $primary (qw(data data.in)) {
     unlink "$work/fixture/ref/data", "$work/fixture/ref/data.in";
@@ -43,7 +49,7 @@ for my $primary (qw(data data.in)) {
         write_file('data', "1.0\n");
         write_file('data.in', "1.0\n");
         write_file('ham_1', "2.0\n");
-        unlink 'producer-ran';
+        unlink 'producer-ran', 'producer-isolated';
         my $pid = fork();
         die "fork: $!" unless defined $pid;
         if (!$pid) {
@@ -55,6 +61,7 @@ for my $primary (qw(data data.in)) {
         waitpid($pid, 0);
         my $status = $?;
         ok(-e 'producer-ran', "$primary $mode producer ran successfully");
+        ok(-e 'producer-isolated', "$primary $mode launcher sets NRG_INIT_NO_USER_MODULES=1");
         if ($mode eq 'complete') {
             is($status, 0, "$primary accepts fresh complete outputs");
         } else {

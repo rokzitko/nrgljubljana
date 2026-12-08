@@ -1,4 +1,4 @@
 #!/bin/sh
-math << EOF
+math -noinit << EOF
 <<"test.m";
 EOF

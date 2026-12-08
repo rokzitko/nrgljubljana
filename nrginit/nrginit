@@ -22,7 +22,9 @@ if [ -z "$MATH" ]; then
     done
   fi
 fi
-NRG_INIT_KERNEL="$MATH" "$MATH" -batchinput -batchoutput <<EOF
+kernel_args=(-batchinput -batchoutput)
+if [[ ${NRG_INIT_NO_USER_MODULES:-} == 1 ]]; then kernel_args+=(-noinit); fi
+NRG_INIT_KERNEL="$MATH" "$MATH" "${kernel_args[@]}" <<EOF
 NRGDIR="${NRGDIR}";
 Get["${NRG_INITSCRIPT}"];
 EOF

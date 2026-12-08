@@ -4,7 +4,7 @@ set -eu
 source_dir=$1
 kernel=$2
 
-"$kernel" -batchinput -batchoutput <<EOF
+"$kernel" -noinit -batchinput -batchoutput <<EOF
 DEBUG = 0;
 ExitOnError = False;
 If[Get["$source_dir/nrginit/misc.m"] === \$Failed, Exit[1]];

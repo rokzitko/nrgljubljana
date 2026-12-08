@@ -1087,6 +1087,10 @@ nrginit /path/to/WolframKernel
 model settings as command-line options; those belong in `param`.
 
 The launcher locates and loads `nrginit/nrginit.m` from the installation.
+By default, `~` and `~/nrg` are also searched for packages. Set
+`NRG_INIT_NO_USER_MODULES=1` to omit these directories and start the kernel
+and its adaptive probes with `-noinit`. Calculation-local modules and hooks
+remain available.
 
 Its top-level flow is compact and helpful to keep in mind:
 

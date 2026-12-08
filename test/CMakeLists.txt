@@ -75,6 +75,11 @@ if(TEST_SCIENTIFIC)
   add_subdirectory(scientific)
 endif()
 
+if(Mathematica_FOUND)
+  add_test(NAME nrginit_module_isolation
+           COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/nrginit/test_module_isolation ${PROJECT_SOURCE_DIR} ${Mathematica_KERNEL_EXECUTABLE})
+endif()
+
 if(Mathematica_FOUND AND SYM_ALL)
   add_subdirectory(nrginit)
   add_subdirectory(nrginit_spsu2)

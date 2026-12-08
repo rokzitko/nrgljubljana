@@ -3,11 +3,7 @@ set -euo pipefail
 # $1 = PROJECT_SOURCE_DIR
 # $2 = CMAKE_CURRENT_SOURCE_DIR/${test}
 # $3 = Mathematica kernel executable
-nrginit="$1/nrginit/nrginit"
-if [[ -e "${nrginit}.local" ]]; then
-  nrginit="${nrginit}.local"
-fi
 rm -f data
-"$nrginit" "$3"
+"$1/test/nrginit/run" "$3"
 test -s data
 "$1/test/compare-ignoresigns.pl" "$2/ref"

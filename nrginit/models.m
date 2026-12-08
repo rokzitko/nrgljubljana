@@ -922,19 +922,8 @@ If[ MODEL == "ONE" && VARIANT == "FLUX",
   lrchain = {f[0], d[], f[1]};
 ];
 
-(* The following model corrects a sign error in VARIANT == "SDS". *)
-(* In practice, the difference is, however, very small. *)
-If[ MODEL == "ONE" && VARIANT == "SDSCORRECT",  
-  def2ch[1];
-
-  (* For phi=0, Delta=0, we recover a single-channel problem
-     with the usual hybridisation strength. *)
-  Hc = gammaPol hop[f[0], d[]] Cos[phi/4] +
-       gammaPol hop[f[1], d[]] Sin[phi/4];
-       
-  Print["H0=", H0];
-       
-  H = -H0 + H1 + Hc; (* Different sign!! *)
+If[ MODEL == "ONE" && VARIANT == "SDSCORRECT",
+  MyError["ONE/SDSCORRECT incorrectly reversed the bath terms at site zero but not on subsequent sites. Use ONE/SDS or ONE/COMPLEXSDS."];
 ];
 
 (* Fully general SD-QD-SD model. *)

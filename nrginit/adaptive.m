@@ -35,7 +35,7 @@ adaptivePublish[file_, table_] := Module[
       "NRGAdaptiveProbe = " <> ToString[<|"z" -> zi, "Nmax" -> Nmax,
         "DISCNMAX" -> If[TRI == "cpp", TRUEDISCNMAX, DISCNMAX], "mMAX" -> mMAX, "output" -> output|>, InputForm] <> ";\n" <>
       "Get[FileNameJoin[{NRGDIR, \"nrginit.m\"}]];\n", "Text"];
-    process = RunProcess[{kernel, "-noprompt", "-script", recipe}];
+    process = RunProcess[{kernel, If[MemberQ[$CommandLine, "-noinit"], "-noinit", Nothing], "-noprompt", "-script", recipe}];
     If[!AssociationQ[process] || process["ExitCode"] != 0 || !FileExistsQ[output],
       If[AssociationQ[process], Print[process["StandardOutput"], process["StandardError"]]];
       fail["Failed to evaluate a neighboring z in the initializer."]];

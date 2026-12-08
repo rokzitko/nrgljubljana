@@ -65,7 +65,7 @@ if(Mathematica_FOUND AND SYM_MORE)
       add_chain_test(${test} ${backend} MODE initializer SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/${test}
         INPUTS param param-mixchain param-nrginit PARAM_FILES param-nrginit
         COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/${test}/run ${PROJECT_SOURCE_DIR} ${PROJECT_BINARY_DIR}
-                ${CMAKE_CURRENT_SOURCE_DIR}/${test} ${PROJECT_SOURCE_DIR}/nrginit/nrginit ${Mathematica_KERNEL_EXECUTABLE})
+                ${CMAKE_CURRENT_SOURCE_DIR}/${test} ${PROJECT_SOURCE_DIR}/test/nrginit/run ${Mathematica_KERNEL_EXECUTABLE})
       list(APPEND registered_tests ${test}_${backend})
     endforeach()
   endforeach()

@@ -42,7 +42,9 @@ def check_bins(filename, frequency, expected, bins_per_decade):
 def validate(nrg, symmetry, work_root, kernel, initializer=None):
     fixture = FIXTURES / symmetry.lower()
     work_root.mkdir(parents=True, exist_ok=True)
-    directory = Path(tempfile.mkdtemp(prefix=f"{symmetry.lower()}-", dir=work_root.resolve()))
+    # Legacy module lookup includes '..'; keep it inside this run as well.
+    directory = Path(tempfile.mkdtemp(prefix=f"{symmetry.lower()}-", dir=work_root.resolve())) / "case"
+    directory.mkdir()
     print(f"{symmetry} run directory: {directory}", flush=True)
     shutil.copyfile(fixture / "param", directory / "param")
     if kernel is None and initializer is None:
@@ -58,7 +60,7 @@ def validate(nrg, symmetry, work_root, kernel, initializer=None):
             shutil.copyfile(model_source / "model.m", directory / "model.m")
             shutil.copyfile(fixture / "modeloperators.m", directory / "modeloperators.m")
         if initializer is None:
-            run([str(SOURCE / "nrginit" / "nrginit"), str(kernel.resolve())], directory, "init.log")
+            run([str(SOURCE / "test" / "nrginit" / "run"), str(kernel.resolve())], directory, "init.log")
         else:
             run([str(initializer.resolve())], directory, "init.log")
 

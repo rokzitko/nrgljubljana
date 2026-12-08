@@ -13,7 +13,7 @@ if(Mathematica_FOUND)
   set(test supercurrent_SDS_0.5Pi)
   set(source ${CMAKE_CURRENT_SOURCE_DIR}/${test})
   foreach(backend IN LISTS CHAIN_TEST_BACKENDS)
-    add_chain_test(${test}_prepare ${backend} MODE initializer SOURCE ${source} INPUTS param
+    add_chain_test(${test}_prepare ${backend} MODE initializer SOURCE ${source} INPUTS param modeloperators.m
       COMMAND ${PERL_EXECUTABLE} ${source}/prepare.pl ${PROJECT_SOURCE_DIR} ${PROJECT_BINARY_DIR}
               ${source} ${Mathematica_KERNEL_EXECUTABLE}
       LABELS chain-preparation)

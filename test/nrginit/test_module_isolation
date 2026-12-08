@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+source_dir=$(cd "$1" && pwd)
+kernel=$2
+# Both . and .. are module roots; start with both private and empty.
+work=$(mktemp -d "$PWD/module-isolation.XXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+mkdir "$work/case"
+cd "$work/case"
+
+cat > param <<'EOF'
+[param]
+model=some-local.m
+symtype=QS
+band=flat
+Lambda=4
+z=0.5
+tri=cpp
+Nmax=2
+mMAX=20
+adaptive_broadening=true
+EOF
+
+cat > some-local.m <<'EOF'
+Module[{role = If[AssociationQ[NRGAdaptiveProbe], "probe", "base"], stream},
+  If[PACKAGEPATH =!= {NRGDIR} || Union[modulespath, readdir] =!= Union[{".", "..", NRGDIR}],
+    Print[role, " kernel: unexpected search roots: NRGDIR=", NRGDIR, " PACKAGEPATH=", PACKAGEPATH,
+          " modulespath=", modulespath, " readdir=", readdir];
+    Exit[1]];
+  If[!MemberQ[$CommandLine, "-noinit"],
+    Print[role, " kernel: missing -noinit in ", $CommandLine]; Exit[1]];
+  stream = OpenAppend["model.loads"];
+  WriteString[stream, role, " ", $ProcessID, "\n"];
+  Close[stream];
+];
+def1ch[1];
+H = H0 + H1 + Hc;
+EOF
+
+"$source_dir/test/nrginit/run" "$kernel"
+
+awk '
+  { print "some-local.m:", $0 }
+  !seen[$2]++ { loads[$1]++ }
+  END { exit !(NR == 3 && loads["base"] == 1 && loads["probe"] == 2) }
+' model.loads || { echo 'Expected one base load and two probe loads in three distinct kernels.' >&2; exit 1; }
+
+for file in data dhdz.in; do
+  [[ -f $file && -s $file ]] || { echo "Missing or empty adaptive output: $file" >&2; exit 1; }
+done

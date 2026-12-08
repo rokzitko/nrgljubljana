@@ -3,6 +3,11 @@
 This document records removals of deprecated or obsolete features, newest first.
 Dates use `YYYY-MM-DD` and identify when the feature was removed.
 
+## 2026-12-08: ONE/SDSCORRECT Model Variant
+
+- The Mathematica initializer now rejects `model=ONE` with `variant=SDSCORRECT`. Its `-H0` reversed the onsite energy and pairing at Wilson site zero but not on subsequent sites.
+- Use `ONE/SDS` for the same real hopping terms with the correct bath sign, or `ONE/COMPLEXSDS` for complex hopping with independent channel couplings. Regenerate affected seeds and rerun calculations.
+
 ## 2026-12-03 Initializer Settings
 
 - Removed `shift0`. Set the site-zero onsite energy in a manual `zeta` table or include the term in a local model. Regenerate the seed when changing this energy.
