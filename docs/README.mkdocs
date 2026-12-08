@@ -33,6 +33,10 @@ cd docs
 make upload SITE=user@host:/path/to/nrgljubljana-docs/
 ```
 
+The upload target requests legacy SCP with `-O` on clients that support the
+flag. Older OpenSSH clients already use that protocol. Set `SCP_FLAGS=` to
+use the client's default protocol for a different server.
+
 The project homepage at [nrgljubljana.ijs.si](https://nrgljubljana.ijs.si/)
 is served separately from this MkDocs build. The
 [homepage](../website/index.html) and [project description](../website/desc.html)
