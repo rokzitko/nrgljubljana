@@ -1,0 +1,702 @@
+#!/usr/bin/env python3
+"""Test an NRG observable under controlled refinements of the current calculation."""
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from fractions import Fraction
+import hashlib
+import itertools
+import json
+import math
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+
+def digest(path):
+    h = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def finite(value):
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError(f"expected a finite number, got {value}")
+    return number
+
+
+def parameters(text):
+    """Portable key=value syntax shared by the two initializers and the solver."""
+    sections = {}
+    section = None
+    for n, line in enumerate(text.splitlines(), 1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if line.strip().startswith("["):
+            header = re.fullmatch(r"\[([^\s\[\]]+)\]", line)
+            if not header or header[1] in sections:
+                raise ValueError(f"param:{n}: invalid or repeated section header")
+            section = sections[header[1]] = {}
+        else:
+            key, sep, value = line.partition("=")
+            key = key.strip()
+            if section is None or not key or not sep or key in section:
+                raise ValueError(f"param:{n}: invalid or repeated assignment")
+            section[key] = value.strip()
+    if "param" not in sections:
+        raise ValueError("missing [param] section")
+    return sections
+
+
+def render(sections, overrides):
+    lines = []
+    for name, entries in sections.items():
+        lines.append(f"[{name}]")
+        if name == "param":
+            entries = {**entries, **overrides}
+        lines.extend(f"{key}={value}" for key, value in entries.items())
+    return "\n".join(lines) + "\n"
+
+
+class BudgetExhausted(Exception):
+    pass
+
+
+class Blocked(Exception):
+    pass
+
+
+class Budget:
+    def __init__(self, max_runs, max_walltime):
+        self.started = time.monotonic()
+        self.deadline = None if max_walltime is None else self.started + max_walltime
+        self.max_runs = max_runs
+        self.launched = 0
+        self.lock = threading.Lock()
+        self.children = set()
+        self.cancelled = False
+
+    def cancel(self):
+        with self.lock:
+            self.cancelled = True
+            for child in self.children:
+                if child.poll() is None:
+                    try:
+                        os.killpg(child.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass  # the worker already reaped the process
+
+    def remaining(self):
+        if self.deadline is None:
+            return None
+        seconds = self.deadline - time.monotonic()
+        if seconds <= 0:
+            raise BudgetExhausted("wall-time limit reached")
+        return seconds
+
+    def run(self, command, directory, log_name, *, solver=False):
+        log = directory / log_name
+        with log.open("xb") as stream:
+            with self.lock:
+                timeout = self.remaining()
+                if self.cancelled:
+                    raise BudgetExhausted("study interrupted")
+                if solver and self.max_runs is not None and self.launched >= self.max_runs:
+                    raise BudgetExhausted("solver-run limit reached")
+                child = subprocess.Popen(command, cwd=directory, stdout=stream, stderr=subprocess.STDOUT,
+                                         start_new_session=True)
+                self.children.add(child)
+                if solver:
+                    self.launched += 1
+            try:
+                code = child.wait(timeout=timeout)
+            except (subprocess.TimeoutExpired, KeyboardInterrupt) as exc:
+                # The Mathematica launcher and MPI can have child processes.
+                os.killpg(child.pid, signal.SIGKILL)
+                child.wait()
+                if isinstance(exc, KeyboardInterrupt):
+                    raise
+                raise BudgetExhausted(f"wall-time limit reached during {command[0]} (log: {log})") from exc
+            finally:
+                with self.lock:
+                    self.children.discard(child)
+        if code:
+            raise ValueError(f"{command[0]} exited with status {code} (log: {log})")
+
+
+def executable(command):
+    path = shutil.which(command)
+    if not path:
+        raise ValueError(f"executable not found: {command}")
+    return Path(path).resolve()
+
+
+def solver_identity(nrg, directory, budget):
+    # Most solver code lives in the shared core, not the small nrg executable.
+    # Ask the host loader which core this executable actually resolves.
+    if sys.platform == "darwin":
+        command = [nrg, "--version"]
+        env = {**os.environ, "DYLD_PRINT_LIBRARIES": "1"}
+        pattern = r"^(?:.*?> |dyld: loaded: )(/.*/libnrgljubljana_c[^/]*\.dylib)$"
+    elif sys.platform.startswith("linux"):
+        command = ["ldd", nrg]
+        env = os.environ
+        pattern = r"^\s*libnrgljubljana_c\S* => (/.+?) \(0x[0-9a-fA-F]+\)$"
+    else:
+        raise ValueError("identifying the NRG shared library requires Linux or macOS")
+    try:
+        info = subprocess.run(command, cwd=directory, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              text=True, timeout=budget.remaining(), check=True)
+    except subprocess.TimeoutExpired as exc:
+        raise BudgetExhausted("wall-time limit reached identifying solver") from exc
+    cores = re.findall(pattern, info.stdout, re.MULTILINE)
+    if len(cores) != 1:
+        raise ValueError(f"could not identify the shared NRG core loaded by {nrg}")
+    core = Path(cores[0]).resolve()
+    threads = {k: v for k, v in os.environ.items()
+               if k.startswith(("OMP_", "OPENBLAS_", "MKL_", "VECLIB_", "NRG_NUM_"))}
+    return {"executable": str(nrg), "sha256": digest(nrg), "core": str(core), "core_sha256": digest(core),
+            "platform": platform.platform(), "thread_environment": threads}
+
+
+def prepare(args, sections, overrides, directory, budget):
+    """Prepare once for solver-only refinements; regenerated data participates in the solve key."""
+    p = sections["param"]
+    if args.prepared:
+        data = Path("data")
+        if not data.is_file():
+            raise ValueError("--prepared requires ./data")
+        shutil.copyfile(data, directory / "data")
+        return {"source": "prepared", "data_sha256": digest(directory / "data")}
+    if Path("data").exists() and args.initializer is None:
+        raise ValueError("./data exists; select --prepared or explicitly select --initializer to regenerate it")
+    init = executable(args.initializer or "nrginit++")
+    if p.get("band", "flat") != "flat":
+        raise ValueError("built-in preparation currently supports flat bands; use --prepared for self-contained data")
+    for key in ("readdir", "writedir"):
+        if p.get(key, "") not in ("", "."):
+            raise ValueError(f"external {key} is not supported for isolated initialization; use --prepared")
+    names = {path.name for path in Path(".").glob("*.m")}
+    for key, value in p.items():
+        if key.startswith("hook_") and value:
+            names.add(value)
+    model = p.get("model", "")
+    if model.endswith(".m"):
+        names.add(model)
+    inputs = {}
+    for name in sorted(names):
+        if Path(name).name != name:
+            raise ValueError(f"expected a calculation-local input, got {name}; use --prepared")
+        shutil.copyfile(name, directory / name)
+        inputs[name] = digest(directory / name)
+    (directory / "param").write_text(render(sections, overrides))
+    budget.run([init], directory, "init.log")
+    if not (directory / "data").is_file():
+        raise ValueError(f"initializer did not produce data (log: {directory / 'init.log'})")
+    return {"initializer": str(init), "sha256": digest(init), "inputs": inputs,
+            "init_param_sha256": digest(directory / "param"), "data_sha256": digest(directory / "data")}
+
+
+def measurement(directory, operator, temperature):
+    header = []
+    rows = []
+    for line in (directory / "customfdm").read_text().splitlines():
+        if line.startswith("#"):
+            header = line[1:].split()
+        elif line.strip():
+            rows.append(line.split())
+    if len(rows) != 1 or len(rows[0]) != len(header) or len(set(header)) != len(header):
+        raise ValueError(f"{directory}/customfdm: expected one row with uniquely named columns")
+    row = dict(zip(header, rows[0]))
+    if operator not in row:
+        raise ValueError(f"{directory}/customfdm: missing operator {operator!r}; available: {', '.join(header)}")
+    if "T" not in row or finite(row["T"]) != temperature:
+        raise ValueError(f"{directory}/customfdm: measurement temperature does not match T={temperature}")
+    return finite(row[operator])
+
+
+def level_label(text):
+    match = re.fullmatch(r"(-?\d+(?:,-?\d+)*):(\d+)", text)
+    if not match:
+        raise argparse.ArgumentTypeError("expected Q1[,Q2,...]:RANK with zero-based rank")
+    return [int(q) for q in match[1].split(",")], int(match[2])
+
+
+def splitting(shell, initial, final):
+    def energy(label):
+        sector, rank = label
+        levels = [e for e, q, _, _ in shell["levels"] if q == sector]
+        if rank >= len(levels):
+            raise Blocked(f"shell {shell['N']}: sector {sector}, rank {rank} absent "
+                          f"from {len(shell['levels'])} dumped multiplets (dumpflow)")
+        return finite(levels[rank])
+
+    return (energy(final) - energy(initial)) * finite(shell["omega"])
+
+
+def truncation_info(directory, keep, energy, steps_per_site):
+    counts = []
+    capped = []
+    truncated = last = False
+    terminal = previous = None
+    with (directory / "flow.jsonl").open() as stream:
+        for line in stream:
+            shell = json.loads(line)
+            counts.append(shell["nkept"])
+            last = shell["last"]
+            if shell["N"] % steps_per_site == 0:
+                previous, terminal = terminal, shell
+            if shell["Edisc"] is not None:
+                truncated = True
+                # The energy criterion includes the first multiplet *above*
+                # keepenergy. Ecut is printed to 12 significant figures.
+                if shell["nkept"] >= keep and shell["Ecut"] <= energy * (1 + 1e-11):
+                    capped.append(shell["N"])
+    if not last or terminal is None or not terminal["last"]:
+        raise ValueError(f"incomplete energy flow in {directory}")
+    return counts, truncated, capped, terminal, previous
+
+
+FILES = ("param", "data", "DONE", "flow.json", "flow.jsonl")
+
+
+def trial(cache, seed, identity, param_text, budget, required_files):
+    identity = {**identity, "param_sha256": hashlib.sha256(param_text.encode()).hexdigest()}
+    key = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+    parent = cache / "runs" / key
+    parent.mkdir(parents=True, exist_ok=True)
+    for manifest in sorted(parent.glob("*/complete.json")):
+        try:
+            record = json.loads(manifest.read_text())
+            if record["identity"] == identity and all(
+                    digest(manifest.parent / name) == record["files"][name] for name in required_files):
+                budget.remaining()
+                return manifest.parent, True
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    budget.remaining()
+    if budget.max_runs is not None and budget.launched >= budget.max_runs:
+        raise BudgetExhausted("solver-run limit reached")
+    # Concurrent invocations and interrupted attempts cannot expose partial runs.
+    directory = Path(tempfile.mkdtemp(dir=parent, prefix="trial-"))
+    (directory / "param").write_text(param_text)
+    shutil.copyfile(seed / "data", directory / "data")
+    budget.run([identity["solver"]["executable"], "-w", "."], directory, "nrg.log", solver=True)
+    if not (directory / "DONE").is_file():
+        raise ValueError(f"no fresh DONE in {directory}")
+    files = {name: digest(directory / name) for name in required_files}
+    if files["param"] != identity["param_sha256"] or files["data"] != identity["seed"]["data_sha256"]:
+        raise ValueError(f"trial inputs changed during calculation in {directory}")
+    staging = directory / "complete.tmp"
+    staging.write_text(json.dumps({"identity": identity, "files": files}, indent=2) + "\n")
+    staging.rename(directory / "complete.json")
+    return directory, False
+
+
+def schedule(args, start):
+    if args.values:
+        axis, _, sequence = args.values.partition("=")
+        if axis != args.vary or not sequence:
+            raise ValueError(f"expected --values {args.vary}=BASELINE,NEXT,...")
+        parse = int if axis in ("keep", "Nz", "Nmax") else finite
+        values = [parse(s) for s in sequence.split(",")]
+        if values[0] != start:
+            raise ValueError("--values must begin at the input setting")
+        if axis == "Lambda":
+            if min(values) <= 1 or any(y >= x for x, y in zip(values, values[1:])):
+                raise ValueError("Lambda values must decrease strictly and stay above 1")
+        elif any(y <= x for x, y in zip(values, values[1:])):
+            raise ValueError("--values must increase strictly")
+        if axis == "keep" and values[-1] > args.keep_max:
+            raise ValueError("--values exceeds --keep-max")
+        if axis == "Nmax" and (values[-1] > 998 or any((n - start) % 2 for n in values)):
+            raise ValueError("Nmax values must preserve baseline parity and not exceed 998")
+        if axis == "Nz" and any(n % old for old, n in zip(values, values[1:])):
+            raise ValueError("each Nz must be a multiple of the preceding grid size")
+        yield from values
+        return
+    value = start
+    while True:
+        yield value
+        if args.vary == "keep":
+            if value >= args.keep_max:
+                return
+            value = min(2 * value, args.keep_max)
+        elif args.vary == "Lambda":
+            finer = value**0.75
+            if not 1 < finer < value:
+                return
+            value = finer
+        elif args.vary == "Nz":
+            value *= 2
+        elif args.vary == "Nmax":
+            if value + 2 > 998:
+                return
+            value += 2
+        else:
+            larger = value + 2
+            if larger == value:
+                raise ValueError("keepenergy increment is below machine precision")
+            value = larger
+
+
+def matched_length(lam, reference):
+    """Shortest same-parity physical chain respecting the terminal scale and any input Tmin."""
+    scheme = reference["discretization"]
+    if scheme not in ("Y", "C", "Z"):
+        raise ValueError(f"unsupported discretization for chain matching: {scheme}")
+    prefactor = (1 + 1 / lam) / 2 if scheme == "Y" else (1 - 1 / lam) / math.log(lam)
+    z, bandwidth = reference["z"], reference["bandrescale"]
+    # At complete Wilson sites Params::SCALE gives the same scale for
+    # substeps and ordinary iterations. Nmax is the final Wilson-site index.
+    first = reference["Ninit"] + 1
+    first += (reference["Nmax"] - first) % 2
+    max_length = min(998, 999 // reference["steps_per_site"])
+    for n in range(first, max_length + 1, 2):
+        terminal = prefactor * lam**(-(n - 1) / 2 + 1 - z) * bandwidth
+        if terminal > reference["omega"] * (1 + 2e-15):
+            continue
+        # chain-length.cc counts scales >= Tmin. Only stop once the NEXT
+        # scale is below it; retain its multiplication order at boundaries.
+        next_scale = prefactor * lam**(1 - z) * lam**(-n / 2) * bandwidth
+        if reference["Tmin"] is not None and next_scale >= reference["Tmin"]:
+            continue
+        return n
+    return None
+
+
+def chain_sections(sections, lam, z, length):
+    params = sections["param"].copy()
+    if lam != finite(params.get("Lambda", "2")):
+        params["Lambda"] = lam
+    if z != finite(params.get("z", "1")):
+        params["z"] = z
+    params["Nmax"] = length
+    # This trial's length already includes the input Tmin constraint. An
+    # explicit Tmin would conflict with Nmax, and T*Tmin_ratio overrides it.
+    params.pop("Tmin", None)
+    params.pop("Tmin_ratio", None)
+    return {**sections, "param": params}
+
+
+class Study:
+    def __init__(self, args, sections, overrides, directory, cache, budget):
+        self.args, self.sections, self.overrides = args, sections, overrides
+        self.directory, self.cache, self.budget = directory, cache, budget
+        self.solver = solver_identity(executable(args.nrg), directory, budget)
+        self.source = prepare(args, sections, overrides, directory, budget)
+
+    def solve(self, lam, z, *, length=None, truncation=None):
+        args = self.args
+        inputs, seed, source = self.sections, self.directory, self.source
+        if length is not None:
+            inputs = chain_sections(inputs, lam, z, length)
+            seed = Path(tempfile.mkdtemp(dir=self.directory, prefix="seed-"))
+            source = prepare(args, inputs, self.overrides, seed, self.budget)
+            if any(source[k] != self.source[k] for k in ("initializer", "sha256", "inputs")):
+                raise ValueError("initializer or model files changed during the study")
+        settings = {**self.overrides, **(truncation or {})}
+        text = render(inputs, settings)
+        identity = {"version": 1, "solver": self.solver, "seed": source}
+        required = FILES + (("customfdm",) if args.target == "expectation" else ())
+        path, cached = trial(self.cache, seed, identity, text, self.budget, required)
+        flow = json.loads((path / "flow.json").read_text())
+        steps = flow["channels"] if flow["substeps"] else 1
+        params = {**inputs["param"], **settings}
+        keep = int(params.get("keep", "100"))
+        energy = finite(params.get("keepenergy", "-1"))
+        counts, truncated, capped, last, prior = truncation_info(path, keep, energy, steps)
+        nmax, remainder = divmod(flow["Nmax"], steps)
+        omega = finite(last["omega"])
+        if (remainder or flow["Lambda"] != lam or flow["z"] != z or last["N"] != flow["Nmax"] or omega <= 0
+                or (length is not None and nmax != length)):
+            raise ValueError(f"inconsistent terminal flow in {path}")
+        model = {key: flow[key] for key in ("Ninit", "discretization", "bandrescale", "symtype", "quantum_numbers")}
+        model["steps_per_site"] = steps
+        step = {"keep": keep, "Lambda": lam, "z": z, "Nmax": nmax, "terminal_omega": omega,
+                "run": str(path), "cached": cached, "cap_limited_shells": capped}
+        if energy > 0:
+            step["keepenergy"] = energy
+        if args.target == "expectation":
+            step["value"] = measurement(path, args.operator, finite(params.get("T", "0.001")))
+        else:
+            if any(len(q) != len(model["quantum_numbers"]) for q, _ in (args.initial, args.final)):
+                raise ValueError(f"sector dimension does not match {model['quantum_numbers']} in {path}")
+            try:
+                step["value"] = splitting(last, args.initial, args.final)
+            except Blocked as exc:
+                raise Blocked(f"{exc} in {path}") from exc
+            step["previous_shell_value"] = None
+            if prior is not None and prior["N"] == last["N"] - steps:
+                try:
+                    step["previous_shell_value"] = splitting(prior, args.initial, args.final)
+                except Blocked as exc:
+                    step["parity_limitation"] = str(exc)
+        return step, model, counts if truncated else None
+
+
+def twist_grids(args, baseline, levels, study, reference, report):
+    # Rational offsets identify common twists independently of grid size.
+    anchor = Fraction(study.sections["param"].get("z", "1"))
+    samples = {anchor: baseline}
+    report["samples"] = [baseline]
+    lam = baseline["Lambda"]
+
+    def solve_twist(twist):
+        z = float(twist)
+        length = reference["Nmax"]
+        if reference["Tmin"] is not None:
+            length = matched_length(lam, {**reference, "z": z})
+            if length is None:
+                raise Blocked(f"z={z} requires a longer chain than supported")
+        sample, model, _ = study.solve(lam, z, length=length)
+        if any(reference[k] != v for k, v in model.items()):
+            raise ValueError(f"chain conventions changed at z={z}")
+        if reference["Tmin"] is not None and sample["terminal_omega"] > reference["omega"] * (1 + 2e-15):
+            raise ValueError(f"regenerated chain did not reach the matched terminal scale at z={z}")
+        return sample
+
+    def twists(size):
+        for j in range(size):
+            yield (anchor + Fraction(j, size)) % 1 or Fraction(1)
+
+    with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+        for size in levels:
+            missing = (z for z in twists(size) if z not in samples)
+            while True:
+                batch = list(itertools.islice(missing, args.jobs))
+                if not batch:
+                    break
+                error = None
+                try:
+                    pending = [(z, pool.submit(solve_twist, z)) for z in batch]
+                    for z, future in pending:
+                        # Save every finished sample even if a sibling ran out of budget.
+                        exc = future.exception()
+                        if exc is not None:
+                            error = error or exc
+                            continue
+                        sample = future.result()
+                        samples[z] = sample
+                        report["samples"].append(sample)
+                        if sample["cap_limited_shells"]:
+                            error = Blocked(f"keep={sample['keep']} limits keepenergy at z={float(z)}: "
+                                            f"shells {sample['cap_limited_shells']}")
+                except KeyboardInterrupt:
+                    study.budget.cancel()
+                    raise
+                if error is not None:
+                    raise error
+            grid = [samples[z] for z in twists(size)]
+            step = {"Nz": size, "twists": [s["z"] for s in grid], "keep": baseline["keep"],
+                    "cached": all(s["cached"] for s in grid), "cap_limited_shells": baseline["cap_limited_shells"],
+                    "value": math.fsum(s["value"] for s in grid) / size}
+            if args.target == "splitting":
+                prior = [s["previous_shell_value"] for s in grid]
+                step["previous_shell_value"] = None if None in prior else math.fsum(prior) / size
+            yield step
+
+
+def tune(args, sections, cache, directory, budget, report):
+    p = sections["param"]
+    temperature = finite(p.get("T", "0.001"))
+    energy = finite(p.get("keepenergy", "-1"))
+    keep = int(p.get("keep", "100"))
+    if temperature <= 0 or keep <= 1:
+        raise ValueError("expected T > 0 and keep > 1")
+    if p.get("chain_file") or p.get("tdnrg") or any(
+            p.get(k, "false").lower() not in ("0", "no", "false") for k in ("adaptive_broadening", "resume", "floquet")):
+        raise ValueError("this driver requires a static calculation with self-contained data and no checkpoints")
+    truncation = args.vary in ("keep", "keepenergy")
+    if not truncation and args.prepared:
+        raise ValueError(f"--vary {args.vary} requires an initializer to regenerate the Wilson chain and seed")
+    if not truncation and args.keep_max is not None:
+        raise ValueError("--keep-max is only used for truncation sweeps")
+    if truncation and (args.vary == "keepenergy") != (energy > 0):
+        raise ValueError(f"--vary {args.vary} is inconsistent with the input truncation rule (keepenergy={energy})")
+    if energy > 0 and finite(p.get("diagratio", "1")) != 1:
+        raise ValueError("keepenergy cap detection requires a complete eigenspectrum (diagratio=1)")
+    if args.vary == "keep" and args.keep_max is None:
+        raise ValueError("--vary keep requires an explicit --keep-max")
+    if args.keep_max is not None and args.keep_max < keep:
+        raise ValueError("--keep-max is smaller than the input keep")
+    if args.target == "expectation":
+        if args.operator == "T" or not args.operator or len(args.operator.split()) != 1 or args.operator != args.operator.strip():
+            raise ValueError("expected the name of a scalar operator")
+        overrides = {"fdmexpv": "true", "prec_custom": max(17, int(p.get("prec_custom", "10"))),
+                     "dumpflow": max(1, int(p.get("dumpflow", "0")))}
+        if "fdmexpvn" not in p and "Ninit" in p:
+            overrides["fdmexpvn"] = p["Ninit"]
+        ops = p.get("ops", "").split()
+        if not args.prepared and args.operator not in ops:
+            overrides["ops"] = " ".join([*ops, args.operator])
+        report["temperature"] = temperature
+    else:
+        overrides = {"dumpflow": max(128, int(p.get("dumpflow", "0")))}
+    lam, z = finite(p.get("Lambda", "2")), finite(p.get("z", "1"))
+    if lam <= 1 or not 0 < z <= 1:
+        raise ValueError("expected Lambda > 1 and 0 < z <= 1")
+    if "Tmin" in p:
+        cutoff = finite(p["Tmin"])
+    elif "T" in p and finite(p.get("Tmin_ratio", "0")) > 0:
+        cutoff = temperature * finite(p["Tmin_ratio"])
+    else:
+        cutoff = None
+    start = {"keep": keep, "keepenergy": energy, "Lambda": lam, "Nz": 1}.get(args.vary)
+    if args.vary == "Nmax" and cutoff is None and "Nmax" in p:
+        start = int(p["Nmax"])
+    if start is not None:
+        levels = schedule(args, start)
+        next(levels)  # validate explicit schedules before launching the baseline
+    study = Study(args, sections, overrides, directory, cache, budget)
+    settings = {"keep": keep, args.vary: start} if truncation else {}
+    baseline, model, base_counts = study.solve(lam, z, truncation=settings)
+    if args.vary == "Nmax":
+        if start is None:
+            start = baseline["Nmax"]
+            levels = schedule(args, start)
+            next(levels)
+        if baseline["Nmax"] != start:
+            raise ValueError("baseline chain length differs from the requested starting Nmax")
+    reference = {**model, "z": z, "Nmax": baseline["Nmax"], "omega": baseline["terminal_omega"], "Tmin": cutoff}
+    if not truncation:
+        report["chain_matching"] = reference
+
+    def single_steps():
+        step, counts, previous_counts = baseline, base_counts, None
+        value = start
+        while True:
+            if truncation:
+                step["unchanged_truncated_space"] = counts is not None and counts == previous_counts
+            yield step
+            if step["cap_limited_shells"]:
+                # The caller stops unless a keepenergy retry was authorized.
+                settings["keep"] = min(2 * step["keep"], args.keep_max)
+            else:
+                previous_counts = counts
+                value = next(levels, None)
+                if value is None:
+                    return
+            if truncation:
+                settings[args.vary] = value
+                step, _, counts = study.solve(lam, z, truncation=settings)
+            else:
+                trial_lam = value if args.vary == "Lambda" else lam
+                length = matched_length(trial_lam, reference) if args.vary == "Lambda" else value
+                if length is None or length * model["steps_per_site"] > 999:
+                    raise Blocked(f"{args.vary}={value:g} requires a longer chain than supported")
+                step, actual, _ = study.solve(trial_lam, z, length=length)
+                if actual != model or step["terminal_omega"] > reference["omega"] * (1 + 2e-15):
+                    raise ValueError(f"chain conventions or terminal scale mismatch in {step['run']}")
+
+    trials = (twist_grids(args, baseline, itertools.chain([start], levels), study, reference, report)
+              if args.vary == "Nz" else single_steps())
+    previous = None
+    passes = 0
+    for step in trials:
+        result = step["value"]
+        change = None if previous is None else result - previous
+        step["change"] = change
+        report["trials"].append(step)
+        change_text = "" if change is None else f"  change={change:+.6g}"
+        label = f"{args.vary}={step[args.vary]}" + (f" keep={step['keep']}" if args.vary == "keepenergy" else "")
+        if args.vary == "Lambda":
+            label += f" Nmax={step['Nmax']} omega={step['terminal_omega']:.8g}"
+        observable = f"<{args.operator}>" if args.target == "expectation" else "E_to-E_from"
+        print(f"{label}  {observable}={result:.12g}{change_text}" + ("  [cached]" if step["cached"] else ""), flush=True)
+        blocked = step["cap_limited_shells"]
+        if blocked:
+            print(f"  keep cap binds at shells {blocked}")
+            if args.vary != "keepenergy" or args.keep_max is None or step["keep"] >= args.keep_max:
+                return "blocked", f"keep={step['keep']} limits the energy cutoff at shells {blocked}"
+            continue
+        unchanged = step.get("unchanged_truncated_space", False)
+        if unchanged:
+            print("  no change to the truncated space; refinement does not count")
+        parity_ok = True
+        if args.target == "splitting":
+            prior = step["previous_shell_value"]
+            step["parity_shift"] = None if prior is None else result - prior
+            parity_ok = prior is not None and abs(step["parity_shift"]) <= args.tol
+            print("  adjacent shell unavailable" if prior is None else f"  terminal minus adjacent shell={result - prior:+.6g}")
+        passes = passes + 1 if not unchanged and parity_ok and change is not None and abs(change) <= args.tol else 0
+        report["consecutive_passes"] = passes
+        report["last_tested"] = step
+        budget.remaining()
+        if passes == 2:
+            return "stable", f"stable under two consecutive {args.vary} refinements"
+        previous = result
+    return "unconfirmed", f"{args.vary} refinement sequence or authorized ceiling exhausted"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("target", choices=["expectation", "splitting"])
+    parser.add_argument("operator", nargs="?", help="expectation: scalar operator name as in customfdm, e.g. n_d")
+    parser.add_argument("--from", dest="initial", type=level_label, metavar="Q[,Q...]:RANK", help="initial level of signed splitting")
+    parser.add_argument("--to", dest="final", type=level_label, metavar="Q[,Q...]:RANK", help="final level of signed splitting")
+    parser.add_argument("--tol", type=finite, required=True, help="absolute tolerance in observable units")
+    parser.add_argument("--vary", choices=["keep", "keepenergy", "Lambda", "Nmax", "Nz"], required=True)
+    parser.add_argument("--jobs", type=int, default=1, help="maximum simultaneous independent twists (default: 1)")
+    parser.add_argument("--keep-max", type=int, help="authorize increasing keep up to this limit")
+    parser.add_argument("--values", help="sequence beginning at the baseline, e.g. keep=12,24,48 or Lambda=2,1.8,1.6")
+    parser.add_argument("--max-runs", type=int, help="maximum new solver launches (cache hits are free)")
+    parser.add_argument("--max-walltime", type=finite, help="wall-time budget in seconds, including preparation")
+    parser.add_argument("--nrg", default="nrg", help="solver executable (default: nrg on PATH)")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--initializer", help="initializer executable (default for a new calculation: nrginit++)")
+    source.add_argument("--prepared", action="store_true", help="use the current param and existing self-contained data")
+    args = parser.parse_args()
+    if args.target == "splitting" and (args.operator or args.initial is None or args.final is None or args.initial == args.final):
+        parser.error("splitting requires distinct --from and --to labels and no operator")
+    if args.target == "expectation" and (not args.operator or args.initial is not None or args.final is not None):
+        parser.error("expectation requires an operator and does not take --from or --to")
+    if args.jobs < 1:
+        parser.error("--jobs must be positive")
+    if args.max_runs is None and args.max_walltime is None:
+        parser.error("supply --max-runs, --max-walltime, or both")
+    if args.tol <= 0 or (args.max_runs is not None and args.max_runs < 0) or (args.max_walltime is not None and args.max_walltime <= 0):
+        parser.error("tol and wall time must be positive; max-runs must be nonnegative")
+    budget = Budget(args.max_runs, args.max_walltime)
+    cache = Path.cwd() / ".autotune"
+    cache.mkdir(exist_ok=True)
+    directory = Path(tempfile.mkdtemp(dir=cache, prefix="study-"))
+    tested = {"keep": "truncation", "keepenergy": "truncation", "Nmax": "chain length"}.get(args.vary, args.vary)
+    report = {"request": vars(args), "trials": [], "consecutive_passes": 0,
+              "untested": [s for s in ("truncation", "Nz", "Lambda", "chain length") if s != tested]}
+    try:
+        original = directory / "original.param"
+        shutil.copyfile("param", original)
+        status, reason = tune(args, parameters(original.read_text()), cache, directory, budget, report)
+    except KeyboardInterrupt:
+        status, reason = "interrupted", "study interrupted"
+    except BudgetExhausted as exc:
+        status, reason = "budget_exhausted", str(exc)
+    except Blocked as exc:
+        status, reason = "blocked", str(exc)
+    except (ValueError, KeyError, OSError, subprocess.SubprocessError) as exc:
+        status, reason = "failed", str(exc)
+    if len({s[args.vary] for s in report["trials"]}) < 2:
+        report["untested"].append(tested)
+    report.update(status=status, reason=reason, solver_launches=budget.launched, elapsed_seconds=time.monotonic() - budget.started)
+    path = directory / "report.json"
+    path.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
+    print(f"{status}: {reason}. Untested: {', '.join(report['untested'])}.\nReport: {path}")
+    if status == "interrupted":
+        return 130
+    return 0 if status == "stable" else 1 if status == "failed" else 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

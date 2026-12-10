@@ -64,6 +64,26 @@ The practical consequence is that changes to low-level parsing or I/O helpers ca
 
 ## Tool Families
 
+### `autotune`: observable convergence
+
+`autotune expectation n_d --vary keep --keep-max 384 --tol 0.001 --max-runs 6`
+reads `param` in the current directory and tests the FDM impurity occupation
+at the physical temperature `T`. The verdict requires two consecutive
+refinements within the absolute tolerance and applies only to the tested
+parameter (`keep`, `keepenergy`, `Lambda`, `Nmax`, or `Nz`). `--vary Lambda` regenerates
+the seed and chain at decreasing $\Lambda$, matching the terminal energy
+scale and shell parity while respecting `Tmin` or `T*Tmin_ratio` when active.
+`--vary Nmax` extends the chain by two Wilson sites; `--vary Nz` compares means
+on nested twist grids anchored to the input `z` (`--jobs` limits concurrent runs).
+
+For a superconducting `SPSU2` calculation,
+`autotune splitting --from 1:0 --to 2:0 --vary Nmax --tol 0.001 --max-runs 5`
+tests the signed physical energy difference between the lowest doublet and
+the lowest singlet. A pass also requires agreement with the preceding
+complete Wilson site within the same tolerance. Trial inputs, outputs, and the
+convergence report are stored under `.autotune/`.
+[Spinless example and driver options](https://github.com/rokzitko/nrgljubljana/tree/master/tools/autotune)
+
 ## Input And Chain Preparation
 
 ### `adapt`

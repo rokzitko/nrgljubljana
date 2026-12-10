@@ -54,6 +54,14 @@ add_test(NAME installed_hooks COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOUR
   ${MPIEXEC_EXECUTABLE} ${MPIEXEC_PREFLAGS} ${MPIEXEC_NUMPROC_FLAG} 2)
 set_tests_properties(installed_hooks PROPERTIES TIMEOUT 600 PROCESSORS 2 ENVIRONMENT "${TEST_BUILD_ENV}")
 
+if(SYM_ALL)
+  foreach(suite spinless splitting)
+    add_test(NAME autotune_${suite} COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/autotune/test_driver.py ${suite}
+      ${PROJECT_BINARY_DIR}/tools/autotune $<TARGET_FILE:nrginit++> $<TARGET_FILE:nrg> ${CMAKE_CURRENT_BINARY_DIR})
+    set_tests_properties(autotune_${suite} PROPERTIES TIMEOUT 120 LABELS diagnostics ENVIRONMENT "${TEST_BUILD_ENV}")
+  endforeach()
+endif()
+
 # RG flow viewer: the solver's dumpflow output, the viewer model (needs Node.js), the nrgflow server and the
 # matplotlib renderer (skipped without matplotlib).
 set(flowviewer_test "${PROJECT_SOURCE_DIR}/tools/flowviewer/test")

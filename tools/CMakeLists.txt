@@ -81,4 +81,8 @@ target_sources(matrix PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/matrix/parser.cc)
 
 add_subdirectory(solver_workflow)
 
+configure_file(autotune/autotune ${CMAKE_CURRENT_BINARY_DIR}/autotune COPYONLY)
+install(PROGRAMS autotune/autotune DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES autotune/examples/spinless/param DESTINATION ${CMAKE_INSTALL_DATADIR}/ljubljana/autotune/examples/spinless)
+
 include(${PROJECT_SOURCE_DIR}/CMake/flowviewer.cmake)
