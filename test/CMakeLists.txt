@@ -1,5 +1,11 @@
 include(${CMAKE_CURRENT_SOURCE_DIR}/ChainBackendTests.cmake)
 
+# The test scripts invoke h5dump by name, so check the same search path.
+find_program(H5DUMP_EXECUTABLE NAMES h5dump PATHS ENV PATH NO_DEFAULT_PATH NO_CACHE)
+if(NOT H5DUMP_EXECUTABLE)
+  message(FATAL_ERROR "The test suite requires h5dump in PATH. On Debian or Ubuntu, install hdf5-tools.")
+endif()
+
 execute_process(
   COMMAND "${PERL_EXECUTABLE}" -MTest::More -MJSON::PP -e 1
   RESULT_VARIABLE perl_modules_status

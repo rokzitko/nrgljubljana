@@ -9,7 +9,7 @@ shopt -s nullglob
 
 rm -rf checkpoint
 rm -rf fresh-results
-rm -f DONE fresh.log resume.log density-reuse.log invalid-input.log incompatible.log data-incompatible.log density-rebuild.log param.original data.original fresh-raw.h5 \
+rm -f DONE fresh.log resume.log density-reuse.log invalid-input.log incompatible.log data-incompatible.log density-rebuild.log param.original data.original fresh-raw.h5 resumed-raw.h5 \
   td td.clean custom custom.clean tdfdm customfdm annotated.dat raw.h5 raw.h5.tree *_dens_*.dat
 
 "$nrg" --checkpoint-dir checkpoint >fresh.log 2>&1
@@ -34,8 +34,19 @@ compare_results() {
   for expected in fresh-results/*; do
     cmp "$expected" "${expected#fresh-results/}"
   done
-  if test -f fresh-raw.h5 && command -v h5diff >/dev/null 2>&1; then
-    h5diff fresh-raw.h5 raw.h5
+  if test "${1:-}" = unchanged && test -f resumed-raw.h5; then
+    cmp resumed-raw.h5 raw.h5
+  elif test -f fresh-raw.h5 && command -v h5diff >/dev/null 2>&1; then
+    # HDF5 numbers shells from 1. Only results derived from the recomputed final eigensystem may round differently.
+    local shell=$((last_checkpoint + 1))
+    local path
+    local -a exclusions=()
+    for path in "/$shell/eigen" "/stats/$shell/rel_Egs" "/stats/$shell/abs_Egs" "/stats/$shell/energy_offset" \
+                /stats/GS_energy /expv /total_energy; do
+      exclusions+=(--exclude-path "$path")
+    done
+    h5diff "${exclusions[@]}" fresh-raw.h5 raw.h5
+    h5diff --delta=1e-13 fresh-raw.h5 raw.h5
   fi
 }
 
@@ -83,6 +94,9 @@ if test "$test_density_rebuild" = density; then
 fi
 
 test -f DONE
+if test -f raw.h5; then
+  cp raw.h5 resumed-raw.h5
+fi
 cp param param.original
 trap 'mv -f param.original param' EXIT
 printf '\ndone=invalid\n' >>param
@@ -92,7 +106,7 @@ status=$?
 set -e
 test "$status" -eq 1
 test ! -e DONE
-compare_results
+compare_results unchanged
 mv param.original param
 trap - EXIT
 
@@ -106,7 +120,7 @@ set -e
 test "$status" -eq 1
 grep -q "is incompatible with the current calculation" incompatible.log
 test ! -e DONE
-compare_results
+compare_results unchanged
 mv param.original param
 trap - EXIT
 
@@ -120,7 +134,7 @@ set -e
 test "$status" -eq 1
 grep -q "is incompatible with the current calculation" data-incompatible.log
 test ! -e DONE
-compare_results
+compare_results unchanged
 mv data.original data
 trap - EXIT
 
