@@ -1394,7 +1394,7 @@ void run_spin1_kondo(const Options &options) {
   const auto jz = get_coupling("jz", options.bath_only ? 0. : std::numeric_limits<double>::quiet_NaN());
   if (!std::isfinite(jz)) throw std::invalid_argument("--spin1-kondo requires finite jz in [extra]");
   const bool complex = parameters.contains("options") && parameters.at("options").find("COMPLEX") != std::string::npos;
-  const NRG::Spin1Kondo model{channels,jz,get_coupling("jperp",jz),get_coupling("anisotropy",0.),options.bath_only,complex};
+  const NRG::Spin1Kondo model{channels,jz,get_coupling("jperp",jz),get_coupling("anisotropy",0.),options.bath_only,complex,get_coupling("B",0.)};
   std::ostringstream data;
   NRG::write_spin1_kondo_seed(data,*params,config.Nmax,model);
 

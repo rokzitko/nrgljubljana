@@ -15,10 +15,11 @@ struct Spin1Kondo {
   double anisotropy;
   bool bath_only;
   bool complex_data;
+  double field = 0.; // local Zeeman energy, +B S_z
 };
 
-// Writes the data header, site-zero eigensystem, reduced chain-end fermion
-// and (unscaled) seed ground energy. The caller appends the Wilson data.
+// Writes the data header, site-zero eigensystem, reduced chain-end fermion,
+// requested impurity singlets and unscaled ground energy. The caller appends the Wilson data.
 void write_spin1_kondo_seed(std::ostream &out, Params &P, size_t nmax, const Spin1Kondo &model);
 
 } // namespace NRG

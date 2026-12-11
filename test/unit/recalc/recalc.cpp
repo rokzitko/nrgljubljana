@@ -16,6 +16,35 @@
 
 using namespace NRG;
 
+#ifdef NRG_SYM_MORE
+TEST(recalc, SP2KSZ_scalar_is_diagonal_in_fusion_copies) {
+  using S = std::complex<double>;
+  Params P;
+  const auto sym = set_symmetry<S>(P, "SP2KSZ", 3);
+  // (1,1,0) occurs twice in (1,1,0) x omega_2. The same child also
+  // receives a distinct local multiplet (omega_0) with the same axial spin.
+  const Invar parent(InvType{1,1,1,0}), child(InvType{2,1,1,0});
+  DiagInfo<S> previous, diag;
+  previous[parent] = NRG::Eigen<S>(std::vector{0., 1.}, 1.);
+  const SubspaceStructure structure(previous, *sym);
+  const auto &layout = structure.at(child);
+  ASSERT_EQ(layout.combs(), 3);
+  ASSERT_EQ(layout.row(1).local, layout.row(2).local);
+  ASSERT_NE(layout.row(1).copy, layout.row(2).copy);
+  diag[child] = NRG::Eigen<S>(std::vector<double>(layout.total()), 1.);
+  split_in_blocks(diag, structure);
+  Matrix_traits<S> block(2, 2);
+  block << 1., S(.25, .75), S(.25, -.75), -2.;
+  MatrixElements<S> old;
+  old[{parent,parent}] = block;
+  const auto propagated = sym->recalc_singlet(diag, structure, old, 1);
+  auto expected = zero_matrix<S>(layout.total());
+  for (const auto i : range0(layout.combs()))
+    expected.block(layout.offset(i), layout.offset(i), 2, 2) = block;
+  EXPECT_TRUE(propagated.at({child,child}).isApprox(expected, 1e-14));
+}
+#endif
+
 #ifdef NRG_SYM_ALL
 namespace {
 

@@ -28,7 +28,7 @@ void seed_hamiltonian(Matrix_traits<double> &h, const SymmetrySP2K<double> &symm
     const double M = symmetry.spin(row.ancestor)/2.;
     const double m = site.spin/2.;
     const double j = (model.channels-site.irrep)/2.;
-    h(i,i) = model.jz*M*m + model.anisotropy*M*M;
+    h(i,i) = model.jz*M*m + model.anisotropy*M*M + model.field*M;
     for (auto k = i+1; k < layout.combs(); ++k) {
       const double next = symmetry.spin(layout.ancestor(k))/2.;
       if (next == M+1)
@@ -43,10 +43,12 @@ void write_spin1_kondo_seed(std::ostream &out, Params &P, const size_t nmax, con
   const auto name = P.symtype.value();
   if (!is_symplectic(name)) throw std::invalid_argument("Use symtype=SP2KSU2 or SP2KSZ with --spin1-kondo");
   validate_symplectic_options(P);
-  if (!std::isfinite(model.jz) || !std::isfinite(model.jperp) || !std::isfinite(model.anisotropy))
+  if (!std::isfinite(model.jz) || !std::isfinite(model.jperp) || !std::isfinite(model.anisotropy) || !std::isfinite(model.field))
     throw std::invalid_argument("The spin-1 Kondo couplings must be finite");
-  if (name == "SP2KSU2" && !model.bath_only && (model.jz != model.jperp || model.anisotropy != 0.))
-    throw std::invalid_argument("SP2KSU2 requires jz=jperp and anisotropy=0. Use SP2KSZ for axial anisotropy.");
+  if (name == "SP2KSU2" && !model.bath_only && (model.jz != model.jperp || model.anisotropy != 0. || model.field != 0.))
+    throw std::invalid_argument("SP2KSU2 requires jz=jperp, anisotropy=0 and B=0. Use SP2KSZ for axial anisotropy or field.");
+  if (model.bath_only && (!P.ops.value().empty() || !P.specs.value().empty()))
+    throw std::invalid_argument("--bath-only has no impurity spin operators");
   const auto base = set_symmetry<double>(P,name,model.channels);
   P.Nmax = nmax;
   const auto &symmetry = dynamic_cast<const SymmetrySP2K<double> &>(*base);
@@ -85,17 +87,29 @@ void write_spin1_kondo_seed(std::ostream &out, Params &P, const size_t nmax, con
     for (const auto e : eig.values.all_rel()) out << (e-ground)/scale << ' ';
     out << '\n';
   }
-  const auto &blocks = edge[0][0];
-  out << "f 0 0\n" << blocks.size() << '\n';
-  for (const auto &[sectors, matrix] : blocks) {
-    out << sectors.first << ' ' << sectors.second << '\n';
-    for (::Eigen::Index i = 0; i < matrix.rows(); ++i) {
-      for (::Eigen::Index j = 0; j < matrix.cols(); ++j) {
-        if (model.complex_data) out << '(' << matrix(i,j) << ",0) ";
-        else out << matrix(i,j) << ' ';
+  const auto write_blocks = [&](const std::string &tag, const MatrixElements<double> &blocks) {
+    out << tag << '\n' << blocks.size() << '\n';
+    for (const auto &[sectors, matrix] : blocks) {
+      out << sectors.first << ' ' << sectors.second << '\n';
+      for (::Eigen::Index i = 0; i < matrix.rows(); ++i) {
+        for (::Eigen::Index j = 0; j < matrix.cols(); ++j) {
+          if (model.complex_data) out << '(' << matrix(i,j) << ",0) ";
+          else out << matrix(i,j) << ' ';
+        }
+        out << '\n';
       }
-      out << '\n';
     }
+  };
+  write_blocks("f 0 0", edge[0][0]);
+  const string_token requested(P.ops.value());
+  for (const std::string op : {"Sz_imp", "Qzz_imp"}) {
+    if (!requested.find(op)) continue;
+    MatrixElements<double> bare;
+    for (const auto &sector : impurity.subspaces()) {
+      const double m = symmetry.spin(sector)/2.;
+      bare[{sector,sector}] = Matrix_traits<double>::Constant(1,1, op == "Sz_imp" ? m : m*m - 2./3.);
+    }
+    write_blocks("s"+op, symmetry.recalc_singlet(seed,structure,bare,1));
   }
   out << "e\n" << ground << '\n';
 }

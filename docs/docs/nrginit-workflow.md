@@ -63,7 +63,9 @@ Use `model=ZERO3CH` or a local model declaring `def3ch[0]`. A local
 `QST` or `SPSU2` model can also include neutral impurity states.
 
 Use [`instantiate --spin1-kondo`](howto-multichannel.md#spin-1-kondo-model-with-symplectic-symmetry)
-to prepare the native `SP2KSU2` or `SP2KSZ` spin-1 Kondo model. With a
+to prepare the native `SP2KSU2` or `SP2KSZ` spin-1 Kondo model. For `SP2KSZ`,
+regenerate `data` when changing the local field `[extra] B` or adding
+`Sz_imp` or `Qzz_imp` to `[param] ops`. With a
 [matrix Wilson chain](matrix-wilson-chains.md), prepare a matching seed
 for site `Ninit` and give `chain_file` to the solver. With `tri=none` and
 `chain_file` in `param`, `nrginit++` takes the seed's coupling and site-zero

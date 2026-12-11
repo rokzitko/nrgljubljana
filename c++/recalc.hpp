@@ -186,11 +186,11 @@ std::optional<Matrix_traits<S>> Symmetry<S>::recalc_general(const DiagInfo<S> &d
   std::vector<Row> rows;
   rows.reserve(std::size(table));
   for (const auto &[i1, ip, IN1, INp, factor]: table) {
-    my_assert(1 <= i1 && i1 <= nr_combs() && 1 <= ip && ip <= nr_combs());
-    if (P.logletter('r')) std::cout << nrgdump7(i1, ip, IN1, ancestor(I1,i1-1), INp, ancestor(Ip,ip-1), factor) << std::endl;
+    my_assert(1 <= i1 && i1 <= substructI1.combs() && 1 <= ip && ip <= substructIp.combs());
+    if (P.logletter('r')) std::cout << nrgdump7(i1, ip, IN1, substructI1.ancestor(i1-1), INp, substructIp.ancestor(ip-1), factor) << std::endl;
     if (!Invar_allowed(IN1) || !Invar_allowed(INp)) continue;
-    my_assert(IN1 == ancestor(I1, i1-1));
-    my_assert(INp == ancestor(Ip, ip-1));
+    my_assert(IN1 == substructI1.ancestor(i1-1));
+    my_assert(INp == substructIp.ancestor(ip-1));
     const auto rmax1 = substructI1.rmax(i1-1);
     const auto rmaxp = substructIp.rmax(ip-1);
     if (rmax1 == 0 || rmaxp == 0) continue;

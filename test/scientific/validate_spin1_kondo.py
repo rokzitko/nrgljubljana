@@ -33,7 +33,7 @@ def move(state, to, source):
     return state ^ (1 << to) ^ (1 << source), (-1) ** ((state & between).bit_count() % 2)
 
 
-def fock_hamiltonians(k, sites, coupling, lam, selected_charge=None, impurity=True, *, total_charge=False):
+def fock_hamiltonians(k, sites, coupling, lam, selected_charge=None, impurity=True, *, total_charge=False, field=0.):
     jz, jperp, anisotropy = coupling
     by_sector = defaultdict(list)
     if selected_charge is None:
@@ -56,7 +56,7 @@ def fock_hamiltonians(k, sites, coupling, lam, selected_charge=None, impurity=Tr
         h = np.zeros((len(basis), len(basis)))
         for i, (state, m) in enumerate(basis):
             site_sz = sum(((state >> (2 * a)) & 1) - ((state >> (2 * a + 1)) & 1) for a in range(k)) / 2
-            h[i, i] = jz * m * site_sz + anisotropy * m * m
+            h[i, i] = jz * m * site_sz + anisotropy * m * m + field * m
             if impurity and m < 1:
                 for a in range(k):
                     change = move(state, 2 * a + 1, 2 * a)

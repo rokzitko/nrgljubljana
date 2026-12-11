@@ -39,8 +39,10 @@ diagonalized with `zheev`; each eigenvector's first largest component is
 made real and positive.
 
 `instantiate --spin1-kondo` builds a native reduced seed for `SP2KSU2`
-or `SP2KSZ`. Use `--bath-only` with the same settings in a separate
-directory to prepare the thermodynamic reference. See the
+or `SP2KSZ`. The axial seed accepts a local `+B Sz` term and the singlets
+`ops=Sz_imp Qzz_imp`. Use `--bath-only` with the same chain settings in a
+separate directory, omitting impurity operator and correlator requests,
+to prepare the thermodynamic reference. See the
 [multichannel example](../../docs/docs/howto-multichannel.md#spin-1-kondo-model-with-symplectic-symmetry).
 
 Seed-producing modes fix each real eigenvector's sign by making its first

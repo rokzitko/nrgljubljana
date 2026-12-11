@@ -129,10 +129,22 @@ physical multiplicities in every total-spin or spin-projection sector summed
 over charge. The tests also compare shell temperature, entropy, heat capacity,
 and the longitudinal spin variance $T\chi_z$.
 
+`scientific_spin1_kondo_operators` uses `h5dump` in `PATH` to read both
+impurity singlets from `raw.h5`. It compares $\mathrm{Tr}(P_E O)$ and
+$\mathrm{Tr}(P_E O P_{E'} O)$ over degenerate eigenspaces against Fock ED
+and independently seeded `QSZ` through two sites. The axial two-channel cases
+use local fields $B=\pm0.071$, including a complex solver run and a matched
+seed projection with cutoff $0.25$. A five-channel seed is checked against
+full Fock ED. One-channel isotropic and decoupled cases check the complete
+equal-time sums, including elastic weight. The test compares signed
+unbroadened FT bins to the shell Lehmann sums with the same patch windows,
+and checks four Matsubara frequencies, including zero. A five-site field
+run compares expectations and FT bins with `QSZ` across four matched truncations.
+
 Run the cross-symmetry and independent Fock-space checks together with
 
 ```sh
-ctest --test-dir build -R '^scientific_spin1_kondo($|_cross_k[1-5]$)' \
+ctest --test-dir build -R '^scientific_spin1_kondo($|_operators$|_cross_k[1-5]$)' \
   --output-on-failure --no-tests=error
 ```
 

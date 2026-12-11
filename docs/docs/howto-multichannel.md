@@ -47,8 +47,9 @@ Symmetries between the channels reduce the cost further:
 For a spin-1 impurity coupled equally to one through five channels of a half-filled flat band, use
 `SP2KSU2` for spin SU(2) or `SP2KSZ` for total spin projection. Both exploit the full bath symmetry
 $\mathrm{Sp}(2k)$. With `SP2KSZ` the impurity terms are
-$J_z S_z s_0^z + J_\perp(S^+s_0^-+S^-s_0^+)/2 + D S_z^2$, where $\mathbf{s}_0$
-is the spin density summed over the channels.
+$J_z S_z s_0^z + J_\perp(S^+s_0^-+S^-s_0^+)/2 + D S_z^2 + B S_z$, where $\mathbf{s}_0$
+is the spin density summed over the channels. The field acts only on the impurity;
+positive `B` favors $m=-1$.
 
 Put the following in `param` for an example with five equivalent channels. `Nmax` counts sites beyond site zero.
 
@@ -71,7 +72,7 @@ anisotropy=0.01
 ```
 
 Run `instantiate --spin1-kondo` followed by `nrg`. Use `SP2KSU2` at
-`anisotropy=0` and `jperp=jz` for an isotropic comparison. Each row in
+`anisotropy=0`, `B=0` and `jperp=jz` for an isotropic comparison. Each row in
 `annotated.dat` gives the spin label followed by the $k$ Dynkin labels of the bath irrep.
 `keep` counts multiplets. Match the retained energy projectors when comparing
 calculations with different spin symmetries.
@@ -79,8 +80,35 @@ calculations with different spin symmetries.
 For impurity thermodynamics, copy `param` to a separate calculation directory, run
 `instantiate --spin1-kondo --bath-only` and `nrg`, and subtract the bath's
 `S` and `Tchi_z` columns from the impurity calculation's `td` at the same shell temperatures.
-Keep the chain, twist, and temperature schedule identical. The supported measurements
-are the symmetry-resolved energy flow and shell thermodynamics.
+Keep the chain, twist, and temperature schedule identical.
+
+### Longitudinal impurity response
+
+For `SP2KSZ`, add the following to `[param]` **before** running `instantiate --spin1-kondo`:
+
+```ini
+ops=Sz_imp Qzz_imp
+specs=Sz_imp-Sz_imp Qzz_imp-Qzz_imp
+finite=true
+T=0.001
+savebins=true
+broaden=false
+```
+
+`Sz_imp` measures the impurity spin, and `Qzz_imp` measures $Q_{zz}=S_z^2-2/3$.
+Set `B` in `[extra]` for a longitudinal field in the same energy units as `jz`.
+Regenerate `data` after changing `B` or adding an operator.
+The solver propagates each operator independently: squaring the retained
+$S_z$ matrix after truncation would omit intermediate discarded states.
+The columns in `custom` give their shell expectation values. To save their reduced
+matrices in `raw.h5`, use `h5raw=true`, `h5all=true`, and `h5ops=true`.
+Omit `ops` and `specs` in the bath-only reference.
+
+The forward finite-temperature solver writes the two local commutator spectra
+at the physical temperature `T`. With the positive absorptive convention
+$\chi''=-\operatorname{Im}\chi^R$, the signed bin weights represent $\chi''/\pi$.
+See [output normalization and the elastic contribution](output-formats.md#sp2ksz-longitudinal-response).
+Density-matrix spectral methods are unsupported for these symmetries.
 
 ## Interleaved Diagonalization
 

@@ -3,7 +3,7 @@
 
 import argparse
 from collections import defaultdict
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from itertools import takewhile
 import math
 from pathlib import Path
@@ -30,6 +30,7 @@ class Seed:
     ground: float
     xi: np.ndarray
     zeta: np.ndarray
+    scalars: dict = field(default_factory=dict)
 
     def spectrum(self):
         return ((energy, labels) for labels, levels in self.energies.items() for energy in levels)
@@ -51,7 +52,9 @@ class Seed:
             if not any(np.any(np.abs(matrix) > 1e-12) for matrix in selected.values()):
                 raise AssertionError(f"{context}: projected boundary fermion {channel} is zero")
             fermions.append(selected)
-        return replace(self, energies=energies, fermions=fermions)
+        scalars = {op: {key: block[np.ix_(indices[key], indices[key])] for key, block in blocks.items() if key in indices}
+                   for op, blocks in self.scalars.items()}
+        return replace(self, energies=energies, fermions=fermions, scalars=scalars)
 
     def write(self, path):
         with path.open("w") as stream:
@@ -67,6 +70,11 @@ class Seed:
                 print(len(blocks), file=stream)
                 for (bra, ket), matrix in sorted(blocks.items()):
                     print(*bra, *ket, file=stream)
+                    np.savetxt(stream, matrix, fmt="%.17g")
+            for name, blocks in self.scalars.items():
+                print("s" + name, len(blocks), sep="\n", file=stream)
+                for labels, matrix in sorted(blocks.items()):
+                    print(*labels, *labels, file=stream)
                     np.savetxt(stream, matrix, fmt="%.17g")
             print("e", f"{self.ground:.17g}", "z", sep="\n", file=stream)
             for table in (self.xi, self.zeta):
@@ -103,7 +111,20 @@ def read_native_seed(path, mode, channels, sites):
             bra, ket = (tuple(take(rank + 1, int)) for _ in range(2))
             shape = (len(energies[bra]), len(energies[ket]))
             blocks[bra, ket] = np.array(take(math.prod(shape), float)).reshape(shape)
-        expect("e")
+        scalars = {}
+        tag = next(tokens)
+        while tag.startswith("s"):
+            scalar = {}
+            for _ in range(int(next(tokens))):
+                bra, ket = (tuple(take(rank + 1, int)) for _ in range(2))
+                if bra != ket or bra in scalar:
+                    raise ValueError(f"{tag}: invalid sector pair {bra}, {ket}")
+                n = len(energies[bra])
+                scalar[bra] = np.array(take(n*n, float)).reshape(n, n)
+            scalars[tag[1:]] = scalar
+            tag = next(tokens)
+        if tag != "e":
+            raise ValueError(f"expected e, found {tag}")
         ground = float(next(tokens))
         expect("z")
         rows = []
@@ -115,7 +136,7 @@ def read_native_seed(path, mode, channels, sites):
             raise ValueError("unexpected block after the Wilson tables")
     except (KeyError, StopIteration, ValueError) as error:
         raise AssertionError(f"{path.parent.name}: invalid native seed ({error})") from error
-    return Seed(header, rank, nmax, energies, [blocks], ground, np.array(rows[:rank]), np.array(rows[rank:]))
+    return Seed(header, rank, nmax, energies, [blocks], ground, np.array(rows[:rank]), np.array(rows[rank:]), scalars)
 
 
 def highest_weights(channels, basis, raised_basis):
@@ -147,10 +168,10 @@ def create_on_basis(orbital, basis, vectors, bra_basis):
     return created
 
 
-def legacy_seed(channels, sites, coupling, mode):
+def legacy_seed(channels, sites, coupling, mode, *, field=0., axial_ops=False):
     """Construct QS or QSZ input using the spin and fermion operators in the Fock basis."""
     sectors = {labels: (basis, h) for labels, basis, h in
-               fock_hamiltonians(channels, 1, coupling, LAMBDA, total_charge=True)}
+               fock_hamiltonians(channels, 1, coupling, LAMBDA, total_charge=True, field=field)}
     locations = {labels: {state: i for i, state in enumerate(basis)} for labels, (basis, _) in sectors.items()}
     eigenvalues, eigenvectors = {}, {}
     for (charge, twice_m), (basis, matrix) in sectors.items():
@@ -189,8 +210,16 @@ def legacy_seed(channels, sites, coupling, mode):
     ground = min(levels[0] for levels in eigenvalues.values())
     energies = {(charge, spin + 1): levels - ground for (charge, spin), levels in eigenvalues.items()}
     xi = np.tile([wilson_hopping(n, LAMBDA) for n in range(sites)], (channels, 1))
+    scalars = {}
+    if axial_ops:
+        assert mode == "QSZ"
+        scalars = {"Sz_imp": {}, "Qzz_imp": {}}
+        for (q, spin), vec in eigenvectors.items():
+            m = np.array([m for _, m in sectors[q, spin][0]])
+            for op, diagonal in zip(scalars, (m, m**2 - 2/3)):
+                scalars[op][q, spin + 1] = vec.T @ (diagonal[:, None] * vec)
     return Seed(("#!9", f"# symtype {mode}"), channels, sites - 1, energies, operators,
-                ground, xi, np.zeros_like(xi))
+                ground, xi, np.zeros_like(xi), scalars)
 
 
 def spin_spectra(rows, mode, channels, expected_states, context):
@@ -220,7 +249,7 @@ def compare_spectra(native, legacy, modes, channels, expected_states, context):
         compare(actual[spin], energies, f"{context}, twice spin label {spin}, energies and degeneracies")
 
 
-def write_parameters(directory, mode, channels, sites, coupling, max_states):
+def write_parameters(directory, mode, channels, sites, coupling, max_states, *, field=0., settings="", complex_data=False, keepenergy=-1):
     jz, jperp, anisotropy = coupling
     (directory / "param").write_text(f"""[param]
 symtype={mode}
@@ -233,23 +262,25 @@ Nmax={sites - 1}
 data_has_rescaled_energies=false
 calc0=true
 done=true
-diag=dsyevd
+diag={'zheevd' if complex_data else 'dsyevd'}
 diag_mode=serial
 diagratio=1
 keep={max_states}
-keepenergy=-1
+keepenergy={keepenergy}
 fixeps=1e-10
 dumpgroups=false
 dumpannotated={max_states}
 dumpprecision=17
 prec_td=17
 width_td=25
+{settings}
 
 [extra]
 channels={channels}
 jz={jz}
 jperp={jperp}
 anisotropy={anisotropy}
+B={field}
 """)
 
 

@@ -323,8 +323,10 @@ class Symmetry {
        const Invar I1 = I;
        const Invar Ip = parity == -1 ? I.InvertParity() : I;
        std::vector<Recalc<S>> recalc_table;
-       for (const auto i: combs()) {
-         const auto anc = ancestor(I, i);
+       // A scalar on the ancestor is diagonal in the local state and fusion copy.
+       const auto &layout = substruct.at(I);
+       for (const auto i : range0(layout.combs())) {
+         const auto anc = layout.ancestor(i);
          recalc_table.push_back({i+1, i+1, anc, parity == -1 ? anc.InvertParity() : anc, 1.0});
        }
        const auto Iop = parity == -1 ? InvarSinglet.InvertParity() : InvarSinglet;

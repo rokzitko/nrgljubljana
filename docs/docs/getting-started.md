@@ -440,7 +440,9 @@ coefficients supplied in `[extra]`. The resulting template can be
 instantiated for a fixed-mesh `asymode` bath as well.
 
 For the particle–hole-symmetric spin-1 Kondo model, `instantiate --spin1-kondo`
-generates `data` directly for `SP2KSU2` or `SP2KSZ`. See the
+generates `data` directly for `SP2KSU2` or `SP2KSZ`. For longitudinal impurity
+responses, select `SP2KSZ`, set `[extra] B` (default zero) and request the
+singlets in `[param] ops` before generating `data`. See the
 [example parameter file and commands](howto-multichannel.md#spin-1-kondo-model-with-symplectic-symmetry).
 
 For a three-channel `symtype=QSZTZ` model, declare the impurity orbital charges

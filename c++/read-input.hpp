@@ -12,6 +12,7 @@
 #include <istream>
 #include <memory>
 #include <ostream>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <iostream>
@@ -166,10 +167,17 @@ inline void validate_symplectic_options(const Params &P) {
   if (P.Ninit.value() != 0 || P.substeps ||
       (!P.matrix_chain_requested() && (P.tri != "old" || P.rungs || P.pol2x2 || P.polarized)))
     throw std::invalid_argument("Symplectic symmetry requires the site-zero seed and an unpolarized, channel-symmetric chain (tri=old)");
+  const bool local_ops = !P.ops.value().empty() || !P.specs.value().empty();
   if (P.dm || P.discarded_weight_sweep() || P.floquet || !P.project.value().empty() || P.checksumrules ||
-      !P.ops.value().empty() || !P.specs.value().empty() || !P.specd.value().empty() || !P.spect.value().empty() ||
+      (local_ops && P.symtype != "SP2KSZ") || !P.specd.value().empty() || !P.spect.value().empty() ||
       !P.specq.value().empty() || !P.specot.value().empty() || P.susceptibility_requested() || P.transport_requested())
-    throw std::invalid_argument("Symplectic symmetry supports energy flows and shell thermodynamics. Disable density-matrix, projection, Floquet and custom operator requests.");
+    throw std::invalid_argument("Symplectic symmetry supports energy flows, shell thermodynamics and SP2KSZ longitudinal singlets in forward NRG. "
+                                "Disable density-matrix, projection, Floquet and unsupported operator requests.");
+  std::istringstream names(P.ops.value());
+  for (std::string op; names >> op;)
+    if (op != "Sz_imp" && op != "Qzz_imp") throw std::invalid_argument("Unsupported SP2KSZ impurity operator: " + op);
+  if (!P.specs.value().empty() && !P.finite && !P.finitemats)
+    throw std::invalid_argument("SP2KSZ singlet spectra require finite=true or finitemats=true");
 }
 
 template<scalar S>
@@ -207,7 +215,8 @@ private:
     while (true) {
       const auto [ch, opname] = read_next_block(fdata);
       if (fdata.eof()) break;
-      if (is_symplectic(P.symtype.value()) && ch != '#' && ch != 'e' && ch != 'z' && ch != 'Z' &&
+      const bool axial_scalar = P.symtype == "SP2KSZ" && ch == 's' && (opname == "Sz_imp" || opname == "Qzz_imp");
+      if (is_symplectic(P.symtype.value()) && !axial_scalar && ch != '#' && ch != 'e' && ch != 'z' && ch != 'Z' &&
           (!P.matrix_chain_requested() || (ch != 'X' && ch != 'T')))
         throw std::invalid_argument(fmt::format("Unsupported block {} in symplectic data", ch));
       if (ch != '#' && !P.silent) std::cout << "Reading <||" << opname << "||> (" << ch << ")" << std::endl;
@@ -215,7 +224,16 @@ private:
       case '#':
         break;
       case 'e': GS_energy = read_one<double>(fdata); break;
-      case 's': operators.ops[opname]  = MatrixElements<S>(fdata, diag); break;
+      case 's': {
+        if (axial_scalar && operators.ops.contains(opname)) throw std::invalid_argument("Duplicate SP2KSZ impurity operator: " + opname);
+        auto blocks = MatrixElements<S>(fdata, diag);
+        if (axial_scalar)
+          for (const auto &[sectors, matrix] : blocks)
+            if (sectors.first != sectors.second || !matrix.allFinite() || !matrix.isApprox(matrix.adjoint(), 1e-12))
+              throw std::invalid_argument("Invalid Hermitian SP2KSZ scalar block: " + opname);
+        operators.ops[opname] = std::move(blocks);
+        break;
+      }
       case 'p': operators.opsp[opname] = MatrixElements<S>(fdata, diag); break;
       case 'g': operators.opsg[opname] = MatrixElements<S>(fdata, diag); break;
       case 'd': operators.opd[opname]  = MatrixElements<S>(fdata, diag); break;
@@ -291,6 +309,16 @@ private:
     initialize_symmetry(P, header);
     read_seed_data(fdata, header, P);
     read_blocks(fdata, P);
+    if (P.symtype == "SP2KSZ") {
+      std::istringstream names(P.ops.value()), pairs(P.specs.value());
+      for (std::string op; names >> op;)
+        if (!operators.ops.contains(op)) throw std::invalid_argument("Missing seed operator " + op + "; regenerate data with instantiate --spin1-kondo");
+      for (std::string pair; pairs >> pair;) {
+        const auto sep = pair.find('-');
+        if (sep == std::string::npos || !operators.ops.contains(pair.substr(0,sep)) || !operators.ops.contains(pair.substr(sep+1)))
+          throw std::invalid_argument("Unknown SP2KSZ correlator " + pair + "; include both operators in ops and regenerate data");
+      }
+    }
     operators.doublet_masks = doublet_transfer::seed_masks<S>(operators.opd, P, [this](const auto &name, const auto &seed) {
       return Sym->doublet_transfer_mask(name, seed);
     });

@@ -306,14 +306,17 @@ Set `Nmax` to the number of sites beyond site zero and supply the model settings
 | `jz` | number | required for impurity runs | Longitudinal exchange to each channel in physical energy units. |
 | `jperp` | number | `jz` | Transverse exchange to each channel in the same units. |
 | `anisotropy` | number | `0` | Impurity anisotropy $D$ multiplying $S_z^2$. |
+| `B` | number | `0` | Local Zeeman energy multiplying $+S_z$ on the impurity. |
 
 The flat bath uses the half-width `bandrescale`. The native initializer accepts
 `discretization=Y, z=1` for the analytic Yoshida chain or `discretization=Z`
 and $0<z\le 1$ for the `nrgchain` backend. Run with `Ninit=0`, `tri=old`,
 and `rescalexi=false`. `options=COMPLEX` emits data for the
-complex solver. `SP2KSU2` requires `jperp=jz` and `anisotropy=0`.
+complex solver. An `SP2KSU2` impurity requires `jperp=jz`, `anisotropy=0`, and `B=0`.
+With `SP2KSZ`, `[param] ops` can request `Sz_imp` and `Qzz_imp` in the seed;
+`specs` selects correlator pairs of these singlets with `finite` or `finitemats`.
 Follow the [multichannel workflow](howto-multichannel.md#spin-1-kondo-model-with-symplectic-symmetry)
-for shell thermodynamics and the separate bath reference.
+for longitudinal responses, shell thermodynamics and the separate bath reference.
 
 The bundled `QSTZ` and `QSZTZ` basis adapters support three spinful channels
 with `Ninit=0`. Models must use the boundary labels `f[+1],f[0],f[-1]` and

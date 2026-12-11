@@ -164,6 +164,11 @@ set_tests_properties(${scientific_tests} PROPERTIES
   ENVIRONMENT "${SCIENTIFIC_TEST_ENV}")
 
 if(SYM_MORE)
+  add_test(NAME scientific_spin1_kondo_operators
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/validate_spin1_kondo_operators.py"
+      --nrg $<TARGET_FILE:nrg> --instantiate $<TARGET_FILE:instantiate>)
+  set_tests_properties(scientific_spin1_kondo_operators PROPERTIES
+    LABELS scientific TIMEOUT 180 PROCESSORS 1 ENVIRONMENT "${SCIENTIFIC_TEST_ENV}")
   add_test(NAME scientific_spin1_kondo
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/validate_spin1_kondo.py"
       --nrg $<TARGET_FILE:nrg> --instantiate $<TARGET_FILE:instantiate>)
