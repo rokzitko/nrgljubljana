@@ -2,6 +2,7 @@
 """Test an NRG observable under controlled refinements of the current calculation."""
 
 import argparse
+from bisect import bisect_left
 from concurrent.futures import ThreadPoolExecutor
 from fractions import Fraction
 import hashlib
@@ -14,6 +15,7 @@ import platform
 import re
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
@@ -170,24 +172,24 @@ def solver_identity(nrg, directory, budget):
             "platform": platform.platform(), "thread_environment": threads}
 
 
-def prepare(args, sections, overrides, directory, budget):
+def prepare(args, sections, overrides, directory, budget, input_dir):
     """Prepare once for solver-only refinements; regenerated data participates in the solve key."""
     p = sections["param"]
     if args.prepared:
-        data = Path("data")
+        data = input_dir / "data"
         if not data.is_file():
             raise ValueError("--prepared requires ./data")
         shutil.copyfile(data, directory / "data")
         return {"source": "prepared", "data_sha256": digest(directory / "data")}
-    if Path("data").exists() and args.initializer is None:
-        raise ValueError("./data exists; select --prepared or explicitly select --initializer to regenerate it")
+    if (input_dir / "data").exists() and args.initializer is None:
+        raise ValueError(f"{input_dir}/data exists; select --prepared or explicitly select --initializer to regenerate it")
     init = executable(args.initializer or "nrginit++")
     if p.get("band", "flat") != "flat":
         raise ValueError("built-in preparation currently supports flat bands; use --prepared for self-contained data")
     for key in ("readdir", "writedir"):
         if p.get(key, "") not in ("", "."):
             raise ValueError(f"external {key} is not supported for isolated initialization; use --prepared")
-    names = {path.name for path in Path(".").glob("*.m")}
+    names = {path.name for path in input_dir.glob("*.m")}
     for key, value in p.items():
         if key.startswith("hook_") and value:
             names.add(value)
@@ -198,7 +200,7 @@ def prepare(args, sections, overrides, directory, budget):
     for name in sorted(names):
         if Path(name).name != name:
             raise ValueError(f"expected a calculation-local input, got {name}; use --prepared")
-        shutil.copyfile(name, directory / name)
+        shutil.copyfile(input_dir / name, directory / name)
         inputs[name] = digest(directory / name)
     (directory / "param").write_text(render(sections, overrides))
     budget.run([init], directory, "init.log")
@@ -224,6 +226,73 @@ def measurement(directory, operator, temperature):
     if "T" not in row or finite(row["T"]) != temperature:
         raise ValueError(f"{directory}/customfdm: measurement temperature does not match T={temperature}")
     return finite(row[operator])
+
+
+def entropy_at(curve, t):
+    ts, values = curve["T"], curve["S"]
+    i = bisect_left(ts, t)
+    if i < len(ts) and ts[i] == t:
+        return values[i]
+    if i == 0 or i == len(ts):
+        raise Blocked(f"T={t:g} outside entropy coverage [{ts[0]:g}, {ts[-1]:g}]")
+    fraction = (t - ts[i - 1]) / (ts[i] - ts[i - 1])
+    return values[i - 1] + fraction * (values[i] - values[i - 1])
+
+
+def entropy_curve(directory, interval):
+    path = directory / "td"
+    ts, values = [], []
+    with path.open() as stream:
+        header = next(stream, "").split()
+        if header[:1] != ["#"] or header.count("T") != 1 or header.count("S") != 1:
+            raise ValueError(f"{path}: expected named T and S columns")
+        t_col, s_col = header.index("T") - 1, header.index("S") - 1
+        for line in stream:
+            fields = line.split()
+            if not fields:
+                continue
+            if len(fields) != len(header) - 1:
+                raise ValueError(f"{path}: invalid thermodynamics row")
+            t = finite(fields[t_col])
+            if t <= 0 or (ts and t >= ts[-1]):
+                raise ValueError(f"{path}: expected strictly decreasing positive shell temperatures")
+            ts.append(t)
+            values.append(finite(fields[s_col]))
+    if not ts:
+        raise Blocked(f"{path}: no shell temperatures")
+    curve = {"T": ts[::-1], "S": values[::-1]}
+    low, high = interval
+    if low < ts[-1] or high > ts[0]:
+        raise Blocked(f"{path}: requested [{low:g}, {high:g}] outside entropy coverage [{ts[-1]:g}, {ts[0]:g}]")
+    knots = [low, *(t for t in curve["T"] if low < t < high), high]
+    return {"T": knots, "S": [entropy_at(curve, t) for t in knots]}
+
+
+def combine_curves(curves, weights):
+    # Linear in T between shell temperatures (as in tdavg). The extrema
+    # of a difference or mean occur at knots of the union, endpoints included.
+    knots = sorted({t for curve in curves for t in curve["T"]})
+    values = [math.fsum(w * entropy_at(curve, t) for w, curve in zip(weights, curves)) for t in knots]
+    return {"T": knots, "S": values}
+
+
+def spectral_weight(path, reim, component, window):
+    record = struct.Struct("=ddd" if reim else "=dd")
+    column = 2 if component == "imag" else 1
+    if column == 2 and not reim:
+        raise ValueError(f"{path}: imaginary weights require reim=true")
+
+    def weights():
+        with path.open("rb") as stream:
+            while block := stream.read(4096 * record.size):
+                if len(block) % record.size:
+                    raise ValueError(f"{path}: incomplete binary spectral record")
+                for row in record.iter_unpack(block):
+                    if not all(map(math.isfinite, row)):
+                        raise ValueError(f"{path}: nonfinite spectral record")
+                    if window is None or window[0] <= row[0] <= window[1]:
+                        yield row[column]
+    return math.fsum(weights())
 
 
 def level_label(text):
@@ -295,6 +364,9 @@ def trial(cache, seed, identity, param_text, budget, required_files):
     budget.run([identity["solver"]["executable"], "-w", "."], directory, "nrg.log", solver=True)
     if not (directory / "DONE").is_file():
         raise ValueError(f"no fresh DONE in {directory}")
+    for name in required_files:
+        if name.endswith(".bin") and not (directory / name).is_file():
+            raise ValueError(f"{directory}: no {name}; check the requested spectral algorithm and operator pair in param")
     files = {name: digest(directory / name) for name in required_files}
     if files["param"] != identity["param_sha256"] or files["data"] != identity["seed"]["data_sha256"]:
         raise ValueError(f"trial inputs changed during calculation in {directory}")
@@ -304,11 +376,8 @@ def trial(cache, seed, identity, param_text, budget, required_files):
     return directory, False
 
 
-def schedule(args, start):
-    if args.values:
-        axis, _, sequence = args.values.partition("=")
-        if axis != args.vary or not sequence:
-            raise ValueError(f"expected --values {args.vary}=BASELINE,NEXT,...")
+def schedule(axis, start, sequence, keep_max, *, auto=False):
+    if sequence is not None:
         parse = int if axis in ("keep", "Nz", "Nmax") else finite
         values = [parse(s) for s in sequence.split(",")]
         if values[0] != start:
@@ -318,7 +387,7 @@ def schedule(args, start):
                 raise ValueError("Lambda values must decrease strictly and stay above 1")
         elif any(y <= x for x, y in zip(values, values[1:])):
             raise ValueError("--values must increase strictly")
-        if axis == "keep" and values[-1] > args.keep_max:
+        if axis == "keep" and values[-1] > keep_max:
             raise ValueError("--values exceeds --keep-max")
         if axis == "Nmax" and (values[-1] > 998 or any((n - start) % 2 for n in values)):
             raise ValueError("Nmax values must preserve baseline parity and not exceed 998")
@@ -326,21 +395,34 @@ def schedule(args, start):
             raise ValueError("each Nz must be a multiple of the preceding grid size")
         yield from values
         return
+    if auto and axis == "Lambda":
+        # Probe discretization locally: as Lambda approaches one, decreasing
+        # scale separation makes the same truncation progressively less reliable.
+        yield start
+        previous = start
+        for tenths in range(9, -1, -1):
+            finer = max(1.2, 1 + tenths / 10 * (start - 1))
+            if finer < previous:
+                yield finer
+                previous = finer
+            if finer == 1.2:
+                break
+        return
     value = start
     while True:
         yield value
-        if args.vary == "keep":
-            if value >= args.keep_max:
+        if axis == "keep":
+            if value >= keep_max:
                 return
-            value = min(2 * value, args.keep_max)
-        elif args.vary == "Lambda":
+            value = min(2 * value, keep_max)
+        elif axis == "Lambda":
             finer = value**0.75
             if not 1 < finer < value:
                 return
             value = finer
-        elif args.vary == "Nz":
+        elif axis == "Nz":
             value *= 2
-        elif args.vary == "Nmax":
+        elif axis == "Nmax":
             if value + 2 > 998:
                 return
             value += 2
@@ -391,25 +473,66 @@ def chain_sections(sections, lam, z, length):
 
 
 class Study:
-    def __init__(self, args, sections, overrides, directory, cache, budget):
+    def __init__(self, args, sections, overrides, directory, cache, budget, report, *, input_dir=Path("."), solver=None):
         self.args, self.sections, self.overrides = args, sections, overrides
         self.directory, self.cache, self.budget = directory, cache, budget
-        self.solver = solver_identity(executable(args.nrg), directory, budget)
-        self.source = prepare(args, sections, overrides, directory, budget)
+        self.report = report
+        self.bath = None
+        self.input_dir = input_dir
+        self.solver = solver or solver_identity(executable(args.nrg), directory, budget)
+        self.source = prepare(args, sections, overrides, directory, budget, input_dir)
 
-    def solve(self, lam, z, *, length=None, truncation=None):
-        args = self.args
+    def chain(self, lam, z, length):
         inputs, seed, source = self.sections, self.directory, self.source
         if length is not None:
             inputs = chain_sections(inputs, lam, z, length)
+            if (Path(source["initializer"]).name in ("nrginit", "nrginit++")
+                    and "mMAX" not in inputs["param"] and 2 * length > 998):
+                raise Blocked(f"Nmax={length} would require default mMAX={2 * length}, above the initializer limit of 998")
             seed = Path(tempfile.mkdtemp(dir=self.directory, prefix="seed-"))
-            source = prepare(args, inputs, self.overrides, seed, self.budget)
+            source = prepare(self.args, inputs, self.overrides, seed, self.budget, self.input_dir)
             if any(source[k] != self.source[k] for k in ("initializer", "sha256", "inputs")):
                 raise ValueError("initializer or model files changed during the study")
+        return inputs, seed, source
+
+    def solve(self, lam, z, *, length=None, truncation=None):
+        args = self.args
+        chain = self.chain(lam, z, length)
+        bath_chain = self.bath.chain(lam, z, length) if self.bath else None
         settings = {**self.overrides, **(truncation or {})}
+        while True:
+            step, model, counts = self.measure(*chain, settings, lam, z, length)
+            if self.bath:
+                try:
+                    bath, bath_model, bath_counts = self.bath.measure(*bath_chain, settings, lam, z, length)
+                except (BudgetExhausted, Blocked, ValueError, OSError, subprocess.SubprocessError, KeyboardInterrupt):
+                    with self.budget.lock:
+                        self.report.setdefault("unpaired_trials", []).append(step)
+                    raise
+                if model != bath_model or step["Nmax"] != bath["Nmax"] or step["bath_signature"] != bath["bath_signature"]:
+                    raise ValueError(f"bath chain or shell conventions differ: {step['run']} and {bath['run']}")
+                step["bath"] = bath
+                step["total_entropy"] = step["value"]
+                step["value"] = combine_curves([step["total_entropy"], bath["value"]], [1, -1])
+                step["cached"] = step["cached"] and bath["cached"]
+                step["cap_limited_shells"] = sorted(set(step["cap_limited_shells"]) | set(bath["cap_limited_shells"]))
+                counts = (counts, bath_counts) if counts is not None or bath_counts is not None else None
+            if args.vary != "auto" or not step["cap_limited_shells"]:
+                if args.vary == "auto":
+                    step["truncated_counts"] = counts
+                return step, model, counts
+            with self.budget.lock:
+                self.report.setdefault("cap_limited_trials", []).append(step)
+            if args.keep_max is None or step["keep"] >= args.keep_max:
+                raise Blocked(f"keep={step['keep']} limits keepenergy={step['keepenergy']} in {step['run']}")
+            settings["keep"] = min(2 * step["keep"], args.keep_max)
+
+    def measure(self, inputs, seed, source, settings, lam, z, length):
+        args = self.args
         text = render(inputs, settings)
         identity = {"version": 1, "solver": self.solver, "seed": source}
-        required = FILES + (("customfdm",) if args.target == "expectation" else ())
+        outputs = {"expectation": ("customfdm",), "splitting": (), "entropy": ("td",), "spectral-weight": (args.operator,)}
+        required = FILES + outputs[args.target]
         path, cached = trial(self.cache, seed, identity, text, self.budget, required)
         flow = json.loads((path / "flow.json").read_text())
         steps = flow["channels"] if flow["substeps"] else 1
@@ -430,6 +553,18 @@ class Study:
             step["keepenergy"] = energy
         if args.target == "expectation":
             step["value"] = measurement(path, args.operator, finite(params.get("T", "0.001")))
+        elif args.target == "entropy":
+            step["value"] = entropy_curve(path, args.temperature_range)
+            if args.bath:
+                if flow["matrix_chain"]:
+                    raise ValueError("paired entropy requires explicit scalar chain tables in the flow metadata")
+                signature = {k: flow[k] for k in ("channels", "coeffactor", "substeps", "chain", "betabar")}
+                for key in ("polarized", "pol2x2", "rungs"):
+                    signature[key] = flow["params"][key]["value"]
+                step["bath_signature"] = hashlib.sha256(json.dumps(signature, sort_keys=True).encode()).hexdigest()
+        elif args.target == "spectral-weight":
+            reim = flow["params"]["reim"]["value"] == "true"
+            step["value"] = spectral_weight(path / args.operator, reim, args.component, args.omega)
         else:
             if any(len(q) != len(model["quantum_numbers"]) for q, _ in (args.initial, args.final)):
                 raise ValueError(f"sector dimension does not match {model['quantum_numbers']} in {path}")
@@ -446,12 +581,14 @@ class Study:
         return step, model, counts if truncated else None
 
 
-def twist_grids(args, baseline, levels, study, reference, report):
+def twist_grids(args, baseline, levels, study, reference, report, truncation=None, *, interleave=False):
     # Rational offsets identify common twists independently of grid size.
     anchor = Fraction(study.sections["param"].get("z", "1"))
     samples = {anchor: baseline}
     report["samples"] = [baseline]
     lam = baseline["Lambda"]
+    if args.vary == "auto" and "keepenergy" in baseline:
+        truncation = {**(truncation or {}), "keep": baseline["keep"]}
 
     def solve_twist(twist):
         z = float(twist)
@@ -460,7 +597,7 @@ def twist_grids(args, baseline, levels, study, reference, report):
             length = matched_length(lam, {**reference, "z": z})
             if length is None:
                 raise Blocked(f"z={z} requires a longer chain than supported")
-        sample, model, _ = study.solve(lam, z, length=length)
+        sample, model, _ = study.solve(lam, z, length=length, truncation=truncation)
         if any(reference[k] != v for k, v in model.items()):
             raise ValueError(f"chain conventions changed at z={z}")
         if reference["Tmin"] is not None and sample["terminal_omega"] > reference["omega"] * (1 + 2e-15):
@@ -498,14 +635,286 @@ def twist_grids(args, baseline, levels, study, reference, report):
                     raise
                 if error is not None:
                     raise error
+                if interleave and len(samples) < size:
+                    yield None  # Give another axis a turn; this grid has no mean yet.
             grid = [samples[z] for z in twists(size)]
-            step = {"Nz": size, "twists": [s["z"] for s in grid], "keep": baseline["keep"],
-                    "cached": all(s["cached"] for s in grid), "cap_limited_shells": baseline["cap_limited_shells"],
-                    "value": math.fsum(s["value"] for s in grid) / size}
+            step = {"Nz": size, "twists": [s["z"] for s in grid], "keep": max(s["keep"] for s in grid),
+                    "cached": all(s["cached"] for s in grid), "cap_limited_shells": baseline["cap_limited_shells"]}
+            if "keepenergy" in baseline:
+                step["keepenergy"] = baseline["keepenergy"]
+            if args.target == "entropy":
+                step["value"] = combine_curves([s["value"] for s in grid], [1 / size] * size)
+            else:
+                step["value"] = math.fsum(s["value"] for s in grid) / size
             if args.target == "splitting":
                 prior = [s["previous_shell_value"] for s in grid]
                 step["previous_shell_value"] = None if None in prior else math.fsum(prior) / size
             yield step
+
+
+def axis_steps(axis, study, baseline, base_counts, reference, levels, report, *, interleave=False):
+    """Include the sweep's baseline, then change just this axis."""
+    args = study.args
+    start = next(levels)
+    truncation = None
+    if args.vary == "auto":
+        truncation = {k: baseline[k] for k in ("keep", "keepenergy") if k in baseline}
+    if axis == "Nz":
+        yield from twist_grids(args, baseline, itertools.chain([start], levels), study, reference, report, truncation, interleave=interleave)
+        return
+    step, counts, previous_counts = baseline.copy(), base_counts, None
+    value = start
+    settings = {"keep": baseline["keep"]}
+    lam, z = baseline["Lambda"], baseline["z"]
+    while True:
+        if axis in ("keep", "keepenergy"):
+            step["unchanged_truncated_space"] = counts is not None and counts == previous_counts
+        yield step
+        if step["cap_limited_shells"]:
+            # Only the explicit keepenergy sweep can request a retry here.
+            settings["keep"] = min(2 * step["keep"], args.keep_max)
+        else:
+            previous_counts = counts
+            value = next(levels, None)
+            if value is None:
+                return
+        if axis in ("keep", "keepenergy"):
+            settings[axis] = value
+            step, _, counts = study.solve(lam, z, truncation=settings)
+            settings["keep"] = step["keep"]
+        else:
+            trial_lam = value if axis == "Lambda" else lam
+            length = matched_length(trial_lam, reference) if axis == "Lambda" else value
+            if length is None or length * reference["steps_per_site"] > 999:
+                raise Blocked(f"{axis}={value:g} requires a longer chain than supported")
+            step, model, _ = study.solve(trial_lam, z, length=length, truncation=truncation)
+            if any(reference[k] != v for k, v in model.items()) or step["terminal_omega"] > reference["omega"] * (1 + 2e-15):
+                raise ValueError(f"chain conventions or terminal scale mismatch in {step['run']}")
+
+
+def compare_step(args, step, previous, label):
+    result = step["value"]
+    change = None
+    if args.target == "entropy":
+        name = "S_imp" if args.bath else "S"
+        observable = f"{name}({result['T'][0]:g})={result['S'][0]:.10g} {name}({result['T'][-1]:g})={result['S'][-1]:.10g}"
+        if previous is not None:
+            shifts = combine_curves([result, previous], [1, -1])
+            index = max(range(len(shifts["T"])), key=lambda i: abs(shifts["S"][i]))
+            change = shifts["S"][index]
+            step["change_temperature"] = shifts["T"][index]
+    else:
+        if previous is not None:
+            change = result - previous
+        name = {"expectation": f"<{args.operator}>", "splitting": "E_to-E_from", "spectral-weight": "weight"}[args.target]
+        observable = f"{name}={result:.12g}"
+    step["change"] = change
+    change_text = "" if change is None else f"  change={change:+.6g}"
+    if "change_temperature" in step:
+        change_text += f" at T={step['change_temperature']:.8g}"
+    print(f"{label}  {observable}{change_text}" + ("  [cached]" if step["cached"] else ""), flush=True)
+    if step["cap_limited_shells"]:
+        print(f"  keep cap binds at shells {step['cap_limited_shells']}")
+        return False
+    unchanged = step.get("unchanged_truncated_space", False)
+    if unchanged:
+        print("  no change to the truncated space; refinement does not count")
+    parity_ok = True
+    if args.target == "splitting":
+        prior = step["previous_shell_value"]
+        step["parity_shift"] = None if prior is None else result - prior
+        parity_ok = prior is not None and abs(step["parity_shift"]) <= args.tol
+        print("  adjacent shell unavailable" if prior is None else f"  terminal minus adjacent shell={result - prior:+.6g}")
+    return not unchanged and parity_ok and change is not None and abs(change) <= args.tol
+
+
+def combined_grid(study, baseline, reference, chosen, length_step, truncation, checks):
+    target = {**reference, "omega": length_step["terminal_omega"], "Nmax": length_step["Nmax"]}
+    lam = chosen["Lambda"]
+    length = matched_length(lam, target)
+    if length is None:
+        raise Blocked(f"joint Lambda={lam:g} cannot reach the terminal scale of Nmax={target['Nmax']}")
+    detail = {"settings": chosen, "target_omega": target["omega"], "samples": []}
+    checks.append(detail)
+    original_chain = lam == baseline["Lambda"] and length == baseline["Nmax"]
+    if original_chain and all(baseline[k] == v for k, v in truncation.items()):
+        anchor = baseline
+    else:
+        anchor, model, _ = study.solve(lam, baseline["z"], length=None if original_chain else length, truncation=truncation)
+        if any(reference[k] != v for k, v in model.items()) or anchor["terminal_omega"] > target["omega"] * (1 + 2e-15):
+            raise ValueError(f"inconsistent joint chain in {anchor['run']}")
+    grid_ref = {**target, "omega": anchor["terminal_omega"], "Nmax": anchor["Nmax"]}
+    grid, = twist_grids(study.args, anchor, [chosen["Nz"]], study, grid_ref, detail, truncation)
+    grid.update(settings=chosen, Nmax=length, Lambda=lam)
+    return grid
+
+
+def refine_mesh_truncation(study, baseline, reference, trunc_axis, history, remaining_truncation, report):
+    """Recheck the last two truncation shifts at fixed Lambda, length and twists."""
+    settings = {axis: steps[-1][axis] for axis, steps in history.items()}
+    levels = [s[trunc_axis] for s in history[trunc_axis][-3:]]
+    keep_cap = history[trunc_axis][-1]["keep"]
+    fine = []
+    checks = report["mesh_truncation_checks"] = []
+    previous_counts = None
+    passes = 0
+    for level in itertools.chain(levels, remaining_truncation):
+        chosen = {**settings, trunc_axis: level}
+        truncation = {trunc_axis: level}
+        if trunc_axis == "keepenergy":
+            truncation["keep"] = keep_cap
+        grid = combined_grid(study, baseline, reference, chosen, history["Nmax"][-1], truncation, checks)
+        keep_cap = grid["keep"]
+        counts = {s["z"]: s["truncated_counts"] for s in checks[-1]["samples"]}
+        step = {**grid, "phase": "mesh_truncation", "axis": trunc_axis, trunc_axis: level,
+                "unchanged_truncated_space": any(v is not None for v in counts.values()) and counts == previous_counts}
+        previous_counts = counts
+        passed = compare_step(study.args, step, fine[-1]["value"] if fine else None, f"finest mesh {trunc_axis}={level:g}")
+        passes = passes + 1 if passed else 0
+        step["consecutive_passes"] = passes
+        fine.append(step)
+        report["trials"].append(step)
+        report["last_tested"] = step
+        study.budget.remaining()
+        if passes == 2:
+            return fine[-3:], grid
+    return fine, None
+
+
+def joint_check(study, baseline, reference, trunc_axis, history, remaining_truncation, report):
+    fine, final_grid = refine_mesh_truncation(study, baseline, reference, trunc_axis, history, remaining_truncation, report)
+    if final_grid is None:
+        return "unconfirmed", f"{trunc_axis} did not pass twice on the finest mesh before its sequence or ceiling was exhausted"
+    previous = None
+    for index in (-3, -2, -1):
+        chosen = {axis: steps[index][axis] for axis, steps in history.items()}
+        chosen[trunc_axis] = fine[index][trunc_axis]
+        if index == -1:
+            # Already measured at exactly these settings on the complete grid.
+            grid = final_grid
+            report["joint_checks"].append(report["mesh_truncation_checks"][-1])
+        else:
+            truncation = {trunc_axis: chosen[trunc_axis]}
+            if trunc_axis == "keepenergy":
+                truncation["keep"] = fine[index]["keep"]
+            grid = combined_grid(study, baseline, reference, chosen, history["Nmax"][index], truncation, report["joint_checks"])
+        grid["phase"] = "joint"
+        label = " ".join(f"{key}={value:g}" for key, value in chosen.items() if key != "Nmax")
+        passed = compare_step(study.args, grid, previous, f"joint {label} Nmax(z={baseline['z']:g})={grid['Nmax']}")
+        report["trials"].append(grid)
+        report["last_tested"] = grid
+        report["consecutive_passes"] = report["consecutive_passes"] + 1 if passed else 0
+        grid["consecutive_passes"] = report["consecutive_passes"]
+        previous = grid["value"]
+        study.budget.remaining()
+    if report["consecutive_passes"] == 2:
+        return "stable", "two consecutive refinements passed on each axis, for truncation on the finest mesh, and at the combined settings"
+    return "unconfirmed", "combined settings did not pass two consecutive joint refinements"
+
+
+AXIS_NAMES = {"keep": "truncation", "keepenergy": "truncation", "Lambda": "Lambda", "Nmax": "chain length", "Nz": "Nz"}
+
+
+def auto_tune(study, baseline, base_counts, reference, levels_for, trunc_axis, report):
+    args = study.args
+    axes = report["axes"] = {}
+    report["joint_checks"] = []
+    first = {**baseline, "phase": "baseline"}
+    compare_step(args, first, None, "baseline")
+    report["trials"].append(first)
+    report["last_tested"] = first
+    history, streams = {}, {}
+    mesh_axes = ("Lambda", "Nmax", "Nz")
+    for axis in (trunc_axis, *mesh_axes):
+        axes[axis] = {"status": "pending", "consecutive_passes": 0}
+
+    def begin(axis, anchor, levels, state, *, interleave=False):
+        stream = axis_steps(axis, study, anchor, base_counts, reference, levels, state, interleave=interleave)
+        streams[axis] = stream
+        history[axis] = [next(stream)]
+
+    def advance(axis, phase, state):
+        try:
+            step = next(streams[axis])
+        except StopIteration:
+            state.update(status="limited", reason=f"{axis} refinement sequence or ceiling exhausted")
+            return
+        except Blocked as exc:
+            state.update(status="blocked", reason=str(exc))
+            print(f"{axis} blocked: {exc}", flush=True)
+            return
+        if step is None:
+            state["status"] = "active"
+            return
+        step.update(phase=phase, axis=axis)
+        label = f"{phase} {axis}={step[axis]}"
+        if axis != trunc_axis:
+            label += f" ({trunc_axis}={history[axis][0][trunc_axis]:g})"
+        passed = compare_step(args, step, history[axis][-1]["value"], label)
+        if phase == "pilot":
+            state["status"] = "measured"
+        else:
+            state["consecutive_passes"] = state["consecutive_passes"] + 1 if passed else 0
+            step["consecutive_passes"] = state["consecutive_passes"]
+            state["status"] = "stable" if state["consecutive_passes"] == 2 else "active"
+        state["last_change"] = step["change"]
+        history[axis].append(step)
+        report["trials"].append(step)
+        report["last_tested"] = step
+        if AXIS_NAMES[axis] in report["untested"]:
+            report["untested"].remove(AXIS_NAMES[axis])
+        study.budget.remaining()
+
+    trunc = axes[trunc_axis]
+    trunc_levels = levels_for(trunc_axis)
+    if trunc_axis == "keep" and (args.keep_max is None or args.keep_max == baseline["keep"]):
+        trunc.update(status="limited", reason="no increase above the input keep authorized")
+    else:
+        begin(trunc_axis, baseline, trunc_levels, trunc)
+        advance(trunc_axis, "survey", trunc)
+    # One sensitivity measurement per direction, even when truncation is far
+    # from resolved. Never deepen a twist grid or count passes at this anchor.
+    for axis in mesh_axes:
+        pilot = axes[axis]["pilot"] = {}
+        begin(axis, baseline, levels_for(axis), pilot)
+        advance(axis, "pilot", pilot)
+        streams.pop(axis).close()
+        if pilot["status"] == "limited":
+            axes[axis].update(status="limited", reason=pilot["reason"])
+    unavailable = [axes[a]["reason"] for a in mesh_axes if axes[a]["status"] == "limited"]
+    if unavailable:
+        return "unconfirmed", "; ".join(unavailable) + "; no mesh refinement available on that axis"
+    while trunc["status"] == "active":
+        advance(trunc_axis, "refine", trunc)
+    if trunc["status"] != "stable":
+        status = "blocked" if trunc["status"] == "blocked" else "unconfirmed"
+        return status, trunc["reason"] + "; mesh sweeps not performed"
+
+    anchor = history[trunc_axis][-1]
+    for axis in mesh_axes:
+        state = axes[axis]
+        state["fixed_truncation"] = {k: anchor[k] for k in ("keep", "keepenergy") if k in anchor}
+        begin(axis, anchor, levels_for(axis), state, interleave=True)
+        advance(axis, "survey", state)
+    # A turn costs one chain or (for Nz) one batch of independent twists,
+    # even when the next complete grid is much more expensive.
+    while all(axes[a]["status"] in ("active", "stable") for a in mesh_axes):
+        active = [a for a in mesh_axes if axes[a]["status"] == "active"]
+        if not active:
+            return joint_check(study, baseline, reference, trunc_axis, history, trunc_levels, report)
+        for axis in active:
+            advance(axis, "refine", axes[axis])
+            if axes[axis]["status"] in ("blocked", "limited"):
+                break
+    limited = [axes[a] for a in mesh_axes if "reason" in axes[a]]
+    status = "blocked" if any(s["status"] == "blocked" for s in limited) else "unconfirmed"
+    return status, "; ".join(s["reason"] for s in limited) + "; joint check not performed"
+
+
+def check_static(p):
+    if p.get("chain_file") or p.get("tdnrg") or any(
+            p.get(k, "false").lower() not in ("0", "no", "false") for k in ("adaptive_broadening", "resume", "floquet")):
+        raise ValueError("this driver requires a static calculation with self-contained data and no checkpoints")
 
 
 def tune(args, sections, cache, directory, budget, report):
@@ -515,13 +924,11 @@ def tune(args, sections, cache, directory, budget, report):
     keep = int(p.get("keep", "100"))
     if temperature <= 0 or keep <= 1:
         raise ValueError("expected T > 0 and keep > 1")
-    if p.get("chain_file") or p.get("tdnrg") or any(
-            p.get(k, "false").lower() not in ("0", "no", "false") for k in ("adaptive_broadening", "resume", "floquet")):
-        raise ValueError("this driver requires a static calculation with self-contained data and no checkpoints")
+    check_static(p)
     truncation = args.vary in ("keep", "keepenergy")
     if not truncation and args.prepared:
         raise ValueError(f"--vary {args.vary} requires an initializer to regenerate the Wilson chain and seed")
-    if not truncation and args.keep_max is not None:
+    if not truncation and args.vary != "auto" and args.keep_max is not None:
         raise ValueError("--keep-max is only used for truncation sweeps")
     if truncation and (args.vary == "keepenergy") != (energy > 0):
         raise ValueError(f"--vary {args.vary} is inconsistent with the input truncation rule (keepenergy={energy})")
@@ -531,19 +938,30 @@ def tune(args, sections, cache, directory, budget, report):
         raise ValueError("--vary keep requires an explicit --keep-max")
     if args.keep_max is not None and args.keep_max < keep:
         raise ValueError("--keep-max is smaller than the input keep")
+    overrides = {"dumpflow": max(1, int(p.get("dumpflow", "0")))}
     if args.target == "expectation":
         if args.operator == "T" or not args.operator or len(args.operator.split()) != 1 or args.operator != args.operator.strip():
             raise ValueError("expected the name of a scalar operator")
-        overrides = {"fdmexpv": "true", "prec_custom": max(17, int(p.get("prec_custom", "10"))),
-                     "dumpflow": max(1, int(p.get("dumpflow", "0")))}
+        # Preserve parameter serialization for reuse of previous expectation runs.
+        overrides = {"fdmexpv": "true", "prec_custom": max(17, int(p.get("prec_custom", "10"))), **overrides}
         if "fdmexpvn" not in p and "Ninit" in p:
             overrides["fdmexpvn"] = p["Ninit"]
         ops = p.get("ops", "").split()
         if not args.prepared and args.operator not in ops:
             overrides["ops"] = " ".join([*ops, args.operator])
         report["temperature"] = temperature
-    else:
+    elif args.target == "splitting":
         overrides = {"dumpflow": max(128, int(p.get("dumpflow", "0")))}
+    elif args.target == "entropy":
+        overrides["prec_td"] = max(17, int(p.get("prec_td", "10")))
+        report["entropy"] = "impurity (total minus bath)" if args.bath else "total shell"
+        report["untested"].append("betabar")
+    else:
+        overrides["savebins"] = "true"
+        if args.component == "imag":
+            overrides["reim"] = "true"
+        report["temperature"] = temperature
+        report["untested"].append("spectral binning and trimming")
     lam, z = finite(p.get("Lambda", "2")), finite(p.get("z", "1"))
     if lam <= 1 or not 0 < z <= 1:
         raise ValueError("expected Lambda > 1 and 0 < z <= 1")
@@ -553,104 +971,96 @@ def tune(args, sections, cache, directory, budget, report):
         cutoff = temperature * finite(p["Tmin_ratio"])
     else:
         cutoff = None
-    start = {"keep": keep, "keepenergy": energy, "Lambda": lam, "Nz": 1}.get(args.vary)
-    if args.vary == "Nmax" and cutoff is None and "Nmax" in p:
-        start = int(p["Nmax"])
-    if start is not None:
-        levels = schedule(args, start)
-        next(levels)  # validate explicit schedules before launching the baseline
-    study = Study(args, sections, overrides, directory, cache, budget)
-    settings = {"keep": keep, args.vary: start} if truncation else {}
+    trunc_axis = "keepenergy" if energy > 0 else "keep"
+    axes = (trunc_axis, "Nz", "Lambda", "Nmax") if args.vary == "auto" else (args.vary,)
+    starts = {"keep": keep, "keepenergy": energy, "Lambda": lam, "Nz": 1}
+    if "Nmax" in axes and cutoff is None and "Nmax" in p:
+        starts["Nmax"] = int(p["Nmax"])
+    sequences = {}
+    for option in args.values or []:
+        axis, _, sequence = option.partition("=")
+        if axis not in axes or axis in sequences or not sequence:
+            raise ValueError(f"expected one --values AXIS=BASELINE,NEXT,... per selected axis ({', '.join(axes)})")
+        if axis == "keep" and args.keep_max is None:
+            raise ValueError("--values keep requires an explicit --keep-max")
+        sequences[axis] = sequence
+
+    def levels_for(axis):
+        return schedule(axis, starts[axis], sequences.get(axis), args.keep_max, auto=args.vary == "auto")
+
+    for axis in sequences.keys() & starts.keys():
+        next(levels_for(axis))  # validate explicit schedules before launching the baseline
+    study = Study(args, sections, overrides, directory, cache, budget, report)
+    if args.bath:
+        bath_dir = Path(args.bath).resolve()
+        if bath_dir == Path.cwd():
+            raise ValueError("--bath must name a separate bath-only calculation directory")
+        seed = directory / "bath"
+        seed.mkdir()
+        shutil.copyfile(bath_dir / "param", seed / "original.param")
+        bath_sections = parameters((seed / "original.param").read_text())
+        bath_params = bath_sections["param"]
+        check_static(bath_params)
+        # Use the same length selection, thermal mesh and truncation in both
+        # calculations; all bath Hamiltonian parameters come from its own input.
+        for key in ("Lambda", "z", "Nmax", "Tmin", "Tmin_ratio", "T", "betabar", "calc0", "project", "keep", "keepmin",
+                    "keepenergy", "keepall", "safeguard", "safeguardmax", "diagratio"):
+            if key in p:
+                bath_params[key] = p[key]
+            else:
+                bath_params.pop(key, None)
+        study.bath = Study(args, bath_sections, overrides, seed, cache, budget, report, input_dir=bath_dir, solver=study.solver)
+    settings = {"keep": keep, args.vary: starts[args.vary]} if truncation else {}
     baseline, model, base_counts = study.solve(lam, z, truncation=settings)
-    if args.vary == "Nmax":
-        if start is None:
-            start = baseline["Nmax"]
-            levels = schedule(args, start)
-            next(levels)
-        if baseline["Nmax"] != start:
-            raise ValueError("baseline chain length differs from the requested starting Nmax")
+    if "Nmax" in starts and starts["Nmax"] != baseline["Nmax"]:
+        raise ValueError("baseline chain length differs from the requested starting Nmax")
+    starts["Nmax"] = baseline["Nmax"]
     reference = {**model, "z": z, "Nmax": baseline["Nmax"], "omega": baseline["terminal_omega"], "Tmin": cutoff}
     if not truncation:
         report["chain_matching"] = reference
 
-    def single_steps():
-        step, counts, previous_counts = baseline, base_counts, None
-        value = start
-        while True:
-            if truncation:
-                step["unchanged_truncated_space"] = counts is not None and counts == previous_counts
-            yield step
-            if step["cap_limited_shells"]:
-                # The caller stops unless a keepenergy retry was authorized.
-                settings["keep"] = min(2 * step["keep"], args.keep_max)
-            else:
-                previous_counts = counts
-                value = next(levels, None)
-                if value is None:
-                    return
-            if truncation:
-                settings[args.vary] = value
-                step, _, counts = study.solve(lam, z, truncation=settings)
-            else:
-                trial_lam = value if args.vary == "Lambda" else lam
-                length = matched_length(trial_lam, reference) if args.vary == "Lambda" else value
-                if length is None or length * model["steps_per_site"] > 999:
-                    raise Blocked(f"{args.vary}={value:g} requires a longer chain than supported")
-                step, actual, _ = study.solve(trial_lam, z, length=length)
-                if actual != model or step["terminal_omega"] > reference["omega"] * (1 + 2e-15):
-                    raise ValueError(f"chain conventions or terminal scale mismatch in {step['run']}")
-
-    trials = (twist_grids(args, baseline, itertools.chain([start], levels), study, reference, report)
-              if args.vary == "Nz" else single_steps())
+    if args.vary == "auto":
+        return auto_tune(study, baseline, base_counts, reference, levels_for, trunc_axis, report)
+    trials = axis_steps(args.vary, study, baseline, base_counts, reference, levels_for(args.vary), report)
     previous = None
     passes = 0
     for step in trials:
-        result = step["value"]
-        change = None if previous is None else result - previous
-        step["change"] = change
         report["trials"].append(step)
-        change_text = "" if change is None else f"  change={change:+.6g}"
         label = f"{args.vary}={step[args.vary]}" + (f" keep={step['keep']}" if args.vary == "keepenergy" else "")
         if args.vary == "Lambda":
             label += f" Nmax={step['Nmax']} omega={step['terminal_omega']:.8g}"
-        observable = f"<{args.operator}>" if args.target == "expectation" else "E_to-E_from"
-        print(f"{label}  {observable}={result:.12g}{change_text}" + ("  [cached]" if step["cached"] else ""), flush=True)
+        passed = compare_step(args, step, previous, label)
         blocked = step["cap_limited_shells"]
         if blocked:
-            print(f"  keep cap binds at shells {blocked}")
             if args.vary != "keepenergy" or args.keep_max is None or step["keep"] >= args.keep_max:
                 return "blocked", f"keep={step['keep']} limits the energy cutoff at shells {blocked}"
             continue
-        unchanged = step.get("unchanged_truncated_space", False)
-        if unchanged:
-            print("  no change to the truncated space; refinement does not count")
-        parity_ok = True
-        if args.target == "splitting":
-            prior = step["previous_shell_value"]
-            step["parity_shift"] = None if prior is None else result - prior
-            parity_ok = prior is not None and abs(step["parity_shift"]) <= args.tol
-            print("  adjacent shell unavailable" if prior is None else f"  terminal minus adjacent shell={result - prior:+.6g}")
-        passes = passes + 1 if not unchanged and parity_ok and change is not None and abs(change) <= args.tol else 0
+        passes = passes + 1 if passed else 0
         report["consecutive_passes"] = passes
         report["last_tested"] = step
         budget.remaining()
         if passes == 2:
             return "stable", f"stable under two consecutive {args.vary} refinements"
-        previous = result
+        previous = step["value"]
     return "unconfirmed", f"{args.vary} refinement sequence or authorized ceiling exhausted"
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("target", choices=["expectation", "splitting"])
-    parser.add_argument("operator", nargs="?", help="expectation: scalar operator name as in customfdm, e.g. n_d")
+    parser.add_argument("target", choices=["expectation", "splitting", "entropy", "spectral-weight"])
+    parser.add_argument("operator", nargs="?", help="expectation operator or unbroadened spectrum .bin basename")
+    parser.add_argument("--temperature-range", type=finite, nargs=2, metavar=("LOW", "HIGH"), help="entropy: shell-temperature interval")
+    parser.add_argument("--bath", metavar="DIR", help="entropy: subtract a matched bath-only calculation")
+    parser.add_argument("--omega", type=finite, nargs=2, metavar=("LOW", "HIGH"), help="spectral-weight: closed frequency window (default: all bins)")
+    parser.add_argument("--component", choices=["real", "imag"], help="spectral-weight: signed weight component (default: real)")
     parser.add_argument("--from", dest="initial", type=level_label, metavar="Q[,Q...]:RANK", help="initial level of signed splitting")
     parser.add_argument("--to", dest="final", type=level_label, metavar="Q[,Q...]:RANK", help="final level of signed splitting")
     parser.add_argument("--tol", type=finite, required=True, help="absolute tolerance in observable units")
-    parser.add_argument("--vary", choices=["keep", "keepenergy", "Lambda", "Nmax", "Nz"], required=True)
+    parser.add_argument("--vary", choices=["keep", "keepenergy", "Lambda", "Nmax", "Nz", "auto"], required=True)
     parser.add_argument("--jobs", type=int, default=1, help="maximum simultaneous independent twists (default: 1)")
     parser.add_argument("--keep-max", type=int, help="authorize increasing keep up to this limit")
-    parser.add_argument("--values", help="sequence beginning at the baseline, e.g. keep=12,24,48 or Lambda=2,1.8,1.6")
+    parser.add_argument("--values", action="append", help="sequence beginning at the baseline; repeat per axis for --vary auto "
+                        "(default auto Lambda from 2: 2,1.9,...,1.2)")
     parser.add_argument("--max-runs", type=int, help="maximum new solver launches (cache hits are free)")
     parser.add_argument("--max-walltime", type=finite, help="wall-time budget in seconds, including preparation")
     parser.add_argument("--nrg", default="nrg", help="solver executable (default: nrg on PATH)")
@@ -660,8 +1070,23 @@ def main():
     args = parser.parse_args()
     if args.target == "splitting" and (args.operator or args.initial is None or args.final is None or args.initial == args.final):
         parser.error("splitting requires distinct --from and --to labels and no operator")
-    if args.target == "expectation" and (not args.operator or args.initial is not None or args.final is not None):
-        parser.error("expectation requires an operator and does not take --from or --to")
+    if args.target != "splitting" and (args.initial is not None or args.final is not None):
+        parser.error("--from and --to apply only to splitting")
+    if args.target == "expectation" and not args.operator:
+        parser.error("expectation requires an operator")
+    if args.target == "entropy":
+        if args.operator or args.temperature_range is None or not 0 < args.temperature_range[0] < args.temperature_range[1]:
+            parser.error("entropy requires --temperature-range LOW HIGH with 0 < LOW < HIGH, and no operator")
+    elif args.temperature_range is not None or args.bath is not None:
+        parser.error("--temperature-range and --bath apply only to entropy")
+    if args.target == "spectral-weight":
+        if not args.operator or not re.fullmatch(r"(spec|corr|spin|orbspin|specq)_\w+_dens_[^/\s]+\.bin", args.operator):
+            parser.error("spectral-weight requires a spectrum basename such as spec_FDM_dens_A_d-A_d.bin")
+        if args.omega and args.omega[0] > args.omega[1]:
+            parser.error("--omega requires LOW <= HIGH")
+        args.component = args.component or "real"
+    elif args.omega is not None or args.component is not None:
+        parser.error("--omega and --component apply only to spectral-weight")
     if args.jobs < 1:
         parser.error("--jobs must be positive")
     if args.max_runs is None and args.max_walltime is None:
@@ -672,8 +1097,11 @@ def main():
     cache = Path.cwd() / ".autotune"
     cache.mkdir(exist_ok=True)
     directory = Path(tempfile.mkdtemp(dir=cache, prefix="study-"))
-    tested = {"keep": "truncation", "keepenergy": "truncation", "Nmax": "chain length"}.get(args.vary, args.vary)
-    report = {"request": vars(args), "trials": [], "consecutive_passes": 0,
+    tested = AXIS_NAMES.get(args.vary)
+    request = vars(args).copy()
+    if args.vary != "auto" and args.values and len(args.values) == 1:
+        request["values"] = args.values[0]
+    report = {"request": request, "trials": [], "consecutive_passes": 0,
               "untested": [s for s in ("truncation", "Nz", "Lambda", "chain length") if s != tested]}
     try:
         original = directory / "original.param"
@@ -687,12 +1115,12 @@ def main():
         status, reason = "blocked", str(exc)
     except (ValueError, KeyError, OSError, subprocess.SubprocessError) as exc:
         status, reason = "failed", str(exc)
-    if len({s[args.vary] for s in report["trials"]}) < 2:
+    if tested is not None and len({s[args.vary] for s in report["trials"]}) < 2:
         report["untested"].append(tested)
     report.update(status=status, reason=reason, solver_launches=budget.launched, elapsed_seconds=time.monotonic() - budget.started)
     path = directory / "report.json"
     path.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
-    print(f"{status}: {reason}. Untested: {', '.join(report['untested'])}.\nReport: {path}")
+    print(f"{status}: {reason}. Untested: {', '.join(report['untested']) or 'none of the four refinement axes'}.\nReport: {path}")
     if status == "interrupted":
         return 130
     return 0 if status == "stable" else 1 if status == "failed" else 2

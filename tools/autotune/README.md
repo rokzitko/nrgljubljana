@@ -3,10 +3,13 @@
 Run `autotune` in a calculation directory containing `param`. `expectation`
 measures a named scalar operator in `customfdm` at the physical temperature
 `T` (the real part for complex data). `splitting` measures a signed energy
-difference between two symmetry multiplets. The driver varies **one numerical
-parameter** and requires two consecutive changes within an **absolute**
-tolerance. Stability applies only to the tested refinements; it is not an
-error bound relative to the continuum.
+difference between two symmetry multiplets. `entropy` tests a shell entropy
+curve over a temperature interval, and `spectral-weight` integrates signed
+unbroadened weights over a frequency window. Select one refinement axis or use
+`--vary auto` to test truncation, twist averaging, discretization, and chain
+length together. Both modes require two consecutive changes within an
+**absolute** tolerance. Stability applies only to the tested refinements;
+it is not an error bound relative to the continuum.
 
 ## Spinless resonant level
 
@@ -101,6 +104,131 @@ An explicit chain length stays fixed across twists. With an active `Tmin`
 or `T*Tmin_ratio`, each twist reaches the cutoff and at least the baseline
 terminal energy resolution, with the same final Wilson-site parity.
 
+### Automatic multi-axis study
+
+Starting from the unmodified spinless example (`keep=12`):
+
+```sh
+autotune expectation n_d --vary auto --keep-max 384 --tol 0.001 --max-runs 30 --jobs 2
+```
+
+After the first authorized truncation step, auto measures one change in each
+of $\Lambda$, `Nmax`, and `Nz` at the input truncation. These `pilot` shifts
+show sensitivity; they earn no convergence passes. For example, with
+`keep=12` the first twist grid uses just two twists, even at `--tol 1e-6`.
+Auto then resolves truncation at the input mesh and restarts all three mesh
+sweeps at the resulting `keep` or `keepenergy`. Each active direction gets
+one turn per round. A twist turn adds at most `--jobs` samples; a shift is
+reported only when the grid is complete. If an axis exhausts its schedule
+without passing twice, joint stability is unconfirmed.
+
+Starting at $\Lambda=2$, the default auto sequence is **2, 1.9, 1.8, 1.7,
+1.6, 1.5, 1.4, 1.3, 1.2**. In general the decrement is
+$(\Lambda_{\rm input}-1)/10$, with the last step shortened to land at 1.2.
+Auto stops earlier if two successive shifts pass. For an input at or below
+1.2, or to choose a different range, supply `--values Lambda=...` beginning
+at the input value. Explicit `--vary Lambda` retains the logarithmic schedule
+described above.
+
+After all four axes pass twice, auto repeats the last three truncation
+settings at fixed final $\Lambda$, `Nz`, and chain lengths. If necessary it
+continues the authorized truncation sequence on this same mesh. This isolates
+truncation shifts that could cancel a discretization shift in a joint test.
+Two consecutive passes on this mesh are required before the driver combines
+the last three accepted settings of each axis and compares the three twist
+averages. Each combined setting matches the `Nmax` trial's terminal scale
+at the new $\Lambda$ and input twist, preserving Wilson-site parity. Both
+joint changes must pass; for a splitting each pass also requires adjacent
+shell agreement. Only complete twist grids count.
+
+| `keep` | `Nz` | $\Lambda$ | Matched `Nmax` | Joint $\langle n_d\rangle$ | Change |
+|---:|---:|---:|---:|---:|---:|
+| 96 | 1 | 2.0 | 16 | 0.32386496 | — |
+| 192 | 2 | 1.9 | 20 | 0.32389300 | +0.00002804 |
+| 384 | 4 | 1.8 | 24 | 0.32395526 | +0.00006226 |
+
+This study used 30 new solver runs from an empty cache. The exact mean for
+the four finite chains is 0.32450282. The final NRG occupation is
+$5.41\times10^{-4}$ below the exact continuum value, a larger difference
+than either joint shift. On the fixed finest mesh, the same two `keep`
+increases shifted the occupation by $+0.00087238$ and $+0.00046930$.
+At tolerance 0.0006 the first shift fails: `--keep-max 384` leaves the study
+unconfirmed, while `--keep-max 768` permits another truncation check and
+gives 0.32420698 at the same $\Lambda=1.8$. The separate `Nmax` sweep tested 16, 18, and 20
+sites beyond site zero at $\Lambda=2$; the table gives the actual lengths
+after scale matching. `report.json` records axis
+status and shifts in `axes`, measurements in execution order in `trials`, and
+the individual twist runs in `mesh_truncation_checks` and `joint_checks`.
+
+With fixed-count truncation and no authorized increase in `keep`, the driver
+reports the pilot shifts and leaves truncation untested. With a positive
+`keepenergy`, the driver retries cap-limited runs only up to `--keep-max`;
+`cap_limited_trials` records the rejected measurements and affected shells.
+
+### Impurity entropy on a temperature interval
+
+`entropy --temperature-range LOW HIGH` reads the `S` column of `td` in units
+of $k_B$, at the shell temperatures $T_N=\omega_N/\bar\beta$. By itself it
+measures the total shell entropy. To obtain $S_{\rm imp}=S_{\rm total}-S_{\rm bath}$,
+supply a bath-only calculation directory. For the one-channel spinless example
+make `bath/param` with these contents:
+
+```ini
+[param]
+symtype=SL
+model=CLEAN
+```
+
+```sh
+autotune entropy --temperature-range 0.02 0.2 --bath bath \
+  --vary keep --keep-max 384 --tol 0.001 --max-runs 12
+```
+
+The bath `param` defines the reference Hamiltonian, including the seed. Use
+the same bath and symmetry with the impurity removed. The driver applies the
+primary run's mesh, length selection, temperature, measurement projection, and
+truncation settings to the reference. It checks the resulting scalar chain tables, channel count,
+symmetry, and shell conventions before subtracting. Each new solver launch,
+including the bath run, counts against the budget. A half-completed pair
+cannot earn a pass; its completed run is available for verified reuse.
+
+All curves must cover the entire closed interval. Between shell temperatures
+the driver interpolates linearly in $T$, as in `tdavg`. It subtracts the bath
+at each twist and averages the resulting curves pointwise for `Nz`. The
+largest absolute change of two piecewise-linear curves occurs at an endpoint
+or a knot of either curve. The report stores the curves, the signed change
+there, and `change_temperature`; the same criterion applies to `--vary auto`.
+This compares the shell estimator in `td`, not the fixed-temperature `S_fdm`.
+
+With the example `param`, the largest shifts at `keep=192` and `384` are
+$+3.10\times10^{-4}$ at $T=0.09017$ and $+1.92\times10^{-6}$ at $T=0.06376$.
+Both are inside the interval. At `keep=384`, $S_{\rm imp}(0.02)=0.36636433$
+and $S_{\rm imp}(0.2)=0.65900947$ in units of $k_B$.
+
+### Signed unbroadened spectral weight
+
+Configure the operator pair and spectral algorithm in `param`. For example,
+in the spinless case use `ops=n_d A_d`, `specs=n_d-n_d`, `specd=A_d-A_d`,
+and `fdm=true`. Then:
+
+```sh
+autotune spectral-weight corr_FDM_dens_n_d-n_d.bin --omega -1 0 \
+  --vary keep --keep-max 384 --tol 0.001 --max-runs 6
+```
+
+The target takes the solver's exact `.bin` basename and enables `savebins`.
+It sums the selected weights with their signs, including bins at either
+frequency endpoint; there is no bin-width factor. Omit `--omega` to include
+all saved bins. The default component is real; `--component imag` requests
+`reim=true` and sums the imaginary weights. The window selects stored bin
+frequencies, so binning and trimming can matter near an edge. A stable
+integral does not establish convergence of the line shape.
+
+For the density commutator above, the integral on $[-1,0]$ is $-0.13288580$
+at `keep=96`; the last two shifts are $+0.00082498$ and $+0.00044962$.
+For the fermionic spectrum `spec_FDM_dens_A_d-A_d.bin`, the full signed
+weight instead tests the anticommutator sum rule $\langle\{d,d^\dagger\}\rangle=1$.
+
 ## Signed singlet–doublet splitting
 
 For example, use the following `param` in a separate calculation directory:
@@ -170,8 +298,9 @@ truncation, $\Lambda$, and twist averaging remain untested.
 
 For a new flat-band calculation the default initializer is `nrginit++`.
 Select `--initializer nrginit` for the Mathematica initializer, or supply an
-executable path. Preparation runs once per truncation sweep or once per
-distinct chain, in an isolated directory with local `.m` files and named local hooks copied in.
+executable path. Truncation sweeps reuse their baseline seed. Chain
+refinements regenerate `data` before checking for reusable solver results.
+Preparation runs in an isolated directory with local `.m` files and named local hooks copied in.
 An expectation operator is added to `ops` if necessary. Use `--prepared` for an existing,
 self-contained `param`/`data` pair; the operator must already be in the
 seed. `--prepared` is available only for truncation sweeps. If `./data` exists, explicitly choose whether to use or regenerate

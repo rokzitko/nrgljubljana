@@ -76,12 +76,31 @@ scale and shell parity while respecting `Tmin` or `T*Tmin_ratio` when active.
 `--vary Nmax` extends the chain by two Wilson sites; `--vary Nz` compares means
 on nested twist grids anchored to the input `z` (`--jobs` limits concurrent runs).
 
+`--vary auto` first measures one refinement in each available direction. It
+resolves truncation before expanding twist grids, then tests `Nz`, chain
+length, and $\Lambda$ at the refined truncation. Large twist grids advance
+by at most `--jobs` samples per turn. From $\Lambda=2$ the default auto
+sequence decreases by 0.1 down to 1.2, stopping after two consecutive
+passes. `--values Lambda=...` sets an explicit range. Smaller
+$\Lambda$ weakens scale separation and can increase truncation error. Auto
+therefore rechecks truncation on the finest complete twist grid at fixed
+$\Lambda$ and chain lengths. Stability requires two passes on each axis, on
+this fixed grid, and under the joint refinements, all within the same budget.
+
 For a superconducting `SPSU2` calculation,
 `autotune splitting --from 1:0 --to 2:0 --vary Nmax --tol 0.001 --max-runs 5`
 tests the signed physical energy difference between the lowest doublet and
 the lowest singlet. A pass also requires agreement with the preceding
 complete Wilson site within the same tolerance. Trial inputs, outputs, and the
 convergence report are stored under `.autotune/`.
+
+`autotune entropy --temperature-range LOW HIGH` compares the `td` entropy
+curve over a closed interval. Add `--bath DIR` to subtract a matched bath-only
+run at each twist. The test uses the largest pointwise change, including
+interior shell temperatures. `autotune spectral-weight FILE.bin --omega LOW HIGH`
+sums signed unbroadened weights inside the closed frequency window; omit
+`--omega` for the whole spectrum. Both targets use the same refinement and
+budget options as `expectation`.
 [Spinless example and driver options](https://github.com/rokzitko/nrgljubljana/tree/master/tools/autotune)
 
 ## Input And Chain Preparation
