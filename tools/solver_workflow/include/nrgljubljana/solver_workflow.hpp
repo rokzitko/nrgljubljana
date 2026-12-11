@@ -1,11 +1,13 @@
 #ifndef NRGLJUBLJANA_SOLVER_WORKFLOW_HPP
 #define NRGLJUBLJANA_SOLVER_WORKFLOW_HPP
 
+#include <cstddef>
 #include <string>
+#include <vector>
 
 namespace NRG::Workflow {
 
-inline constexpr unsigned workflow_api_version = 5;
+inline constexpr unsigned workflow_api_version = 6;
 
 enum class Branch { positive, negative };
 
@@ -51,6 +53,22 @@ struct SeedResult {
 // data_file is the absolute path of data, or of data.in for a template.
 SeedResult generate_seed(const SeedOptions &);
 SeedResult generate_seed(const SeedOptions &, const std::string &diagnostic_file);
+
+struct ModelDescriptionOptions {
+  std::string calculation_directory;
+};
+
+struct ModelDescription {
+  std::size_t channels;                        // the conduction channels of the band declaration (defKch)
+  std::vector<std::string> impurity_orbitals; // in the order of the seed: impuritybasis ("d[1]", "a[]"), or the
+                                               // declared d[], a[], b[] without it
+};
+
+// nrginit++'s evaluation of the model of param in calculation_directory, up to the layout of the seed: the
+// parameters of the model need not be bound, the model need not assign H, no observables are evaluated, and
+// nothing is written. Errors of the declarations are reported as generate_seed reports them.
+ModelDescription describe_model(const ModelDescriptionOptions &);
+ModelDescription describe_model(const ModelDescriptionOptions &, const std::string &diagnostic_file);
 
 void solve(const std::string &calculation_directory, const std::string &absolute_scratch_directory);
 void solve(const std::string &calculation_directory, const std::string &absolute_scratch_directory, const std::string &diagnostic_file);

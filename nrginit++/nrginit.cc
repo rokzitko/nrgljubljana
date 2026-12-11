@@ -280,6 +280,18 @@ void publish_outputs(const fs::path &staged, const std::vector<std::string> &fil
 
 } // namespace
 
+ModelDescription describe() {
+  const auto sections = read_parameter_sections(read_text("param"));
+  if (!sections.contains("param")) throw std::invalid_argument("param: missing [param] section");
+  const ParameterSection empty;
+  const auto &extra = sections.contains("extra") ? sections.at("extra") : empty;
+  const Workdir staging(".", true);
+  Params params("param", "param", std::make_unique<Workdir>(staging.get(), true), true, true);
+  params.silent = true;
+  SIAM::validate_scope(sections.at("param"), params);
+  return describe_model(sections.at("param"), extra, params);
+}
+
 std::string initialize() {
   const auto sections = read_parameter_sections(read_text("param"));
   if (!sections.contains("param")) throw std::invalid_argument("param: missing [param] section");

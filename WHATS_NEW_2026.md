@@ -69,10 +69,15 @@ This release summarizes changes since the `2024.12` release, with major improvem
 - `generate_seed` runs `nrginit++` in a calculation directory from a host program, under the same guard as `instantiate`; the files are those of the executable.
 - `write_chain_file` writes a chain from `discretize_hybridization` as `chain_file`, the file `mixchain` writes: version 1 in the polar gauge, version 2 in spin modes in the nambu gauge. With `generate_seed` and `solve` it runs a calculation from Gamma in memory with no template. Its absolute energies (total energy, `E_fdm`, `F_fdm`) exceed those of the coefficient route by the sum of the on-site energies of the sites n > 0, since `chain_file` adds them as `E_n n_n` and the coefficient route as `zeta_n (n_n - 1)`; `td`, expectation values and spectra are the same.
 
+## Library Workflow (API Level 6)
+
+- `describe_model` returns the conduction channels and the impurity orbitals (`d[]`, `a[]`, `d[1]`, in the order of the seed) of the model in a calculation directory. It evaluates the model as `generate_seed` does, up to the layout of the seed, with the model's parameters unbound and no `H` required, and writes nothing, so a host learns the structure of a model before it has the values of its parameters.
+
 ## Seeds From a Matrix Chain
 
 - With `tri=none` and `chain_file` in `param`, `nrginit++` takes the seed's hybridization from `V 0`, the site-zero energy from `E 0` and, for symmetry types with pairing, the site-zero gap from `D 0` of the chain, so `nrginit++` and `nrg` read the same file. The blocks are taken as matrices (`hybV`, `E0`, `D0`), so spin and channel mixing at site zero reach the seed; `V 0` is checked against the symmetry type with the solver's projector.
 - `impuritybasis` in a `nrginit++` model can list several indexed impurity orbitals, `{d[1], d[2]}`, which take the places of `d[]` and `a[]` in its order, for every symmetry type.
+- With `chain_file`, `impuritybasis` may list more orbitals than channels: entry k couples to channel k, the entries past the number of channels are side-coupled and enter only through the model's Hamiltonian.
 - Version 2 of `chain_file` has no `gauge` field (`version=2`; `gauge` in version 2 is refused). `mixchain` writes a superconducting chain in this form with `chain_gauge=nambu` and `chain_version=2`: each Nambu block becomes a spinful channel with `E`, `T`, `D`, `A` and `V`.
 
 ## Installation
