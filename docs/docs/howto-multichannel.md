@@ -108,7 +108,30 @@ The forward finite-temperature solver writes the two local commutator spectra
 at the physical temperature `T`. With the positive absorptive convention
 $\chi''=-\operatorname{Im}\chi^R$, the signed bin weights represent $\chi''/\pi$.
 See [output normalization and the elastic contribution](output-formats.md#sp2ksz-longitudinal-response).
-Density-matrix spectral methods are unsupported for these symmetries.
+For the full-density-matrix (FDM) commutator spectrum, replace `finite=true`
+with `fdm=true`; use `fdmmats=true` for Matsubara frequencies. `fdmgt=true`
+also saves the greater correlator, whose integrated weight includes elastic
+transitions. These axial spectra allow both finite `B` and exchange anisotropy.
+
+### Spin and quadrupole tensors at isotropy
+
+With `symtype=SP2KSU2`, `jz=jperp`, and `anisotropy=B=0`, use
+
+```ini
+ops=S_imp Q_imp
+spect=S_imp-S_imp Q_imp-Q_imp
+finite=true
+T=0.001
+savebins=true
+broaden=false
+```
+
+`S_imp` (rank 1) and `Q_imp` (rank 2) resolve transitions between total-spin
+multiplets. Their longitudinal components are $S_z$ and $S_z^2-2/3$, so the
+two spectra can be compared directly with the corresponding `SP2KSZ` results.
+Use `finitemats=true` for the forward Matsubara calculation. The tensor
+[matrix elements](output-formats.md#sp2ksu2-spin-tensors) are also available
+with `h5raw=true`, `h5all=true`, and `h5ops=true`.
 
 ## Interleaved Diagonalization
 

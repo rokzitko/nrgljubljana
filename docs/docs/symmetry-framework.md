@@ -81,6 +81,11 @@ the symmetry:
   recouplings from the required weight spaces and caches the reduced coefficients.
   The chain-end tensor has the bath fundamental irrep. The staggered Nambu basis
   pairs up-electron creation with down-electron annihilation.
+  An impurity spin tensor acts as the identity on the local multiplet and
+  fusion copy. The axial FDM partial trace sums the diagonal product-row
+  blocks separately for each copy, weighted by the ratio of child to
+  ancestor irrep dimensions. Each unobserved Wilson site contributes
+  $4^k$ physical states to the FDM environment.
   See [Weichselbaum's construction](https://arxiv.org/html/1202.5664v2#A1.SS10.SSS3)
   and the [X-symbol contractions](https://arxiv.org/html/1910.13736#S3).
 - For the abelian types `NONE`, `P`, `PP`, `U1`, `QSZ`, `SPU1`, `QSZ4`, `SPZ4`, and the

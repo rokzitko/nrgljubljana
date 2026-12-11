@@ -124,6 +124,58 @@ class SymmetrySP2K : public Symmetry<SC> {
     return chain_end(parity, diag, structure);
   }
 
+  // <J M|T_q|K M'> = <K M'; k q|J M> R(J,K). For one fixed component,
+  // the spin trace of the squared CG is (2J+1)/(2k+1); the bath is a spectator.
+  double dynamicsusceptibility_factor(const Invar &, const Invar &bra) const override { return mult(bra)/3.; }
+
+  MatrixElements<SC> recalc_triplet(const DiagInfo<SC> &diag, const SubspaceStructure &layout, const MatrixElements<SC> &old) const override {
+    return recalc_spin_tensor(diag, layout, old, 1);
+  }
+  MatrixElements<SC> recalc_quintet(const DiagInfo<SC> &diag, const SubspaceStructure &layout, const MatrixElements<SC> &old) const override {
+    return recalc_spin_tensor(diag, layout, old, 2);
+  }
+
+  MatrixElements<SC> recalc_spin_tensor(const DiagInfo<SC> &diag, const SubspaceStructure &structure,
+                                        const MatrixElements<SC> &old, const int tensor_rank) const {
+    my_assert(!axial);
+    const int k = 2*tensor_rank;
+    const auto op = sector(k,{});
+    MatrixElements<SC> result;
+    std::map<std::array<int,5>, double> spin_factors;
+    const Invar first_ket(std::numeric_limits<int>::min());
+    for (const auto &[bra, eig] : diag) {
+      if (!eig.getnrstored()) continue;
+      const auto J = spin(bra);
+      const auto &left = structure.at(bra);
+      for (int K = std::abs(J-k); K <= J+k; K += 2) {
+        const auto ket = sector(K,weight(bra));
+        if (!diag.size_subspace(ket)) continue;
+        const auto &right = structure.at(ket);
+        const auto &parents = right.ancestor_labels();
+        std::vector<Recalc<SC>> table;
+        for (const auto i : range0(left.combs())) {
+          const auto out = left.row(i);
+          for (auto block = old.lower_bound({out.ancestor,first_ket}); block != old.end() && block->first.first == out.ancestor; ++block) {
+            const auto &parent = block->first.second;
+            const auto [first,last] = std::equal_range(parents.begin(),parents.end(),parent);
+            for (auto it = first; it != last; ++it) {
+              const auto p = size_t(it-parents.begin());
+              const auto in = right.row(p);
+              if (out.local != in.local || out.copy != in.copy) continue;
+              const auto a = spin(out.ancestor), b = spin(parent), l = site(out.local).spin;
+              const auto [factor, fresh] = spin_factors.try_emplace({J,K,a,b,l}, 0.);
+              if (fresh) factor->second = impurity_tensor_factor(k,J,K,a,b,l);
+              if (factor->second != 0.) table.push_back({i+1,p+1,out.ancestor,parent,factor->second});
+            }
+          }
+        }
+        if (!table.empty())
+          if (auto matrix = this->recalc_general(diag,structure,old,bra,ket,table,op)) result.emplace(Twoinvar{bra,ket}, std::move(*matrix));
+      }
+    }
+    return result;
+  }
+
   Opch<SC> chain_end(const int parity, const DiagInfo<SC> &diag, const SubspaceStructure &structure) const {
     Opch<SC> result(this->P);
     auto &operator_blocks = result[0][0];
@@ -212,6 +264,16 @@ class SymmetrySP2K : public Symmetry<SC> {
   }
 
   [[nodiscard]] int local_spin(const int a) const { return rank-a; }
+
+  // All labels are doubled. Take both child states at highest weight, q=J-K,
+  // and trace over the common spin projection m of the spectator site.
+  static double impurity_tensor_factor(const int k, const int J, const int K, const int a, const int b, const int l) {
+    using SU2Shell::clebsch_gordan;
+    double sum = 0.;
+    for (int m = -l; m <= l; m += 2)
+      sum += clebsch_gordan(a,J-m,l,m,J,J) * clebsch_gordan(b,K-m,l,m,K,K) * clebsch_gordan(b,K-m,k,J-K,a,J-m);
+    return sum / clebsch_gordan(K,K,k,J-K,J,J);
+  }
 
   [[nodiscard]] double local_creation(const size_t out, const size_t in, const int parity) const {
     using SU2Shell::clebsch_gordan;

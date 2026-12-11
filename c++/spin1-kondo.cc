@@ -47,7 +47,7 @@ void write_spin1_kondo_seed(std::ostream &out, Params &P, const size_t nmax, con
     throw std::invalid_argument("The spin-1 Kondo couplings must be finite");
   if (name == "SP2KSU2" && !model.bath_only && (model.jz != model.jperp || model.anisotropy != 0. || model.field != 0.))
     throw std::invalid_argument("SP2KSU2 requires jz=jperp, anisotropy=0 and B=0. Use SP2KSZ for axial anisotropy or field.");
-  if (model.bath_only && (!P.ops.value().empty() || !P.specs.value().empty()))
+  if (model.bath_only && (!P.ops.value().empty() || !P.specs.value().empty() || !P.spect.value().empty()))
     throw std::invalid_argument("--bath-only has no impurity spin operators");
   const auto base = set_symmetry<double>(P,name,model.channels);
   P.Nmax = nmax;
@@ -102,6 +102,16 @@ void write_spin1_kondo_seed(std::ostream &out, Params &P, const size_t nmax, con
   };
   write_blocks("f 0 0", edge[0][0]);
   const string_token requested(P.ops.value());
+  for (const std::string op : {"S_imp", "Q_imp"}) {
+    if (!requested.find(op)) continue;
+    const auto s = symmetry.sector(2,{});
+    const int rank = op == "S_imp" ? 1 : 2;
+    // Fix T^(rank)_0 on the bare |1,1> impurity to Sz or Sz^2-2/3.
+    const double rme = (rank == 1 ? 1. : 1./3.) / SU2Shell::clebsch_gordan(2,2,2*rank,0,2,2);
+    MatrixElements<double> bare;
+    bare[{s,s}] = Matrix_traits<double>::Constant(1,1,rme);
+    write_blocks((rank == 1 ? "t" : "5")+op, symmetry.recalc_spin_tensor(seed,structure,bare,rank));
+  }
   for (const std::string op : {"Sz_imp", "Qzz_imp"}) {
     if (!requested.find(op)) continue;
     MatrixElements<double> bare;

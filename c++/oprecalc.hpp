@@ -122,6 +122,8 @@ class Oprecalc {
        }
        for (auto &[name, m] : a.opt)
          add(ops.count({"t", name}), m, name, [this](const auto &... pr) { return Sym->recalc_triplet(pr...);     }, "t");
+       for (auto &[name, m] : a.opquint)
+         add(ops.count({"quint", name}), m, name, [this](const auto &... pr) { return Sym->recalc_quintet(pr...); }, "quint");
        for (auto &[name, m] : a.opot)
          add(ops.count({"ot", name}), m, name, [this](const auto &... pr) { return Sym->recalc_orb_triplet(pr...); }, "ot");
        for (auto &[name, m] : a.opq)
@@ -225,6 +227,15 @@ class Oprecalc {
     // Dynamic spin susceptibilities (triplet operators)
     string_token stt(P.spect);
     loopover(a.opt, a.opt, stt, Sym->SpinSuscFactorFnc(), Sym->TrivialCheckSpinFnc(),  "spin", "t", "t", gf_type::bosonic, 0);
+    loopover(a.opquint, a.opquint, stt, [sym = Sym](const Invar &, const Invar &bra) { return sym->mult(bra)/5.; },
+             Sym->TrivialCheckSpinFnc(), "spin", "quint", "quint", gf_type::bosonic, 0);
+    if (P.symtype == "SP2KSU2" && runtype == RUNTYPE::NRG) {
+      const string_token requested(P.ops);
+      for (const auto &name : a.opt | ranges::views::keys)
+        if (requested.find(name)) ops.insert({"t",name});
+      for (const auto &name : a.opquint | ranges::views::keys)
+        if (requested.find(name)) ops.insert({"quint",name});
+    }
     string_token stot(P.specot);
     loopover(a.opot, a.opot, stot, Sym->OrbSuscFactorFnc(), Sym->TrivialCheckSpinFnc(), "orbspin", "ot", "ot", gf_type::bosonic, 0);
     const auto varmin = Sym->isfield() ? -1 : 0;

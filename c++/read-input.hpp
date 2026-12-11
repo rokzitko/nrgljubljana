@@ -167,17 +167,20 @@ inline void validate_symplectic_options(const Params &P) {
   if (P.Ninit.value() != 0 || P.substeps ||
       (!P.matrix_chain_requested() && (P.tri != "old" || P.rungs || P.pol2x2 || P.polarized)))
     throw std::invalid_argument("Symplectic symmetry requires the site-zero seed and an unpolarized, channel-symmetric chain (tri=old)");
-  const bool local_ops = !P.ops.value().empty() || !P.specs.value().empty();
-  if (P.dm || P.discarded_weight_sweep() || P.floquet || !P.project.value().empty() || P.checksumrules ||
-      (local_ops && P.symtype != "SP2KSZ") || !P.specd.value().empty() || !P.spect.value().empty() ||
+  const bool axial = P.symtype == "SP2KSZ";
+  const bool axial_fdm = axial && (P.fdm || P.fdmmats || P.fdmgt || P.fdmls);
+  if ((P.dm && !axial_fdm) || P.need_rho() || P.fdmexpv || !P.tdnrg.value().empty() ||
+      P.discarded_weight_sweep() || P.floquet || !P.project.value().empty() || P.checksumrules ||
+      !(axial ? P.spect : P.specs).value().empty() || !P.specd.value().empty() ||
       !P.specq.value().empty() || !P.specot.value().empty() || P.susceptibility_requested() || P.transport_requested())
-    throw std::invalid_argument("Symplectic symmetry supports energy flows, shell thermodynamics and SP2KSZ longitudinal singlets in forward NRG. "
-                                "Disable density-matrix, projection, Floquet and unsupported operator requests.");
+    throw std::invalid_argument("Symplectic response requires specs for SP2KSZ or spect for SP2KSU2. "
+                                "Only SP2KSZ longitudinal spectra support density-matrix calculations (FDM).");
   std::istringstream names(P.ops.value());
   for (std::string op; names >> op;)
-    if (op != "Sz_imp" && op != "Qzz_imp") throw std::invalid_argument("Unsupported SP2KSZ impurity operator: " + op);
-  if (!P.specs.value().empty() && !P.finite && !P.finitemats)
-    throw std::invalid_argument("SP2KSZ singlet spectra require finite=true or finitemats=true");
+    if (axial ? (op != "Sz_imp" && op != "Qzz_imp") : (op != "S_imp" && op != "Q_imp"))
+      throw std::invalid_argument("Unsupported " + P.symtype.value() + " impurity operator: " + op);
+  if (!(axial ? P.specs : P.spect).value().empty() && !P.finite && !P.finitemats && !axial_fdm)
+    throw std::invalid_argument("Select finite or finitemats for symplectic spectra, or an FDM spectral algorithm for SP2KSZ");
 }
 
 template<scalar S>
@@ -211,12 +214,29 @@ private:
     operators.opch = Opch<S>(fdata, diag, P);
   }
 
+  static void validate_spin_tensor(const MatrixElements<S> &blocks, const std::string &name, const int rank, const size_t channels) {
+    for (const auto &[pair, matrix] : blocks) {
+      const auto &[bra, ket] = pair;
+      const int b = bra.getqn(0), a = ket.getqn(0); // spin multiplicities
+      for (const auto i : range1(channels))
+        if (bra.getqn(i) != ket.getqn(i)) throw std::invalid_argument("Spin tensor changes the bath irrep: " + name);
+      if (!su2_triangle_inequality(b,a,2*rank+1) || (b-a)%2 || !matrix.allFinite())
+        throw std::invalid_argument("Invalid SU(2) tensor block: " + name);
+      // Hermiticity of T_0 in the physical basis, with CG-normalized reduced elements.
+      const double factor = ((std::abs(b-a)/2)%2 ? -1. : 1.) * std::sqrt(double(a)/b);
+      const auto reverse = blocks.find({ket,bra});
+      if (reverse == blocks.end() || (matrix-factor*reverse->second.adjoint()).norm() > 1e-12*(1.+matrix.norm()))
+        throw std::invalid_argument("Non-Hermitian SU(2) tensor: " + name);
+    }
+  }
+
   void read_blocks(std::istream &fdata, Params &P) {
     while (true) {
       const auto [ch, opname] = read_next_block(fdata);
       if (fdata.eof()) break;
       const bool axial_scalar = P.symtype == "SP2KSZ" && ch == 's' && (opname == "Sz_imp" || opname == "Qzz_imp");
-      if (is_symplectic(P.symtype.value()) && !axial_scalar && ch != '#' && ch != 'e' && ch != 'z' && ch != 'Z' &&
+      const bool spin_tensor = P.symtype == "SP2KSU2" && ((ch == 't' && opname == "S_imp") || (ch == '5' && opname == "Q_imp"));
+      if (is_symplectic(P.symtype.value()) && !axial_scalar && !spin_tensor && ch != '#' && ch != 'e' && ch != 'z' && ch != 'Z' &&
           (!P.matrix_chain_requested() || (ch != 'X' && ch != 'T')))
         throw std::invalid_argument(fmt::format("Unsupported block {} in symplectic data", ch));
       if (ch != '#' && !P.silent) std::cout << "Reading <||" << opname << "||> (" << ch << ")" << std::endl;
@@ -237,7 +257,16 @@ private:
       case 'p': operators.opsp[opname] = MatrixElements<S>(fdata, diag); break;
       case 'g': operators.opsg[opname] = MatrixElements<S>(fdata, diag); break;
       case 'd': operators.opd[opname]  = MatrixElements<S>(fdata, diag); break;
-      case 't': operators.opt[opname]  = MatrixElements<S>(fdata, diag); break;
+      case 't':
+      case '5': {
+        if (ch == '5' && !spin_tensor) throw std::invalid_argument("Unsupported spin quintet in data");
+        auto &family = ch == 't' ? operators.opt : operators.opquint;
+        if (spin_tensor && family.contains(opname)) throw std::invalid_argument("Duplicate spin tensor: " + opname);
+        auto blocks = MatrixElements<S>(fdata, diag);
+        if (spin_tensor) validate_spin_tensor(blocks, opname, ch == 't' ? 1 : 2, P.channels);
+        family[opname] = std::move(blocks);
+        break;
+      }
       case 'o': operators.opot[opname] = MatrixElements<S>(fdata, diag); break;
       case 'q': operators.opq[opname]  = MatrixElements<S>(fdata, diag); break;
       case 'z':
@@ -309,14 +338,17 @@ private:
     initialize_symmetry(P, header);
     read_seed_data(fdata, header, P);
     read_blocks(fdata, P);
-    if (P.symtype == "SP2KSZ") {
-      std::istringstream names(P.ops.value()), pairs(P.specs.value());
+    if (is_symplectic(P.symtype.value())) {
+      const bool axial = P.symtype == "SP2KSZ";
+      const auto present = [&](const std::string &op) { return axial ? operators.ops.contains(op) : operators.opt.contains(op) || operators.opquint.contains(op); };
+      std::istringstream names(P.ops.value()), pairs((axial ? P.specs : P.spect).value());
       for (std::string op; names >> op;)
-        if (!operators.ops.contains(op)) throw std::invalid_argument("Missing seed operator " + op + "; regenerate data with instantiate --spin1-kondo");
+        if (!present(op)) throw std::invalid_argument("Missing seed operator " + op + "; regenerate data with instantiate --spin1-kondo");
       for (std::string pair; pairs >> pair;) {
         const auto sep = pair.find('-');
-        if (sep == std::string::npos || !operators.ops.contains(pair.substr(0,sep)) || !operators.ops.contains(pair.substr(sep+1)))
-          throw std::invalid_argument("Unknown SP2KSZ correlator " + pair + "; include both operators in ops and regenerate data");
+        const auto first = pair.substr(0,sep), second = pair.substr(sep+1);
+        if (sep == std::string::npos || !present(first) || !present(second) || (!axial && first != second))
+          throw std::invalid_argument("Unknown " + P.symtype.value() + " correlator " + pair + "; check tensor ranks, include both operators in ops and regenerate data");
       }
     }
     operators.doublet_masks = doublet_transfer::seed_masks<S>(operators.opd, P, [this](const auto &name, const auto &seed) {

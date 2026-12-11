@@ -43,6 +43,69 @@ TEST(recalc, SP2KSZ_scalar_is_diagonal_in_fusion_copies) {
     expected.block(layout.offset(i), layout.offset(i), 2, 2) = block;
   EXPECT_TRUE(propagated.at({child,child}).isApprox(expected, 1e-14));
 }
+
+TEST(recalc, SP2KSZ_FDM_traces_each_fusion_copy_once) {
+  using S = std::complex<double>;
+  Params P;
+  const auto sym = set_symmetry<S>(P, "SP2KSZ", 3);
+  P.Nmax = 2;
+  const Invar parent(InvType{1,1,1,0}), child(InvType{2,1,1,0});
+  DiagInfo<S> previous, diag;
+  previous[parent] = NRG::Eigen<S>(std::vector{0., 1.}, 1.);
+  const SubspaceStructure structure(previous, *sym);
+  const auto &layout = structure.at(child);
+  ASSERT_EQ(layout.combs(), 3);
+  ASSERT_NE(layout.row(1).copy, layout.row(2).copy);
+  diag[child] = NRG::Eigen<S>(std::vector<double>(layout.total()), 1.);
+  split_in_blocks(diag, structure);
+  BackiterStore store(0, 2);
+  store[0] = BackiterSubs(previous, {});
+  store[1] = BackiterSubs(diag, structure);
+  // Pure state coherent across the three product rows. The trace keeps
+  // coherence within each two-state ancestor block, but none between rows.
+  ::Eigen::VectorXcd v(6);
+  v << 1., S(.2,.3), -.4, S(0.,-.7), .6, 1.;
+  DensMatElements<S> rho;
+  rho[child] = v * v.adjoint();
+  auto expected = zero_matrix<S>(2);
+  for (const auto i : range0(layout.combs())) expected += rho.at(child).block(2*i, 2*i, 2, 2);
+  const auto reduced = calc_fulldensitymatrix_iterN(Step(P), diag, rho, 1, ThermoStore<S>(0,2), store, Stats<S>(P,{},0.), *sym, P);
+  EXPECT_TRUE(reduced.at(parent).isApprox(expected, 1e-14));
+}
+
+TEST(recalc, SP2KSU2_stretched_spin_tensors_preserve_fusion_copies) {
+  using S = std::complex<double>;
+  Params P;
+  const auto sym = set_symmetry<S>(P, "SP2KSU2", 3);
+  const Invar parent(InvType{3,1,1,0}), child(InvType{4,1,1,0});
+  DiagInfo<S> previous, diag;
+  previous[parent] = NRG::Eigen<S>(std::vector{0., 1.}, 1.);
+  const SubspaceStructure structure(previous, *sym);
+  const auto &layout = structure.at(child);
+  ASSERT_EQ(layout.combs(), 3);
+  ASSERT_EQ(layout.row(1).local, 2); // omega_2 has site spin 1/2
+  ASSERT_EQ(layout.row(2).local, 2);
+  ASSERT_NE(layout.row(1).copy, layout.row(2).copy);
+  diag[child] = NRG::Eigen<S>(std::vector<double>(layout.total()), 1.);
+  split_in_blocks(diag, structure);
+  Matrix_traits<S> block(2, 2);
+  block << 1., S(.25, .75), S(.25, -.75), -2.;
+  for (const int k : {1, 2}) {
+    MatrixElements<S> old;
+    old[{parent,parent}] = block;
+    const auto tensor = k == 1 ? sym->recalc_triplet(diag, structure, old) : sym->recalc_quintet(diag, structure, old);
+    const auto &result = tensor.at({child,child});
+    // In these two rows |3/2,3/2> = |1,1>|1/2,1/2>. Compare physical
+    // q=0 matrix elements using the analytic highest-weight CGs for J=1,3/2.
+    const double cg_parent = k == 1 ? std::sqrt(1./2) : std::sqrt(1./10);
+    const double cg_child = k == 1 ? std::sqrt(3./5) : std::sqrt(1./5);
+    for (const size_t row : {1, 2}) {
+      EXPECT_TRUE((cg_child * result.block(2*row, 2*row, 2, 2)).isApprox(cg_parent * block, 1e-14));
+      for (const auto other : range0(layout.combs()))
+        if (row != other) EXPECT_TRUE(result.block(2*row, 2*other, 2, 2).isZero(1e-14));
+    }
+  }
+}
 #endif
 
 #ifdef NRG_SYM_ALL

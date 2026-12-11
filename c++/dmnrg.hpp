@@ -213,7 +213,6 @@ void cdmI(const size_t i,        // Subspace index
           const DmnrgProfile::Contribution contribution = DmnrgProfile::Contribution::generic)
 {
   constexpr bool diagonal_rho = std::is_same_v<Rho, std::vector<double>>;
-  my_assert(i < P.combs);
   nrglog('D', "cdmI i=" << i << " I1=" << I1 << " factor=" << factor);
   // Range of indexes r and r' in matrix C^{QS,N}_{r,r'}, cf. Eq. (3.55) in my dissertation.
   const auto dim = size2(rhoNEW);
@@ -382,6 +381,13 @@ auto calc_fulldensitymatrix_iterN(const Step &step, // only required for step::l
     rhoFDMPrev[I] = zero_matrix<S>(ds.kept());
     tasks.emplace_back(I, ds.kept());
   }
+  // In an explicit product basis each local multiplet and each fusion copy
+  // contributes a separate diagonal product-row block of U^dagger rho U.
+  std::map<Invar, std::vector<std::pair<size_t, Invar>>> fusion_rows;
+  if (Sym.uses_explicit_fusion())
+    for (const auto &[child, ds] : store_all[N])
+      for (const auto i : range0(ds.rmax.combs()))
+        fusion_rows[ds.rmax.ancestor(i)].emplace_back(i, child);
   std::vector<DmnrgProfile> profiles;
   if (profile != nullptr) profiles.assign(tasks.size(), profile->partial());
   parallel_tasks(tasks.size(), P.task_threads(), [&](const size_t k) {
@@ -389,11 +395,10 @@ auto calc_fulldensitymatrix_iterN(const Step &step, // only required for step::l
     auto *task_profile = profile != nullptr ? &profiles[k] : nullptr;
     if (!dim) { if (task_profile != nullptr) task_profile->add_zero_dim(); return; }
     auto &out = rhoFDMPrev.find(I)->second;
-    const auto subs = Sym.new_subspaces(I);
-    for (const auto i : Sym.combs()) {
-      const auto sub = subs[i];
+    const auto parent_mult = double(Sym.mult(I));
+    const auto trace_row = [&](const size_t i, const Invar &sub) {
       // DM construction for non-Abelian symmetries: must include the ratio of multiplicities as a coefficient.
-      const auto coef = double(Sym.mult(sub)) / double(Sym.mult(I));
+      const auto coef = double(Sym.mult(sub)) / parent_mult;
       // Contribution from the KK sector.
       const auto x1 = rhoFDM.find(sub);
       const auto y = diag.find(sub);
@@ -415,7 +420,13 @@ auto calc_fulldensitymatrix_iterN(const Step &step, // only required for step::l
         }
       }
       // (Exception: for the N-1 iteration, the rhoPrev is already initialized with the DD sector of the last iteration.) }
-    } // over combinations
+    };
+    if (Sym.uses_explicit_fusion()) {
+      for (const auto &[i, child] : std::as_const(fusion_rows).at(I)) trace_row(i, child);
+    } else {
+      const auto subs = Sym.new_subspaces(I);
+      for (const auto i : Sym.combs()) trace_row(i, subs[i]);
+    }
   }); // over subspaces
   for (const auto &p : profiles) profile->merge(p);
   return rhoFDMPrev;

@@ -140,6 +140,11 @@ equal-time sums, including elastic weight. The test compares signed
 unbroadened FT bins to the shell Lehmann sums with the same patch windows,
 and checks four Matsubara frequencies, including zero. A five-site field
 run compares expectations and FT bins with `QSZ` across four matched truncations.
+The isotropic `SP2KSU2` rank-1 and rank-2 reduced matrices are checked against
+the same energy-projector weights and forward spectra. Separate matched-cutoff
+runs compare `SP2KSU2` with `SP2KSZ` and axial FDM with `QSZ`. On untruncated
+chains the axial FDM commutator bins, greater-function elastic and total
+weights, and Matsubara values are compared to the last-shell Fock-space trace.
 
 Run the cross-symmetry and independent Fock-space checks together with
 

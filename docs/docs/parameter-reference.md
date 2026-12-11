@@ -314,7 +314,10 @@ and $0<z\le 1$ for the `nrgchain` backend. Run with `Ninit=0`, `tri=old`,
 and `rescalexi=false`. `options=COMPLEX` emits data for the
 complex solver. An `SP2KSU2` impurity requires `jperp=jz`, `anisotropy=0`, and `B=0`.
 With `SP2KSZ`, `[param] ops` can request `Sz_imp` and `Qzz_imp` in the seed;
-`specs` selects correlator pairs of these singlets with `finite` or `finitemats`.
+`specs` selects correlator pairs of these singlets with `finite`, `finitemats`,
+`fdm`, `fdmgt`, `fdmls`, or `fdmmats`. With `SP2KSU2`, `ops` selects the
+rank-1 `S_imp` and rank-2 `Q_imp` tensors; `spect` accepts their same-name
+pairs with `finite` or `finitemats`.
 Follow the [multichannel workflow](howto-multichannel.md#spin-1-kondo-model-with-symplectic-symmetry)
 for longitudinal responses, shell thermodynamics and the separate bath reference.
 
@@ -772,7 +775,7 @@ why this project defaults to the more conservative `betabar=1.0`.
 | `ops` | string list | empty | Operators requested during input generation; retained for configuration reporting at runtime. |
 | `specs` | string list | empty | Singlet correlator pairs. |
 | `specd` | string list | empty | Doublet spectral-function pairs. |
-| `spect` | string list | empty | Triplet response pairs. |
+| `spect` | string list | empty | Spin-triplet response pairs; also the spin-quadrupole autocorrelator in `SP2KSU2`. |
 | `specq` | string list | empty | Fermionic quadruplet spectral-function pairs in `QJ`, from custom `q` operator blocks. |
 | `specot` | string list | empty | Bosonic orbital-triplet response pairs in `QST`, from `mtOrbTripletOp` operator blocks. |
 | `doublet_transfer_mask` | boolean | `false` | Recalculate each doublet operator only for the quantum-number transfers present in its seed; supported by `QSTZ` and `QSZTZ`, ignored by other symmetry types. |

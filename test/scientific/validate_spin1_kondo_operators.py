@@ -37,6 +37,8 @@ goodE={GOOD_E}
 h5raw=true
 h5all=true
 h5ops=true"""
+TENSOR_SETTINGS = SETTINGS.replace("Sz_imp", "S_imp").replace("Qzz_imp", "Q_imp").replace("specs=", "spect=")
+FDM_SETTINGS = "fdm=true\nfdmmats=true\nfdmgt=true\nfdmls=true\ncheckrho=true"
 
 
 def exact_blocks(k, sites, coupling, field):
@@ -99,12 +101,14 @@ def summarize(blocks, energy_grid=None):
     return energy_grid, counts, traces, weights
 
 
-def check_responses(directory, k, shells, disconnected):
+def check_responses(directory, k, shells, disconnected, *, tensors=False, fdm=False):
     mesh = 10. ** (np.arange(9*BINS + 1) / BINS - 8)
     reference = np.zeros((len(OPS), len(mesh)))
     nu = 2*np.pi*TEMP*np.arange(4)
     matsubara = np.zeros((len(OPS), len(nu)))
     for shell, (levels, counts, _, weights) in enumerate(shells):
+        if fdm and shell != len(shells) - 1:
+            continue  # Untruncated FDM: only the last shell is discarded.
         boltzmann = np.exp(-levels / TEMP)
         p = boltzmann / (counts @ boltzmann)
         frequencies = levels[:, None] - levels
@@ -115,7 +119,7 @@ def check_responses(directory, k, shells, disconnected):
         # two-site chain (first and last), but their physical scales differ.
         lo = GOOD_E * shell_scale(shell, LAMBDA)
         hi = lo * (LAMBDA**2 if k == 1 else LAMBDA)
-        window = (mesh > lo) & (mesh < hi)
+        window = np.ones_like(mesh, dtype=bool) if fdm else (mesh > lo) & (mesh < hi)
         for n, w in enumerate(weights):
             strength = (w * (p - p[:, None]))[positive]
             delta = frequencies[positive]
@@ -126,14 +130,69 @@ def check_responses(directory, k, shells, disconnected):
             np.add.at(bins, indices, strength * (1 - (x-indices)))
             np.add.at(bins, indices+1, strength * (x-indices))
             reference[n, window] += bins[window]
-    for op, expected, mats in zip(OPS, reference, matsubara):
+    family = "spin" if tensors else "corr"
+    algorithm = "FDM" if fdm else "FT"
+    for op, expected, mats in zip(("S_imp", "Q_imp") if tensors else OPS, reference, matsubara):
         if not disconnected and expected.sum() < 1e-5:
             raise AssertionError(f"{directory.name}: empty ED response for {op}")
-        bins = np.fromfile(directory / f"corr_FT_dens_{op}-{op}.bin").reshape(-1, 2)
+        bins = np.fromfile(directory / f"{family}_{algorithm}_dens_{op}-{op}.bin").reshape(-1, 2)
         compare(bins[:, 0], np.r_[mesh, -mesh], f"{op} signed frequency grid", 1e-13)
         compare(bins[:, 1], np.r_[expected, -expected], f"{directory.name} {op} raw commutator bins", 3e-10)
-        actual = np.loadtxt(directory / f"corr_FTmats_dens_{op}-{op}.dat")
+        actual = np.loadtxt(directory / f"{family}_{algorithm}mats_dens_{op}-{op}.dat")
         compare(actual, np.column_stack((nu, mats, np.zeros_like(nu))), f"{directory.name} {op} Matsubara response", 3e-10)
+        if fdm:
+            w = weights[OPS.index(op)]
+            greater, lesser = [np.fromfile(directory / f"corr_FDM{suffix}_dens_{op}-{op}.bin").reshape(-1, 2)[:, 1]
+                               for suffix in ("gt", "ls")]
+            compare(greater + lesser, bins[:, 1], f"{op} greater + lesser", 3e-12)
+            compare(greater.sum(), w.sum(axis=0) @ p, f"{op} FDM equal-time weight", 3e-10)
+            compare(greater[0] + greater[len(mesh)], w.diagonal() @ p, f"{op} FDM elastic weight", 3e-10)
+
+
+def check_tensors(args, root, tag, k, coupling, references):
+    directory = root / (tag + "-SP2KSU2")
+    directory.mkdir()
+    sites = len(references)
+    write_parameters(directory, "SP2KSU2", k, sites, coupling, 3 * 4**(k*sites), settings=TENSOR_SETTINGS)
+    run_command([args.instantiate, "--spin1-kondo"], directory, "init.log")
+    flow, _, _ = run_solver(args.nrg, directory, sites)
+    raw = directory / "raw.h5"
+    listing = subprocess.check_output(["h5dump", "-n", raw], text=True)
+    for shell, (levels, counts, _, weights) in enumerate(references):
+        sectors = defaultdict(list)
+        for energy, labels in flow[shell]:
+            sectors[labels].append(energy * shell_scale(shell, LAMBDA))
+        ground = min(min(e) for e in sectors.values())
+        indices = {}
+        actual_counts = np.zeros_like(counts)
+        for labels, energies in sectors.items():
+            idx = np.searchsorted(levels, np.array(energies) - ground - 1e-9)
+            compare(levels[idx], np.array(energies) - ground, "tensor energy projectors", 2e-9)
+            indices[labels] = idx
+            np.add.at(actual_counts, idx, dimension(labels[1:]) * labels[0])
+        compare(actual_counts, counts, "tensor projector dimensions")
+        for rank, (family, op) in enumerate((("t", "S_imp"), ("quint", "Q_imp")), 1):
+            paths = re.findall(rf"dataset\s+(/{shell}/{family}/{op}/[^/]+/[^/]+/matrix)\s", listing)
+            assert paths, f"missing matrices for {op} at {shell}"
+            cmd = ["h5dump", "-y", "-m", "%.17g"]
+            for path in paths:
+                cmd.extend(["-d", path])
+            data = subprocess.check_output([*cmd, raw], text=True)
+            actual = np.zeros_like(weights[rank-1])
+            for path, block in zip(paths, re.findall(r"DATA\s*\{([^}]+)\}", data), strict=True):
+                bra, ket = [tuple(map(int, key.split("_"))) for key in path.split("/")[-3:-1]]
+                assert bra[1:] == ket[1:]
+                rows, cols = indices[bra], indices[ket]
+                matrix = np.fromstring(block.strip().replace(",", " "), sep=" ").reshape(len(rows), len(cols))
+                if shell == 0 and bra == ket == (k+3, *(0,) * k):
+                    # The seed's maximum-spin state has impurity m=+1.
+                    j = 1 + k/2
+                    cg = np.sqrt(j/(j+1) if rank == 1 else j*(2*j-1)/((j+1)*(2*j+3)))
+                    compare(cg * matrix, [[1. if rank == 1 else 1/3]], f"{op} signed stretched-state seed", 1e-12)
+                factor = dimension(bra[1:]) * bra[0] / (2*rank+1)
+                np.add.at(actual, (rows[:, None], cols[None, :]), factor * matrix**2)
+            compare(actual, weights[rank-1], f"{tag} {op} shell {shell} projector weights", 3e-10)
+    check_responses(directory, k, references, disconnected=coupling == (0, 0, 0), tensors=True)
 
 
 def check_case(args, root, tag, k, coupling, field, *, complex_data=False, cutoff=None, seed_only=False):
@@ -141,6 +200,8 @@ def check_case(args, root, tag, k, coupling, field, *, complex_data=False, cutof
     native_dir = root / (tag + "-SP2KSZ")
     native_dir.mkdir()
     settings = SETTINGS + ("\noptions=COMPLEX" if complex_data else "")
+    if not seed_only and cutoff is None:
+        settings += "\n" + FDM_SETTINGS
     write_parameters(native_dir, "SP2KSZ", k, sites, coupling, 3 * 4**(k*sites),
                      field=field, settings=settings, complex_data=complex_data)
     run_command([args.instantiate, "--spin1-kondo"], native_dir, "init.log")
@@ -190,6 +251,10 @@ def check_case(args, root, tag, k, coupling, field, *, complex_data=False, cutof
                 if coupling[0] == 0:
                     compare(weights.diagonal(axis1=1, axis2=2) @ p, [2/3, 2/9], f"{tag} elastic weights", 1e-11)
     check_responses(native_dir, k, references, disconnected=coupling == (0, 0, 0))
+    if cutoff is None:
+        check_responses(native_dir, k, references, disconnected=coupling == (0, 0, 0), fdm=True)
+    if coupling[0] == coupling[1] and not coupling[2] and not field:
+        check_tensors(args, root, tag, k, coupling, references)
 
 
 def check_rejections(args, directory):
@@ -214,38 +279,55 @@ def check_rejections(args, directory):
     seed = read_native_seed(data, "SP2KSZ", 1, 2)
     write_parameters(directory, "SP2KSZ", 1, 2, coupling, 48, settings="finite=true\nspecs=Sz_imp-Qzz_imp")
     reject([args.nrg], "Unknown SP2KSZ correlator")
-    write_parameters(directory, "SP2KSZ", 1, 2, coupling, 48, settings="fdm=true\nspecs=Sz_imp-Sz_imp")
+    write_parameters(directory, "SP2KSZ", 1, 2, coupling, 48, settings="dmnrg=true\nspecs=Sz_imp-Sz_imp")
     reject([args.nrg], "density-matrix")
     write_parameters(directory, "SP2KSZ", 1, 2, coupling, 48, settings="ops=Sz_imp")
     block = next(m for m in seed.scalars["Sz_imp"].values() if len(m) > 1)
     block[0, 1] += 0.1
     seed.write(data)
     reject([args.nrg], "Invalid Hermitian SP2KSZ scalar block")
+    write_parameters(directory, "SP2KSU2", 1, 2, coupling, 48, settings="ops=S_imp Q_imp")
+    run_command(generate, directory, "init.log")
+    write_parameters(directory, "SP2KSU2", 1, 2, coupling, 48, settings="finite=true\nspect=Q_imp-S_imp")
+    reject([args.nrg], "Unknown SP2KSU2 correlator")
+    write_parameters(directory, "SP2KSU2", 1, 2, coupling, 48, settings="fdm=true\nspect=S_imp-S_imp")
+    reject([args.nrg], "density-matrix")
 
 
-def check_truncated_flow(args, root, coupling):
-    # Match the physical energy cutoff rather than the number of multiplets.
-    # Compare the output after operators have passed through several truncations.
-    sites, k, field = 5, 1, 0.071
-    kept, observables = [], []
-    for mode in ("SP2KSZ", "QSZ"):
-        directory = root / ("truncated-" + mode)
+def check_truncated_spectra(args, root, modes, coupling, field, *, fdm=False):
+    # Match an energy cutoff rather than the number of multiplets.
+    sites, k = 5, 1
+    algorithms = ("FDM", "FDMls", "FDMgt", "FDMmats") if fdm else ("FT", "FTmats")
+    counts, results = [], []
+    for mode in modes:
+        directory = root / f"cut-{algorithms[0]}-{modes[0]}-{mode}"
         directory.mkdir()
-        write_parameters(directory, mode, k, sites, coupling, 2000, field=field, settings=SETTINGS, keepenergy=1.6)
-        if mode == "SP2KSZ":
-            run_command([args.instantiate, "--spin1-kondo"], directory, "init.log")
-        else:
+        tensor = mode == "SP2KSU2"
+        settings = TENSOR_SETTINGS if tensor else SETTINGS
+        if fdm:
+            settings = settings.replace("finite=true\nfinitemats=true", FDM_SETTINGS)
+        write_parameters(directory, mode, k, sites, coupling, 2000, field=field, settings=settings, keepenergy=1.6)
+        if mode == "QSZ":
             legacy_seed(k, sites, coupling, mode, field=field, axial_ops=True).write(directory / "data")
-        _, _, counts = run_solver(args.nrg, directory, sites)
-        kept.append(counts)
-        outputs = [np.loadtxt(directory / "custom")]
-        for op in OPS:
-            outputs.append(np.fromfile(directory / f"corr_FT_dens_{op}-{op}.bin").reshape(-1, 2))
-        observables.append(outputs)
-    assert len(kept[0]) == sites - 1 and kept[0] == kept[1]
-    assert all(0 < n < prev * 4 for prev, n in zip([12] + kept[0], kept[0]))
-    for label, actual, expected in zip(("shell expectations", *OPS), *observables):
-        compare(actual, expected, f"truncated SP2KSZ/QSZ {label}", 3e-10)
+        else:
+            run_command([args.instantiate, "--spin1-kondo"], directory, "init.log")
+        _, _, kept = run_solver(args.nrg, directory, sites)
+        counts.append(kept)
+        prefix = "spin" if tensor else "corr"
+        output = {}
+        if "QSZ" in modes:
+            output["shell expectations"] = np.loadtxt(directory / "custom")
+        for n, op in enumerate(("S_imp", "Q_imp") if tensor else OPS):
+            for algorithm in algorithms:
+                name = directory / f"{prefix}_{algorithm}_dens_{op}-{op}"
+                output[OPS[n], algorithm] = (np.loadtxt(name.with_suffix(".dat")) if algorithm.endswith("mats")
+                                             else np.fromfile(name.with_suffix(".bin")))
+        results.append(output)
+    assert counts[0] == counts[1] and len(counts[0]) == sites - 1
+    truncated = counts[0][:-1] if fdm else counts[0]  # FDM keeps the entire last shell.
+    assert all(0 < n < prev * 4 for prev, n in zip([12] + truncated, truncated))
+    for label in results[0]:
+        compare(results[0][label], results[1][label], f"{modes} matched cutoff {label}", 3e-10)
 
 
 def main():
@@ -260,10 +342,13 @@ def main():
         check_case(args, root, "positive-field", 2, axial, 0.071, complex_data=True)
         check_case(args, root, "negative-field", 2, axial, -0.071)
         check_case(args, root, "isotropic", 1, (0.2, 0.2, 0), 0)
+        check_case(args, root, "isotropic-two-channel", 2, (0.2, 0.2, 0), 0)
         check_case(args, root, "decoupled", 1, (0, 0, 0), 0)
         check_case(args, root, "projected", 2, axial, 0.071, cutoff=0.25)
         check_case(args, root, "five-channel", 5, axial, -0.071, seed_only=True)
-        check_truncated_flow(args, root, axial)
+        check_truncated_spectra(args, root, ("SP2KSZ", "QSZ"), axial, 0.071)
+        check_truncated_spectra(args, root, ("SP2KSU2", "SP2KSZ"), (0.2, 0.2, 0), 0)
+        check_truncated_spectra(args, root, ("SP2KSZ", "QSZ"), axial, 0.071, fdm=True)
         check_rejections(args, root / "invalid")
 
 

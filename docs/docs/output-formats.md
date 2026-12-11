@@ -319,7 +319,7 @@ The `CFSls` and `FDMls` files already include the factor $-s$. Use the sum of
 the same-method greater and signed lesser weights to combine the two parts.
 Separate trimming of the outputs can affect the sum.
 
-The operator family selects the bracket. Singlet, spin-triplet, and
+The operator family selects the bracket. Singlet, spin-triplet, spin-quintet, and
 orbital-triplet requests use the commutator. Doublet and quadruplet requests
 use the anticommutator. For example, the legacy `sA_d_u` and `sA_d_d` entries
 are annihilation operators registered as singlets. Use the doublet family
@@ -349,6 +349,32 @@ pairs, multiplying each reduced block by its bath irrep dimension. Here $p_i$
 is the probability per physical state. At spin isotropy and zero field the
 sums are $2/3$ for $S_z$ and $2/9$ for $Q_{zz}$, even for a decoupled spin
 whose dissipative response vanishes.
+
+`fdm=true` writes `corr_FDM_dens_<pair>.bin` with the same commutator sign.
+With `fdmgt=true`, the bin sum of `corr_FDMgt_dens_<pair>.bin` includes
+elastic weight (zero frequency enters the lowest bin on the default log
+mesh). For either autocorrelator it gives the full equal-time weight when
+all states are retained and no bins are discarded. `fdmmats=true` writes
+`corr_FDMmats_dens_<pair>.dat`; the zero-frequency value includes the
+equal-energy term.
+
+### SP2KSU2 spin tensors
+
+`spin_FT_dens_S_imp-S_imp.bin` and `spin_FT_dens_Q_imp-Q_imp.bin` have the
+normalization of **one** spin component, $S_z$ and $Q_{zz}$, respectively.
+For a tensor of rank $k$, the matrices $R_{JK}$ under `t/S_imp` or
+`quint/Q_imp` in each shell of `raw.h5` use
+
+$$
+\langle J M|T^{(k)}_q|K M'\rangle
+=\langle K M'; k q|J M\rangle R_{JK}.
+$$
+
+The bath irrep is unchanged. For fixed $q$, summing the squared physical
+matrix elements over both spin projections gives
+$(2J+1)|R_{JK}|^2/(2k+1)$ per bath partner. Multiply by the bath irrep
+dimension for a physical transition strength, and sum over all states in
+each degenerate energy level when comparing different symmetry bases.
 
 ### QSZTZ transverse spin
 
@@ -884,6 +910,8 @@ operator, and coefficient blocks. Complex files encode values textually as
 The symplectic initializer writes a `# sp_convention` header and one
 `f 0 0` block for the reduced Nambu tensor of the whole shell. The `z` block
 contains the identical hopping table and a zero onsite table for each channel.
+`SP2KSU2` stores the optional spin tensors in `tS_imp` and `5Q_imp`;
+`SP2KSZ` stores the longitudinal operators in `sSz_imp` and `sQzz_imp`.
 
 The format is coupled to the runtime reader and contains inferred dimensions
 and symmetry-specific blocks. Treat it as a same-release hand-off: do not edit

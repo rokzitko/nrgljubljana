@@ -90,7 +90,7 @@ void calc_ZnD(const ThermoStore<S> &store, Stats<S> &stats, const Symmetry<S> &S
     my_mpf a;
     mpf_set(a, stats.ZnDG[N]);
     my_mpf b;
-    mpf_set_d(b, Sym.nr_combs());
+    mpf_set_ui(b, P.combs); // physical site dimension, including all irrep partners
     mpf_pow_ui(b, b, store.Nend - N - 1);
     my_mpf c;
     mpf_mul(c, a, b);
@@ -99,7 +99,7 @@ void calc_ZnD(const ThermoStore<S> &store, Stats<S> &stats, const Symmetry<S> &S
   stats.ZZG = mpf_get_d(ZZG);
   nrglog('Z', "ZZG=" << HIGHPREC(stats.ZZG));
   for (const auto N : store.Nall()) {
-    const double w  = std::pow(Sym.nr_combs(), store.Nend - N - 1) / stats.ZZG; // ZZZ
+    const double w  = std::pow(P.combs, store.Nend - N - 1) / stats.ZZG; // ZZZ
     stats.wnfactor[N] = w; // These ratios enter the terms for the spectral function.
     stats.wn[N] = w * mpf_get_d(stats.ZnDG[N]); // This is w_n defined after Eq. (8) in the WvD paper.
   }

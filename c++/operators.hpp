@@ -281,6 +281,7 @@ class Operators {
    CustomOp<S> opd;  // doublet operators (spectral functions)
    std::map<std::string, unsigned> doublet_masks; // transfers of named doublets, see doublet_transfer.hpp; missing = all
    CustomOp<S> opt;  // triplet operators (dynamical spin susceptibility)
+   CustomOp<S> opquint; // spin-rank-two tensors
    CustomOp<S> opq;  // quadruplet operators (spectral functions for J=3/2)
    CustomOp<S> opot; // orbital triplet operators
 
@@ -303,6 +304,7 @@ class Operators {
      opsg.trim(diag);
      opd.trim(diag);
      opt.trim(diag);
+     opquint.trim(diag);
      opq.trim(diag);
      opot.trim(diag);
    }
@@ -312,6 +314,7 @@ class Operators {
      opsg.h5save(fd, name + "/sg");
      opd.h5save(fd, name + "/d");
      opt.h5save(fd, name + "/t");
+     opquint.h5save(fd, name + "/quint");
      opq.h5save(fd, name + "/q");
      opot.h5save(fd, name + "/ot");
    }

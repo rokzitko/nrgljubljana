@@ -296,7 +296,7 @@ class Params {
   // Dynamical quantities of interest
   param<std::string> specs{"specs", "Spectral functions (singlet ops) to compute", "", all};           // S
   param<std::string> specd{"specd", "Spectral functions (doublet ops) to compute", "", all};           // S
-  param<std::string> spect{"spect", "Spectral functions (triplet ops) to compute", "", all};           // S
+  param<std::string> spect{"spect", "Spin tensor response pairs to compute", "", all};                 // S
   param<std::string> specq{"specq", "Spectral functions (quadruplet ops) to compute", "", all};        // S
   param<std::string> specot{"specot", "Spectral functions (orbital triplet ops) to compute", "", all}; // S
 

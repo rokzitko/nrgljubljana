@@ -185,7 +185,7 @@ private:
       for (const auto &[family, name] : hooks->requested) {
         const auto *ops = family == "s" ? &operators.ops : family == "p" ? &operators.opsp : family == "g" ? &operators.opsg :
                           family == "d" ? &operators.opd : family == "t" ? &operators.opt : family == "q" ? &operators.opq :
-                          family == "ot" ? &operators.opot : nullptr;
+                          family == "ot" ? &operators.opot : family == "quint" ? &operators.opquint : nullptr;
         if (!ops || !ops->contains(name))
           throw std::invalid_argument("NRG hook requests missing seed operator: " + family + " " + name);
         oprecalc.ops.insert({family, name});
