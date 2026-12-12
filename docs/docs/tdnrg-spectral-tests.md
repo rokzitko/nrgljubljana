@@ -129,14 +129,14 @@ an error of the quench formalism.
 
 ![TDNRG spectral function: exact tests](images/tdnrg/spectral_exact.png)
 
-*(a) QS without truncation: $A_\uparrow(\omega,t)$ of TDNRG (lines) and
+(a) QS without truncation: $A_\uparrow(\omega,t)$ of TDNRG (lines) and
 exact diagonalization (circles), Lorentzian $\eta=0.05$. (b) The same for
 the complex U1 calculation. (c) The sum rule $\int A\thinspace d\omega-1$ against
 $t$ with truncation, $z=1$ (thin) and $N_z=8$ (thick). (d) No quench:
 $A(\omega,t)$ and the equilibrium FDM spectral function. (e) $U=0$:
 $A(\omega,t)$ and the equilibrium spectral function of $H^f$, which it
 equals exactly in the continuum. (f) Equilibrium FDM spectral functions of
-the same $U=0$ Hamiltonian at three temperatures.*
+the same $U=0$ Hamiltonian at three temperatures.
 
 ## Running the Tests
 

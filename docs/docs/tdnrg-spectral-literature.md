@@ -64,11 +64,11 @@ Differences from the paper:
 
 ![Nghiem and Costi 2017, quenches A and B](images/tdnrg/nghiem_costi_2017.png)
 
-*(a, b) Quench A: $\pi\Gamma A(\omega,t)$ for $\omega<0$ and $\omega>0$
+(a, b) Quench A: $\pi\Gamma A(\omega,t)$ for $\omega<0$ and $\omega>0$
 at three times and $t\to\infty$, with the equilibrium spectral functions of
 $H^i$ (dotted) and $H^f$ (gray). The dashed vertical line marks
 $|\varepsilon_d^f|$. (c) $\pi\Gamma A(0.1\thinspace T_K,t)$ against $t$, with
-log-Gaussian and Lorentzian broadening. (d–f) The same for quench B.*
+log-Gaussian and Lorentzian broadening. (d–f) The same for quench B.
 
 Numbers from `summary_A.dat` and `summary_B.dat` ($\pi\Gamma A$ at
 $|\omega|=0.1\thinspace T_K$, $N_z$-averaged):
@@ -149,11 +149,11 @@ not identical, values are therefore expected.
 
 ![Weymann et al. 2015, hybridization quench](images/tdnrg/weymann_2015.png)
 
-*(a) $\pi\Gamma A_\uparrow(\omega,t)$ for $\omega>0$ and $z=1$, at
+(a) $\pi\Gamma A_\uparrow(\omega,t)$ for $\omega>0$ and $z=1$, at
 three times and $t\to\infty$, with the ground-state spectral function of
 $H^f$ (gray). The dashed line marks the long-time height 0.7 of Weymann et
 al. (b) The same averaged over $N_z=8$. (c) $\pi\Gamma A(0.1\thinspace T_K,t)$
-against $t$.*
+against $t$.
 
 From `summary.dat` ($\pi\Gamma A$, mean of $\pm\omega$):
 
