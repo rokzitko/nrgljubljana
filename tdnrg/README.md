@@ -21,6 +21,9 @@ Scope:
 - quenches of the impurity parameters, of the hybridization $\Gamma$, and of
   the Wilson-chain coefficients, that preserve the symmetry and the chain length;
 - singlet observables (`ops`);
+- the two-measurement work distribution $P(W)$, Loschmidt amplitude and echo
+  (`tdnrg_work=true` in the final run;
+  [formalism and worked example](../docs/docs/tdnrg.md#work-distribution-and-loschmidt-echo));
 - the nonequilibrium spectral function $A(\omega,t)$ of doublet operators
   (`tdnrg_spec`), at the reference time $t>0$ of Nghiem and Costi
   ([docs](../docs/docs/tdnrg.md#spectral-function-after-the-quench)).
@@ -30,11 +33,11 @@ Scope:
 | [`examples/`](examples) | Worked examples with run scripts, summary tables and figures |
 | [`diagnostics/`](diagnostics) | Checks of a calculation and of the TDNRG error |
 | [`use-cases/`](use-cases) | Reproductions of published results |
-| [`tdnrgavg.py`](tdnrgavg.py) | Average over $z$ and optional log-Gaussian smoothing; spectral functions $A(\omega,t)$ (`--spec`) |
+| [`tdnrgavg.py`](tdnrgavg.py) | Average over $z$ with optional smoothing for singlets; spectral functions (`--spec`), work (`--work`) and Loschmidt echo (`--echo`) |
 | [`quench.py`](quench.py) | Python driver for the initial and final runs (prepared by `nrginit++`, or from a template), for $N_z$ values of $z$ |
 
-Every `run.py` takes the build directory (or finds the programs on `PATH`)
-and the number of parallel runs. It writes `summary.dat` and `figure.png`
+Every `run.py` takes the build directory (or finds the programs on `PATH`).
+Scripts with parallel runs also take the number of jobs. Each writes `summary.dat` and `figure.png`
 next to itself; the solver outputs in `run*/` are not kept in git. A finished
 pair of runs is reused when the script is run again with the same parameters.
 Run times with 8 parallel runs on an Apple M-series machine: example 01 about
@@ -61,6 +64,22 @@ Schiller to the terms of shell $m$ (energy scale $\omega_m$). It also damps
 physical oscillations, so it should be used only where there are none. The
 same damping is available in the solver as `tdnrg_alpha`. `--spread` adds the
 standard deviation over the runs.
+
+### Work distribution and Loschmidt echo
+
+```sh
+tdnrgavg.py --work run/z*/f                         # tdnrg_work-avg.dat
+tdnrgavg.py --echo run/z*/f --times 0 1 10 100     # tdnrg_echo-avg.dat
+```
+
+`tdnrg_work.bin` contains signed work $W=E_f-E_i$ and probability mass $p$
+as text. `tdnrg_echo.dat` gives $t$, the real and imaginary parts of
+$G(t)=\sum_j p_j e^{-iW_jt}$ and the echo $L(t)=|G(t)|^2$. Both use the
+temperature of the initial calculation. `--work` combines all lines with
+equal weight per run. `--echo` reports the complex mean amplitude, its
+squared modulus and the mean of the individual echoes, in that order.
+Omit `--times` to use the logarithmic grid of `tdnrgavg.py`. Neither
+smoothing nor shell damping is applied.
 
 ### Spectral functions
 
@@ -164,6 +183,42 @@ value of $\langle S_z^d\rangle$ in the final state is zero.
 - The long-time value is $-0.0145$ and $-0.0248$ instead of 0, i.e. 3.8% and
   5.6% of the initial polarization remain: the TDNRG long-time error.
 
+### 04: Work and echo of a resonant level
+
+[`examples/04_rlm_work_echo/run.py`](examples/04_rlm_work_echo/run.py)
+switches $\varepsilon_d$ from $-\Gamma$ to $+\Gamma$ at $T=0.1\Gamma$.
+The exact reference is a one-particle determinant on the same 25-site bath,
+with one factor for each spin. Only the work density is Gaussian broadened.
+
+```sh
+# From the repository root, with NumPy and Matplotlib installed:
+python3 tdnrg/examples/04_rlm_work_echo/run.py build
+```
+
+![Resonant-level work and echo](examples/04_rlm_work_echo/figure.png)
+
+The mean work is 0.06514 with `keep=240`, compared with 0.06003 exactly.
+The largest absolute error in $G(t)$ through $\Gamma t=6$ is 0.083;
+the [bound on the binning error](../docs/docs/tdnrg-work.md) is only
+$2.1\times10^{-5}$.
+
+### 05: Work and echo from the Kondo regime to mixed valence
+
+[`examples/05_siam_work_echo/run.py`](examples/05_siam_work_echo/run.py)
+raises $\varepsilon_d$ from $-U/2$ to zero at $U=10\Gamma$, for two
+initial temperatures and four twists. The cumulative probability shows
+the thermal tail below the zero-temperature threshold without broadening.
+
+```sh
+python3 tdnrg/examples/05_siam_work_echo/run.py build 2
+```
+
+![Anderson-model work and echo](examples/05_siam_work_echo/figure.png)
+
+The dissipated work falls from 0.04215 at $T=0.01\Gamma$ to 0.03115 at
+$T=\Gamma$. The solid and dashed curves give the echo of the mean
+amplitude and the mean of the individual echoes, respectively.
+
 ## Diagnostics
 
 [`diagnostics/check_run.py`](diagnostics/check_run.py)` FINAL_DIR ...`
@@ -176,7 +231,24 @@ checks the final runs of a calculation. For every operator it prints:
 The first two are exact identities. The script exits with status 1 if they
 are violated beyond $10^{-8}$, which indicates an inconsistent pair of runs.
 $O(0)$ and $O_f$ need `fdmexpv=true` in the initial and final runs, which
-`quench.py` sets.
+`quench.py` sets. With `tdnrg_work=true` the script also checks that the
+probabilities are nonnegative, sum to one and give $G(0)=L(0)=1$.
+
+### Work: Crooks and Jarzynski relations
+
+[`diagnostics/work_fluctuation/run.py`](diagnostics/work_fluctuation/run.py)
+runs an Anderson quench in both directions. The free-energy difference
+comes from the equilibrium FDM calculations. See the
+[definitions and numerical checks](../docs/docs/tdnrg-work.md#diagnostic-crooks-and-jarzynski).
+
+```sh
+python3 tdnrg/diagnostics/work_fluctuation/run.py build 2
+```
+
+![Fluctuation relations and the negative-work tail](diagnostics/work_fluctuation/figure.png)
+
+At $T=0.01$, omitting negative work would lose 14% of the Jarzynski sum
+even though those events carry only $3.8\times10^{-8}$ of the probability.
 
 ### Spectral function: exact tests and truncation
 
@@ -318,7 +390,10 @@ height of about 0.7
 `ctest -R tdnrg` runs:
 - `tdnrg` (unit): the overlap recursion against a dense product, the
   frequency binning (including bins with cancelling weights and sine
-  weights), and the `seed.vec` reader;
+  weights), signed work bins near zero and the ground-state threshold, and the `seed.vec` reader;
+- `tdnrg_work`: the thermal Loschmidt amplitude and mean work against dense
+  diagonalization, including real and complex cut chains; the Crooks and
+  Jarzynski relations with truncation, no quench and a constant energy shift;
 - `tdnrg_avg`: `tdnrgavg.py` against direct sums and direct numerical
   integration of the smoothing kernel, the damping per shell, and sine weights;
   for `--spec`, the Hilbert transform and the broadened spectral function

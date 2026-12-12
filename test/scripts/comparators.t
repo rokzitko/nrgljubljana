@@ -319,6 +319,13 @@ subtest 'directory manifests and physical output cleanup' => sub {
     is($status, 1, 'unreferenced physical text output fails strict comparison');
     unlink("$strict_actual/td") or die $!;
 
+    for my $name (qw(tdnrg_work.bin tdnrg_echo.dat)) {
+        write_file("$strict_actual/$name", "0 1\n");
+        ($status) = run_command($dir, $^X, $compare, '--strict', '--actual', $strict_actual, $strict_ref);
+        is($status, 1, "unreferenced $name fails strict comparison");
+        unlink("$strict_actual/$name") or die $!;
+    }
+
     write_file("$strict_ref/spec_FDM_dens_x-x.dat", "0 0.000001\n");
     write_file("$strict_actual/spec_FDM_dens_x-x.dat", "0 0.000001015\n");
     ($status) = run_command($dir, $^X, $compare, '--strict', '--actual', $strict_actual, $strict_ref);
@@ -343,8 +350,19 @@ subtest 'directory manifests and physical output cleanup' => sub {
     ($status) = run_command($dir, $^X, $compare, '--strict', '--actual', $strict_actual, $strict_ref);
     is($status, 1, 'a declared binary spectrum with a partial record fails');
 
-    write_file("$strict_ref/.physical-outputs", "subspaces subspaces.dat\n");
     unlink("$strict_actual/spec_FDM_dens_x-x.bin") or die $!;
+    write_file("$strict_ref/.physical-outputs", "tdnrg-work tdnrg_work.bin\n");
+    write_file("$strict_actual/tdnrg_work.bin", "# W probability\n-1 0.25\n0 0.75\n");
+    ($status) = run_command($dir, $^X, $compare, '--strict', '--actual', $strict_actual, $strict_ref);
+    is($status, 0, 'a normalized signed work distribution passes semantic validation');
+    for my $bad ("0 0.7\n", "0 -1\n1 2\n", "2 0.5\n-1 0.5\n", "nan 1\n") {
+        write_file("$strict_actual/tdnrg_work.bin", $bad);
+        ($status) = run_command($dir, $^X, $compare, '--strict', '--actual', $strict_actual, $strict_ref);
+        is($status, 1, 'invalid work distribution fails semantic validation');
+    }
+    unlink("$strict_actual/tdnrg_work.bin") or die $!;
+
+    write_file("$strict_ref/.physical-outputs", "subspaces subspaces.dat\n");
     write_file("$strict_actual/subspaces.dat", "Iteration 0\nlen_dm=1\nI=0 kept=1 total=1\n");
     ($status) = run_command($dir, $^X, $compare, '--strict', '--actual', $strict_actual, $strict_ref);
     is($status, 0, 'a structurally valid subspace dump passes semantic validation');
@@ -554,12 +572,15 @@ STATES
     write_file("$strict_actual/raw.h5", "not really hdf5\n");
     write_file("$strict_actual/spec_FDM_dens_x-x.h5", "stale spectrum\n");
     write_file("$strict_actual/dhdz-states.dat", "stale energy slopes\n");
+    write_file("$strict_actual/tdnrg_work.bin", "stale work distribution\n");
+    write_file("$strict_actual/tdnrg_echo.dat", "stale echo\n");
     ($status) = run_command($strict_actual, $^X, $clean);
     is($status, 0, 'physical output cleanup succeeds');
     ok(!-e "$strict_actual/td" && !-e "$strict_actual/custom" && !-e "$strict_actual/raw.h5" && !-e "$strict_actual/DONE",
        'physical outputs and completion marker are removed');
     ok(!-e "$strict_actual/spec_FDM_dens_x-x.h5" && !-e "$strict_actual/dhdz-states.dat",
        'adaptive diagnostics and HDF5 spectra are removed');
+    ok(!-e "$strict_actual/tdnrg_work.bin" && !-e "$strict_actual/tdnrg_echo.dat", 'quench work and echo are removed');
     is(read_file("$strict_actual/data"), "1\n", 'generated input is preserved by cleanup');
     is(read_file("$strict_actual/param"), "control\n", 'parameter file is preserved by cleanup');
 

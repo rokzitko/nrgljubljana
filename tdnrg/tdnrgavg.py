@@ -26,6 +26,8 @@ tdnrg_alpha applies the same damping to tdnrg_<op>.dat. The damping imitates the
 also damps physical oscillations: it should be used only where they are absent.
 
 Output: columns t, O(t); with --spread also the standard deviation of O(t) over the runs.
+With --work, combine the signed work lines of tdnrg_work.bin, dividing their probabilities by N_z.
+With --echo, evaluate G(t) = sum p exp(-i W t) from these files. Report both |mean G|^2 and mean |G|^2.
 Needs only NumPy.
 """
 
@@ -42,6 +44,10 @@ def read_bins(path):
 
     abs() also accepts bins with a slightly negative mean frequency, written by solver versions that weighted the
     mean by the signed weights; those files have no sine weights, and cos is even."""
+    if os.path.basename(path) == "tdnrg_work.bin":
+        with open(path) as f:
+            if f.readline().startswith("# TDNRG work "):
+                raise ValueError(f"{path} contains signed work lines: use --work or --echo")
     data = np.loadtxt(path, comments="#", ndmin=2)
     scale = data[:, 2] if data.shape[1] > 2 else None
     sine = data[:, 3] if data.shape[1] > 3 else None
@@ -295,19 +301,62 @@ def spec_main(args, times):
     return 0
 
 
+def read_work(path):
+    """Signed work and probability mass (not density) for each line of tdnrg_work.bin."""
+    data = np.loadtxt(path, ndmin=2)
+    if data.shape[1] != 2 or not np.isfinite(data).all() or np.any(data[:, 1] < 0) or abs(data[:, 1].sum() - 1) > 1e-8:
+        raise ValueError(f"{path}: expected finite W and nonnegative probabilities summing to one")
+    return data.T
+
+
+def loschmidt(work, probability, times):
+    """Thermal Loschmidt amplitude, with hbar = 1."""
+    return np.array([np.sum(probability * np.exp(-1j * t * work)) for t in times])
+
+
+def work_main(args, times):
+    runs = []
+    for d in args.dirs:
+        path = os.path.join(d, "tdnrg_work.bin")
+        if not os.path.isfile(path):
+            sys.exit(f"tdnrgavg: missing {path}")
+        try:
+            runs.append(read_work(path))
+        except ValueError as exc:
+            sys.exit(f"tdnrgavg: {exc}")
+    if args.work:
+        out = args.out or "tdnrg_work-avg.dat"
+        work, p = np.concatenate(runs, axis=1)
+        order = np.argsort(work)
+        data = np.column_stack((work[order], p[order] / len(runs)))
+        columns = "W probability"
+    else:
+        out = args.out or "tdnrg_echo-avg.dat"
+        amplitudes = np.array([loschmidt(w, p, times) for w, p in runs])
+        G = amplitudes.mean(axis=0)
+        data = np.column_stack((times, G.real, G.imag, np.abs(G)**2, (np.abs(amplitudes)**2).mean(axis=0)))
+        columns = "t Re_mean_G Im_mean_G |mean_G|^2 mean_L"
+    np.savetxt(out, data, fmt="%.16e", header=f"TDNRG z-average of {len(runs)} runs\n{columns}")
+    print(f"tdnrgavg: {len(runs)} runs, written {out}")
+    return 0
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("dirs", nargs="+", help="tdnrg=final run directories, one per z")
-    p.add_argument("--op", default="n_d", help="operator name (tdnrg_<op>.bin); default n_d")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--op", default="n_d", help="operator name (tdnrg_<op>.bin); default n_d")
+    mode.add_argument("--spec", default=None, help="spectral function tdnrg_spec_<name>.bin instead of O(t)")
+    mode.add_argument("--work", action="store_true", help="average the signed work distributions")
+    mode.add_argument("--echo", action="store_true", help="Loschmidt amplitude and echo from the work distributions")
     p.add_argument("--tmin", type=float, default=0.1)
     p.add_argument("--tmax", type=float, default=1e5)
     p.add_argument("--ppd", type=int, default=20, help="times per decade")
     p.add_argument("--broaden", type=float, default=0.0, help="log-Gaussian width b (0: none)")
     p.add_argument("--alpha", type=float, default=0.0, help="damping exp(-alpha omega_m t) of shell m (0: none)")
     p.add_argument("--spread", action="store_true", help="add the standard deviation over the runs")
-    p.add_argument("--out", default=None, help="output file (default: tdnrg_<op>-avg.dat or tdnrg_spec_<name>-avg.dat)")
-    p.add_argument("--spec", default=None, help="spectral function tdnrg_spec_<name>.bin instead of O(t)")
-    p.add_argument("--times", type=float, nargs="+", default=None, help="times of the spectral function (inf: long-time limit)")
+    p.add_argument("--out", default=None, help="output file (default: tdnrg_<op>, tdnrg_spec_<name>, tdnrg_work or tdnrg_echo with -avg.dat)")
+    p.add_argument("--times", type=float, nargs="+", default=None, help="times for --echo or --spec (inf: long-time limit for --spec)")
     p.add_argument("--lorentz", action="store_true", help="--spec: Lorentzians of width broaden*|x| instead of log-Gaussians")
     p.add_argument("--wmin", type=float, default=1e-8, help="smallest |omega| of the spectral function")
     p.add_argument("--wmax", type=float, default=2.0, help="largest |omega| of the spectral function")
@@ -316,10 +365,23 @@ def main(argv=None):
         if not args.times or args.broaden <= 0 or not 0 < args.wmin < args.wmax:
             p.error("--spec needs --times, --broaden > 0 and 0 < wmin < wmax")
         return spec_main(args, args.times)
+    if args.work or args.echo:
+        if args.broaden or args.alpha or args.spread or args.lorentz:
+            p.error("--work and --echo use undamped probabilities and do not support --broaden, --alpha, --spread or --lorentz")
+        if args.work:
+            if args.times:
+                p.error("--times needs --echo or --spec")
+            return work_main(args, None)
+        if args.times:
+            if not np.all(np.isfinite(args.times)):
+                p.error("--echo needs finite times")
+            return work_main(args, args.times)
     if args.tmin <= 0 or args.tmax <= args.tmin or args.ppd < 1 or args.broaden < 0 or args.alpha < 0:
         p.error("need 0 < tmin < tmax, ppd >= 1, broaden >= 0, alpha >= 0")
     n = int(np.ceil(np.log10(args.tmax / args.tmin) * args.ppd)) + 1
     times = np.concatenate(([0.0], np.logspace(np.log10(args.tmin), np.log10(args.tmax), n)))
+    if args.echo:
+        return work_main(args, times)
     curves = []
     for d in args.dirs:
         path = os.path.join(d, f"tdnrg_{args.op}.bin")

@@ -17,6 +17,8 @@ import sys
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", ".."))
+from quench import wilson_chain  # noqa: E402
 sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "test", "scientific"))
 from quench_free import chain_matrix, occupation  # noqa: E402
 
@@ -86,17 +88,6 @@ def run_case(bindir, keepenergy):
         subprocess.run([tool(bindir, "nrg")], cwd=os.path.join(root, "f"), check=True, stdout=log)
     shutil.rmtree(os.path.join(root, "i", "ckpt"))  # unitaries and density matrices: large and recomputable
     return root
-
-
-def wilson_chain(data_file):
-    """xi_n and zeta_n (n = 0..Nmax) from the z block of a data file."""
-    lines = [l.strip() for l in open(data_file)]
-    k = lines.index("z")
-    n = int(lines[k + 1]) + 1
-    xi = np.array(lines[k + 2:k + 2 + n], dtype=float)
-    m = int(lines[k + 2 + n]) + 1
-    zeta = np.array(lines[k + 3 + n:k + 3 + n + m], dtype=float)
-    return xi, zeta
 
 
 def main():

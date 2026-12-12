@@ -25,6 +25,7 @@ nav:
     - Quasienergy truncation: floquet-truncation.md
   - Time-dependent NRG:
     - Formalism and conventions: tdnrg.md
+    - "Work and echo: examples and checks": tdnrg-work.md
     - "Spectral function: exact tests": tdnrg-spectral-tests.md
     - "Spectral function: published results": tdnrg-spectral-literature.md
   - Reference:

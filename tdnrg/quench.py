@@ -102,7 +102,9 @@ def _run_one(root, setup, bindir, z):
     if setup.template:
         _copy(setup.files_initial, os.path.join(root, "bundle"))  # chain tables of a band=manual template
         options = " ".join(filter(None, [str(common.get("options", "")), "GENERATE_TEMPLATE"]))
-        write_param(os.path.join(root, "bundle", "param"), dict(common, options=options), setup.initial)
+        bundle = dict(common, options=options)
+        bundle.pop("tdnrg_work", None)  # template generation has no TDNRG role
+        write_param(os.path.join(root, "bundle", "param"), bundle, setup.initial)
     write_param(os.path.join(root, "i", "param"), dict(common, tdnrg="initial", resume="true", fdmexpv="true",
                                                        fdmexpvn=0, prec_custom=17, **setup.extra_initial), setup.initial)
     final = dict(common, tdnrg="final", tdnrg_initial="../i/ckpt", **setup.extra_final)
@@ -140,6 +142,31 @@ def averaged(finals, op, times, broaden=0.0):
         curves.append(evaluate(omega, weight, times, broaden, sine=sine))
     static = np.mean([read_header(os.path.join(d, f"tdnrg_{op}.dat"))[0] for d in finals])
     return np.mean(curves, axis=0), static
+
+
+def free_energy_change(final):
+    """F_f - F_i from the full-chain FDM thermodynamics of a run pair (needs final_fdmexpv=True)."""
+    def free_energy(path):
+        with open(path) as log:
+            for line in log:
+                if line.startswith("F_fdm="):
+                    return float(line.split("=")[1])
+        raise ValueError(f"{path}: missing F_fdm")
+
+    return free_energy(os.path.join(final, "log")) - free_energy(os.path.join(final, "..", "i", "log"))
+
+
+def wilson_chain(data_file):
+    """xi_n and zeta_n (n = 0..Nmax) from the z block of a single-channel data file."""
+    import numpy as np
+    with open(data_file) as f:
+        lines = [line.strip() for line in f]
+    k = lines.index("z")
+    n = int(lines[k + 1]) + 1
+    xi = np.array(lines[k + 2:k + 2 + n], dtype=float)
+    m = int(lines[k + 2 + n]) + 1
+    zeta = np.array(lines[k + 3 + n:k + 3 + n + m], dtype=float)
+    return xi, zeta
 
 
 def read_customfdm(path):

@@ -838,6 +838,8 @@ states.nrg
 subspaces.dat
 td
 tdfdm
+tdnrg_echo.dat
+tdnrg_work.bin
 ```
 
 It also recognizes case-sensitive spectral basenames with one of these
@@ -891,6 +893,7 @@ not compare its numerical values against a reference dataset.
 | --- | --- | --- |
 | `binary-real` | Spectral `.bin` | Nonempty native records of two `double` values; complete records and finite values. |
 | `binary-complex` | Spectral `.bin` | Nonempty native records of three `double` values; complete records and finite values. |
+| `tdnrg-work` | `tdnrg_work.bin` | Two finite text columns, nondecreasing signed work and nonnegative probabilities summing to one within `1e-8`. |
 | `hdf5` | `.h5` | `h5dump` can decode the file, at least one dataset exists, and the dump contains no NaN or infinity tokens. |
 | `subspaces` | `subspaces.dat` | Iteration grammar, increasing iterations, row counts, invariant arity and uniqueness, and `kept <= total`. |
 | `states` | `states.nrg` | Iteration and subspace grammar, finite energies and vectors, dimensions, vector counts, coefficient kind, and orthonormality. |

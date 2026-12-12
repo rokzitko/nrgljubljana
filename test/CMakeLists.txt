@@ -137,6 +137,10 @@ add_test(NAME tdnrg_quench COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tdnrg/check_quench.py $<TARGET_FILE:nrg> $<TARGET_FILE:nrginit++>
   $<TARGET_FILE:instantiate> ${CMAKE_CURRENT_BINARY_DIR}/tdnrg_quench)
 set_tests_properties(tdnrg_quench PROPERTIES TIMEOUT 300 LABELS tdnrg SKIP_RETURN_CODE 77 ENVIRONMENT "${TEST_BUILD_ENV}")
+add_test(NAME tdnrg_work COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tdnrg/check_work.py $<TARGET_FILE:nrg> $<TARGET_FILE:nrginit++>
+  $<TARGET_FILE:instantiate> ${CMAKE_CURRENT_BINARY_DIR}/tdnrg_work)
+set_tests_properties(tdnrg_work PROPERTIES TIMEOUT 300 LABELS tdnrg SKIP_RETURN_CODE 77 ENVIRONMENT "${TEST_BUILD_ENV}")
 add_test(NAME tdnrg_spectral COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tdnrg/check_spectral.py $<TARGET_FILE:nrg> $<TARGET_FILE:nrginit++>
   $<TARGET_FILE:instantiate> ${CMAKE_CURRENT_BINARY_DIR}/tdnrg_spectral)

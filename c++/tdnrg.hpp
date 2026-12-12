@@ -10,7 +10,8 @@
 // full density matrix of the initial run on all its states of shell m (kept block from the backward sweep, discarded
 // diagonal of shell m), and F(m) the forward-propagated contribution of the discarded initial states of earlier
 // shells. For complex calculations the weights are complex and the sine terms are kept as well. With tdnrg_spec, the
-// same sweep accumulates the spectral weights of A(omega, t) (TDNRGSpectral).
+// same sweep accumulates the spectral weights of A(omega, t) (TDNRGSpectral). With tdnrg_work, use the overlaps
+// before tracing over initial energies to compute the work distribution and Loschmidt echo (TDNRGWork).
 
 #ifndef _tdnrg_hpp_
 #define _tdnrg_hpp_
@@ -23,6 +24,7 @@
 #include <cstdint>
 #include <fstream>
 #include <map>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -43,10 +45,10 @@
 #include "basicio.hpp"
 #include "misc.hpp"
 #include "spectrum_names.hpp"
+#include "tdnrg_work.hpp"
 
 namespace NRG {
 
-inline const auto fn_rhoDD {"rhodd"s}; // discarded-state weights of the full density matrix, written by tdnrg=initial
 inline const auto fn_tdnrg_scales {"tdnrg_scales"s}; // energy scales omega_N of the shells, written by tdnrg=initial
 
 // The shells of the initial and final runs must describe the same energy windows (same Lambda, z, discretization and
@@ -367,6 +369,7 @@ class TDNRG {
      TDNRGSpectral weights;
    };
    std::vector<SpectralRequest> spectral;
+   std::optional<TDNRGWork<S>> work;
 
    static Matrix seed_overlap(const Matrix &Vf, const Matrix &Vi) { return Vf * Vi.adjoint(); }
 
@@ -404,6 +407,13 @@ class TDNRG {
      for (std::string name; requested >> name;)
        if (std::none_of(spectral.begin(), spectral.end(), [&name](const auto &r) { return r.name == name; }))
          throw std::invalid_argument(fmt::format("tdnrg_spec: {} is not a correlator of the doublet operators", name));
+     if (P.tdnrg_work) {
+       if (spectra.contains("work") || spectra.contains("echo"))
+         throw std::invalid_argument("tdnrg_work: operator name 'work' or 'echo' conflicts with a TDNRG output file");
+       work.emplace(P, Sym, initial);
+       if (other.data != initial.data_fingerprint)
+         throw std::runtime_error("Initial seed.vec does not belong to the initial TDNRG checkpoint");
+     }
      shells.open("tdnrg_shells.dat");
      shells << "# N omega_N trace_contribution\n";
    }
@@ -419,6 +429,7 @@ class TDNRG {
        DensMatElements<S> R, Pd;
        R.load_foreign(N, P, fn_rhoFDM, initial);
        if (!step.last()) Pd.load_foreign(N, P, fn_rhoDD, initial);
+       if (work) work->measure(N, diag, diag_i, S_m, step.last() ? R : Pd);
        MatrixElements<S> F;
        if (!forward.empty()) F = Sym.recalc_singlet(diag, substruct, forward, 1);
        OverlapBlocks<S> next_overlap;
@@ -566,6 +577,10 @@ class TDNRG {
      const auto tmax = P.tdnrg_tmax > 0.0 ? P.tdnrg_tmax.value() : 100.0 / P.SCALE(P.Nmax);
      const auto decades = std::log10(tmax / P.tdnrg_tmin);
      const auto n = static_cast<size_t>(std::ceil(std::max(decades, 0.0) * double(P.tdnrg_ppd))) + 1;
+     std::vector<double> times{0.0};
+     for (const auto k : range0(n))
+       times.push_back(P.tdnrg_tmin * std::pow(10.0, decades * double(k) / double(std::max<size_t>(n - 1, 1))));
+     if (work) work->write(times);
      for (const auto &[name, spec] : spectra) {
        const auto &kd = spectra_kd.at(name);
        std::ofstream F("tdnrg_" + name + ".dat");
@@ -575,11 +590,9 @@ class TDNRG {
        auto row = [&](const double t, const double total, const double part) {
          F << fmt::format("{:.10e} {:.16e} {:.16e} {:.16e}\n", t, total, part, total - part);
        };
-       row(0.0, spec.total(), kd.total());
-       for (size_t k = 0; k < n; k++) {
-         const auto t = P.tdnrg_tmin * std::pow(10.0, decades * double(k) / double(std::max<size_t>(n - 1, 1)));
-         row(t, spec.at(t, P.tdnrg_alpha), kd.at(t, P.tdnrg_alpha));
-       }
+       for (const auto t : times)
+         if (t == 0) row(t, spec.total(), kd.total());
+         else row(t, spec.at(t, P.tdnrg_alpha), kd.at(t, P.tdnrg_alpha));
        std::ofstream B("tdnrg_" + name + ".bin");
        B << "# |omega| weight omega_m sine_weight; O(t) = sum [weight cos(omega t) + sine_weight sin(omega t)] exp(-alpha omega_m t), here alpha="
          << P.tdnrg_alpha.value() << "\n";

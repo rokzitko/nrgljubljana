@@ -4,7 +4,7 @@
 Usage: check_quench_driver.py BINDIR WORKDIR
 
 1. A QS SIAM level quench prepared directly by nrginit++ (default) and from a template
-   (template=True) gives the same O(t), for two values of z, also after z-averaging.
+   (template=True) gives the same O(t), for two values of z, also after z-averaging, and the same echo.
 2. A complex calculation (U1, options=COMPLEX) with the model in a local file (files=...): the
    trace of the projected density matrix is 1 and O(0) equals the initial thermal value.
 3. A quench of the bath through different Wilson-chain tables for the two runs (band=manual,
@@ -54,12 +54,15 @@ def main():
 
     times = np.concatenate(([0.0], np.logspace(-1, 4, 26)))
     initial, final = dict(U=0.5, eps=-0.25, Gamma=0.05), dict(U=0.5, eps=0.1, Gamma=0.05)
-    direct = run_quench(os.path.join(work, "direct"), QuenchSetup(BASE, initial, final), bindir, Nz=2, jobs=2)
-    template = run_quench(os.path.join(work, "template"), QuenchSetup(BASE, initial, final, template=True), bindir, Nz=2, jobs=2)
+    with_work = dict(BASE, tdnrg_work="true")
+    direct = run_quench(os.path.join(work, "direct"), QuenchSetup(with_work, initial, final), bindir, Nz=2, jobs=2)
+    template = run_quench(os.path.join(work, "template"), QuenchSetup(with_work, initial, final, template=True), bindir, Nz=2, jobs=2)
     for d, t in zip(direct, template):
         a, b = np.loadtxt(os.path.join(d, "tdnrg_n_d.dat")), np.loadtxt(os.path.join(t, "tdnrg_n_d.dat"))
         check(np.max(np.abs(a - b)) < 1e-10, f"direct = template preparation ({os.path.basename(os.path.dirname(d))}, "
                                              f"max dev {np.max(np.abs(a - b)):.1e})")
+        a, b = np.loadtxt(os.path.join(d, "tdnrg_echo.dat")), np.loadtxt(os.path.join(t, "tdnrg_echo.dat"))
+        check(np.max(np.abs(a - b)) < 1e-10, "Loschmidt amplitude and echo: direct = template preparation")
     dev = np.max(np.abs(averaged(direct, "n_d", times)[0] - averaged(template, "n_d", times)[0]))
     check(dev < 1e-10, f"z-averaged: direct = template ({dev:.1e})")
 

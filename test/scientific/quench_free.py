@@ -62,6 +62,30 @@ def occupation(h_initial: np.ndarray, h_final: np.ndarray, T: float, times, orbi
     return np.array(result)
 
 
+def loschmidt(h_initial: np.ndarray, h_final: np.ndarray, T: float, times) -> np.ndarray:
+    """Thermal amplitude Tr[rho_i exp(i H_i t) exp(-i H_f t)] for one spin species, without scalar energy offsets.
+
+    The grand-canonical trace is det(1 - f_i + f_i exp(i h_i t) exp(-i h_f t)). Work in the initial
+    eigenbasis to avoid exponentiating large negative energies divided by T. Multiply amplitudes for
+    independent spin species before taking the squared modulus.
+    """
+    h_i, h_f = np.asarray(h_initial), np.asarray(h_final)
+    if h_i.shape != h_f.shape or h_i.ndim != 2 or h_i.shape[0] != h_i.shape[1]:
+        raise ValueError("h_initial and h_final must be square matrices of equal size")
+    if not T > 0:
+        raise ValueError("T must be strictly positive")
+    ei, vi = np.linalg.eigh(h_i)
+    ef, vf = np.linalg.eigh(h_f)
+    overlap = vi.conj().T @ vf
+    f = np.exp(-np.logaddexp(0.0, ei / T))
+    empty = np.diag(1.0 - f)
+    result = []
+    for t in times:
+        evolution = (overlap * np.exp(-1j * ef * t)) @ overlap.conj().T
+        result.append(np.linalg.det(empty + (f * np.exp(1j * ei * t))[:, None] * evolution))
+    return np.array(result)
+
+
 def rlm_wide_band(epsilon_initial: float, epsilon_final: float, Gamma: float, T: float, times,
                   cutoff: float = 2000.0) -> np.ndarray:
     """Occupation n(t) of a spinless resonant level in the wide-band limit after epsilon_initial -> epsilon_final.

@@ -16,11 +16,12 @@ from its param file. For every operator:
 
 The first two must hold to rounding (default tolerance 1e-8); a violation means that the run
 pair is inconsistent (different templates, chains or T) or that something is broken. The exit
-status is 1 if an identity fails.
+status is 1 if an identity fails. For tdnrg_work, also check the work probabilities and G(0)=L(0)=1.
 """
 
 import argparse
 import glob
+import math
 import os
 import sys
 
@@ -52,6 +53,18 @@ def read_tdnrg(path):
     raise ValueError(f"{path}: no data")
 
 
+def check_work(directory, tol):
+    with open(os.path.join(directory, "tdnrg_work.bin")) as f:
+        weights = [tuple(map(float, line.split())) for line in f if not line.startswith("#")]
+    with open(os.path.join(directory, "tdnrg_echo.dat")) as f:
+        t, re, im, echo = map(float, next(line for line in f if not line.startswith("#")).split())
+    total = math.fsum(p for _, p in weights)
+    ok = (all(math.isfinite(w) and p >= 0 for w, p in weights) and abs(total - 1) <= tol
+          and t == 0 and abs(complex(re, im) - 1) <= tol and abs(echo - 1) <= tol)
+    print(f"{directory[-40:]:40s} work: sum p={total:.12g} G(0)={complex(re, im):.12g} L(0)={echo:.12g}" + ("" if ok else "  FAIL"))
+    return ok
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("dirs", nargs="+")
@@ -66,7 +79,11 @@ def main(argv=None):
         fdm_f = read_customfdm(os.path.join(d, "customfdm"))
         files = sorted(glob.glob(os.path.join(d, "tdnrg_*.dat")))
         files = [f for f in files if not f.endswith(("tdnrg_shells.dat",)) and not f.endswith("-avg.dat")]
-        if not files:
+        work = param.get("tdnrg_work", "").lower() in ("true", "1", "yes")
+        if work:
+            files = [f for f in files if os.path.basename(f) != "tdnrg_echo.dat"]
+            failed |= not check_work(d, args.tol)
+        if not files and not work:
             print(f"{d}: no tdnrg_<op>.dat")
             failed = True
         for path in files:

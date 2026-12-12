@@ -11,7 +11,9 @@ O(t)=\mathrm{Tr}\left[\rho^i\, e^{iH^ft}\,O\,e^{-iH^ft}\right],
 \rho^i=\frac{e^{-H^i/T}}{\mathrm{Tr}\,e^{-H^i/T}},
 \]
 
-for an impurity operator \(O\). The construction follows F. B. Anders and
+for an impurity operator \(O\). The same pair of runs can also give the
+[work distribution and Loschmidt echo](#work-distribution-and-loschmidt-echo).
+The construction for \(O(t)\) follows F. B. Anders and
 A. Schiller, Phys. Rev. Lett. 95, 196801 (2005) and Phys. Rev. B 74, 245113
 (2006), with the full-density-matrix initial state of H. T. M. Nghiem and
 T. A. Costi, Phys. Rev. B 89, 075118 (2014) and 90, 035129 (2014).
@@ -338,6 +340,111 @@ kernel, so that the broadened \(G\) stays analytic in the upper half-plane.
 `--times` accepts `inf` for the long-time limit. Results are in
 [the published comparisons](tdnrg-spectral-literature.md).
 
+## Work Distribution and Loschmidt Echo
+
+Set `tdnrg_work=true` in the **final** run to measure the work done on the
+system by a sudden quench. The two energy measurements refer to the entire
+Wilson chain. With \(a,b\) labelling the complete initial and final bases,
+including environment states and multiplet partners,
+
+\[
+P(W)=\sum_{a,b}p_a^i\,|\langle b^f|a^i\rangle|^2
+          \delta\!\left(W-(E_b^f-E_a^i)\right),\qquad
+p_a^i=\frac{e^{-E_a^i/T}}{Z_i}.
+\]
+
+The initial run sets \(T\). Work can have either sign. In particular, use
+the **total** energies, including the seed energy origin and all subsequent
+ground-state shifts. Adding a constant \(C\) to \(H^f\) shifts \(W\) by \(C\).
+In units with \(\hbar=1\), the thermal Loschmidt amplitude and echo are
+
+\[
+G(t)=\mathrm{Tr}\!\left[\rho^i e^{iH^it}e^{-iH^ft}\right]
+     =\int dW\,P(W)e^{-iWt},\qquad L(t)=|G(t)|^2 .
+\]
+
+The shift multiplies \(G(t)\) by \(e^{-iCt}\) and leaves \(L(t)\) invariant.
+For a pure initial eigenstate the echo is its return probability. At finite
+temperature the thermal trace is taken **before** squaring the amplitude.
+
+### Transitions between shells
+
+Use the NRG approximation for the energies of **discarded** states of both
+Hamiltonians. The projected density matrix used for \(O(t)\) has already
+summed over the initial energies, so it cannot resolve \(W\). Instead, for
+each pair of discard shells:
+
+1. **Same shell \(m\).** An initial discarded multiplet \(l\) and a final
+   discarded multiplet \(r\) in sector \(I\) contribute
+   \(\mathrm{mult}(I)\,P^i_{ll}(m)|S_{rl}(m)|^2\) at
+   \(W=E_r^f(m)-E_l^i(m)\).
+2. **Initial shell \(m\) earlier.** For each \(l\in D^i(m)\) start with
+   \(A_m=v v^\dagger\) on \(K^f(m)\), \(v_k=S_{kl}(m)\). At each later
+   shell \(n\), form
+   \(A_n=d^{-1}U^f(n)^\dagger[A_{n-1}^{KK}\otimes 1_d]U^f(n)\).
+   For \(r\in D^f(n)\), record
+   \(\mathrm{mult}(I_r)P^i_{ll}(m)(A_n)_{rr}\) at
+   \(E_r^f(n)-E_l^i(m)\). The factor \(1/d\) accounts for one site already
+   traced in \(P^i_{ll}(m)\).
+3. **Final shell \(m\) earlier.** For each \(r\in D^f(m)\) start on
+   \(K^i(m)\) with \(v_k=S_{rk}(m)^*\). Propagate \(v v^\dagger\) with
+   \(U^i(n)\) and **without** \(1/d\). For \(l\in D^i(n)\), record
+   \(\mathrm{mult}(I_l)P^i_{ll}(n)(A_n)_{ll}\) at
+   \(E_r^f(m)-E_l^i(n)\). Here the thermal weight already counts the
+   environment of the later shell.
+
+Only the kept block continues to the next shell. This counts every pair once,
+even when the two truncations differ. The solver processes up to 128 earlier
+energies at a time and rereads later checkpoints for each batch. At fixed
+state counts the number of shell pairs grows quadratically with chain length.
+
+Completeness gives \(\int P(W)\,dW=G(0)=L(0)=1\) and the Jarzynski equality
+\(\langle e^{-W/T}\rangle=Z_f/Z_i\) for the two complete-basis Hamiltonians.
+Without a quench \(P(W)=\delta(W)\). On an untruncated chain the first moment
+is \(\mathrm{Tr}[\rho^i(H^f-H^i)]\); truncation changes both Hamiltonians.
+The [output bins](output-formats.md#tdnrg_workbin-and-tdnrg_echodat)
+preserve probability and mean work. Higher moments and \(G(t\ne 0)\) depend
+on the bin width. For a fluctuation-relation check use
+fine bins and a temperature at which the negative-work tail is representable:
+even tiny probabilities can matter after multiplication by \(e^{-W/T}\).
+
+### Example: Anderson level quench
+
+From the repository root, with the executables in `build/` and NumPy installed:
+
+```sh
+PYTHONPATH=tdnrg python3 - <<'PY'
+from pathlib import Path
+from quench import QuenchSetup, run_quench
+
+setup = QuenchSetup(
+    param=dict(symtype="QS", model="SIAM", variant="EPS", Ninit=0,
+               band="flat", bandrescale=1.0, discretization="Z", Lambda=3,
+               Nmax=10, tri="old", keep=100, keepmin=0, keepenergy=-1,
+               ops="n_d", T=0.01),
+    initial=dict(eps=-0.2, U=0.4, Gamma=0.05),
+    final=dict(eps=0.0, U=0.4, Gamma=0.05),
+    extra_final=dict(tdnrg_work="true", tdnrg_tmax=100))
+run_quench("build/work-example", setup, str(Path("build").resolve()), Nz=2)
+PY
+python3 tdnrg/tdnrgavg.py --work build/work-example/z*/f
+python3 tdnrg/tdnrgavg.py --echo build/work-example/z*/f --times 0 1 10 100
+```
+
+In the exact model the initial level is particle-hole symmetric, so
+\(\langle n_d\rangle_i=1\) and \(\langle W\rangle=0.2\langle n_d\rangle_i=0.2\).
+This short, truncated example gives about \(0.203\). `--work` writes the
+combined lines with weights divided by \(N_z\) to `tdnrg_work-avg.dat`.
+`--echo` writes \(t,\mathrm{Re}\,\bar G,\mathrm{Im}\,\bar G,|\bar G|^2,\bar L\)
+to `tdnrg_echo-avg.dat`. The fourth column is the echo from the averaged
+distribution; the fifth averages the echoes of the individual chains.
+The two differ when the complex amplitudes vary with \(z\).
+
+For the [illustrated examples and checks](tdnrg-work.md), compare the
+resonant-level echo with an exact one-particle determinant, follow an
+interacting quench from the Kondo regime to mixed valence, and test the
+Crooks and Jarzynski relations on a truncated chain.
+
 ## Correspondence With the Code
 
 | Symbol | Code |
@@ -349,6 +456,7 @@ kernel, so that the broadened \(G\) stays analytic in the upper half-plane.
 | \(d\) | the dimension of the site space; \(d^{N-m}\) enters `wnfactor` |
 | \(O_{rs}(m)\) | singlet operators (`ops`) recalculated with all states (`do_recalc_all`) |
 | \(d_{ab}(m)\), spectral weights | doublet operators (`opd`, requested by `tdnrg_spec`); `TDNRG::accumulate_spectral`, `TDNRGSpectral` |
+| \(P(W),G(t),L(t)\) | `TDNRGWork`, `WorkDistribution` in `c++/tdnrg_work.hpp`; `Eigen::values.abs_T` for both energies |
 
 ## Running a Quench
 

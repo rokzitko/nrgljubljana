@@ -61,6 +61,7 @@ use a fresh directory to keep results from different probes separate.
 | `entanglement/flow.json`, `entanglement/flow.jsonl` | `entanglement_flow>0` | Entanglement spectra of the reduced density matrices of the discarded-weight sweep, in the flow format. |
 | `td_truncation.dat` | `td_truncation=true` | Truncation-error estimate for the shell thermodynamics `td`. |
 | `tdnrg_<op>.dat`, `tdnrg_<op>.bin`, `tdnrg_shells.dat` | `tdnrg=final` | Time evolution of singlet operators after a quench. |
+| `tdnrg_work.bin`, `tdnrg_echo.dat` | `tdnrg=final` and `tdnrg_work=true` | Work probabilities, complex Loschmidt amplitude and echo. |
 | `energies.nrg` | `dumpenergies=true` | Eigenspectrum diagnostic. |
 | `states.nrg` | `dumpstates=true` | Energy/vector diagnostic. |
 | `report.nrg` | `reportdiagonal>0` | Per-sector diagonal-observable report. |
@@ -759,6 +760,32 @@ static part of all shells (with $\omega_m=0$). $O(t)$ at other times is
 $\sum[\text{weight}\cos(\omega t)+\text{sine weight}\sin(\omega t)]\,e^{-\alpha\omega_m t}$.
 `tdnrg_shells.dat` lists, per shell, the energy scale and the contribution to
 the trace.
+
+### `tdnrg_work.bin` and `tdnrg_echo.dat`
+
+With `tdnrg=final` and `tdnrg_work=true` both files are **text** tables with
+`#` headers and 17 significant digits. They are independent of `savebins`,
+`broaden` and `tdnrg_alpha`. The singlet names `work` and `echo` are reserved
+when this option is enabled.
+
+- `tdnrg_work.bin`: signed work \(W=E_f-E_i\) in physical energy units and
+  probability **mass** \(p\), sorted by \(W\). The distribution is
+  \(P(W)=\sum_j p_j\delta(W-W_j)\). The header gives the ground-state
+  energy difference \(\Delta E_0=E_0^f-E_0^i\), total probability and mean work.
+  The solver bins each line logarithmically in its distance from the nearer
+  of \(0\) and \(\Delta E_0\), separately on either side (`tdnrg_bins` per
+  decade). Lines exactly at either reference have separate bins. The bin
+  position is the probability-weighted mean work.
+- `tdnrg_echo.dat`: \(t,\mathrm{Re}\,G(t),\mathrm{Im}\,G(t),L(t)\), with
+  \(G(t)=\sum_j p_j e^{-iW_jt}\) and \(L(t)=|G(t)|^2\). The first row is
+  \(t=0\), followed by the same logarithmic times as for singlets, in
+  \(\hbar/\text{energy unit}\). Increase `tdnrg_bins` to check convergence
+  at long times: the phase error of a line displaced by \(\delta W\) is
+  \(t\,\delta W\). The energy differences also inherit the double-precision
+  resolution of the two absolute energies, even with arbitrarily fine bins.
+
+See [work distribution and Loschmidt echo](tdnrg.md#work-distribution-and-loschmidt-echo)
+for the conventions and the `tdnrgavg.py --work` and `--echo` commands.
 
 ### `tdnrg_spec_<name>.bin`
 

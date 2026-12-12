@@ -164,6 +164,28 @@ TEST(TDNRG, SpectrumSineWeights) { // NOLINT
   EXPECT_NEAR(sine, 0.05 + 0.05 - 0.07 + 0.01, 1e-15);
 }
 
+// A negative ground-state shift must not fold the two sides of the edge or spoil resolution near W=0.
+TEST(TDNRG, WorkDistribution) { // NOLINT
+  WorkDistribution work(10, -1.0);
+  work.add(-1.0, 0.1);
+  work.add(-1.0001, 0.1);
+  work.add(-0.9999, 0.1);
+  work.add(0, 0.1);
+  work.add(-0.01, 0.1);
+  work.add(0.01, 0.1);
+  work.add(1.0, 0.1);
+  work.add(1.2, 0.3);
+  work.add(-5.0, 0);
+  const auto lines = work.lines();
+  const std::vector<double> expected{-1.0001, -1.0, -0.9999, -0.01, 0.0, 0.01, 1.15};
+  ASSERT_EQ(lines.size(), expected.size());
+  for (const auto i : range0(lines.size())) {
+    EXPECT_NEAR(lines[i].first, expected[i], 1e-15);
+    EXPECT_NEAR(lines[i].second, i + 1 == lines.size() ? 0.4 : 0.1, 1e-15);
+  }
+  EXPECT_THROW(work.add(0.5, -1.0), std::runtime_error);
+}
+
 TEST(TDNRG, SeedVectorsFile) { // NOLINT
   const auto saved_invdim = Invar::invdim;
   Invar::invdim = 2; // two quantum numbers (Q, 2S+1), as set by the QS symmetry in the solver

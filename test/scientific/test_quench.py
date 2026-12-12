@@ -7,8 +7,8 @@ import unittest
 
 import numpy as np
 
-from ed_siam import AndersonModel, quench, solve
-from quench_free import chain_matrix, occupation, rlm_wide_band
+from ed_siam import AndersonModel, dense_hamiltonian, quench, solve
+from quench_free import chain_matrix, loschmidt, occupation, rlm_wide_band
 
 
 class QuenchReferenceTests(unittest.TestCase):
@@ -59,6 +59,22 @@ class QuenchReferenceTests(unittest.TestCase):
                     np.testing.assert_allclose(
                         result.expectation(name, self.times), occupation(h_i, h_f, T, self.times),
                         rtol=0, atol=3e-13)
+
+    def test_loschmidt_against_fock_space(self):
+        # Fixed bath: the -sum(zeta) energy offsets in dense_hamiltonian cancel between the runs.
+        initial = AndersonModel(-0.2, 0, 0.1, (0.08, -0.07), (0.3,), B=0.11)
+        final = replace(initial, epsilon_d=0.15, V=0.17, B=-0.05)
+        ei, vi = np.linalg.eigh(dense_hamiltonian(initial, (0, 0, initial.B)))
+        ef, vf = np.linalg.eigh(dense_hamiltonian(final, (0, 0, final.B)))
+        for T in (1e-5, 0.2):
+            p = np.exp(-(ei - ei.min()) / T)
+            weight = np.abs(vf.conj().T @ vi)**2 * (p / p.sum())
+            expected = [np.sum(weight * np.exp(-1j * t * (ef[:, None] - ei))) for t in self.times]
+            amplitude = np.ones_like(self.times, dtype=complex)
+            for sign in (-1, 1):
+                hi, hf = (chain_matrix(m.epsilon_d + sign * m.B / 2, m.V, m.zeta, m.t) for m in (initial, final))
+                amplitude *= loschmidt(hi, hf, T, self.times)
+            np.testing.assert_allclose(amplitude, expected, rtol=0, atol=2e-13)
 
     def test_two_orbital_rabi_oscillation(self):
         # Impurity level e coupled by V to one bath site at zero energy; one spin species at T -> 0.

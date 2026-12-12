@@ -98,6 +98,7 @@ enum class RUNTYPE { NRG, DMNRG }; // First or second sweep? Used in class Step.
 
 inline const auto fn_rho {"rho"s};
 inline const auto fn_rhoFDM {"rhofdm"s};
+inline const auto fn_rhoDD {"rhodd"s}; // discarded-state weights of the full density matrix, written by tdnrg=initial
 #ifdef NDEBUG
 inline const auto default_checkrho {"false"s};
 #else
@@ -378,6 +379,7 @@ class Params {
   param<double> tdnrg_tmax{"tdnrg_tmax", "Longest time of the TDNRG output mesh (0: 100 over the last energy scale)", "0", all}; // N
   param<size_t> tdnrg_ppd{"tdnrg_ppd", "TDNRG output times per decade", "20", all}; // N
   param<size_t> tdnrg_bins{"tdnrg_bins", "TDNRG frequency bins per decade", "1000", all}; // N
+  param<bool> tdnrg_work{"tdnrg_work", "Quench work distribution and Loschmidt echo in the final TDNRG run", "false", all}; // N
   // Anders and Schiller, PRB 74, 245113 (2006), Eq. (42): the oscillating terms of shell m are damped by
   // exp(-tdnrg_alpha * omega_m * t), with omega_m the energy scale of the shell. 0: no damping.
   param<double> tdnrg_alpha{"tdnrg_alpha", "TDNRG damping exp(-alpha omega_m t) of the terms of shell m", "0", all}; // N
@@ -863,6 +865,7 @@ class Params {
     my_assert(keep > 1);
     if (keepenergy > 0.0) my_assert(keepmin <= keep);
     if (dm_flags() || !tdnrg.value().empty()) dm = true;
+    if (tdnrg_work && tdnrg.value().empty()) throw std::invalid_argument("tdnrg_work requires a TDNRG calculation (tdnrg=final).");
     if (!tdnrg.value().empty()) {
       if (!tdnrg_initial_run() && !tdnrg_final_run())
         throw std::invalid_argument("tdnrg must be initial or final.");

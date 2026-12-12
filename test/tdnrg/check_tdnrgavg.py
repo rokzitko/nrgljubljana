@@ -8,6 +8,7 @@ Usage: check_tdnrgavg.py WORKDIR
   - the spread column is the standard deviation over the runs;
   - the damping --alpha acts per shell and leaves the static part;
   - sine weights (fourth column, complex calculations) give sum V sin(omega t), also smoothed and damped;
+  - signed work lines give the mean amplitude, its squared modulus and the mean echo separately;
   - spectral functions after a quench (--spec): the Hilbert transform against a Lorentzian, the log-Gaussian
     broadening of the delta and principal-value parts against direct integration of the kernel (also for a weight
     at |x| = 1e-18, where a naive Hilbert transform loses all precision), the relative-width Lorentzians, and the
@@ -115,6 +116,29 @@ def main():
         ref = np.array([sum(damp(sc, tt) * (direct([(om, w)], tt, bb) + (direct([(om, v)], tt, bb, np.sin) if om > 0 else 0.0))
                             for om, w, sc, v in rows) for tt in res[:, 0]])
         check(np.max(np.abs(res[:, 1] - ref)) < 1e-6, f"sine weights, {label} (max dev {np.max(np.abs(res[:, 1] - ref)):.1e})")
+
+    # Opposite constant shifts: each echo is 1, but the amplitude of the averaged distribution is cos(0.5 t).
+    for z, shift in zip(RUNS, (-0.5, 0.5)):
+        np.savetxt(os.path.join(work, z, "tdnrg_work.bin"), [[shift, 1.0]])
+    lines = run(work, ["--work"])
+    check(np.array_equal(lines, [[-0.5, 0.5], [0.5, 0.5]]), "--work preserves the sign and total probability")
+    t, re, im, coherent, mean_echo = run(work, ["--echo"]).T
+    check(np.max(np.abs(re - np.cos(0.5 * t))) < 1e-12 and np.max(np.abs(im)) < 1e-12
+          and np.max(np.abs(coherent - re**2)) < 1e-12 and np.max(np.abs(mean_echo - 1)) < 1e-12,
+          "--echo distinguishes |mean G|^2 from mean |G|^2")
+    # Unequal line counts and a nonzero imaginary part distinguish averaging runs from averaging lines.
+    z1, z2 = (os.path.join(work, z) for z in RUNS)
+    np.savetxt(os.path.join(z2, "tdnrg_work.bin"), [[0, 0.25], [0.5, 0.75]])
+    check(np.array_equal(run(work, ["--work"]), [[-0.5, 0.5], [0, 0.125], [0.5, 0.375]]), "--work weights each run equally")
+    subprocess.run([sys.executable, SCRIPT, "--echo", "--out", out, z1, z2, "--times", "0", str(np.pi)],
+                   check=True, stdout=subprocess.DEVNULL)
+    check(np.allclose(np.loadtxt(out), [[0, 1, 0, 1, 1], [np.pi, 0.125, 0.125, 0.03125, 0.8125]], rtol=0, atol=1e-14),
+          "--echo uses exp(-i W t) at explicit times")
+    np.savetxt(os.path.join(z2, "tdnrg_work.bin"), [[0, -0.5], [0.5, 1.5]])
+    for opts, expected in ((["--work", z2], "nonnegative"), (["--echo", z1, "--times", "inf"], "finite times"),
+                           (["--echo", z1, "--alpha", "1"], "undamped")):
+        r = subprocess.run([sys.executable, SCRIPT, "--out", out, *opts], capture_output=True, text=True)
+        check(r.returncode != 0 and expected in r.stderr, f"reject invalid work data or options: {expected}")
 
     # Spectral functions after a quench.
     sys.path.insert(0, os.path.dirname(SCRIPT))
