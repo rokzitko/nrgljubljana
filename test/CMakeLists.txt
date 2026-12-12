@@ -66,6 +66,8 @@ if(SYM_ALL)
       ${PROJECT_BINARY_DIR}/tools/autotune $<TARGET_FILE:nrginit++> $<TARGET_FILE:nrg> ${CMAKE_CURRENT_BINARY_DIR})
     set_tests_properties(autotune_${suite} PROPERTIES TIMEOUT 120 LABELS diagnostics ENVIRONMENT "${TEST_BUILD_ENV}")
   endforeach()
+  # The multi-axis study launches over 100 solver processes; Linux Conda runs exceed two minutes.
+  set_tests_properties(autotune_auto PROPERTIES TIMEOUT 300)
 endif()
 
 # RG flow viewer: the solver's dumpflow output, the viewer model (needs Node.js), the nrgflow server and the
