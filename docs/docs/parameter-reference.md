@@ -327,6 +327,24 @@ adding operators to `ops`.
 Follow the [multichannel workflow](howto-multichannel.md#kondo-model-with-symplectic-symmetry)
 for longitudinal responses, shell thermodynamics and the separate bath reference.
 
+`instantiate --sp2k-impurity FILE` uses the same chain settings. The
+[model file](sp2k-impurities.md) owns the number of channels, impurity
+Hamiltonian, interactions and operator definitions. Omit the Kondo settings
+in `[extra]`; an optional `channels` must agree with the file. `ops` selects
+the operators to write. Regenerate `data` after changing these inputs.
+Use unsuffixed pairs of operators with matching tensor labels and grading:
+
+| Request | `SP2KSU2` | `SP2KSZ` |
+| --- | --- | --- |
+| `specs` | Hermitian scalars | Even tensors at the specified spin component |
+| `spect` | Other even tensors | Unavailable |
+| `specd` | Odd tensors | Odd tensors at the specified spin component |
+| `specgt` | Odd spin doublets in the symplectic fundamental | Unavailable |
+
+Use `finite` or `finitemats` for spectra. `SP2KSZ` also supports FDM
+for `specs`. Both operators in a pair must belong to the same
+[storage family](output-formats.md#general-symplectic-tensors).
+
 The bundled `QSTZ` and `QSZTZ` basis adapters support three spinful channels
 with `Ninit=0`. Models must use the boundary labels `f[+1],f[0],f[-1]` and
 declare `qstzImpurityCharges` for [QSTZ](nrginit-workflow.md#qstz-basis) or

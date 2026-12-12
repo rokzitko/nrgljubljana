@@ -118,6 +118,8 @@ constructs the seed operators, and generates the scalar Wilson chain. The
 legacy `nrginit` launcher generates `data` using Mathematica. See
 [Model initialization](nrginit-workflow.md).
 
-For `SP2KSU2` and `SP2KSZ`, `instantiate --sp2k-kondo` prepares the site-zero
-eigensystem, reduced chain-end tensor, and Wilson coefficients in C++. See
-the [native Kondo workflow](howto-multichannel.md#kondo-model-with-symplectic-symmetry).
+For `SP2KSU2` and `SP2KSZ`, `instantiate --sp2k-kondo` and
+`instantiate --sp2k-impurity FILE` prepare the site-zero eigensystem,
+reduced chain-end tensor and Wilson coefficients in C++. See the
+[Kondo workflow](howto-multichannel.md#kondo-model-with-symplectic-symmetry)
+and [reduced impurity models](sp2k-impurities.md).

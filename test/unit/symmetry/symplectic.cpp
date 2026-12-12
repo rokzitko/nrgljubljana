@@ -35,6 +35,65 @@ TEST(Symplectic, RepeatedIrrepAndFundamentalSelection) {
   }
 }
 
+TEST(Symplectic, AdjointContraction) {
+  // In the fundamental, adjoint tensors are proportional to the generators.
+  // Contracting two unit reduced tensors gives T1.T2/C_F independently of
+  // the overall sign chosen for the adjoint intertwiner.
+  const Weight f{1}, adj{2};
+  for (int k = 1; k <= 3; ++k) {
+    Coefficients coefficients(k);
+    const Branch b{f,1,0};
+    EXPECT_NEAR(coefficients.contract({},b,b,adj,0,0),-1.,1e-12);
+    EXPECT_NEAR(coefficients.contract(adj,b,b,adj,0,0),1./(2*k+1),1e-12);
+    if (k > 1) EXPECT_NEAR(coefficients.contract({1,1},b,b,adj,0,0),-1./(2*k+1),1e-12);
+  }
+}
+
+TEST(Symplectic, AdjointOuterCopies) {
+  Coefficients coefficients(2);
+  const Weight w{2,1}, adj{2};
+  ASSERT_EQ(coefficients.fuse(w,adj).at(w),2);
+  // Recoupling with a fundamental spectator preserves the trace inner
+  // product on both outer copies, including the two zero-weight states.
+  const auto children = coefficients.fuse(w,1);
+  double gram[2][2]{};
+  const Branch branch{w,1,0};
+  for (const auto &[ket,n] : children) {
+    ASSERT_EQ(n,1);
+    for (const auto &[bra,count] : coefficients.fuse(ket,adj)) {
+      if (!children.contains(bra)) continue;
+      for (int c = 0; c < count; ++c) {
+        const double a = coefficients.propagate(bra,ket,branch,branch,adj,c,0);
+        const double b = coefficients.propagate(bra,ket,branch,branch,adj,c,1);
+        const double dim = coefficients.dimension(bra);
+        gram[0][0] += dim*a*a;
+        gram[0][1] += dim*a*b;
+        gram[1][1] += dim*b*b;
+      }
+    }
+  }
+  EXPECT_NEAR(gram[0][0],64.,1e-10);
+  EXPECT_NEAR(gram[0][1],0.,1e-10);
+  EXPECT_NEAR(gram[1][1],64.,1e-10);
+}
+
+TEST(Symplectic, HigherTensorCharacter) {
+  // Sp(4): 16 x 35, with neither operand fundamental or adjoint.
+  Coefficients coefficients(2);
+  const Weight w{2,1}, mu{3,1};
+  const auto product = coefficients.fuse(w,mu);
+  EXPECT_EQ(product,coefficients.fuse(mu,w));
+  size_t states = 0;
+  for (const auto &[bra,count] : product) {
+    states += count*coefficients.dimension(bra);
+    // With a scalar spectator the change of coupling order is the identity.
+    for (int c = 0; c < count; ++c)
+      for (int d = 0; d < count; ++d)
+        EXPECT_NEAR(coefficients.propagate(bra,w,{bra,0,0},{w,0,0},mu,c,d),c == d ? 1. : 0.,1e-11);
+  }
+  EXPECT_EQ(states,16u*35u);
+}
+
 TEST(Symplectic, RecouplingPreservesTheTwoFusionCopies) {
   Coefficients coefficients(3);
   const Weight ancestor{2,1,0};

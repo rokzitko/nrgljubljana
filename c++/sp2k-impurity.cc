@@ -1,0 +1,116 @@
+#include "sp2k-impurity.hpp"
+
+#include <cmath>
+#include <limits>
+#include <stdexcept>
+
+namespace NRG::SP2K {
+
+double spin_casimir(const int spin) {
+  const double j = 0.5*spin;
+  return j*(j+1.);
+}
+
+// tr_fund(T^A T^B) = delta_AB/2; C2(omega_1) = (2k+1)/4.
+double sp_casimir(const Weight &weight, const int rank) {
+  double result = 0.;
+  for (int i = 0; i < rank; ++i) result += weight[i]*(double(weight[i])+2*(rank-i));
+  return result/4.;
+}
+
+namespace {
+
+void check_matrix(const Matrix &m, const bool complex_data, const std::string &name) {
+  if (!m.allFinite()) throw std::invalid_argument("Nonfinite matrix for " + name);
+  if (!complex_data && !m.imag().isZero(0.)) throw std::invalid_argument("Complex entries require options=COMPLEX: " + name);
+}
+
+void check_labels(const int spin, const Weight &weight, const int parity, const int rank) {
+  if (spin < 0 || spin > std::numeric_limits<int>::max()/4 || (parity != 1 && parity != -1))
+    throw std::invalid_argument("Invalid SP2K spin or fermion parity");
+  int previous = std::numeric_limits<int>::max()/32;
+  for (int i = 0; i < Symplectic::max_rank; ++i) {
+    if (weight[i] < 0 || weight[i] > previous || (i >= rank && weight[i] != 0))
+      throw std::invalid_argument("Invalid SP2K highest weight");
+    previous = weight[i];
+  }
+}
+
+} // namespace
+
+void validate(const SP2KImpurity &model, const bool axial, const bool complex_data) {
+  if (!model.channels || model.channels > Symplectic::max_rank || model.sectors.empty())
+    throw std::invalid_argument("Invalid SP2K rank or empty impurity");
+  const int rank = int(model.channels);
+  Symplectic::Coefficients coefficients(rank);
+  size_t states = 0;
+  for (const auto &s : model.sectors) {
+    check_labels(s.spin,s.weight,s.parity,rank);
+    check_matrix(s.h,complex_data,"impurity Hamiltonian");
+    if (!s.h.rows() || s.h.rows() != s.h.cols() || !s.h.isApprox(s.h.adjoint(),1e-12))
+      throw std::invalid_argument("Expected a nonempty Hermitian impurity block");
+    const auto copies = size_t(s.h.rows());
+    const auto dim = coefficients.dimension(s.weight);
+    const auto limit = std::numeric_limits<size_t>::max() >> (2*rank);
+    if (dim > (limit-states)/copies/size_t(s.spin+1)) throw std::overflow_error("SP2K seed state count overflow");
+    states += dim*copies*(s.spin+1);
+  }
+  for (const auto x : {model.field,model.anisotropy,model.quartic,model.symplectic_exchange})
+    if (!std::isfinite(x)) throw std::invalid_argument("Nonfinite SP2K coupling");
+  if (!axial && (model.field != 0. || model.anisotropy != 0. || model.quartic != 0.))
+    throw std::invalid_argument("SP2KSU2 requires anisotropy=0, B=0 and D4=0");
+  std::vector<Sector> sites;
+  for (int a = 0; a <= rank; ++a)
+    sites.push_back({rank-a,Symplectic::fundamental_weight(a),a%2 ? -1 : 1,Matrix::Zero(1,1)});
+  const auto check_tensor = [&](const std::string &name, const Tensor &tensor, const std::vector<Sector> &sectors) {
+    check_labels(tensor.spin,tensor.weight,tensor.parity,rank);
+    if (tensor.component < -tensor.spin || tensor.component > tensor.spin || (tensor.spin-tensor.component)%2)
+      throw std::invalid_argument("Invalid spin component for " + name);
+    if (!Symplectic::valid_name(name) || name == "total" || name == "f0" || name == "T_imp")
+      throw std::invalid_argument("Invalid or reserved SP2K tensor name: " + name);
+    for (const auto &[key, matrix] : tensor.blocks) {
+      if (key.bra >= sectors.size() || key.ket >= sectors.size()) throw std::invalid_argument("Unknown sector for " + name);
+      const auto &a = sectors[key.bra], &b = sectors[key.ket];
+      check_matrix(matrix,complex_data,name);
+      if (matrix.rows() != a.h.rows() || matrix.cols() != b.h.rows() || a.parity*b.parity != tensor.parity ||
+          tensor.spin < std::abs(a.spin-b.spin) || tensor.spin > a.spin+b.spin || (a.spin+b.spin+tensor.spin)%2)
+        throw std::invalid_argument("Invalid dimensions, spin or grading for " + name);
+      if (tensor.weight[0] > a.weight[0]+b.weight[0]) throw std::invalid_argument("Forbidden symplectic tensor block: " + name);
+      const auto product = coefficients.fuse(b.weight,tensor.weight);
+      if (key.copy < 0 || !product.contains(a.weight) || key.copy >= product.at(a.weight))
+        throw std::invalid_argument("Forbidden symplectic tensor block: " + name);
+    }
+  };
+  for (const auto &[name,tensor] : model.tensors) check_tensor(name,tensor,model.sectors);
+  for (const auto &[name,tensor] : model.site_tensors) check_tensor(name,tensor,sites);
+  for (const auto &term : model.contractions) {
+    if (!model.tensors.contains(term.impurity) || (term.site != "f0" && !model.site_tensors.contains(term.site)))
+      throw std::invalid_argument("Unknown tensor in SP2K contraction: " + term.impurity + ", " + term.site);
+    const auto &op = model.tensors.at(term.impurity);
+    const Tensor electron{1,{1},-1,{},1};
+    const auto &site = term.site == "f0" ? electron : model.site_tensors.at(term.site);
+    if (op.spin != site.spin || op.weight != site.weight || op.parity != site.parity)
+      throw std::invalid_argument("Mismatched tensor representations in SP2K contraction");
+    if (!std::isfinite(term.coefficient.real()) || !std::isfinite(term.coefficient.imag()) || (!complex_data && term.coefficient.imag() != 0.))
+      throw std::invalid_argument("Invalid contraction coefficient; complex values require options=COMPLEX");
+  }
+  for (const auto &x : model.exchange) {
+    if (!std::isfinite(x.jz) || !std::isfinite(x.jperp) || (!axial && x.jz != x.jperp))
+      throw std::invalid_argument("Expected finite exchange and jz=jperp for SP2KSU2");
+    if (!x.name.empty()) {
+      if (!model.tensors.contains(x.name)) throw std::invalid_argument("Unknown spin vector: " + x.name);
+      const auto &op = model.tensors.at(x.name);
+      if (op.spin != 2 || op.weight != Weight{} || op.parity != 1)
+        throw std::invalid_argument("Spin exchange requires an even spin vector: " + x.name);
+      for (const auto &[key,m] : op.blocks) {
+        const auto reverse = op.blocks.find({key.ket,key.bra,0});
+        const int a = model.sectors[key.bra].spin, b = model.sectors[key.ket].spin;
+        const double factor = (a == b ? 1. : -1.) * std::sqrt((b+1.)/(a+1.));
+        if (reverse == op.blocks.end() || !m.isApprox(factor*reverse->second.adjoint(),1e-12))
+          throw std::invalid_argument("Non-Hermitian spin vector: " + x.name);
+      }
+    }
+  }
+}
+
+} // namespace NRG::SP2K

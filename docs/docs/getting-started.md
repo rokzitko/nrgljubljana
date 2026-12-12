@@ -447,6 +447,10 @@ singlets in `[param] ops` before generating `data`. At isotropy, `SP2KSU2`
 can generate the spin and quadrupole tensors with `ops=S_imp Q_imp` or the
 local electron and Kondo scattering vertex with `ops=f0 T_imp`. See the
 [example parameter file and commands](howto-multichannel.md#kondo-model-with-symplectic-symmetry).
+For a cluster or a mixed-valence impurity, use
+[`instantiate --sp2k-impurity FILE`](sp2k-impurities.md). The model file
+specifies the multiplets, couplings and reduced operators. Regenerate `data`
+after changing the model or adding operators to `ops`.
 
 For a three-channel `symtype=QSZTZ` model, declare the impurity orbital charges
 in the model before generating `data`. Regenerate the seed when those rules

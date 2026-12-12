@@ -30,6 +30,7 @@
 #include "params.hpp"
 #include "h5.hpp"
 #include "numerics.hpp"// read_matrix
+#include "symplectic.hpp"
 
 namespace NRG {
 
@@ -269,6 +270,16 @@ class Opch : public std::vector<OpchChannel<S>> {
    }
 };
 
+// One reduced matrix per embedding of the bra in ket x operator. A given
+// sector pair need not occur in every copy, and the count can grow with N.
+template<scalar S>
+struct SpTensor {
+  int spin; // twice the rank, or twice the component in the axial basis
+  Symplectic::Weight weight;
+  int parity;
+  std::vector<MatrixElements<S>> copies;
+};
+
 // Object of class Operators cotains full information about matrix representations when entering stage N of the NRG
 // iteration.
 template<scalar S>
@@ -282,6 +293,7 @@ class Operators {
    std::map<std::string, unsigned> doublet_masks; // transfers of named doublets, see doublet_transfer.hpp; missing = all
    CustomOp<S> opt;  // triplet operators (dynamical spin susceptibility)
    CustomOp<S> opquint; // spin-rank-two tensors
+   std::map<std::string,SpTensor<S>> tensors;
    CustomOp<S> opq;  // quadruplet operators (spectral functions for J=3/2)
    CustomOp<S> opot; // orbital triplet operators
 
@@ -305,6 +317,8 @@ class Operators {
      opd.trim(diag);
      opt.trim(diag);
      opquint.trim(diag);
+     for (auto &tensor : tensors | ranges::views::values)
+       for (auto &copy : tensor.copies) copy.trim(diag);
      opq.trim(diag);
      opot.trim(diag);
    }
@@ -315,6 +329,13 @@ class Operators {
      opd.h5save(fd, name + "/d");
      opt.h5save(fd, name + "/t");
      opquint.h5save(fd, name + "/quint");
+     for (const auto &[op,tensor] : tensors) {
+       const auto path = name + "/tensor/" + op;
+       std::vector<int> labels{tensor.spin,tensor.parity};
+       labels.insert(labels.end(),tensor.weight.begin(),tensor.weight.end());
+       H5Easy::dump(fd,path + "/labels",labels);
+       for (const auto i : range0(tensor.copies.size())) tensor.copies[i].h5save(fd,path + "/" + std::to_string(i));
+     }
      opq.h5save(fd, name + "/q");
      opot.h5save(fd, name + "/ot");
    }

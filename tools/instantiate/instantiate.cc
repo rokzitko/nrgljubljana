@@ -48,6 +48,7 @@
 #include "../common/tabulated_density.hpp"
 #include "matrix_evaluator.hpp"
 #include "seed_eigenvectors.hpp"
+#include "sp2k_model.hpp"
 #include "nrgchain.hpp"
 #include "workflow.hpp"
 #include "z_stencil.hpp"
@@ -65,6 +66,7 @@ struct Options {
   bool generate_temporaries = false;
   bool seed_vectors = false;
   bool sp2k_kondo = false;
+  std::optional<std::string> sp2k_impurity;
   bool bath_only = false;
   int verbosity = 0;
 };
@@ -75,6 +77,7 @@ void usage(std::ostream &out = std::cout) {
       << "  --diag-seed-only       generate and diagonalize the seed only\n"
       << "  --sp2k-kondo           generate SP2KSU2 or SP2KSZ data ([extra] spin=1 by default)\n"
       << "  --spin1-kondo          alias for --sp2k-kondo\n"
+      << "  --sp2k-impurity FILE   generate data from reduced SP2K multiplets and tensors\n"
       << "  --bath-only            generate the matching bath for --sp2k-kondo\n"
       << "  --generate-temporaries publish legacy temporary files\n"
       << "  --seed-vectors         write seed.vec, the seed eigenvectors (for TDNRG overlaps)\n"
@@ -109,6 +112,11 @@ Options parse_options(const int argc, char *argv[]) {
     }
     if (arg == "--sp2k-kondo" || arg == "--spin1-kondo") {
       options.sp2k_kondo = true;
+      continue;
+    }
+    if (arg == "--sp2k-impurity") {
+      if (options.sp2k_impurity || i+1 >= argc) throw std::invalid_argument("--sp2k-impurity requires one filename.");
+      options.sp2k_impurity = argv[++i];
       continue;
     }
     if (arg == "--bath-only") {
@@ -1391,16 +1399,17 @@ int parse_twice_spin(std::string_view text) {
   return fraction ? n : 2*n + int(half);
 }
 
-void run_sp2k_kondo(const Options &options) {
+void run_sp2k(const Options &options) {
+  if (options.sp2k_kondo && options.sp2k_impurity) throw std::invalid_argument("Select only one SP2K initializer");
   if (options.wilson_only || options.diag_seed_only || options.generate_temporaries || options.template_dir != "template")
-    throw std::invalid_argument("--sp2k-kondo uses its own seed and writes a complete data file");
+    throw std::invalid_argument("The SP2K initializer uses its own seed and writes a complete data file");
   auto parameters = read_nrgchain_parameters(options.param_filename);
   parameters.try_emplace("band", "flat");
   const auto config = resolve_nrgchain_configuration(parameters, NrgChainTableMode::Calculate);
   validate_instantiation_configuration(config, false);
   validate_workflow_nmax(config.Nmax);
   if (config.band != "flat" || config.adapt || config.hardgap || config.tables_load || config.tables_save)
-    throw std::invalid_argument("--sp2k-kondo requires a flat, ungapped band generated in this run");
+    throw std::invalid_argument("SP2K requires a flat, ungapped band generated in this run");
 
   const auto destination = std::filesystem::absolute("data");
   NRG::Workdir staging(destination.parent_path().string(), true);
@@ -1411,16 +1420,27 @@ void run_sp2k_kondo(const Options &options) {
     const auto it = extra.find(key);
     return it != extra.end() ? NRG::Tools::parse_parameter_double(it->second,key) : fallback;
   };
-  if (!extra.contains("channels")) throw std::invalid_argument("--sp2k-kondo requires channels in [extra]");
-  const size_t channels = NRG::from_string<size_t>(extra.at("channels"));
-  const auto jz = get_coupling("jz", options.bath_only ? 0. : std::numeric_limits<double>::quiet_NaN());
-  if (!std::isfinite(jz)) throw std::invalid_argument("--sp2k-kondo requires finite jz in [extra]");
   const bool complex = parameters.contains("options") && parameters.at("options").find("COMPLEX") != std::string::npos;
-  const int twice_spin = extra.contains("spin") ? parse_twice_spin(extra.at("spin")) : 2;
-  const NRG::SP2KKondo model{channels,jz,get_coupling("jperp",jz),get_coupling("anisotropy",0.),options.bath_only,complex,
-                             get_coupling("B",0.),twice_spin,get_coupling("D4",0.)};
   std::ostringstream data;
-  NRG::write_sp2k_kondo_seed(data,*params,config.Nmax,model);
+  size_t channels;
+  if (options.sp2k_impurity) {
+    const auto model = NRG::Tools::read_sp2k_model(*options.sp2k_impurity);
+    channels = model.channels;
+    if (extra.contains("channels") && NRG::Tools::parse_parameter_int(extra.at("channels"),"channels") != int(channels))
+      throw std::invalid_argument("SP2K impurity channel count disagrees with [extra] channels");
+    for (const auto key : {"spin","jz","jperp","anisotropy","B","D4"})
+      if (extra.contains(key)) throw std::invalid_argument(std::string("Specify the impurity in the model file; remove [extra] ") + key);
+    NRG::SP2K::SP2KSeedBuilder(model).write(data,*params,config.Nmax,complex);
+  } else {
+    if (!extra.contains("channels")) throw std::invalid_argument("--sp2k-kondo requires channels in [extra]");
+    channels = NRG::from_string<size_t>(extra.at("channels"));
+    const auto jz = get_coupling("jz", options.bath_only ? 0. : std::numeric_limits<double>::quiet_NaN());
+    if (!std::isfinite(jz)) throw std::invalid_argument("--sp2k-kondo requires finite jz in [extra]");
+    const int twice_spin = extra.contains("spin") ? parse_twice_spin(extra.at("spin")) : 2;
+    const NRG::SP2KKondo model{channels,jz,get_coupling("jperp",jz),get_coupling("anisotropy",0.),options.bath_only,complex,
+                               get_coupling("B",0.),twice_spin,get_coupling("D4",0.)};
+    NRG::write_sp2k_kondo_seed(data,*params,config.Nmax,model);
+  }
 
   NRG::Tools::NrgChain::WilsonChannel chain;
   if (params->discretization == "Y") {
@@ -1434,7 +1454,7 @@ void run_sp2k_kondo(const Options &options) {
     }
     chain.zeta.resize(chain.xi.size(),0.);
   } else {
-    if (params->discretization != "Z") throw std::invalid_argument("--sp2k-kondo supports discretization=Y or Z");
+    if (params->discretization != "Z") throw std::invalid_argument("SP2K supports discretization=Y or Z");
     auto wilson = NRG::Tools::NrgChain::calculate_from_params(parameters, NrgChainTableMode::Calculate, directory);
     chain = std::move(wilson.channels.at(0));
     for (const auto n : NRG::range0(chain.zeta.size())) {
@@ -1834,10 +1854,10 @@ int main(int argc, char *argv[]) {
       throw std::invalid_argument("--bath-only requires --sp2k-kondo");
     if (options.wilson_only && options.diag_seed_only)
       throw std::runtime_error("Use only one of --wilson-only and --diag-seed-only.");
-    if (options.seed_vectors && (options.sp2k_kondo || options.wilson_only || options.diag_seed_only))
+    if (options.seed_vectors && (options.sp2k_kondo || options.sp2k_impurity || options.wilson_only || options.diag_seed_only))
       throw std::invalid_argument("--seed-vectors requires full template instantiation.");
-    if (options.sp2k_kondo) {
-      run_sp2k_kondo(options);
+    if (options.sp2k_kondo || options.sp2k_impurity) {
+      run_sp2k(options);
     } else if (options.wilson_only) {
       run_wilson_only(options);
     } else if (options.diag_seed_only) {

@@ -396,6 +396,27 @@ spin-doublet and bath-fundamental Clebsch–Gordan coefficients. The trace
 factor for one component is the full bra multiplet dimension divided by
 $4k$, the product of the spin and Nambu tensor dimensions.
 
+### General symplectic tensors
+
+For [reduced impurity models](sp2k-impurities.md), `ops` selects named
+tensors. Hermitian scalars use `s` and contribute to `custom`. Hermitian
+spin vectors and quadrupoles with trivial symplectic irrep use `t` and
+`quint` in `SP2KSU2`; odd spin doublets in the fundamental use `d`.
+For `SP2KSZ` the spin label is the chosen component, so an even Hermitian
+longitudinal tensor with trivial symplectic irrep uses `s`.
+
+Other operators use `tensor/<name>` in each shell of `raw.h5` with
+`h5raw=true`, `h5all=true`, `h5ops=true`. `labels` stores $2L$ (or $2q$
+for `SP2KSZ`), parity and the six orthogonal highest-weight coordinates
+with trailing zeros. The matrices at `<copy>/<bra>/<ket>/matrix` use
+zero-based outer copies. For one physical component, multiply each
+reduced product $A_\rho^* B_\rho$ by
+$d_{\rm bra}/[(2L+1)\dim R_\mu]$ and sum over $\rho$.
+Here $d_{\rm bra}$ includes both spin and symplectic degeneracy. For
+`SP2KSZ` omit the factor $2L+1$. The prefixes for `specs`, `spect` and
+`specd` are `corr`, `spin` and `spec`, respectively. The `spin` prefix
+also covers purely symplectic responses.
+
 ### QSZTZ transverse spin
 
 The version-9 seed stores a `t` block for each requested physical ladder.
@@ -959,6 +980,10 @@ contains the identical hopping table and a zero onsite table for each channel.
 `SP2KSU2` stores the optional spin tensors in `tS_imp` and `5Q_imp` and
 the local fermions in `df0` and `dT_imp`;
 `SP2KSZ` stores the longitudinal operators in `sSz_imp` and `sQzz_imp`.
+User-defined tensors can use the same tags with their own names. A general
+`rNAME` block contains the doubled spin rank or axial component, fermion
+parity, the $k$ Dynkin labels and the number of copies, followed by one
+ordinary reduced matrix list per copy in increasing order.
 
 The format is coupled to the runtime reader and contains inferred dimensions
 and symmetry-specific blocks. Treat it as a same-release hand-off: do not edit

@@ -124,6 +124,8 @@ class Oprecalc {
          add(ops.count({"t", name}), m, name, [this](const auto &... pr) { return Sym->recalc_triplet(pr...);     }, "t");
        for (auto &[name, m] : a.opquint)
          add(ops.count({"quint", name}), m, name, [this](const auto &... pr) { return Sym->recalc_quintet(pr...); }, "quint");
+       for (auto &tensor : a.tensors | ranges::views::values)
+         tasks.emplace_back([this, &tensor, &diag, &substruct] { tensor = Sym->recalc_sp_tensor(diag,substruct,tensor); });
        for (auto &[name, m] : a.opot)
          add(ops.count({"ot", name}), m, name, [this](const auto &... pr) { return Sym->recalc_orb_triplet(pr...); }, "ot");
        for (auto &[name, m] : a.opq)
@@ -258,6 +260,21 @@ class Oprecalc {
     require_spin_suffix("speci2t", P.speci2t);
     // Spectral functions (doublet operators)
     string_token std(P.specd);
+    for (const auto &[name1,op1] : a.tensors) {
+      const bool odd = op1.parity == -1;
+      const auto &tokens = odd ? std : Sym->isfield() ? sts : stt;
+      for (const auto &[name2,op2] : a.tensors) {
+        const auto name = spectrum_correlator(name1,name2);
+        if (!tokens.find(name)) continue;
+        const double dim = double(Symplectic::Coefficients(int(P.channels)).dimension(op1.weight)) * (Sym->isfield() ? 1. : op1.spin+1.);
+        const auto factor = [sym = Sym, dim](const Invar &, const Invar &bra) { return sym->mult(bra)/dim; };
+        if (prepare_spec(odd ? "spec" : Sym->isfield() ? "corr" : "spin", factor, Sym->TrivialCheckSpinFnc(), op1, op2, 0, name,
+                         odd ? gf_type::fermionic : gf_type::bosonic)) {
+          ops.insert({"tensor",name1});
+          ops.insert({"tensor",name2});
+        }
+      }
+    }
     for (int SPIN = varmin; SPIN <= varmax; SPIN += 2)
       loopover(a.opd, a.opd, std, Sym->SpecdensFactorFnc(), Sym->SpecdensCheckSpinFnc(), "spec", "d", "d", gf_type::fermionic, SPIN);
     string_token stgt(P.specgt);

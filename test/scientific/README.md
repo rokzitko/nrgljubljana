@@ -15,6 +15,16 @@ untruncated three-channel spin response against an independent free-fermion
 Wick sum, including the zero Matsubara frequency. Its prepared input needs
 `SYM_ALL`, but no Mathematica at test time.
 
+[`scientific_sp2k_impurity`](validate_sp2k_impurity.py) uses the
+[reduced model examples](../../docs/docs/sp2k-impurities.md) with `SYM_MORE`.
+It checks absolute energies and Matsubara responses for a Hund pair,
+a complex three-spin cluster and a symmetric Anderson impurity against
+uncoupled spin and Fock-space diagonalization in both spin symmetries.
+The Sp(4) fundamental example is checked in a Nambu Fock basis using the
+generator completeness relation. Other checks cover two independent
+adjoint embeddings, a spin octupole, a spinless odd operator, complex
+hybridization, the Casimir formula and malformed input.
+
 The [`scientific_spin1_kondo`](validate_spin1_kondo.py) test requires `SYM_MORE`.
 It compares `SP2KSU2` and `SP2KSZ` with independently constructed Fock-space
 Hamiltonians for $S=1$ through six channels and all 15 overscreened combinations

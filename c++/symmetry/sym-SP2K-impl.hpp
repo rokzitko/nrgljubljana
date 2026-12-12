@@ -18,6 +18,8 @@ class SymmetrySP2K : public Symmetry<SC> {
   };
 
   [[nodiscard]] const Local &site(const size_t i) const { return sites.at(i); }
+  [[nodiscard]] const Symplectic::Coefficients &sp_coefficients() const { return coefficients; }
+  [[nodiscard]] double seed_creation(const size_t out, const size_t in) const { return local_creation(out,in,1); }
   [[nodiscard]] static int spin(const Invar &sector) { return sector.getqn(0)-1; }
 
   [[nodiscard]] Invar sector(const int spin_label, const Symplectic::Weight &weight) const {
@@ -132,7 +134,7 @@ class SymmetrySP2K : public Symmetry<SC> {
   double specdens_factor(const Invar &, const Invar &bra) const override { return mult(bra)/(4.*rank); }
 
   MatrixElements<SC> recalc_doublet(const DiagInfo<SC> &diag, const SubspaceStructure &layout, const MatrixElements<SC> &old) const override {
-    auto result = recalc_impurity(diag, layout, old, 1);
+    auto result = recalc_impurity(diag, layout, old, 1, {1}, -1);
     coefficients.release_weight_spaces();
     return result;
   }
@@ -146,14 +148,35 @@ class SymmetrySP2K : public Symmetry<SC> {
 
   MatrixElements<SC> recalc_spin_tensor(const DiagInfo<SC> &diag, const SubspaceStructure &structure,
                                         const MatrixElements<SC> &old, const int tensor_rank) const {
-    return recalc_impurity(diag, structure, old, 2*tensor_rank);
+    return recalc_impurity(diag, structure, old, 2*tensor_rank, {}, 1);
   }
 
-  MatrixElements<SC> recalc_impurity(const DiagInfo<SC> &diag, const SubspaceStructure &structure, const MatrixElements<SC> &old, const int k) const {
-    my_assert(!axial);
-    const bool fermion = k == 1; // doubled spin rank
-    const auto op = fermion ? this->invar_f() : sector(k,{});
-    MatrixElements<SC> result;
+  SpTensor<SC> recalc_sp_tensor(const DiagInfo<SC> &diag, const SubspaceStructure &structure, const SpTensor<SC> &old) const override {
+    SpTensor<SC> result{old.spin,old.weight,old.parity,{}};
+    for (const auto d : range0(old.copies.size()))
+      recalc_copy(diag,structure,old.copies[d],old.spin,old.weight,old.parity,int(d),result.copies);
+    coefficients.release_weight_spaces();
+    return result;
+  }
+
+ private:
+  // The legacy spin and electron families have exactly one embedding.
+  MatrixElements<SC> recalc_impurity(const DiagInfo<SC> &diag, const SubspaceStructure &structure, const MatrixElements<SC> &old,
+                                     const int k, const Symplectic::Weight &mu, const int parity) const {
+    std::vector<MatrixElements<SC>> copies(1);
+    recalc_copy(diag,structure,old,k,mu,parity,0,copies);
+    return std::move(copies.front());
+  }
+
+  void recalc_copy(const DiagInfo<SC> &diag, const SubspaceStructure &structure, const MatrixElements<SC> &old,
+                   const int k, const Symplectic::Weight &mu, const int parity, const int d, std::vector<MatrixElements<SC>> &result) const {
+    if (old.empty()) return;
+    const auto op = sector(k,mu);
+    const bool singlet = mu == Symplectic::Weight{};
+    const bool fundamental = mu == Symplectic::Weight{1};
+    // The bath string uses the Sp centre. If the physical grade differs,
+    // changing the impurity sector changes the bath gauge by (-1)^a.
+    const bool string = parity != Symplectic::fermion_sign(mu);
     std::map<std::array<int,5>, double> spin_factors;
     const Invar first_ket(std::numeric_limits<int>::min());
     for (const auto &[bra, eig] : diag) {
@@ -161,13 +184,15 @@ class SymmetrySP2K : public Symmetry<SC> {
       const auto J = spin(bra);
       const auto &left = structure.at(bra);
       const auto w = weight(bra);
-      const auto partners = fermion ? coefficients.fuse(w,1) : Symplectic::Product{{w,1}};
-      for (const auto &v : partners | ranges::views::keys) for (int K = std::abs(J-k); K <= J+k; K += 2) {
+      // All Sp irreps are self-dual: the reverse fusion has the same
+      // multiplicity. Project onto the forward embeddings (ket x mu -> bra).
+      const auto partners = singlet ? Symplectic::Product{{w,1}} : coefficients.fuse(w,mu);
+      for (const auto &[v,count] : partners) for (int K = axial ? J-k : std::abs(J-k); K <= (axial ? J-k : J+k); K += 2) {
         const auto ket = sector(K,v);
         if (!diag.size_subspace(ket)) continue;
         const auto &right = structure.at(ket);
         const auto &parents = right.ancestor_labels();
-        std::vector<Recalc<SC>> table;
+        std::vector<std::vector<Recalc<SC>>> tables(count);
         for (const auto i : range0(left.combs())) {
           const auto out = left.row(i);
           for (auto block = old.lower_bound({out.ancestor,first_ket}); block != old.end() && block->first.first == out.ancestor; ++block) {
@@ -176,24 +201,34 @@ class SymmetrySP2K : public Symmetry<SC> {
             for (auto it = first; it != last; ++it) {
               const auto p = size_t(it-parents.begin());
               const auto in = right.row(p);
-              if (out.local != in.local || (!fermion && out.copy != in.copy)) continue;
+              if (out.local != in.local || (singlet && out.copy != in.copy)) continue;
               const auto a = spin(out.ancestor), b = spin(parent), l = site(out.local).spin;
               const auto [factor, fresh] = spin_factors.try_emplace({J,K,a,b,l}, 0.);
-              if (fresh) factor->second = impurity_tensor_factor(k,J,K,a,b,l);
+              if (fresh) factor->second = axial ? 1. : impurity_tensor_factor(k,J,K,a,b,l);
               if (factor->second == 0.) continue;
-              // The ancestor is first in Fock order: no string on the spectator.
-              const double bath = fermion ? coefficients.propagate(w,v,branch(out),branch(in)) : 1.;
-              if (bath != 0.) table.push_back({i+1,p+1,out.ancestor,parent,factor->second*bath});
+              const double spin_factor = string && site(in.local).irrep%2 ? -factor->second : factor->second;
+              for (int c = 0; c < count; ++c) {
+                const double bath = singlet ? 1. : fundamental ? coefficients.propagate(w,v,branch(out),branch(in))
+                                                              : coefficients.propagate(w,v,branch(out),branch(in),mu,c,d);
+                if (bath != 0.) tables[c].push_back({i+1,p+1,out.ancestor,parent,spin_factor*bath});
+              }
             }
           }
         }
-        if (!table.empty())
-          if (auto matrix = this->recalc_general(diag,structure,old,bra,ket,table,op)) result.emplace(Twoinvar{bra,ket}, std::move(*matrix));
+        for (const auto c : range0(tables.size())) {
+          if (tables[c].empty()) continue;
+          auto matrix = this->recalc_general(diag,structure,old,bra,ket,tables[c],op);
+          if (!matrix) continue;
+          if (result.size() <= c) result.resize(c+1);
+          auto &target = result[c][{bra,ket}];
+          if (target.size()) target += *matrix;
+          else target = std::move(*matrix);
+        }
       }
     }
-    return result;
   }
 
+ public:
   Opch<SC> chain_end(const int parity, const DiagInfo<SC> &diag, const SubspaceStructure &structure) const {
     Opch<SC> result(this->P);
     auto &operator_blocks = result[0][0];
@@ -266,22 +301,18 @@ class SymmetrySP2K : public Symmetry<SC> {
                            : std::vector<TDTrace>{td::su2_z_square("<Sz^2>","SS"),td::su2_z_square("Tchi_z","SS")},
                    labels.singlet,labels.fermion), rank(int(P.channels)), axial(axial), coefficients(rank) {}
 
+ public:
   [[nodiscard]] Symplectic::Weight weight(const Invar &I) const {
-    Symplectic::Weight w{};
-    int value = 0;
-    for (int i = rank; i >= 1; --i) {
-      if (I.getqn(i) > std::numeric_limits<int>::max()/32-value)
-        throw std::overflow_error("Symplectic highest weight exceeds label range");
-      value += I.getqn(i);
-      w[i-1] = value;
-    }
-    return w;
+    Symplectic::Weight labels{};
+    for (int i = 0; i < rank; ++i) labels[i] = I.getqn(i+1);
+    return Symplectic::from_dynkin(labels,rank);
   }
 
   [[nodiscard]] Symplectic::Branch branch(const CouplingRow &row) const {
     return {weight(row.ancestor),site(row.local).irrep,int(row.copy)};
   }
 
+ private:
   [[nodiscard]] int local_spin(const int a) const { return rank-a; }
 
   // All labels are doubled. Take both child states at highest weight, q=J-K,

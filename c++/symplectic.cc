@@ -8,6 +8,7 @@
 #include <bit>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <mutex>
 #include <numeric>
@@ -76,9 +77,9 @@ class RootSystem {
     return w;
   }
 
-  Product fuse(const Weight &high, const int a) const {
-    Product product;
-    for (const auto &[w, count] : weights.at(a)) {
+  Product fuse(const Weight &high, const Product &other) const {
+    std::map<Weight, std::int64_t> counts;
+    for (const auto &[w, count] : other) {
       auto candidate = shifted(shifted(high, rho), w);
       int sign = 1;
       bool singular = false;
@@ -97,12 +98,13 @@ class RootSystem {
             sign = -sign;
           }
         }
-      if (!singular) product[shifted(candidate, rho, -1)] += sign*count;
+      if (!singular) counts[shifted(candidate, rho, -1)] += sign*count;
     }
-    std::erase_if(product, [](const auto &entry) {
-      if (entry.second < 0) throw std::logic_error("Negative symplectic fusion multiplicity");
-      return entry.second == 0;
-    });
+    Product product;
+    for (const auto &[w,count] : counts) {
+      if (count < 0 || count > std::numeric_limits<int>::max()) throw std::overflow_error("Invalid symplectic fusion multiplicity");
+      if (count) product.emplace(w,int(count));
+    }
     return product;
   }
 
@@ -138,6 +140,24 @@ class Module {
   Module(const RootSystem &roots, const Weight &high) : roots(roots), high(high) { spaces[high].dim = 1; }
   const RootSystem &roots;
   const Weight high;
+
+  // Only the operator's weight diagram is needed, never the full ancestor.
+  Product character() {
+    Product result{{high,1}};
+    std::vector<Weight> queue{high};
+    for (size_t j = 0; j < queue.size(); ++j)
+      for (int i = 0; i < roots.rank; ++i) {
+        const auto w = shifted(queue[j],roots.roots[i],-1);
+        if (result.contains(w)) continue;
+        const auto count = multiplicity(RootSystem::dominant(w));
+        if (count > std::numeric_limits<int>::max()) throw std::overflow_error("Symplectic weight multiplicity exceeds label range");
+        if (count) {
+          result.emplace(w,int(count));
+          queue.push_back(w);
+        }
+      }
+    return result;
+  }
 
   const WeightSpace &space(const Weight &w) {
     if (const auto it = spaces.find(w); it != spaces.end()) return it->second;
@@ -283,12 +303,19 @@ class Intertwiner {
     return embeddings.emplace(w, Embedding{std::move(basis), std::move(values)}).first->second;
   }
 
-  // Components of <out,w|| T ||left>, with the fixed fundamental component u.
-  Matrix component(const Weight &w, const Weight &u) {
+  // Within a product block the right weight-state index varies fastest.
+  Matrix component(const Weight &w, const Weight &u, const Index state = 0, const int copy = 0) {
     const auto &data = at(w);
     const auto it = data.product.blocks.find(u);
     if (it == data.product.blocks.end()) return {};
-    return data.values.middleRows(it->second.offset, it->second.left).transpose();
+    const auto &block = it->second;
+    if (state < 0 || state >= block.right || copy < 0 || copy >= copies) throw std::out_of_range("Invalid symplectic tensor component");
+    const Index dim = data.values.cols()/copies;
+    const auto columns = data.values.middleCols(copy*dim,dim);
+    if (block.right == 1) return columns.middleRows(block.offset,block.left).transpose();
+    Matrix result(dim,block.left);
+    for (Index j = 0; j < block.left; ++j) result.col(j) = columns.row(block.offset+j*block.right+state).transpose();
+    return result;
   }
 
  private:
@@ -438,9 +465,27 @@ Eigen::Map<const RowMajor> as_matrix(const Eigen::Ref<const Vector> &v, const Pr
 } // namespace
 
 Weight fundamental_weight(const int a) {
+  if (a < 0 || a > max_rank) throw std::invalid_argument("Invalid symplectic fundamental degree");
   Weight w{};
   std::fill_n(w.begin(), a, 1);
   return w;
+}
+
+Weight from_dynkin(const Weight &labels, const int rank) {
+  if (rank < 1 || rank > max_rank) throw std::invalid_argument("Invalid symplectic rank");
+  Weight w{};
+  int value = 0;
+  for (int i = rank-1; i >= 0; --i) {
+    if (labels[i] < 0 || labels[i] > std::numeric_limits<int>::max()/32-value)
+      throw std::invalid_argument("Invalid symplectic Dynkin labels");
+    value += labels[i];
+    w[i] = value;
+  }
+  return w;
+}
+
+bool valid_name(const std::string_view name) {
+  return !name.empty() && name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") == std::string_view::npos;
 }
 
 int fermion_sign(const Weight &weight) {
@@ -452,11 +497,13 @@ struct Coefficients::Impl {
   RootSystem roots;
   std::mutex mutex;
   std::map<Weight, size_t> dimensions;
-  std::map<std::pair<Weight, int>, Product> products;
+  std::map<Weight, Product> characters;
+  std::map<std::pair<Weight, Weight>, Product> products;
   std::map<Weight, Module> modules;
-  std::map<std::tuple<Weight, int, Weight>, Intertwiner> tensors;
+  std::map<std::tuple<Weight, Weight, Weight>, Intertwiner> tensors;
   std::map<std::tuple<Weight, Branch, Branch>, double> hopping;
   std::map<std::tuple<Weight, Weight, Branch, Branch>, double> ends, propagated;
+  std::map<std::tuple<Weight, Weight, Branch, Branch, Weight, int, int>, double> general;
   std::map<std::pair<int,int>, double> local;
   double recoupling_seconds = 0.;
 
@@ -468,54 +515,74 @@ struct Coefficients::Impl {
     return value;
   }
 
-  const Product &fuse(const Weight &w, const int a) {
-    const auto key = std::pair{w,a};
+  const Product &character(const Weight &op) {
+    if (op[0] <= 1) return roots.weights.at(std::accumulate(op.begin(),op.end(),0));
+    if (const auto it = characters.find(op); it != characters.end()) return it->second;
+    return characters.emplace(op,module(op).character()).first->second;
+  }
+
+  const Product &fuse(const Weight &w, const Weight &op) {
+    const auto key = std::pair{w,op};
     if (const auto it = products.find(key); it != products.end()) return it->second;
-    return products.emplace(key, roots.fuse(w,a)).first->second;
+    for (const auto &high : {w,op}) {
+      int previous = std::numeric_limits<int>::max()/32;
+      for (int i = 0; i < max_rank; ++i) {
+        if (high[i] < 0 || high[i] > previous || (i >= roots.rank && high[i] != 0))
+          throw std::invalid_argument("Invalid symplectic highest weight in fusion");
+        previous = high[i];
+      }
+    }
+    if (w == Weight{}) return products.emplace(key,Product{{op,1}}).first->second;
+    return products.emplace(key, roots.fuse(w,character(op))).first->second;
   }
 
   Module &module(const Weight &w) { return modules.try_emplace(w, roots, w).first->second; }
 
   Intertwiner &tensor(const Weight &left, const int a, const Weight &out) {
-    const auto key = std::tuple{left,a,out};
-    if (const auto it = tensors.find(key); it != tensors.end()) return it->second;
-    const auto &product = fuse(left,a);
-    const auto copies = product.find(out);
-    if (copies == product.end()) throw std::logic_error("Forbidden symplectic tensor product");
-    return tensors.try_emplace(key, module(left), module(fundamental_weight(a)), module(out), roots.weights[a], copies->second).first->second;
+    return tensor(left,fundamental_weight(a),out);
   }
 
-  double hop(const Weight &child, const Branch &bra, const Branch &ket) {
+  Intertwiner &tensor(const Weight &left, const Weight &op, const Weight &out) {
+    const auto key = std::tuple{left,op,out};
+    if (const auto it = tensors.find(key); it != tensors.end()) return it->second;
+    const auto &product = fuse(left,op);
+    const auto copies = product.find(out);
+    if (copies == product.end()) throw std::logic_error("Forbidden symplectic tensor product");
+    return tensors.try_emplace(key, module(left), module(op), module(out), character(op), copies->second).first->second;
+  }
+
+  double hop(const Weight &child, const Branch &bra, const Branch &ket, const Weight &op = Weight{1},
+             const int ancestor_copy = 0, const int site_copy = 0) {
     const auto &a = tensor(bra.ancestor, bra.local, child).at(child);
     const auto &b = tensor(ket.ancestor, ket.local, child).at(child);
-    auto &old = tensor(ket.ancestor, 1, bra.ancestor);
-    auto &site = tensor(fundamental_weight(bra.local), 1, fundamental_weight(ket.local));
+    auto &old = tensor(ket.ancestor, op, bra.ancestor);
+    auto &site = tensor(fundamental_weight(bra.local), op, fundamental_weight(ket.local));
     double factor = 0;
-    for (const auto &component : roots.weights[1])
+    for (const auto &[u,count] : character(op))
       for (const auto &[v, kb] : b.product.blocks) {
-        const auto &u = component.first;
         const auto it = a.product.blocks.find(shifted(v, u, -1));
         if (it == a.product.blocks.end()) continue;
         const auto &ka = it->second;
-        const Matrix x = old.component(shifted(child, it->first, -1), u);
-        const Matrix y = site.component(v, u);
-        if (!x.size() || !y.size()) continue;
         const auto A = as_matrix(a.values.col(bra.copy), ka);
         const auto B = as_matrix(b.values.col(ket.copy), kb);
-        factor += (A.array() * (x * B * y).array()).sum();
+        for (int c = 0; c < count; ++c) {
+          const Matrix x = old.component(shifted(child, it->first, -1), u, c, ancestor_copy);
+          const Matrix y = site.component(v, u, c, site_copy);
+          if (x.size() && y.size()) factor += (A.array() * (x * B * y).array()).sum();
+        }
       }
     return factor;
   }
 
-  double fundamental(const Weight &bra, const Weight &ket, const Branch &out, const Branch &in, const bool on_site) {
+  double recouple(const Weight &bra, const Weight &ket, const Branch &out, const Branch &in, const bool on_site,
+                  const Weight &mu = Weight{1}, const int new_copy = 0, const int old_copy = 0) {
     const auto &a = tensor(out.ancestor, out.local, bra).at(bra);
     auto &ket_tensor = tensor(in.ancestor, in.local, ket);
-    auto &cg = tensor(ket, 1, bra);
-    auto &op = on_site ? tensor(fundamental_weight(in.local), 1, fundamental_weight(out.local)) : tensor(in.ancestor, 1, out.ancestor);
+    auto &cg = tensor(ket, mu, bra);
+    auto &op = on_site ? tensor(fundamental_weight(in.local), mu, fundamental_weight(out.local)) : tensor(in.ancestor, mu, out.ancestor);
     double factor = 0;
-    for (const auto &component : roots.weights[1]) {
-      const auto &u = component.first;
-      const Matrix projection = cg.component(bra, u);
+    for (const auto &[u,count] : character(mu)) for (int c = 0; c < count; ++c) {
+      const Matrix projection = cg.component(bra, u, c, new_copy);
       if (!projection.size()) continue;
       const auto &b = ket_tensor.at(shifted(bra, u, -1));
       const auto dim = projection.cols();
@@ -523,7 +590,7 @@ struct Coefficients::Impl {
       for (const auto &[v, kb] : b.product.blocks) {
         const auto it = a.product.blocks.find(on_site ? shifted(v, u) : v);
         if (it == a.product.blocks.end()) continue;
-        const Matrix y = op.component(on_site ? it->first : shifted(bra,v,-1), u);
+        const Matrix y = op.component(on_site ? it->first : shifted(bra,v,-1), u, c, old_copy);
         if (!y.size()) continue;
         const auto A = as_matrix(a.values.col(out.copy), it->second);
         const auto B = as_matrix(reduced, kb);
@@ -545,8 +612,19 @@ size_t Coefficients::dimension(const Weight &weight) const {
 }
 
 Product Coefficients::fuse(const Weight &weight, const int local) const {
+  if (local > impl->roots.rank) throw std::invalid_argument("Invalid symplectic shell degree");
+  return fuse(weight,fundamental_weight(local));
+}
+
+Product Coefficients::fuse(const Weight &weight, const Weight &tensor) const {
   std::lock_guard lock(impl->mutex);
-  return impl->fuse(weight, local);
+  return impl->fuse(weight,tensor);
+}
+
+double Coefficients::contract(const Weight &child, const Branch &bra, const Branch &ket, const Weight &tensor,
+                              const int ancestor_copy, const int site_copy) const {
+  std::lock_guard lock(impl->mutex);
+  return impl->time_recoupling([&] { return impl->hop(child,bra,ket,tensor,ancestor_copy,site_copy); });
 }
 
 double Coefficients::hopping(const Weight &child, const Branch &bra, const Branch &ket) const {
@@ -560,14 +638,22 @@ double Coefficients::end(const Weight &bra, const Weight &ket, const Branch &out
   std::lock_guard lock(impl->mutex);
   const auto key = std::tuple{bra,ket,out,in};
   if (const auto it = impl->ends.find(key); it != impl->ends.end()) return it->second;
-  return impl->ends.emplace(key, impl->time_recoupling([&] { return impl->fundamental(bra,ket,out,in,true); })).first->second;
+  return impl->ends.emplace(key, impl->time_recoupling([&] { return impl->recouple(bra,ket,out,in,true); })).first->second;
 }
 
 double Coefficients::propagate(const Weight &bra, const Weight &ket, const Branch &out, const Branch &in) const {
   std::lock_guard lock(impl->mutex);
   const auto key = std::tuple{bra,ket,out,in};
   if (const auto it = impl->propagated.find(key); it != impl->propagated.end()) return it->second;
-  return impl->propagated.emplace(key, impl->time_recoupling([&] { return impl->fundamental(bra,ket,out,in,false); })).first->second;
+  return impl->propagated.emplace(key, impl->time_recoupling([&] { return impl->recouple(bra,ket,out,in,false); })).first->second;
+}
+
+double Coefficients::propagate(const Weight &bra, const Weight &ket, const Branch &out, const Branch &in, const Weight &tensor,
+                               const int new_copy, const int old_copy) const {
+  std::lock_guard lock(impl->mutex);
+  const auto key = std::tuple{bra,ket,out,in,tensor,new_copy,old_copy};
+  if (const auto it = impl->general.find(key); it != impl->general.end()) return it->second;
+  return impl->general.emplace(key, impl->time_recoupling([&] { return impl->recouple(bra,ket,out,in,false,tensor,new_copy,old_copy); })).first->second;
 }
 
 double Coefficients::local_creation(const int bra, const int ket) const {

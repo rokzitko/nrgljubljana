@@ -83,10 +83,13 @@ the symmetry:
   from the exact weight multiplicity. The chain-end tensor and the isotropic
   local fermions have the bath fundamental irrep. The staggered Nambu basis
   pairs up-electron creation with down-electron annihilation.
-  An impurity spin tensor acts as the identity on the local multiplet and
-  fusion copy. An impurity fermion can mix fusion copies with the same local
-  multiplet. Its action on the ancestor carries no parity string because the
-  ancestor comes first in the Fock basis. The axial FDM partial trace sums
+  An even symplectic singlet acts as the identity on the spectator and
+  fusion copy. A general impurity tensor can mix fusion copies with the
+  same local multiplet. Operator embeddings are orthogonal and distinct
+  from the multiplicities of impurity levels. Ordinary impurity fermions
+  carry no spectator string because the ancestor comes first in Fock order.
+  See the [grading and contraction conventions](sp2k-impurities.md#boundary-terms)
+  for independent physical and symplectic parities. The axial FDM partial trace sums
   the diagonal product-row blocks separately for each copy, weighted by the ratio of child to
   ancestor irrep dimensions. Each unobserved Wilson site contributes
   $4^k$ physical states to the FDM environment.

@@ -71,6 +71,9 @@ changing the spin or couplings, including `anisotropy`, `B` and `D4` for `SP2KSZ
 `Sz_imp` or `Qzz_imp` to `[param] ops`. For `SP2KSU2`, set `ops=S_imp Q_imp`
 before generating `data` for the rank-1 and rank-2 tensors, or `ops=f0 T_imp`
 for the [local electron and scattering vertex](howto-multichannel.md#single-particle-scattering).
+For a [reduced impurity model](sp2k-impurities.md), use `instantiate --sp2k-impurity FILE`.
+The file supplies the channel count, Hamiltonian blocks and reduced tensors.
+Regenerate `data` after editing it or adding operators to `ops`.
 With a [matrix Wilson chain](matrix-wilson-chains.md), prepare a matching seed
 for site `Ninit` and give `chain_file` to the solver. With `tri=none` and
 `chain_file` in `param`, `nrginit++` takes the seed's coupling and site-zero

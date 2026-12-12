@@ -307,6 +307,7 @@ class Symmetry {
    }
    virtual MatrixElements<S> recalc_triplet([[maybe_unused]] const DiagInfo<S> &diag, [[maybe_unused]] const SubspaceStructure &substruct,
                                                  [[maybe_unused]] const MatrixElements<S> &cold) const { my_assert_not_reached(); }
+   virtual SpTensor<S> recalc_sp_tensor(const DiagInfo<S> &, const SubspaceStructure &, const SpTensor<S> &) const { my_assert_not_reached(); }
    virtual MatrixElements<S> recalc_quintet([[maybe_unused]] const DiagInfo<S> &diag, [[maybe_unused]] const SubspaceStructure &substruct,
                                              [[maybe_unused]] const MatrixElements<S> &cold) const { my_assert_not_reached(); }
    virtual MatrixElements<S> recalc_orb_triplet([[maybe_unused]] const DiagInfo<S> &diag, [[maybe_unused]] const SubspaceStructure &substruct,

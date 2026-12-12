@@ -1,0 +1,207 @@
+# Reduced symplectic impurities
+
+Use `instantiate --sp2k-impurity FILE` when the impurity has several multiplets,
+transforms under the bath group $\mathrm{Sp}(2k)$, or changes its valence.
+The initializer couples the impurity to Wilson site zero and writes `data`.
+For one spin with exchange and axial anisotropy, the shorter
+[Kondo initializer](howto-multichannel.md#kondo-model-with-symplectic-symmetry)
+uses the same seed builder.
+
+## A symmetric Anderson impurity
+
+Use a build with `SYM_MORE=ON`. In a new calculation directory, save this as
+`param`:
+
+```ini
+[param]
+symtype=SP2KSU2
+Lambda=4
+z=1
+discretization=Y
+Nmax=20
+keep=1000
+calc0=true
+ops=d I
+specd=d-d
+spect=I-I
+finite=true
+T=0.001
+savebins=true
+broaden=false
+```
+
+Save [anderson.sp](examples/sp2k/anderson.sp) in the same directory:
+
+```text
+sp2k 1 1
+sector spin   1 -1 0 1 -0.1
+sector charge 0  1 1 1  0.1
+tensor d 1 -1 1
+block d charge spin 0 -1.4142135623730951
+block d spin charge 0  1.4142135623730951
+hybridize d 0.16
+tensor I 0 1 2
+block I charge charge 0 0.8660254037844386
+```
+
+```sh
+instantiate --sp2k-impurity anderson.sp
+nrg
+```
+
+Here $k=1$ and $\mathrm{Sp}(2)$ is charge SU(2). The odd spin doublet
+and even charge doublet have energies $-U/4$ and $U/4$. The seed Hamiltonian is
+
+$$
+H_0=U(n_\uparrow-1/2)(n_\downarrow-1/2)
++ V\sum_\sigma (d^\dagger_\sigma f_{0\sigma}+f^\dagger_{0\sigma}d_\sigma),
+\qquad U=0.4,\quad V=0.16.
+$$
+
+The two `d` blocks have opposite signs in the staggered Nambu convention.
+`spec_FT_dens_d-d.bin` gives the local spectral density per spin.
+`spin_FT_dens_I-I.bin` gives the response of $I_z=(n-1)/2$; multiply by
+four for the charge response. Setting $U=0$ gives a resonant level. At
+site zero the sixteen states then have energies $-2V,-V,0,V,2V$ with
+degeneracies $1,4,6,4,1$. Detuning the level away from particle–hole
+symmetry would split the charge doublet and break this symmetry.
+
+## Model records
+
+The header `sp2k 1 k` specifies basis convention 1 and the number of equivalent
+channels $1\le k\le 6$. Use the [same flat bath settings](parameter-reference.md)
+as for `--sp2k-kondo`. Omit the Kondo parameters in `[extra]`; if `channels`
+is present it must match the header. Regenerate `data` after changing the
+model, symmetry, chain or requested operators.
+
+Each line holds one record. Blank lines and text following `#` are ignored.
+Names contain letters, digits and underscores. `total`, `f0` and `T_imp`
+are reserved tensor names. All energies and couplings are in physical units
+before Wilson rescaling. Write finite numbers as decimals or as `(real,imag)`
+without spaces. Nonzero imaginary parts require `options=COMPLEX` in `[param]`;
+use `diag=zheevd` for complex diagonalization.
+
+```text
+sector NAME 2J parity a1 ... ak m H11 H12 ... Hmm
+tensor NAME 2L parity b1 ... bk [2q]
+block NAME BRA KET copy entries...
+site NAME 2L parity b1 ... bk
+site_block NAME bra_degree ket_degree copy entry
+```
+
+- Each `sector` represents $m$ copies of $V_J\otimes R_\lambda$ with
+  nonnegative Dynkin labels $(a_1,\ldots,a_k)$. `parity` is `1` for even
+  and `-1` for odd fermion number. Supply all $m^2$ entries of the Hermitian
+  Hamiltonian, row by row. Put copies that mix in the same sector.
+- A `tensor` has spin rank $L$, fermion grading and symplectic irrep $\mu$
+  with labels $(b_1,\ldots,b_k)$. For `SP2KSZ`, `2q` selects the output
+  component, defaulting to `0` for integer rank and `1` for half-integer
+  rank. Interactions always use the full tensor.
+- Declare sectors and tensors before their blocks. A `block` contains a
+  rectangular $m_{\rm bra}\times m_{\rm ket}$ reduced matrix in row order.
+  Supply each nonzero direction explicitly. Omitted blocks vanish.
+  The zero-based `copy` labels the embedding of the bra in the product of
+  the ket with the tensor. It is independent of the sector multiplicities.
+- `site` and `site_block` describe site-zero tensors. Primitive degree
+  $a=0,\ldots,k$ has spin $(k-a)/2$ and irrep $\omega_a$, with $\omega_0$
+  trivial. Each occurs once. The fermion grade of a transition is
+  $(-1)^{a_{\rm bra}-a_{\rm ket}}$.
+
+For impurity sectors $\alpha,\beta$, copy indices $i,j$, and symplectic
+basis states $x,y,u$, the matrix-element convention is
+
+$$
+\langle \beta i M y | A_{qu} | \alpha j M' x\rangle =
+\langle J_\alpha M';Lq | J_\beta M\rangle
+\sum_\rho C^{\lambda_\beta y,\rho}_{\lambda_\alpha x,\mu u}
+(A_{\beta\alpha}^{(\rho)})_{ij}.
+$$
+
+The spin CG coefficients use the Condon–Shortley convention. The symplectic
+CG matrices are orthonormal embeddings. In convention 1 the product basis
+is ordered by increasing lexicographic right weight in orthogonal coordinates,
+then left and right weight-state indices. Project coordinate vectors in this
+order onto the highest-weight kernel and orthonormalize to fix signs and
+outer copies. Weight-state bases use pivoted lowering Gram matrices in
+simple-root order, with positive pivots. These choices matter when importing
+matrix elements from a different CG convention.
+
+The corresponding C++ types are `NRG::SP2K::SP2KImpurity` and
+`NRG::SP2K::SP2KSeedBuilder` in `c++/sp2k-impurity.hpp`. In C++, sector
+indices start at zero and `Weight` stores the orthogonal coordinates $w_i$
+defined below. The size of `Sector::h` gives the number of copies. `write`
+emits the seed through its ground-state energy; `instantiate` appends the
+Wilson coefficients and reads the complete file back before publishing it.
+
+## Boundary terms
+
+```text
+spin_exchange total Jz [Jperp]
+spin_exchange NAME Jz [Jperp]
+sp_exchange Jsp
+axial B D D4
+contract IMPURITY SITE c
+hybridize NAME V
+```
+
+`spin_exchange` couples the total impurity spin or a named Hermitian spin
+vector $\mathbf A$ to the sum $\mathbf s_0$ of site-zero spins:
+$J_z A_z s_{0z}+J_\perp(A_xs_{0x}+A_ys_{0y})$.
+The default $J_\perp=J_z$ is required for `SP2KSU2`. For `SP2KSZ`,
+`axial` adds $B S_z+D S_z^2+D_4 S_z^4$ for the total impurity spin.
+With the CG normalization above, a spin generator within a multiplet has
+reduced element $\sqrt{J(J+1)}$. Hermiticity of a named vector requires
+
+$$
+A_{\beta\alpha}=(-1)^{J_\beta-J_\alpha}
+\sqrt{\frac{2J_\alpha+1}{2J_\beta+1}}\thinspace A_{\alpha\beta}^\dagger .
+$$
+
+`sp_exchange` couples the symplectic generators. With
+$\operatorname{tr}_{\rm fund}(T^A T^B)=\delta_{AB}/2$, the shift in
+total irrep $\nu$ for impurity irrep $\lambda$ and site degree $a$ is
+
+$$
+\frac{J_{\rm Sp}}{2}
+\left[C_2(\nu)-C_2(\lambda)-C_2(\omega_a)\right],
+\qquad C_2(\lambda)=\frac14\sum_{i=1}^k
+w_i [w_i+2(k+1-i)],\quad w_i=\sum_{j=i}^k a_j .
+$$
+
+`contract` adds $c\sum_{qu} A_{qu} B_{qu}^\dagger$ **plus its Hermitian
+conjugate**. Both tensors must have the same rank, irrep and grading.
+Use half the desired coefficient for an already Hermitian contraction.
+`hybridize d V` abbreviates `contract d f0 V/2` for a complete impurity
+Nambu tensor and real $V$. The built-in site tensor `f0` has spin $1/2$,
+irrep $\omega_1$ and odd grade. The impurity comes first in Fock order;
+the builder includes the fermionic string. Do not put an extra string
+in the reduced matrices.
+
+The symplectic centre acts as $z_\lambda=(-1)^{\sum_i w_i}$.
+A localized moment can have physical parity $p$ different from $z_\lambda$.
+The solver uses the centre for the bath string, equivalent to multiplying
+the product basis by $(p z_\lambda)^{\sum_n a_n}$ for site degrees $a_n$.
+Consequently, a tensor of parity $p_A$ and irrep $\mu$ acquires
+$(p_A z_\mu)^a$ on a spectator of degree $a$. This is unity for an ordinary
+electron. Allowed Hamiltonian contractions conserve $p z_\lambda$.
+
+## Other examples
+
+Use the same commands with the corresponding filename. For spectra replace
+`ops`, `specd` and `spect` in the example `param` by the indicated requests.
+
+1. [Hund pair](examples/sp2k/hund.sp): two spin-$1/2$ moments with
+   $-0.24\thinspace\mathbf S_1\cdot\mathbf S_2$ and exchange to $\mathbf S_1$.
+   The isolated triplet lies $0.24$ below the singlet. `ops=S1` and
+   `spect=S1-S1` include the singlet–triplet transitions.
+2. [Three-spin cluster](examples/sp2k/trimer.sp): two doublets and one
+   quartet with exchange to $\mathbf S_3$. The phase $i$ on the second
+   doublet makes the Hamiltonian and spin blocks complex. Use
+   `options=COMPLEX`, `diag=zheevd`, `ops=S3` and `spect=S3-S3`.
+3. [Symplectic Kondo impurity](examples/sp2k/sp4.sp): a spin singlet in the
+   fundamental of $\mathrm{Sp}(4)$, with $J_{\rm Sp}=0.2$.
+   The fundamental has $C_2=5/4$; the site-zero symplectic singlet has
+   energy $-0.25$. Use `ops=G` and `spect=G-G` for a generator response.
+
+See [operator selection](parameter-reference.md) and
+[reduced matrices and spectral normalization](output-formats.md#general-symplectic-tensors).
