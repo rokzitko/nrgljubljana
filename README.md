@@ -48,6 +48,12 @@ supported configurations.
 - Abelian and non-Abelian symmetry sectors for charge, spin, axial charge (isospin), and orbital degrees of freedom
 - logarithmic discretization, Wilson-chain coefficients, Hilbert transforms, $z$-averaging, and spectral broadening
 
+The [symmetry validation suite](symmetry_verification/REPORT.md) compares NRG
+without truncation against independent exact diagonalization of short Wilson
+chains for all 32 registered symmetry types. In both real and complex arithmetic,
+it checks many-body energies, thermodynamics, a local expectation value,
+Matsubara correlators, and unbroadened real-frequency spectral weights.
+
 ## Installation
 
 Install NRG Ljubljana from conda-forge in a dedicated environment with one
