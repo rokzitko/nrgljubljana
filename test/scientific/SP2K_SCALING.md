@@ -132,6 +132,8 @@ The two windows lie on opposite sides of a change in the retained
 multiplets. Only the earlier electron-weight window shows the quadratic power.
 The vertex weight has a near-linear shell correction even there. A stable
 shell slope alone cannot identify a continuum transport exponent.
+The [fully screened benchmark](SP2K_SCREENED.md) isolates this linear term
+on an untruncated resonant level and tests its cancellation in the Kondo model.
 
 ## Reproduction
 

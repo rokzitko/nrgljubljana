@@ -30,7 +30,9 @@ Separate [residual entropy](SP2K_ENTROPY.md) and [single-electron scattering](SP
 benchmarks compare all 15 overscreened cases with boundary CFT, varying the
 cutoff and discretization. The scattering runs also test the [leading correction
 to scaling](SP2K_SCALING.md) and compare the retained spectra of complementary
-spins one Wilson site apart. Each report includes reproduction commands.
+spins one Wilson site apart. The [fully screened control](SP2K_SCREENED.md)
+compares the one-channel Kondo model with an untruncated resonant level
+at matched shell temperatures. Each report includes reproduction commands.
 
 ## Running Tests
 

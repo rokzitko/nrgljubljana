@@ -18,9 +18,9 @@ ALTERNATE = 0.5
 CONTROLS = [(1, 0, "main"), (1, 1, "main"), (5, 0, "main")]
 
 
-def calculate(args, case):
+def calculate(args, case, *, nmax=SITES):
     # The last shell needs no chain-end matrix, so run one extra iteration.
-    return solve(args, case, nmax=SITES, extra=f"""dump_f=true
+    return solve(args, case, nmax=nmax, extra=f"""dump_f=true
 dumpannotated={KEEP}
 dumpprecision=17
 ops=f0 T_imp

@@ -25,7 +25,11 @@ def shift_factor(lam):
 
 def exponents(values, lam, *, differences=True):
     """Fit even and odd shells separately, with the input starting on an even shell."""
-    y = np.asarray(values).reshape(-1, 2)
+    return log_slopes(np.asarray(values).reshape(-1, 2), lam, differences=differences)
+
+
+def log_slopes(y, lam, *, differences=True):
+    """Each column is a flow with successive temperatures in the ratio 1/Lambda."""
     if len(y) < (4 if differences else 3) or not np.isfinite(y).all():
         raise ValueError("Insufficient or invalid data for a logarithmic slope")
     if differences:
@@ -250,6 +254,8 @@ The two windows lie on opposite sides of a change in the retained
 multiplets. Only the earlier electron-weight window shows the quadratic power.
 The vertex weight has a near-linear shell correction even there. A stable
 shell slope alone cannot identify a continuum transport exponent.
+The [fully screened benchmark](SP2K_SCREENED.md) isolates this linear term
+on an untruncated resonant level and tests its cancellation in the Kondo model.
 
 ## Reproduction
 

@@ -25,7 +25,7 @@ WINDOW = 8
 
 def grids(k):
     if k == 1:  # Free and fully screened scattering controls.
-        return {"main": (4, 8)}
+        return {"main": (4, 8), **{f"cut{e}": (4, e) for e in (10, 12, 16, 20, 24, 28)}}
     lam, cutoff = SETTINGS[k]
     return {"main": (lam, cutoff), "cut": (lam, cutoff-1), "mesh": (lam+1, cutoff)}
 
