@@ -102,6 +102,86 @@ For an overscreened impurity, complementary spins $S$ and $k/2-S$ have equal
 [residual entropies](https://github.com/rokzitko/nrgljubljana/blob/master/test/scientific/SP2K_ENTROPY.md)
 but opposite single-electron scattering amplitudes.
 
+### Groups of equivalent channels
+
+Use `SP2KGSU2` for a spin with isotropic exchange $J_g$ to each channel
+in group $g$. All channels have the same half-filled flat band. With
+$\mathbf{s}_g$ the sum of the site-zero spin densities in group $g$,
+the interaction is $H_{\rm K}=\sum_g J_g\mathbf{S}\cdot\mathbf{s}_g$.
+For three channels with exchange $J_A$ and two with $J_B$, use:
+
+```ini
+[param]
+symtype=SP2KGSU2
+Lambda=7
+z=1
+discretization=Y
+Nmax=46
+calc0=true
+betabar=1.25
+keepenergy=4.5
+keep=2000
+safeguard=0.003
+fixeps=1e-10
+strategy=kept
+dumpgroups=false
+dumpannotated=60
+
+[extra]
+channels=5
+groups=3 2
+spin=1
+exchange=0.404 0.394
+```
+
+Run `instantiate --sp2k-kondo` and `nrg`, then repeat with `--bath-only`
+on the initializer in a separate directory for the subtraction above.
+The solver adds all five Wilson sites before truncation. Here the symmetry
+is $\mathrm{SU}(2)\times\mathrm{Sp}(6)\times\mathrm{Sp}(4)$, so a spin
+multiplicity in `annotated.dat` is followed by three Dynkin labels for A
+and two for B. At equal exchange compare physical degeneracies with
+`SP2KSU2`: the ten-dimensional fundamental splits into $(6,1)$ and $(1,4)$.
+Allow enough multiplets to retain the same energy range in both calculations.
+Near equality, a cutoff through a weakly split multiplet can change the
+next shell's spectrum by more than the physical splitting. Compare retained
+counts on the first shells for both signs of the perturbation. Vary
+`keepenergy` and `safeguard` to check stability. `safeguard` keeps nearby
+levels together without merging their energies; `fixeps` must remain much
+smaller than the splittings being measured.
+
+The example fixes $\bar J=(3J_A+2J_B)/5=0.4$ and $\delta J=J_A-J_B=0.01$.
+To vary $\delta J$ at fixed mean, set $J_A=\bar J+2\delta J/5$ and
+$J_B=\bar J-3\delta J/5$ and regenerate `data`. Write
+$E_g=\mathbf{S}\cdot\mathbf{s}_g$. Then
+
+$$
+A_{32}=\frac{2E_A-3E_B}{\sqrt{30}},\qquad
+H_{\rm K}=\bar J(E_A+E_B)+\sqrt{6/5}\thinspace\delta J A_{32}.
+$$
+
+For group-resolved observables add these lines in `[param]` for the
+impurity run before generation:
+
+```ini
+ops=E_A E_B Channel_imp f0_A f0_B T_imp_A T_imp_B
+specs=Channel_imp-Channel_imp
+finitemats=true
+T=0.001
+specgt=T_imp_A-T_imp_A T_imp_B-T_imp_B
+gtp=0.4
+```
+
+`custom` gives the two exchange derivatives and `Channel_imp` ($A_{32}$).
+Multiply `E_A` and `E_B` by their respective exchanges to obtain interaction
+energies. For two arbitrary groups `Channel_imp` is
+$(k_B E_A-k_A E_B)/\sqrt{k_A k_B(k_A+k_B)}$, with $k_A,k_B$ the group sizes.
+It is a scalar under the product group, so use `specs`. At equal exchange
+its response has the normalization of one component of the `SP2KSU2`
+channel tensor. Use `spect` for `S_imp` and `Q_imp` as below.
+The [fermion outputs](output-formats.md#sp2kgsu2-group-resolved-operators)
+are per spin and per channel. The [crossover benchmark](https://github.com/rokzitko/nrgljubljana/blob/master/test/scientific/SP2K_GROUPS.md)
+uses the open chain ends to estimate the low-energy scattering amplitudes.
+
 ### Longitudinal impurity response
 
 For `SP2KSZ`, add the following to `[param]` **before** running `instantiate --sp2k-kondo`:

@@ -31,14 +31,14 @@ prec_xy=17
 """)
 
 
-def end_transitions(k, spectrum, block, kept, states):
+def end_transitions(k, spectrum, block, kept, states, *, multiplicity=None):
     """Energies in shell units; chain-end weights for one spin and channel."""
     sectors = defaultdict(list)
     for line in spectrum.splitlines()[:kept]:
         energy, *labels = line.split()
         sectors[tuple(map(int, labels))].append(float(energy))
     energies = {s: np.array(e) for s, e in sectors.items()}
-    dims = {s: s[0]*dimension(s[1:]) for s in sectors}
+    dims = {s: multiplicity(s) if multiplicity else s[0]*dimension(s[1:]) for s in sectors}
     levels = np.concatenate(list(energies.values()))
     mult = np.concatenate([np.full(len(e), dims[s]) for s, e in energies.items()])
     if levels.size != kept or mult.sum() != states:
@@ -61,16 +61,16 @@ def end_transitions(k, spectrum, block, kept, states):
     return levels, mult, np.hstack(transitions)
 
 
-def reconstruct(directory, k, lam, factors):
+def reconstruct(directory, k, lam, factors, *, group=0, multiplicity=None):
     """Thermal averages of the f0 and exchange-vertex spectra from the open end."""
     log = (directory / "run.log").read_text()
-    blocks = log.split("<f> dump, i=0 j=0\n")[1:]
+    blocks = [part.split("<f> dump,", 1)[0] for part in log.split(f"<f> dump, i={group} j=0\n")[1:]]
     counts = re.findall(r"\bnrkept=(\d+) nrkeptmult=(\d+)", log)
     spectra = (directory / "annotated.dat").read_text().strip().split("\n\n")
     # Neither the seed nor the final shell has a recalculated chain end.
     result = []
     for n, (spectrum, block, count) in enumerate(zip(spectra[1:-1], blocks, counts[:-1], strict=True), 1):
-        levels, mult, (a, b, w) = end_transitions(k, spectrum, block, *map(int, count))
+        levels, mult, (a, b, w) = end_transitions(k, spectrum, block, *map(int, count), multiplicity=multiplicity)
         scale = shell_scale(n, lam)
         omega = (a-b)*scale
         # p = <f_i^dagger>/<f_N^dagger>, q = t_i p_{i+1}, starting at i=N.

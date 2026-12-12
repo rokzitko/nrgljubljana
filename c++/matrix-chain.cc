@@ -96,7 +96,7 @@ class Projector {
         iso(sym.starts_with("ISO") || is("SU2") || is("DBLSU2") || is("DBLISOSZ") || sym.starts_with("SP2K")),
         stagger_channels(sym.starts_with("ISO2")), symplectic(sym.starts_with("SP2K")),
         spin_su2(is("QS") || is("QSLR") || is("QST") || is("QSTZ") || is("SPSU2") || is("SPSU2LR") ||
-                 is("ISO") || is("ISO2") || is("ISOLR") || is("ISO2LR") || is("SP2KSU2")),
+                 is("ISO") || is("ISO2") || is("ISOLR") || is("ISO2LR") || is("SP2KSU2") || is("SP2KGSU2")),
         spin_z(sym.starts_with("QSZ") || sym.starts_with("SPU1") || is("SPZ4") ||
                is("ISOSZ") || is("ISOSZLR") || is("DBLISOSZ") || is("DBLQSZ") || is("SP2KSZ")),
         charge(sym.starts_with("Q") || sym.starts_with("SL") || is("U1") || is("DBLQSZ") || iso),

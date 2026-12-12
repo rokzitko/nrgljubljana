@@ -1,7 +1,9 @@
 #include "sp2k-impurity.hpp"
+#include "sp2k-kondo.hpp"
 
 #include "core.hpp"
 #include "sym-SP2K-impl.hpp"
+#include "sym-SP2KG-impl.hpp"
 #include "instantiate/seed_eigenvectors.hpp"
 
 #include <algorithm>
@@ -275,6 +277,132 @@ void write_tensor(std::ostream &out, const std::string &name, const SpTensor<S> 
 }
 
 template<scalar S>
+double write_seed(std::ostream &out, const Params &P, const Step &step, const DiagInfo<S> &seed, const Opch<S> &edge) {
+  const auto ground = seed.find_Egs();
+  const auto scale = P.absolute || !P.data_has_rescaled_energies ? 1. : step.scale();
+  if (!std::isfinite(ground) || !(scale > 0.) || !std::isfinite(scale))
+    throw std::invalid_argument("Nonfinite SP2K seed energy or invalid Wilson scale");
+  out << std::setprecision(std::numeric_limits<double>::max_digits10);
+  out << "#!9\n# symtype " << P.symtype.value() << "\n# sp_convention " << Symplectic::convention << '\n';
+  if (P.symtype == "SP2KGSU2") {
+    out << "# sp_groups";
+    for (int k : P.sp_groups) out << ' ' << k;
+    out << '\n';
+  }
+  if constexpr (is_complex<S>::value) out << "# COMPLEX\n";
+  out << P.channels << ' ' << P.Nmax << ' ' << seed.size() << "\n# SCALE " << step.scale() << '\n';
+  for (const auto &[sector, eig] : seed) {
+    out << sector << '\n' << eig.getnrstored() << '\n';
+    for (const auto e : eig.values.all_rel()) out << (e-ground)/scale << ' ';
+    out << '\n';
+  }
+  for (const auto g : range0(edge.size())) write_blocks(out,"f "+std::to_string(g)+" 0",edge[g][0]);
+  return ground;
+}
+
+// [H_0, f0^dagger] before Wilson rescaling, in physical energy units.
+template<scalar S>
+MatrixElements<S> scattering_vertex(const DiagInfo<S> &seed, MatrixElements<S> vertex) {
+  for (auto &[sectors, matrix] : vertex) {
+    const auto &bra = seed.at(sectors.first).values.all_rel();
+    const auto &ket = seed.at(sectors.second).values.all_rel();
+    for (const auto i : range0(bra.size()))
+      for (const auto j : range0(ket.size()))
+        matrix(i,j) *= bra[i]-ket[j];
+  }
+  return vertex;
+}
+
+template<scalar S>
+void grouped(std::ostream &out, Params &P, const size_t nmax, const SP2KKondo &model) {
+  const auto base = set_symmetry<S>(P,"SP2KGSU2",model.channels);
+  const auto &sym = dynamic_cast<const SymmetrySP2KGSU2<S> &>(*base);
+  const auto &groups = P.sp_groups;
+  const auto count = groups.size();
+  const int t = model.bath_only ? 0 : model.twice_spin;
+  const auto suffix = [](size_t g) { return std::string(1,char('A'+g)); };
+  std::set<std::string> valid{"S_imp","Q_imp"};
+  if (count == 2) valid.insert("Channel_imp");
+  for (const auto g : range0(count))
+    for (const auto prefix : {"E_","f0_","T_imp_"}) valid.insert(prefix+suffix(g));
+  std::istringstream names(P.ops.value());
+  for (std::string op; names >> op;)
+    if (!valid.contains(op)) throw std::invalid_argument("Unknown SP2KGSU2 operator: " + op);
+  const string_token requested(P.ops.value());
+  P.Nmax = nmax;
+  Step step(P);
+  step.set(-1);
+  InvType labels(model.channels+1,0);
+  labels[0] = t+1;
+  const Invar moment(labels);
+  DiagInfo<S> impurity, seed;
+  impurity.emplace(moment,Eigen<S>(std::vector<double>{0.},1.));
+  const SubspaceStructure structure(impurity,sym);
+  DiagParams dp(P,1.);
+  dp.diag = "default";
+  std::map<std::string,MatrixElements<S>> scalars;
+  for (const auto &[sector,layout] : structure) {
+    const int total = sym.spin(sector);
+    auto h = zero_matrix<S>(layout.total());
+    std::vector<Matrix_traits<S>> exchange(count,h);
+    // Each group spin is a vector on the coupled shell. Unequal J_g
+    // mix different intermediate spins, even at fixed total spin.
+    for (const auto i : range0(layout.combs()))
+      for (const auto j : range0(layout.combs())) {
+        const auto a = layout.row(i).local, b = layout.row(j).local;
+        const auto spin = std::sqrt(spin_casimir(t))*spin_product(false,total,t,t,sym.site_spin(a),sym.site_spin(b),0,0,2,1.,1.);
+        for (const auto g : range0(count)) {
+          exchange[g](i,j) = spin*sym.group_spin(g,b,a);
+          h(i,j) += model.exchange[g]*exchange[g](i,j);
+        }
+      }
+    if (!h.allFinite() || (h-h.adjoint()).norm() > 1e-11*(1.+h.norm()))
+      throw std::invalid_argument("Invalid grouped Kondo Hamiltonian");
+    h.template triangularView<::Eigen::StrictlyLower>().setZero();
+    auto raw = diagonalise(h,dp,-1);
+    Spawn::canonicalize_seed_eigenvectors(raw.vec);
+    const auto save = [&](const std::string &name, const Matrix_traits<S> &m) {
+      if (requested.find(name)) scalars[name][{sector,sector}] = raw.vec*m*raw.vec.adjoint();
+    };
+    for (const auto g : range0(count)) save("E_"+suffix(g),exchange[g]);
+    if (requested.find("Channel_imp")) {
+      const auto norm = std::sqrt(double(groups[0]*groups[1])*model.channels);
+      save("Channel_imp",(double(groups[1])*exchange[0]-double(groups[0])*exchange[1])/norm);
+    }
+    seed.emplace(sector,Eigen<S>(std::move(raw),step));
+  }
+  split_in_blocks(seed,structure);
+  const auto edge = sym.chain_end(1,seed,structure);
+  const auto ground = write_seed(out,P,step,seed,edge);
+  for (const auto &[name,blocks] : scalars) write_blocks(out,"s"+name,blocks);
+  for (const int k : {1,2}) {
+    const std::string name = k == 1 ? "S_imp" : "Q_imp";
+    if (!requested.find(name)) continue;
+    MatrixElements<S> bare;
+    if (t >= k) {
+      const double stretched = k == 1 ? t/2. : (t/2.)*(t-1)/3.;
+      bare[{moment,moment}] = Matrix_traits<S>::Constant(1,1,stretched/clebsch_gordan(t,t,2*k,0,t,t));
+    }
+    if (k == 1) write_blocks(out,"t"+name,sym.recalc_triplet(seed,structure,bare));
+    else write_blocks(out,"5"+name,sym.recalc_quintet(seed,structure,bare));
+  }
+  size_t offset = 0;
+  for (const auto g : range0(count)) {
+    for (const auto prefix : {"f0_","T_imp_"}) {
+      const auto name = prefix+suffix(g);
+      if (!requested.find(name)) continue;
+      out << 'r' << name << "\n1 -1";
+      for (const auto i : range0(model.channels)) out << ' ' << int(i == offset);
+      out << " 1\n";
+      if (name.starts_with("f0_")) write_blocks(out,"",edge[g][0]);
+      else write_blocks(out,"",scattering_vertex(seed,edge[g][0]));
+    }
+    offset += groups[g];
+  }
+  out << "e\n" << ground << '\n';
+}
+
+template<scalar S>
 void build(std::ostream &out, Params &P, const size_t nmax, const SP2KImpurity &model) {
   const auto name = P.symtype.value();
   const auto base = set_symmetry<S>(P,name,model.channels);
@@ -297,21 +425,7 @@ void build(std::ostream &out, Params &P, const size_t nmax, const SP2KImpurity &
   }
   split_in_blocks(seed,structure);
   const auto edge = symmetry.chain_end(1,seed,structure);
-  const auto ground = seed.find_Egs();
-  const auto scale = P.absolute || !P.data_has_rescaled_energies ? 1. : step.scale();
-  if (!std::isfinite(ground) || !(scale > 0.) || !std::isfinite(scale))
-    throw std::invalid_argument("Nonfinite SP2K seed energy or invalid Wilson scale");
-
-  out << std::setprecision(std::numeric_limits<double>::max_digits10);
-  out << "#!9\n# symtype " << name << "\n# sp_convention " << Symplectic::convention << '\n';
-  if constexpr (is_complex<S>::value) out << "# COMPLEX\n";
-  out << model.channels << ' ' << nmax << ' ' << seed.size() << "\n# SCALE " << step.scale() << '\n';
-  for (const auto &[sector, eig] : seed) {
-    out << sector << '\n' << eig.getnrstored() << '\n';
-    for (const auto e : eig.values.all_rel()) out << (e-ground)/scale << ' ';
-    out << '\n';
-  }
-  write_blocks(out,"f 0 0",edge[0][0]);
+  const auto ground = write_seed(out,P,step,seed,edge);
   const string_token requested(P.ops.value());
   std::set<std::string> operands;
   for (auto it = model.products.rbegin(); it != model.products.rend(); ++it)
@@ -323,15 +437,7 @@ void build(std::ostream &out, Params &P, const size_t nmax, const SP2KImpurity &
   if (requested.find("f0")) write_blocks(out,"df0",edge[0][0]);
   if (operands.contains("f0")) tensors["f0"] = {1,{1},-1,{edge[0][0]}};
   if (requested.find("T_imp") || operands.contains("T_imp")) {
-    // [H_0, f0^dagger] before Wilson rescaling, in physical energy units.
-    auto vertex = edge[0][0];
-    for (auto &[sectors, matrix] : vertex) {
-      const auto &bra = seed.at(sectors.first).values.all_rel();
-      const auto &ket = seed.at(sectors.second).values.all_rel();
-      for (const auto i : range0(bra.size()))
-        for (const auto j : range0(ket.size()))
-          matrix(i,j) *= bra[i]-ket[j];
-    }
+    auto vertex = scattering_vertex(seed,edge[0][0]);
     if (requested.find("T_imp")) write_blocks(out,"dT_imp",vertex);
     if (operands.contains("T_imp")) tensors["T_imp"] = {1,{1},-1,{vertex}};
   }
@@ -382,7 +488,7 @@ void build(std::ostream &out, Params &P, const size_t nmax, const SP2KImpurity &
 } // namespace
 
 void SP2KSeedBuilder::write(std::ostream &out, Params &P, const size_t nmax, const bool complex_data) const {
-  if (!is_symplectic(P.symtype.value())) throw std::invalid_argument("Use symtype=SP2KSU2 or SP2KSZ for a symplectic impurity");
+  if (P.symtype != "SP2KSU2" && P.symtype != "SP2KSZ") throw std::invalid_argument("Use symtype=SP2KSU2 or SP2KSZ for a symplectic impurity");
   validate_symplectic_options(P);
   validate(model,P.symtype == "SP2KSZ",complex_data);
   std::istringstream names(P.ops.value());
@@ -396,3 +502,13 @@ void SP2KSeedBuilder::write(std::ostream &out, Params &P, const size_t nmax, con
 }
 
 } // namespace NRG::SP2K
+
+namespace NRG {
+
+void write_grouped_kondo_seed(std::ostream &out, Params &P, const size_t nmax, const SP2KKondo &model) {
+  validate_symplectic_options(P);
+  if (model.complex_data) SP2K::grouped<std::complex<double>>(out,P,nmax,model);
+  else SP2K::grouped<double>(out,P,nmax,model);
+}
+
+} // namespace NRG

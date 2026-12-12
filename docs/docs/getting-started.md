@@ -440,8 +440,10 @@ coefficients supplied in `[extra]`. The resulting template can be
 instantiated for a fixed-mesh `asymode` bath as well.
 
 For the particle–hole-symmetric Kondo model, `instantiate --sp2k-kondo`
-generates `data` directly for `SP2KSU2` or `SP2KSZ`. Set `channels` (one to six)
-and `spin` (default `1`, e.g. `3/2`) in `[extra]`. For longitudinal impurity
+generates `data` directly for `SP2KSU2`, `SP2KGSU2` or `SP2KSZ`. Set `channels` (one to six)
+and `spin` (default `1`, e.g. `3/2`) in `[extra]`. For [groups of equivalent channels](howto-multichannel.md#groups-of-equivalent-channels)
+use `SP2KGSU2` with e.g. `channels=5`, `groups=3 2` and `exchange=0.404 0.394`.
+For longitudinal impurity
 responses, select `SP2KSZ`, set `B` and `D4` as needed (both default to zero) and request the
 singlets in `[param] ops` before generating `data`. At isotropy, `SP2KSU2`
 can generate the spin and quadrupole tensors with `ops=S_imp Q_imp`,

@@ -231,7 +231,7 @@ class Oprecalc {
     loopover(a.opt, a.opt, stt, Sym->SpinSuscFactorFnc(), Sym->TrivialCheckSpinFnc(),  "spin", "t", "t", gf_type::bosonic, 0);
     loopover(a.opquint, a.opquint, stt, [sym = Sym](const Invar &, const Invar &bra) { return sym->mult(bra)/5.; },
              Sym->TrivialCheckSpinFnc(), "spin", "quint", "quint", gf_type::bosonic, 0);
-    if (P.symtype == "SP2KSU2" && runtype == RUNTYPE::NRG) {
+    if ((P.symtype == "SP2KSU2" || P.symtype == "SP2KGSU2") && runtype == RUNTYPE::NRG) {
       const string_token requested(P.ops);
       for (const auto &name : a.opd | ranges::views::keys)
         if (requested.find(name)) ops.insert({"d",name});
@@ -260,16 +260,23 @@ class Oprecalc {
     require_spin_suffix("speci2t", P.speci2t);
     // Spectral functions (doublet operators)
     string_token std(P.specd);
+    string_token stgt(P.specgt);
     for (const auto &[name1,op1] : a.tensors) {
       const bool odd = op1.parity == -1;
       const auto &tokens = odd ? std : Sym->isfield() ? sts : stt;
       for (const auto &[name2,op2] : a.tensors) {
         const auto name = spectrum_correlator(name1,name2);
-        if (!tokens.find(name)) continue;
-        const double dim = double(Symplectic::Coefficients(int(P.channels)).dimension(op1.weight)) * (Sym->isfield() ? 1. : op1.spin+1.);
+        const bool grouped = P.symtype == "SP2KGSU2";
+        const bool transport = grouped && odd && stgt.find(name);
+        if (!tokens.find(name) && !transport) continue;
+        const double dim = grouped ? 4.*P.sp_groups.at(Symplectic::fundamental_group(op1.weight,P.sp_groups))
+                                   : double(Symplectic::Coefficients(int(P.channels)).dimension(op1.weight)) * (Sym->isfield() ? 1. : op1.spin+1.);
         const auto factor = [sym = Sym, dim](const Invar &, const Invar &bra) { return sym->mult(bra)/dim; };
-        if (prepare_spec(odd ? "spec" : Sym->isfield() ? "corr" : "spin", factor, Sym->TrivialCheckSpinFnc(), op1, op2, 0, name,
-                         odd ? gf_type::fermionic : gf_type::bosonic)) {
+        bool selected = transport && prepare_spec("gt",factor,Sym->TrivialCheckSpinFnc(),op1,op2,0,name,gf_type::fermionic);
+        if (tokens.find(name))
+          selected |= prepare_spec(odd ? "spec" : Sym->isfield() ? "corr" : "spin", factor, Sym->TrivialCheckSpinFnc(), op1, op2, 0, name,
+                                   odd ? gf_type::fermionic : gf_type::bosonic);
+        if (selected) {
           ops.insert({"tensor",name1});
           ops.insert({"tensor",name2});
         }
@@ -277,7 +284,6 @@ class Oprecalc {
     }
     for (int SPIN = varmin; SPIN <= varmax; SPIN += 2)
       loopover(a.opd, a.opd, std, Sym->SpecdensFactorFnc(), Sym->SpecdensCheckSpinFnc(), "spec", "d", "d", gf_type::fermionic, SPIN);
-    string_token stgt(P.specgt);
     for (int SPIN = varmin; SPIN <= varmax; SPIN += 2)
       loopover(a.opd, a.opd, stgt, Sym->SpecdensFactorFnc(), Sym->SpecdensCheckSpinFnc(), "gt", "d", "d", gf_type::fermionic, SPIN);
     string_token sti1t(P.speci1t);

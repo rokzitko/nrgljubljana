@@ -7,6 +7,7 @@
 #include <map>
 #include <memory>
 #include <string_view>
+#include <vector>
 
 namespace NRG::Symplectic {
 
@@ -72,6 +73,8 @@ class Coefficients {
 
 [[nodiscard]] Weight fundamental_weight(int a);
 [[nodiscard]] Weight from_dynkin(const Weight &labels, int rank);
+[[nodiscard]] std::vector<int> parse_groups(std::string_view text, size_t channels);
+[[nodiscard]] size_t fundamental_group(const Weight &weight, const std::vector<int> &groups);
 [[nodiscard]] bool valid_name(std::string_view name);
 [[nodiscard]] int fermion_sign(const Weight &weight);
 

@@ -25,8 +25,8 @@ The runtime chooses a concrete symmetry implementation through `mk_sym.hpp`, bas
 The symmetry types are listed in one registry, `c++/symmetries.def`. Each entry names the implementation header,
 the build set, and the traits available before construction. The traits cover spin resolution (`isfield()`),
 `<||f||>` blocks per channel, spin states per orbital, supported channel counts, complex-only implementations,
-and support for `substeps`, `polarized`, and pairing. The symplectic types represent the entire chain end with one
-`f 0 0` block in `data`. The registry generates the factory functions and `get()` in
+and support for `substeps`, `polarized`, and pairing. The symplectic types use one reduced `f g 0` block
+per group of equivalent channels in `data` (`g=0` for a single group). The registry generates the factory functions and `get()` in
 `mk_sym.hpp`, the traits table in `symmetry_traits.hpp`, and (in `c++/CMakeLists.txt`) one factory source per type
 from `c++/sym-instance.cc.in`. `set_symmetry()` rejects a number of channels or a `substeps`/`polarized` setting that
 the type does not support before its tables are loaded. `test/unit/mk_sym` checks the registry against the classes.
@@ -54,9 +54,10 @@ Each symmetry type labels its invariant subspaces with the quantum numbers decla
 | --- | --- | --- | --- |
 | `Q` | charge | $N - N_{\text{half filling}}$ | QS, QSLR, QSZ, QSZLR, QSZ4, QST, QSTZ, QSZTZ, QJ, U1, SL |
 | `Q1`, `Q2`, `Q3` | charge of one channel | as `Q` | DBLQSZ, SL3 |
-| `SS` | total spin $S$ | multiplicity $2S+1$ | QS, QSLR, QST, QSTZ, SPSU2, SPSU2LR, ISO, ISO2, ISOLR, ISO2LR, SP2KSU2 |
+| `SS` | total spin $S$ | multiplicity $2S+1$ | QS, QSLR, QST, QSTZ, SPSU2, SPSU2LR, ISO, ISO2, ISOLR, ISO2LR, SP2KSU2, SP2KGSU2 |
 | `SSZ` | spin projection $S_z$ | $2S_z+1$; for QSZ4 and SPZ4 $(2S_z+1) \bmod 4$ | QSZ, QSZLR, QSZTZ, QSZ4, SPU1, SPU1LR, SPZ4, ISOSZ, ISOSZLR, DBLQSZ, DBLISOSZ, SP2KSZ |
 | `a1`, …, `ak` | compact symplectic irrep | nonnegative Dynkin labels of type $C_k$ | SP2KSU2, SP2KSZ |
+| `a0_1`, `a0_2`, …, `a1_1`, … | product of compact symplectic irreps | Dynkin labels within each group, in `groups` order | SP2KGSU2 |
 | `II`, `II1`, `II2` | isospin $I$ (`II1`, `II2`: of one channel) | multiplicity $2I+1$ | ISO, ISO2, ISOLR, ISO2LR, ISOSZ, ISOSZLR, SU2; DBLSU2, DBLISOSZ |
 | `JJ` | total angular momentum $J$ | multiplicity $2J+1$ | QJ |
 | `T` | orbital isospin $T$ | $T$ (not $2T+1$) | QST |
@@ -99,6 +100,14 @@ the symmetry:
   $4^k$ physical states to the FDM environment.
   See [Weichselbaum's construction](https://arxiv.org/html/1202.5664v2#A1.SS10.SSS3)
   and the [X-symbol contractions](https://arxiv.org/html/1910.13736#S3).
+- `SP2KGSU2` uses one such shell per group, coupling the group spins
+  from left to right and then coupling the complete shell to the ancestor.
+  The local index distinguishes intermediate spin paths. Independent
+  fusion copies are numbered with the last group varying fastest.
+  For a chain-end fermion the other groups are spectators. The fermion
+  string includes the ancestor and the preceding groups of the new site:
+  the sign for a degree-$a$ form is $(-1)^a$. The only truncation occurs
+  after adding the complete shell.
 - For the abelian types `NONE`, `P`, `PP`, `U1`, `QSZ`, `SPU1`, `QSZ4`, `SPZ4`, and the
   spinless `SL`, `SL3` (spin-up modes only), every combination is a single Fock state of
   the added sites. `AbelianShell::Shell` in

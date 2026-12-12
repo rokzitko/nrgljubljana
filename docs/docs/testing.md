@@ -33,11 +33,14 @@ the solver and require Mathematica.
 ### Solver Coverage And Limits
 
 With both symmetry build sets enabled, 30 symmetry types have prepared
-solver regressions. The two symplectic types (`SP2KSU2` and `SP2KSZ`) add
+solver regressions. `SP2KSU2` and `SP2KSZ` add
 end-to-end runs in the opt-in scientific suite, including cross-symmetry
 comparisons with `QS` and `QSZ` for ranks 1 through 5. Independent Fock-space
 checks cover both symplectic types through rank 6, including every overscreened
 spin $0<2S<k$ for $k=2,\ldots,6$.
+`SP2KGSU2` adds grouped exchange tests for the five-channel partitions
+`5`, `4 1`, `3 2`, `3 1 1` and `2 2 1`, and independent checks of spin,
+exchange and fermion responses on short chains.
 
 | Area | What the tests check |
 | --- | --- |

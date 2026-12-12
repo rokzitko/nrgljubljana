@@ -60,7 +60,7 @@ inline std::size_t perchannel(const std::string_view symtype) {
 }
 
 [[nodiscard]] inline constexpr bool is_symplectic(const std::string_view symtype) {
-  return symtype == "SP2KSU2" || symtype == "SP2KSZ";
+  return symtype == "SP2KSU2" || symtype == "SP2KSZ" || symtype == "SP2KGSU2";
 }
 
 } // namespace NRG

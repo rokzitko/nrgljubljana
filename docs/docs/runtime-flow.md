@@ -122,4 +122,6 @@ For `SP2KSU2` and `SP2KSZ`, `instantiate --sp2k-kondo` and
 `instantiate --sp2k-impurity FILE` prepare the site-zero eigensystem,
 reduced chain-end tensor and Wilson coefficients in C++. See the
 [Kondo workflow](howto-multichannel.md#kondo-model-with-symplectic-symmetry)
-and [reduced impurity models](sp2k-impurities.md).
+and [reduced impurity models](sp2k-impurities.md). For `SP2KGSU2`,
+`instantiate --sp2k-kondo` generates one reduced chain-end tensor per
+[group of equivalent channels](howto-multichannel.md#groups-of-equivalent-channels).

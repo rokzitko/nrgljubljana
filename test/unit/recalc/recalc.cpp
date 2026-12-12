@@ -17,6 +17,36 @@
 using namespace NRG;
 
 #ifdef NRG_SYM_MORE
+TEST(recalc, SP2KGSU2_independent_outer_copies) {
+  Params P;
+  P.sp_groups = {3,3};
+  const auto sym = set_symmetry<double>(P,"SP2KGSU2",6);
+  const Invar parent(InvType{1,1,1,0,1,1,0});
+  DiagInfo<double> previous, diag;
+  previous[parent] = NRG::Eigen<double>(std::vector{0.},1.);
+  const SubspaceStructure structure(previous,*sym);
+  // Both Sp(6) factors have two copies of (1,1,0) in (1,1,0) x omega_2.
+  // Coupling the two spin-1/2 leaves to zero gives four copies, plus
+  // the spin singlet from two omega_0 leaves.
+  ASSERT_EQ(structure.at(parent).combs(),5);
+  size_t states = 0;
+  for (const auto &[child,layout] : structure) {
+    diag[child] = NRG::Eigen<double>(std::vector<double>(layout.total()),1.);
+    states += sym->mult(child)*layout.total();
+  }
+  ASSERT_EQ(states,64u*64u*4096u);
+  split_in_blocks(diag,structure);
+  const auto ends = sym->recalc_chain_end(Step(P),diag,structure);
+  ASSERT_EQ(ends.size(),2);
+  for (const auto &end : ends) {
+    // Sum over spin and Nambu components: sum_q f_q^dagger f_q = 2k I.
+    auto gram = zero_matrix<double>(5);
+    for (const auto &[pair,m] : end.at(0))
+      if (pair.second == parent) gram.noalias() += (double(sym->mult(pair.first))/sym->mult(parent))*m.adjoint()*m;
+    EXPECT_TRUE(gram.isApprox(6.*Matrix_traits<double>::Identity(5,5),1e-12)) << gram;
+  }
+}
+
 TEST(recalc, SP2KSZ_scalar_is_diagonal_in_fusion_copies) {
   using S = std::complex<double>;
   Params P;

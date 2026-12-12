@@ -35,6 +35,15 @@ weights and the full trace. The separate [five-channel benchmark](SP2K_BOUNDARY.
 requires h5py and measures dimensions, mixing and crossover scales with
 cutoff and mesh controls and explicitly perturbed axial runs.
 
+[`scientific_sp2k_groups`](validate_sp2k_groups.py) checks the five-channel
+partitions `5`, `4 1`, `3 2`, `3 1 1` and `2 2 1` against Fock ED on the
+full seed and in selected two-site charge sectors. The `3 2` seed also
+tests both per-channel scattering normalizations. Smaller systems check
+restoration of symmetry, a spectator bath, and real and complex scalar,
+spin and group-resolved electron responses. The separate
+[three-plus-two benchmark](SP2K_GROUPS.md) requires h5py and measures
+the crossover on both sides of equal exchange.
+
 The [`scientific_spin1_kondo`](validate_spin1_kondo.py) test requires `SYM_MORE`.
 It compares `SP2KSU2` and `SP2KSZ` with independently constructed Fock-space
 Hamiltonians for $S=1$ through six channels and all 15 overscreened combinations

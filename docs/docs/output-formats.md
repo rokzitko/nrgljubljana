@@ -129,7 +129,7 @@ Symmetry fields are inserted immediately after `T` in this order:
 | `SPZ4` | none |
 | `ISO`, `ISO2`, `ISOLR`, `ISO2LR` | `<Sz^2>`, `<Q^2>` |
 | `ISOSZ`, `ISOSZLR` | `<Sz^2>`, `<Sz>`, `<Q^2>` |
-| `SP2KSU2` | `<Sz^2>`, `Tchi_z` |
+| `SP2KSU2`, `SP2KGSU2` | `<Sz^2>`, `Tchi_z` |
 | `SP2KSZ` | `<Sz>`, `<Sz^2>`, `Tchi_z` |
 | `DBLSU2` | `<Q1^2>`, `<Q2^2>` |
 | `DBLISOSZ` | `<Sz^2>`, `<Sz>`, `<Q1^2>`, `<Q2^2>` |
@@ -396,6 +396,26 @@ The reduced matrices under `d/f0` and `d/T_imp` in `raw.h5` multiply the
 spin-doublet and bath-fundamental Clebsch–Gordan coefficients. The trace
 factor for one component is the full bra multiplet dimension divided by
 $4k$, the product of the spin and Nambu tensor dimensions.
+
+### SP2KGSU2 group-resolved operators
+
+`params/sp_groups` in `raw.h5` stores the ordered group sizes. After the
+spin multiplicity, split the sector labels into Dynkin tuples of these
+lengths. The physical degeneracy is $d=(2J+1)\prod_g\dim R_g$.
+`E_A`, `E_B`, … are dimensionless exchange derivatives and `Channel_imp`
+is the [normalized channel imbalance](howto-multichannel.md#groups-of-equivalent-channels).
+They use `custom`, `s` and the `corr` spectral prefix. `S_imp` and `Q_imp`
+use the spin conventions above.
+
+The fermions `f0_A`, `T_imp_A`, … use `tensor/<name>/0/<bra>/<ket>/matrix`.
+Their `labels` contain `1 -1`, then the fundamental weight in the active
+group and zeros elsewhere, padded to six coordinates. The trace factor
+is $d_{\rm bra}/(4k_g)$ for a group of $k_g$ channels. The vertex includes
+$J_g/2$. For example, `gt_GT_dens_T_imp_B-T_imp_B.dat` gives the thermal
+integral for one spin and one channel of group B. `specd` uses the
+same filenames and units as for `SP2KSU2`, with the group suffix on
+each operator. `dump_f=true` prints one chain end per group in input
+order (`i=0`, `i=1`, …, `j=0`).
 
 ### General symplectic tensors
 
@@ -1011,8 +1031,10 @@ operator, and coefficient blocks. Complex files encode values textually as
 `(real,imag)` and identify themselves in the comment header.
 
 The symplectic initializer writes a `# sp_convention` header and one
-`f 0 0` block for the reduced Nambu tensor of the whole shell. The `z` block
-contains the identical hopping table and a zero onsite table for each channel.
+`f 0 0` block for equivalent channels. For `SP2KGSU2` it writes the
+ordered ranks in `# sp_groups`, one reduced Nambu block `f g 0` per
+zero-based group index `g`, and `r` blocks for requested local fermions.
+The `z` block contains the identical hopping table and a zero onsite table for each channel.
 `SP2KSU2` stores the optional spin tensors in `tS_imp`, `5Q_imp` and `5X_imp`,
 the bath tensors in `rChannel_imp` and `rPotential_0`, and the local fermions
 in `df0` and `dT_imp`;

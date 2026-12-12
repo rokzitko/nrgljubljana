@@ -6,9 +6,12 @@
 
 namespace NRG {
 
+// Internal seed construction in sp2k-seed.cc, after validation below.
+void write_grouped_kondo_seed(std::ostream &out, Params &P, size_t nmax, const SP2KKondo &model);
+
 void write_sp2k_kondo_seed(std::ostream &out, Params &P, const size_t nmax, const SP2KKondo &model) {
   const auto name = P.symtype.value();
-  if (!is_symplectic(name)) throw std::invalid_argument("Use symtype=SP2KSU2 or SP2KSZ with --sp2k-kondo");
+  if (!is_symplectic(name)) throw std::invalid_argument("Use symtype=SP2KSU2, SP2KGSU2 or SP2KSZ with --sp2k-kondo");
   const int tS = model.bath_only ? 0 : model.twice_spin;
   if (tS < 0 || tS > std::numeric_limits<int>::max()/4) throw std::invalid_argument("Impurity spin outside the supported label range");
   if (!std::isfinite(model.jz) || !std::isfinite(model.jperp) || !std::isfinite(model.anisotropy) ||
@@ -18,6 +21,14 @@ void write_sp2k_kondo_seed(std::ostream &out, Params &P, const size_t nmax, cons
                           !P.specd.value().empty() || !P.specgt.value().empty()))
     throw std::invalid_argument("--bath-only has no impurity spin operators or local fermion responses");
 
+  if (name == "SP2KGSU2") {
+    if (model.anisotropy || model.field || model.quartic || model.jz || model.jperp)
+      throw std::invalid_argument("SP2KGSU2 requires isotropic exchange, anisotropy=0, B=0 and D4=0");
+    if (model.exchange.size() != P.sp_groups.size() || !std::all_of(model.exchange.begin(),model.exchange.end(),[](double x) { return std::isfinite(x); }))
+      throw std::invalid_argument("Expected one finite exchange per symplectic group");
+    return write_grouped_kondo_seed(out,P,nmax,model);
+  }
+  if (!model.exchange.empty()) throw std::invalid_argument("Group exchanges require SP2KGSU2");
   SP2K::SP2KImpurity impurity;
   impurity.channels = model.channels;
   impurity.sectors.push_back({tS,{},1,SP2K::Matrix::Zero(1,1)});

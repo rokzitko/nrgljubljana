@@ -5,6 +5,7 @@
 #include "matrix.hpp"
 #include "recalc.hpp"
 #include "su2_shell.hpp"
+#include "sp2k-spin.hpp"
 #include "symplectic.hpp"
 
 namespace NRG {
@@ -204,7 +205,7 @@ class SymmetrySP2K : public Symmetry<SC> {
               if (out.local != in.local || (singlet && out.copy != in.copy)) continue;
               const auto a = spin(out.ancestor), b = spin(parent), l = site(out.local).spin;
               const auto [factor, fresh] = spin_factors.try_emplace({J,K,a,b,l}, 0.);
-              if (fresh) factor->second = axial ? 1. : impurity_tensor_factor(k,J,K,a,b,l);
+              if (fresh) factor->second = axial ? 1. : SP2K::tensor_factor(k,J,K,a,b,l);
               if (factor->second == 0.) continue;
               const double spin_factor = string && site(in.local).irrep%2 ? -factor->second : factor->second;
               for (int c = 0; c < count; ++c) {
@@ -315,16 +316,6 @@ class SymmetrySP2K : public Symmetry<SC> {
  private:
   [[nodiscard]] int local_spin(const int a) const { return rank-a; }
 
-  // All labels are doubled. Take both child states at highest weight, q=J-K,
-  // and trace over the common spin projection m of the spectator site.
-  static double impurity_tensor_factor(const int k, const int J, const int K, const int a, const int b, const int l) {
-    using SU2Shell::clebsch_gordan;
-    double sum = 0.;
-    for (int m = -l; m <= l; m += 2)
-      sum += clebsch_gordan(a,J-m,l,m,J,J) * clebsch_gordan(b,K-m,l,m,K,K) * clebsch_gordan(b,K-m,k,J-K,a,J-m);
-    return sum / clebsch_gordan(K,K,k,J-K,J,J);
-  }
-
   [[nodiscard]] double local_creation(const size_t out, const size_t in, const int parity) const {
     using SU2Shell::clebsch_gordan;
     const int a = site(in).irrep, b = site(out).irrep;
@@ -342,14 +333,7 @@ class SymmetrySP2K : public Symmetry<SC> {
       if (old_a != old_b+1 || B != A+1) return 0.;
       return clebsch_gordan(local_spin(a),A,1,1,local_spin(b),B);
     }
-    double result = 0.;
-    for (int m = -A; m <= A; m += 2) {
-      result += clebsch_gordan(old_a,J-m,A,m,J,J)
-              * clebsch_gordan(old_b,J-m-1,B,m+1,J,J)
-              * clebsch_gordan(old_b,J-m-1,1,1,old_a,J-m)
-              * clebsch_gordan(A,m,1,1,B,m+1);
-    }
-    return result;
+    return SP2K::hopping_spin(J,A,B,old_a,old_b);
   }
 
   [[nodiscard]] double end_spin(const int J, const int K, const CouplingRow &out, const CouplingRow &in) const {

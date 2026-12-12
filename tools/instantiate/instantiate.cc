@@ -75,7 +75,7 @@ void usage(std::ostream &out = std::cout) {
   out << "Usage: instantiate [options]\n"
       << "  --wilson-only          generate Wilson-chain files only\n"
       << "  --diag-seed-only       generate and diagonalize the seed only\n"
-      << "  --sp2k-kondo           generate SP2KSU2 or SP2KSZ data ([extra] spin=1 by default)\n"
+      << "  --sp2k-kondo           generate SP2KSU2, SP2KGSU2 or SP2KSZ data ([extra] spin=1 by default)\n"
       << "  --spin1-kondo          alias for --sp2k-kondo\n"
       << "  --sp2k-impurity FILE   generate data from reduced SP2K multiplets and tensors\n"
       << "  --bath-only            generate the matching bath for --sp2k-kondo\n"
@@ -1423,7 +1423,11 @@ void run_sp2k(const Options &options) {
   const bool complex = parameters.contains("options") && parameters.at("options").find("COMPLEX") != std::string::npos;
   std::ostringstream data;
   size_t channels;
+  const bool grouped = params->symtype == "SP2KGSU2";
+  if (!grouped && (extra.contains("groups") || extra.contains("exchange")))
+    throw std::invalid_argument("[extra] groups and exchange require SP2KGSU2");
   if (options.sp2k_impurity) {
+    if (grouped) throw std::invalid_argument("Use --sp2k-kondo for SP2KGSU2");
     const auto model = NRG::Tools::read_sp2k_model(*options.sp2k_impurity);
     channels = model.channels;
     if (extra.contains("channels") && NRG::Tools::parse_parameter_int(extra.at("channels"),"channels") != int(channels))
@@ -1434,11 +1438,21 @@ void run_sp2k(const Options &options) {
   } else {
     if (!extra.contains("channels")) throw std::invalid_argument("--sp2k-kondo requires channels in [extra]");
     channels = NRG::from_string<size_t>(extra.at("channels"));
-    const auto jz = get_coupling("jz", options.bath_only ? 0. : std::numeric_limits<double>::quiet_NaN());
+    const auto jz = get_coupling("jz", options.bath_only || grouped ? 0. : std::numeric_limits<double>::quiet_NaN());
     if (!std::isfinite(jz)) throw std::invalid_argument("--sp2k-kondo requires finite jz in [extra]");
     const int twice_spin = extra.contains("spin") ? parse_twice_spin(extra.at("spin")) : 2;
-    const NRG::SP2KKondo model{channels,jz,get_coupling("jperp",jz),get_coupling("anisotropy",0.),options.bath_only,complex,
-                               get_coupling("B",0.),twice_spin,get_coupling("D4",0.)};
+    NRG::SP2KKondo model{channels,jz,get_coupling("jperp",jz),get_coupling("anisotropy",0.),options.bath_only,complex,
+                         get_coupling("B",0.),twice_spin,get_coupling("D4",0.)};
+    if (grouped) {
+      if (!extra.contains("groups") || extra.contains("jz") || extra.contains("jperp"))
+        throw std::invalid_argument("SP2KGSU2 requires groups and uses exchange instead of jz and jperp");
+      params->sp_groups = NRG::Symplectic::parse_groups(extra.at("groups"),channels);
+      if (options.bath_only && !extra.contains("exchange")) model.exchange.resize(params->sp_groups.size());
+      if (extra.contains("exchange")) {
+        std::istringstream input(extra.at("exchange"));
+        for (std::string value; input >> value;) model.exchange.push_back(NRG::Tools::parse_parameter_double(value,"exchange"));
+      }
+    }
     NRG::write_sp2k_kondo_seed(data,*params,config.Nmax,model);
   }
 

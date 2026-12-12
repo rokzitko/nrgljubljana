@@ -7,11 +7,13 @@
 #include <algorithm>
 #include <bit>
 #include <chrono>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <limits>
 #include <mutex>
 #include <numeric>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <tuple>
@@ -482,6 +484,33 @@ Weight from_dynkin(const Weight &labels, const int rank) {
     w[i] = value;
   }
   return w;
+}
+
+std::vector<int> parse_groups(const std::string_view text, const size_t channels) {
+  std::istringstream input{std::string(text)};
+  std::vector<int> groups;
+  int total = 0;
+  while (input >> std::ws && !input.eof()) {
+    int rank;
+    if (!(input >> rank) || rank < 1 || rank > max_rank-total ||
+        (!input.eof() && !std::isspace(input.peek())))
+      throw std::invalid_argument("Expected space-separated positive symplectic group sizes with total at most six");
+    groups.push_back(rank);
+    total += rank;
+  }
+  if (!total || size_t(total) != channels) throw std::invalid_argument("Symplectic groups must sum to channels");
+  return groups;
+}
+
+size_t fundamental_group(const Weight &weight, const std::vector<int> &groups) {
+  size_t offset = 0;
+  for (size_t g = 0; g < groups.size(); ++g) {
+    Weight w{};
+    w.at(offset) = 1;
+    if (w == weight) return g;
+    offset += groups[g];
+  }
+  throw std::invalid_argument("Expected a fundamental of one symplectic group");
 }
 
 bool valid_name(const std::string_view name) {

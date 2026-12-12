@@ -21,6 +21,7 @@ NRG_SYMMETRY(ISO,      ISO,      MORE,  false, 1, 2, 1, 0, false, false, false, 
 NRG_SYMMETRY(ISO2,     ISO,      MORE,  false, 1, 2, 1, 2, false, false, false, false)
 NRG_SYMMETRY(ISOSZ,    ISOSZ,    MORE,  true,  1, 2, 1, 0, false, false, false, false)
 NRG_SYMMETRY(SP2KSU2,   SP2K,     MORE,  false, 1, 2, 1, 6, false, false, false, false)
+NRG_SYMMETRY(SP2KGSU2,  SP2KG,    MORE,  false, 1, 2, 1, 6, false, false, false, false)
 NRG_SYMMETRY(SP2KSZ,    SP2K,     MORE,  true,  1, 2, 1, 6, false, false, false, false)
 NRG_SYMMETRY(SPSU2,    SPSU2,    MORE,  false, 1, 2, 1, 0, false, true,  false, true)
 NRG_SYMMETRY(SPU1,     SPU1,     MORE,  true,  1, 2, 1, 0, false, true,  true,  true)

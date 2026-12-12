@@ -35,6 +35,7 @@ def move(state, to, source):
 
 def fock_hamiltonians(k, sites, coupling, lam, selected_charge=None, impurity=True, *, total_charge=False, field=0., spin=1, d4=0.):
     jz, jperp, anisotropy = coupling
+    jz, jperp = (np.broadcast_to(j, (k,)) for j in (jz, jperp))
     two_s = int(2 * spin) if impurity else 0
     by_sector = defaultdict(list)
     if selected_charge is None:
@@ -56,15 +57,15 @@ def fock_hamiltonians(k, sites, coupling, lam, selected_charge=None, impurity=Tr
         where = {state: i for i, state in enumerate(basis)}
         h = np.zeros((len(basis), len(basis)))
         for i, (state, m) in enumerate(basis):
-            site_sz = sum(((state >> (2 * a)) & 1) - ((state >> (2 * a + 1)) & 1) for a in range(k)) / 2
-            h[i, i] = jz * m * site_sz + anisotropy * m * m + field * m + d4 * m**4
+            exchange = sum(jz[a]*(((state >> (2*a)) & 1) - ((state >> (2*a+1)) & 1)) for a in range(k)) / 2
+            h[i, i] = m * exchange + anisotropy * m * m + field * m + d4 * m**4
             if impurity and m < spin:
                 raising = math.sqrt((spin - m) * (spin + m + 1))
                 for a in range(k):
                     change = move(state, 2 * a + 1, 2 * a)
                     if change is not None:
                         j = where[change[0], m + 1]
-                        h[i, j] = h[j, i] = jperp * change[1] * raising / 2
+                        h[i, j] = h[j, i] = jperp[a] * change[1] * raising / 2
             for n in range(sites - 1):
                 for a in range(2 * k):
                     source = n * 2 * k + a
@@ -79,6 +80,7 @@ def fermion_transitions(k, sites, j, spin, lam):
     """Create one up electron in channel zero, with and without the isotropic exchange vertex."""
     blocks = {sector: (basis, *np.linalg.eigh(h)) for sector, basis, h in
               fock_hamiltonians(k, sites, (j, j, 0), lam, spin=spin)}
+    j = np.broadcast_to(j, (k,))[0]
     levels = np.concatenate([e for _, e, _ in blocks.values()])
     ground = min(levels)
     transitions = []
