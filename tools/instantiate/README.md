@@ -10,7 +10,7 @@ settings, see [native templates](../../docs/docs/nrginit-workflow.md#reusable-te
 ## Implementation gaps
 
 Native templates cover real and complex (`options=COMPLEX`) models with one
-or several channels, for every symmetry type except SP2KSU2, SP2KGSU2 and SP2KSZ (see
+or several channels, for every symmetry type except the symplectic types (see
 `--sp2k-kondo` below). Generate `data` directly with `nrginit++` for:
 
 - several channels without a flat band (`instantiate` uses one flat-band
@@ -39,14 +39,15 @@ diagonalized with `zheev`; each eigenvector's first largest component is
 made real and positive.
 
 `instantiate --sp2k-kondo` (alias `--spin1-kondo`) builds a native reduced seed
-for `SP2KSU2`, `SP2KGSU2` or `SP2KSZ`. Set `[extra] channels` from one to six and specify
+for equivalent or grouped symplectic channels. Set `[extra] channels` from one to six and specify
 `spin` as an integer or half-integer (`1` by default, e.g. `3/2` or `1.5`).
 The axial seed accepts independent `jz` and `jperp`, the local terms
 $D S_z^2 + B S_z + D_4 S_z^4$ (`anisotropy`, `B`, `D4`) and the singlets
 `ops=Sz_imp Qzz_imp`. For `SP2KSU2`, `ops=f0 T_imp` generates the local
-electron and the exchange vertex for the T-matrix. For `SP2KGSU2`, set
+electron and the exchange vertex for the T-matrix. For `SP2KGSU2` or `SP2KGSZ`, set
 `groups` and `exchange` in `[extra]`, e.g. `groups=3 2`, `exchange=0.404 0.394`
 for five channels. Request `f0_A`, `T_imp_A`, `f0_B`, `T_imp_B` separately.
+`SP2KGSZ` also accepts `anisotropy`, `B` and `D4` and provides `Sz_imp` and `Qzz_imp`.
 Use `--bath-only` with
 the same chain settings in a separate directory, omitting operator and correlator requests,
 to prepare the thermodynamic reference. See the

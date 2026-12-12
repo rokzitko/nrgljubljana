@@ -51,7 +51,7 @@ template <typename S> int check_symmetry_traits() {
   for (const auto &t : symmetry_traits) {
     Params P;
     P.symtype = std::string(t.name);
-    if (t.name == "SP2KGSU2") P.sp_groups = {int(t.chmin)};
+    if (is_grouped_symplectic(t.name)) P.sp_groups = {int(t.chmin)};
     P.set_channels_and_combs(t.chmin);
     try {
       auto sym = get<S>(P.symtype.value(), P);
@@ -119,7 +119,7 @@ template <typename S> int check_channel_support() {
     if (!t.compiled || (t.complex_only && !std::is_same_v<S, std::complex<double>>)) continue;
     for (std::size_t channels = 1; channels <= 5; channels++) {
       Params P;
-      if (name == "SP2KGSU2") P.sp_groups = std::vector<int>(channels,1);
+      if (is_grouped_symplectic(name)) P.sp_groups = std::vector<int>(channels,1);
       if (t.supports_channels(channels)) {
         EXPECT_NO_THROW(set_symmetry<S>(P, name, channels)) << name << " " << channels;
       } else {

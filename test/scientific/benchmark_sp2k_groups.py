@@ -36,17 +36,18 @@ def cases():
             yield f"{delta:+.4f}", (0.4+2*delta/5, 0.4-3*delta/5)
 
 
-def parameters(name, exchange, cutoff, last=LAST, safeguard="0.003"):
+def parameters(name, exchange, cutoff, last=LAST, safeguard="0.003", *, grouped_sym="SP2KGSU2", keep=KEEP, safeguardmax=None, partial=False):
     single = name in ("sp10", "bath")
     probes = ("ops=Channel_imp\nh5raw=true\nh5all=true\nh5ops=true" if name == "sp10" else
               "" if name == "bath" else "dump_f=true")
     if name == "equal":
         probes += "\nops=Channel_imp\nh5raw=true\nh5all=true\nh5ops=true"
     # Avoid dsyevd ordering warnings on highly degenerate control spectra.
-    diag = ("dsyev" if name == "bath" else "dsyevr\ndiagratio=0.02" if name in ("equal", "onlyA", "onlyB") else "dsyevd")
+    diag = ("dsyev" if name == "bath" else "dsyevr\ndiagratio=0.02" if partial or name in ("equal", "onlyA", "onlyB") else "dsyevd")
     couplings = "jz=0.4" if single else f"groups=3 2\nexchange={exchange[0]:.17g} {exchange[1]:.17g}"
+    safeguard_limit = "" if safeguardmax is None else f"\nsafeguardmax={safeguardmax}"
     return f"""[param]
-symtype={'SP2KSU2' if single else 'SP2KGSU2'}
+symtype={'SP2KSU2' if single else grouped_sym}
 band=flat
 bandrescale=1
 Lambda={LAM}
@@ -55,7 +56,7 @@ discretization=Y
 Nmax={last}
 calc0=true
 betabar={BETA}
-keep={KEEP}
+keep={keep}{safeguard_limit}
 keepenergy={cutoff}
 fixeps=1e-10
 safeguard={safeguard}
@@ -65,7 +66,7 @@ diag={diag}
 diag_mode=serial
 strategy=kept
 dumpgroups=false
-dumpannotated={KEEP}
+dumpannotated={keep}
 dumpprecision=17
 {probes}
 [extra]
@@ -102,8 +103,13 @@ def spectra(work, last=LAST):
     blocks = (work / "annotated.dat").read_text().strip().split("\n\n")
     if len(blocks) != last+1:
         raise ValueError(f"{work}: missing annotated shell")
-    return [[(float(e), tuple(map(int, labels))) for e, *labels in map(str.split, block.splitlines()[:count])]
-            for block, count in zip(blocks, [KEEP, *counts], strict=True)]
+    result = []
+    for n, (block, count) in enumerate(zip(blocks, [None, *counts], strict=True)):
+        rows = block.splitlines()[:count]
+        if not rows or (count is not None and len(rows) != count):
+            raise ValueError(f"{work}: incomplete retained spectrum on shell {n}")
+        result.append([(float(e), tuple(map(int, labels))) for e, *labels in map(str.split, rows)])
+    return result
 
 
 def td(work):
@@ -116,11 +122,12 @@ def td(work):
     return data[:, [header.index("S"), header.index("Tchi_z")]]
 
 
-def scattering(work):
+def scattering(work, *, axial=False):
     rho = log_density(LAM)
     result = []
     for g, k in enumerate(GROUPS):
-        x, y = reconstruct(work, k, LAM, (GTP,), group=g, multiplicity=lambda s: multiplicity(s, GROUPS))[:, 0].T
+        x, y = reconstruct(work, k, LAM, (GTP,), group=g, axial=axial,
+                           multiplicity=lambda s: multiplicity(s, GROUPS, axial=axial))[:, 0].T
         result.extend([1-2*np.pi**2*rho*y, x/rho+np.pi**2*rho*y-1])
     return np.array(result).T
 

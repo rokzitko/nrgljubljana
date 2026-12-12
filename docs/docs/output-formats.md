@@ -130,7 +130,7 @@ Symmetry fields are inserted immediately after `T` in this order:
 | `ISO`, `ISO2`, `ISOLR`, `ISO2LR` | `<Sz^2>`, `<Q^2>` |
 | `ISOSZ`, `ISOSZLR` | `<Sz^2>`, `<Sz>`, `<Q^2>` |
 | `SP2KSU2`, `SP2KGSU2` | `<Sz^2>`, `Tchi_z` |
-| `SP2KSZ` | `<Sz>`, `<Sz^2>`, `Tchi_z` |
+| `SP2KSZ`, `SP2KGSZ` | `<Sz>`, `<Sz^2>`, `Tchi_z` |
 | `DBLSU2` | `<Q1^2>`, `<Q2^2>` |
 | `DBLISOSZ` | `<Sz^2>`, `<Sz>`, `<Q1^2>`, `<Q2^2>` |
 | `DBLQSZ` | `<Sz^2>`, `<Sz>`, `<Q1>`, `<Q1^2>`, `<Q2>`, `<Q2^2>` |
@@ -416,6 +416,14 @@ integral for one spin and one channel of group B. `specd` uses the
 same filenames and units as for `SP2KSU2`, with the group suffix on
 each operator. `dump_f=true` prints one chain end per group in input
 order (`i=0`, `i=1`, …, `j=0`).
+
+`SP2KGSZ` uses the same group order. Its first sector label is $2S_z+1$
+and its multiplicity is $\prod_g\dim R_g$. `Sz_imp` and `Qzz_imp` are
+scalars under the axial symmetry (`s`, `corr`). Each group fermion and
+chain end has $2\Delta S_z=+1$; `specd` and `specgt` give the spin-up
+electron or vertex per channel, with the same filenames as above.
+The component trace factor is $d_{\rm bra}/(2k_g)$. With $B=0$ the two spin
+responses agree by spin reversal.
 
 ### General symplectic tensors
 
@@ -1031,7 +1039,7 @@ operator, and coefficient blocks. Complex files encode values textually as
 `(real,imag)` and identify themselves in the comment header.
 
 The symplectic initializer writes a `# sp_convention` header and one
-`f 0 0` block for equivalent channels. For `SP2KGSU2` it writes the
+`f 0 0` block for equivalent channels. For grouped symplectic symmetry it writes the
 ordered ranks in `# sp_groups`, one reduced Nambu block `f g 0` per
 zero-based group index `g`, and `r` blocks for requested local fermions.
 The `z` block contains the identical hopping table and a zero onsite table for each channel.

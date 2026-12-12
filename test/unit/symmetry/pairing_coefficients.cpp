@@ -37,7 +37,7 @@ template <typename S> bool validate(const std::string &name, const std::string &
   if (!traits || !traits->compiled || (traits->complex_only && !std::is_same_v<S, std::complex<double>>)) return false;
   Params P;
   P.symtype = name;
-  if (name == "SP2KGSU2") P.sp_groups = {int(traits->chmin)};
+  if (is_grouped_symplectic(name)) P.sp_groups = {int(traits->chmin)};
   P.set_channels_and_combs(traits->chmin);
   const auto Sym = get<S>(name, P);
   Coef<S> coef(P);
@@ -54,7 +54,7 @@ template <typename S> int check_hooks() {
     const std::string name(t.name);
     Params P;
     P.symtype = name;
-    if (name == "SP2KGSU2") P.sp_groups = {int(t.chmin)};
+    if (is_grouped_symplectic(name)) P.sp_groups = {int(t.chmin)};
     P.set_channels_and_combs(t.chmin);
     const auto Sym = get<S>(name, P);
     EXPECT_EQ(Sym->uses_pairing(), pairing_types.contains(name)) << name;

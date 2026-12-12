@@ -244,7 +244,7 @@ template<scalar S>
 class Opch : public std::vector<OpchChannel<S>> {
  public:
    Opch() = default;
-   explicit Opch(const Params &P) : std::vector<OpchChannel<S>>(P.symtype == "SP2KGSU2" ? P.sp_groups.size()
+   explicit Opch(const Params &P) : std::vector<OpchChannel<S>>(is_grouped_symplectic(P.symtype.value()) ? P.sp_groups.size()
                                                                  : is_symplectic(P.symtype.value()) ? 1 : P.channels) {
      for (auto &oc : *this) oc.resize(P.perchannel);
    }

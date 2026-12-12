@@ -182,6 +182,14 @@ The [fermion outputs](output-formats.md#sp2kgsu2-group-resolved-operators)
 are per spin and per channel. The [crossover benchmark](https://github.com/rokzitko/nrgljubljana/blob/master/test/scientific/SP2K_GROUPS.md)
 uses the open chain ends to estimate the low-energy scattering amplitudes.
 
+For a single-ion anisotropy $D S_z^2$, switch to `symtype=SP2KGSZ` and
+add, for example, `anisotropy=0.01` in `[extra]`. Keep `groups` and
+`exchange` unchanged and regenerate `data`. Each total-spin multiplet
+now splits into its spin projections: raise `keep` (e.g. to `6000` for
+the benchmark) before comparing at fixed `keepenergy`. `Sz_imp` and
+`Qzz_imp` replace `S_imp` and `Q_imp`; request their pairs with `specs`.
+`E_A`, `E_B`, `Channel_imp` and the group scattering probes remain available.
+
 ### Longitudinal impurity response
 
 For `SP2KSZ`, add the following to `[param]` **before** running `instantiate --sp2k-kondo`:

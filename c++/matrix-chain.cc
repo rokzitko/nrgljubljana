@@ -98,7 +98,7 @@ class Projector {
         spin_su2(is("QS") || is("QSLR") || is("QST") || is("QSTZ") || is("SPSU2") || is("SPSU2LR") ||
                  is("ISO") || is("ISO2") || is("ISOLR") || is("ISO2LR") || is("SP2KSU2") || is("SP2KGSU2")),
         spin_z(sym.starts_with("QSZ") || sym.starts_with("SPU1") || is("SPZ4") ||
-               is("ISOSZ") || is("ISOSZLR") || is("DBLISOSZ") || is("DBLQSZ") || is("SP2KSZ")),
+               is("ISOSZ") || is("ISOSZLR") || is("DBLISOSZ") || is("DBLQSZ") || is("SP2KSZ") || is("SP2KGSZ")),
         charge(sym.starts_with("Q") || sym.starts_with("SL") || is("U1") || is("DBLQSZ") || iso),
         separate(is("DBLQSZ") || is("DBLSU2") || is("DBLISOSZ") || is("PP") || is("SL3")),
         orbital_z(is("QSTZ") || is("QSZTZ")) {

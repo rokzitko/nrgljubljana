@@ -19,7 +19,7 @@ struct SP2KKondo {
   double field = 0.; // local Zeeman energy, +B S_z
   int twice_spin = 2;
   double quartic = 0.; // D4 S_z^4
-  std::vector<double> exchange{}; // SP2KGSU2: one isotropic coupling per group
+  std::vector<double> exchange{}; // one isotropic coupling per group in SP2KGSU2 and SP2KGSZ
 };
 
 // Writes the data header, site-zero eigensystem, reduced chain-end fermion,

@@ -65,7 +65,7 @@ Use `model=ZERO3CH` or a local model declaring `def3ch[0]`. A local
 `QST` or `SPSU2` model can also include neutral impurity states.
 
 Use [`instantiate --sp2k-kondo`](howto-multichannel.md#kondo-model-with-symplectic-symmetry)
-to prepare the native `SP2KSU2`, `SP2KGSU2` or `SP2KSZ` Kondo model. Set the integer or
+to prepare the native symplectic Kondo model. Set the integer or
 half-integer impurity `spin` in `[extra]` (default `1`). Regenerate `data` when
 changing the spin or couplings, including `anisotropy`, `B` and `D4` for `SP2KSZ`, or adding
 `Sz_imp` or `Qzz_imp` to `[param] ops`. For `SP2KSU2`, set `ops=S_imp Q_imp`
@@ -73,7 +73,7 @@ before generating `data` for the rank-1 and rank-2 tensors, or `ops=f0 T_imp`
 for the [local electron and scattering vertex](howto-multichannel.md#single-particle-scattering).
 The [fixed-point analysis](howto-multichannel.md#boundary-perturbations-at-isotropy)
 also requests `X_imp`, `Channel_imp` and `Potential_0` before generation.
-For `SP2KGSU2` supply [group sizes and exchanges](howto-multichannel.md#groups-of-equivalent-channels)
+For `SP2KGSU2` and `SP2KGSZ` supply [group sizes and exchanges](howto-multichannel.md#groups-of-equivalent-channels)
 in `[extra]`. Regenerate `data` after changing their values or order.
 For a [reduced impurity model](sp2k-impurities.md), use `instantiate --sp2k-impurity FILE`.
 The file supplies the channel count, Hamiltonian blocks, reduced tensors
@@ -1002,7 +1002,7 @@ Wilson and impurity orbitals. The solver adds each new Wilson site.
 A template keeps the model parameters symbolic, so one bundle serves many
 parameter sets. Set `Ninit=0` and `options=GENERATE_TEMPLATE` in `[param]`
 (add `COMPLEX` for a complex model),
-with any symmetry type except the symplectic SP2KSU2, SP2KGSU2 and SP2KSZ (which have
+with any symmetry type except the symplectic types (which have
 their own seed, `instantiate --sp2k-kondo`), and any model: the built-in
 SIAM (with its variants, including the projected `variant=KONDO`), KONDO,
 TWOKONDO, SIDE, CLEAN, the several-channel ONE, 3CH1 and SL3, or a local

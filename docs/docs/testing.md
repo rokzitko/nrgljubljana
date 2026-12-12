@@ -41,6 +41,8 @@ spin $0<2S<k$ for $k=2,\ldots,6$.
 `SP2KGSU2` adds grouped exchange tests for the five-channel partitions
 `5`, `4 1`, `3 2`, `3 1 1` and `2 2 1`, and independent checks of spin,
 exchange and fermion responses on short chains.
+For `SP2KGSZ`, tests resolve the spectra in individual spin projections,
+including nonzero single-ion anisotropy in the `3 2` partition.
 
 | Area | What the tests check |
 | --- | --- |

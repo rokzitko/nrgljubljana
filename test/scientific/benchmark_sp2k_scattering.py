@@ -31,7 +31,7 @@ prec_xy=17
 """)
 
 
-def end_transitions(k, spectrum, block, kept, states, *, multiplicity=None):
+def end_transitions(k, spectrum, block, kept, states, *, multiplicity=None, axial=False):
     """Energies in shell units; chain-end weights for one spin and channel."""
     sectors = defaultdict(list)
     for line in spectrum.splitlines()[:kept]:
@@ -44,24 +44,27 @@ def end_transitions(k, spectrum, block, kept, states, *, multiplicity=None):
     if levels.size != kept or mult.sum() != states:
         raise ValueError("Incomplete kept spectrum or inconsistent multiplet dimensions")
     weights = {}
-    for bra, ket, matrix in re.findall(r"^----\(([\d ]+)\) \(([\d ]+)\)----\n(.*?)\n\n", block, re.M | re.S):
+    for bra, ket, matrix in re.findall(r"^----\(([-\d ]+)\) \(([-\d ]+)\)----\n(.*?)\n\n", block, re.M | re.S):
         i, j = (tuple(map(int, s.split())) for s in (bra, ket))
         if (i, j) in weights:
             raise ValueError("Duplicate chain-end matrix")
         values = np.fromstring(matrix, sep=" ").reshape(len(energies[i]), len(energies[j]))
-        weights[i, j] = dims[i]/(4*k) * values**2
+        # The axial tensor already selects the +1/2 spin component.
+        weights[i, j] = dims[i]/((2 if axial else 4)*k) * values**2
     if not weights or len(weights) != block.count("----("):
         raise ValueError("Incomplete chain-end dump")
     transitions = []
     for (i, j), w in weights.items():
-        if not np.allclose(w, weights[j, i].T, rtol=1e-9, atol=1e-10):
+        if axial and i[0] != j[0]+1:
+            raise ValueError("Invalid axial chain-end spin transfer")
+        if not axial and not np.allclose(w, weights[j, i].T, rtol=1e-9, atol=1e-10):
             raise ValueError("Inconsistent particle-hole partner weights")
         a, b = np.broadcast_arrays(energies[i][:, None], energies[j])
         transitions.append(np.array([a, b, w]).reshape(3, -1))
     return levels, mult, np.hstack(transitions)
 
 
-def reconstruct(directory, k, lam, factors, *, group=0, multiplicity=None):
+def reconstruct(directory, k, lam, factors, *, group=0, multiplicity=None, axial=False):
     """Thermal averages of the f0 and exchange-vertex spectra from the open end."""
     log = (directory / "run.log").read_text()
     blocks = [part.split("<f> dump,", 1)[0] for part in log.split(f"<f> dump, i={group} j=0\n")[1:]]
@@ -70,7 +73,7 @@ def reconstruct(directory, k, lam, factors, *, group=0, multiplicity=None):
     # Neither the seed nor the final shell has a recalculated chain end.
     result = []
     for n, (spectrum, block, count) in enumerate(zip(spectra[1:-1], blocks, counts[:-1], strict=True), 1):
-        levels, mult, (a, b, w) = end_transitions(k, spectrum, block, *map(int, count), multiplicity=multiplicity)
+        levels, mult, (a, b, w) = end_transitions(k, spectrum, block, *map(int, count), multiplicity=multiplicity, axial=axial)
         scale = shell_scale(n, lam)
         omega = (a-b)*scale
         # p = <f_i^dagger>/<f_N^dagger>, q = t_i p_{i+1}, starting at i=N.

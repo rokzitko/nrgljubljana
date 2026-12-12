@@ -173,8 +173,10 @@ void validate_symplectic_chain(const Coef<S> &coef, const Params &P, const size_
 
 inline void validate_symplectic_options(const Params &P) {
   if (!is_symplectic(P.symtype.value())) return;
-  if (P.symtype == "SP2KGSU2" && P.matrix_chain_requested())
-    throw std::invalid_argument("SP2KGSU2 requires a scalar Wilson chain");
+  if (is_grouped_symplectic(P.symtype.value()) && P.matrix_chain_requested())
+    throw std::invalid_argument(P.symtype.value() + " requires a scalar Wilson chain");
+  if (P.symtype == "SP2KGSZ" && !P.spect.value().empty())
+    throw std::invalid_argument("Use specs for the longitudinal SP2KGSZ spin operators");
   if (P.Ninit.value() != 0 || P.substeps ||
       (!P.matrix_chain_requested() && (P.tri != "old" || P.rungs || P.pol2x2 || P.polarized)))
     throw std::invalid_argument("Symplectic symmetry requires the site-zero seed and an unpolarized, channel-symmetric chain (tri=old)");
@@ -205,13 +207,13 @@ private:
     validate_symplectic_options(P);
     if (is_symplectic(header.symtype) && header.sp_convention != Symplectic::convention)
       throw std::invalid_argument("Unsupported symplectic basis convention. Regenerate data with instantiate.");
-    if (header.symtype == "SP2KGSU2") {
+    if (is_grouped_symplectic(header.symtype)) {
       P.sp_groups = Symplectic::parse_groups(header.sp_groups,header.channels);
       if (const auto it = P.extra_params.find("groups"); it != P.extra_params.end() &&
           Symplectic::parse_groups(it->second,header.channels) != P.sp_groups)
         throw std::invalid_argument("Symplectic groups disagree with data; regenerate with instantiate");
     } else if (!header.sp_groups.empty()) {
-      throw std::invalid_argument("sp_groups requires SP2KGSU2");
+      throw std::invalid_argument("sp_groups requires grouped symplectic symmetry");
     }
     Sym = set_symmetry<S>(P, header.symtype, header.channels);
   }
@@ -246,7 +248,7 @@ private:
 
   static void check_sp_blocks(const MatrixElements<S> &blocks, const std::string &name, const int spin, const Symplectic::Weight &mu,
                               const int copy, const Params &P, const Symplectic::Coefficients &coefficients, const size_t group = 0) {
-    const bool grouped = P.symtype == "SP2KGSU2";
+    const bool grouped = is_grouped_symplectic(P.symtype.value());
     const auto offset = grouped ? std::accumulate(P.sp_groups.begin(),P.sp_groups.begin()+group,size_t{}) : 0;
     const size_t rank = grouped ? P.sp_groups.at(group) : P.channels;
     const auto weight = [offset,rank](const Invar &sector) {
@@ -261,7 +263,8 @@ private:
           if ((i < offset || i >= offset+rank) && bra.getqn(i+1) != ket.getqn(i+1))
             throw std::invalid_argument("Symplectic fermion changes a spectator group: " + name);
       const int a = bra.getqn(0), b = ket.getqn(0);
-      const bool allowed = P.symtype == "SP2KSZ" ? int64_t(a)-b == spin : su2_triangle_inequality(a,b,spin+1) && (int64_t(a)-b+spin)%2 == 0;
+      const bool axial = P.symtype == "SP2KSZ" || P.symtype == "SP2KGSZ";
+      const bool allowed = axial ? int64_t(a)-b == spin : su2_triangle_inequality(a,b,spin+1) && (int64_t(a)-b+spin)%2 == 0;
       const auto w = weight(bra), v = weight(ket);
       if (mu[0] > w[0]+v[0]) throw std::invalid_argument("Forbidden symplectic tensor block: " + name);
       const auto product = coefficients.fuse(v,mu);
@@ -273,7 +276,7 @@ private:
 
   void read_blocks(std::istream &fdata, Params &P) {
     std::optional<Symplectic::Coefficients> sp;
-    const bool grouped = P.symtype == "SP2KGSU2";
+    const bool grouped = is_grouped_symplectic(P.symtype.value());
     if (grouped) {
       for (const auto g : range0(P.sp_groups.size())) {
         const auto &blocks = operators.opch[g][0];
@@ -287,7 +290,7 @@ private:
     while (true) {
       const auto [ch, opname] = read_next_block(fdata);
       if (fdata.eof()) break;
-      const bool spin_tensor = (grouped || P.symtype == "SP2KSU2") && (ch == 't' || ch == '5');
+      const bool spin_tensor = (P.symtype == "SP2KGSU2" || P.symtype == "SP2KSU2") && (ch == 't' || ch == '5');
       const bool fermion = P.symtype == "SP2KSU2" && ch == 'd';
       if ((sp || grouped) && ch != '#' && ch != 'e' && ch != 'z' && ch != 'Z' && (!P.matrix_chain_requested() || (ch != 'X' && ch != 'T'))) {
         if (ch != 's' && ch != 'r' && !spin_tensor && !fermion)
@@ -440,7 +443,7 @@ private:
           const auto a = pair.substr(0,sep), b = pair.substr(sep+1);
           const auto both = [&](const auto &family) { return family.contains(a) && family.contains(b); };
           const bool odd = list == &P.specd || list == &P.specgt;
-          const bool ok = odd ? both(operators.opd) || ((list == &P.specd || P.symtype == "SP2KGSU2") && same_tensor(a,b,-1))
+          const bool ok = odd ? both(operators.opd) || ((list == &P.specd || is_grouped_symplectic(P.symtype.value())) && same_tensor(a,b,-1))
                         : list == &P.specs ? both(operators.ops) || (axial && same_tensor(a,b,1))
                         : both(operators.opt) || both(operators.opquint) || same_tensor(a,b,1);
           if (sep == std::string::npos || !ok)

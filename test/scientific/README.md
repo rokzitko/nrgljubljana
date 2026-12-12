@@ -40,9 +40,13 @@ partitions `5`, `4 1`, `3 2`, `3 1 1` and `2 2 1` against Fock ED on the
 full seed and in selected two-site charge sectors. The `3 2` seed also
 tests both per-channel scattering normalizations. Smaller systems check
 restoration of symmetry, a spectator bath, and real and complex scalar,
-spin and group-resolved electron responses. The separate
-[three-plus-two benchmark](SP2K_GROUPS.md) requires h5py and measures
-the crossover on both sides of equal exchange.
+spin and group-resolved electron responses. The axial tests also compare
+fixed-projection spectra and longitudinal and spin-up responses against
+Fock ED with unequal exchanges, single-ion anisotropy and a local field.
+The [three-plus-two benchmark](SP2K_GROUPS.md) requires h5py and measures
+the crossover on both sides of equal exchange. Its
+[axial control](SP2K_GROUPS.md#fixed-spin-projection-control) compares
+retained levels, thermodynamics, scattering amplitudes and computational cost.
 
 The [`scientific_spin1_kondo`](validate_spin1_kondo.py) test requires `SYM_MORE`.
 It compares `SP2KSU2` and `SP2KSZ` with independently constructed Fock-space

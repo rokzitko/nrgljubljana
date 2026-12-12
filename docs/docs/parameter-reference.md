@@ -287,7 +287,7 @@ The number of channels supported by the solver depends on the symmetry type:
 | --- | --- |
 | any | `NONE`, `P`, `U1`, `QSZ`, `SPU1`, `QSZ4`, `SPZ4`, `QS`, `SPSU2`, `ISO`, `ISOSZ`, `SU2`, `SL` (coefficient tables generated at run time; `nrginit` provides up to five channels; without `substeps`, each step adds 4^K states, for `SL` 2^K) |
 | 1–2 | `ISO2`, `SPU1LR` |
-| 1–6 | `SP2KSU2`, `SP2KGSU2`, `SP2KSZ` (native Kondo initializer) |
+| 1–6 | `SP2KSU2`, `SP2KSZ`, `SP2KGSU2`, `SP2KGSZ` (native Kondo initializer) |
 | 2 | `PP`, `DBLQSZ`, `DBLSU2`, `DBLISOSZ`, `ISOLR`, `ISO2LR`, `ISOSZLR`, `QSLR`, `QSZLR`, `SPSU2LR` |
 | 3 | `QST`, `QSTZ`, `QSZTZ`, `QJ`, `SL3` |
 
@@ -296,7 +296,7 @@ Custom models select the number of channels with `def1ch[n]` ... `def5ch[n]`
 pairing can be set for all channels with `bcsgap`, or per coefficient channel with
 a complete set `bcsgap1`, ..., `bcsgapK`.
 
-`instantiate --sp2k-kondo` (alias `--spin1-kondo`) generates `data` for `SP2KSU2`, `SP2KGSU2` and `SP2KSZ`.
+`instantiate --sp2k-kondo` (alias `--spin1-kondo`) generates `data` for the four symplectic Kondo symmetries.
 Set `Nmax` to the number of sites beyond site zero and supply the model settings in
 `[extra]`. Regenerate `data` after changing them.
 
@@ -306,8 +306,8 @@ Set `Nmax` to the number of sites beyond site zero and supply the model settings
 | `spin` | integer or half-integer | `1` | Nonnegative impurity spin $S$, e.g. `2`, `1.5` or `3/2`. |
 | `jz` | number | required for ungrouped impurity runs | Longitudinal exchange to each channel in physical energy units. |
 | `jperp` | number | `jz` | Transverse exchange to each channel in the same units (ungrouped). |
-| `groups` | integer list | required for `SP2KGSU2` only | Ordered positive group sizes summing to `channels`, e.g. `3 2`. |
-| `exchange` | number list | required for `SP2KGSU2` impurity runs only | One finite isotropic exchange per group, in physical energy units, e.g. `0.404 0.394`. |
+| `groups` | integer list | required for grouped symmetries only | Ordered positive group sizes summing to `channels`, e.g. `3 2`. |
+| `exchange` | number list | required for grouped impurity runs only | One finite isotropic exchange per group, in physical energy units, e.g. `0.404 0.394`. |
 | `anisotropy` | number | `0` | Impurity anisotropy $D$ multiplying $S_z^2$. |
 | `B` | number | `0` | Local Zeeman energy multiplying $+S_z$ on the impurity. |
 | `D4` | number | `0` | Quartic impurity anisotropy $D_4$ multiplying $S_z^4$ in the same energy units. |
@@ -340,6 +340,12 @@ including repeated sizes. In `ops` select `E_A`, `E_B`, … and, for two groups,
 `T_imp_A`, … for `specd` or `specgt`. Both fermions in each pair must belong
 to the same group. Use `finite` or `finitemats` for spectra. The bath-only
 reference requires `groups` and omits operator and response requests.
+
+`SP2KGSZ` takes the same `groups` and `exchange` and permits local `anisotropy`,
+`B` and `D4`. Use `ops=Sz_imp Qzz_imp` with `specs` for longitudinal spin
+responses. The exchange observables and group fermion names stay the same;
+the fermion has fixed spin transfer $+1/2$. Grouped symmetries support
+shell thermodynamics, `finite`, `finitemats` and `specgt`.
 
 `instantiate --sp2k-impurity FILE` uses the same chain settings. The
 [model file](sp2k-impurities.md) owns the number of channels, impurity

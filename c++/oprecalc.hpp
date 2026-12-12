@@ -266,10 +266,10 @@ class Oprecalc {
       const auto &tokens = odd ? std : Sym->isfield() ? sts : stt;
       for (const auto &[name2,op2] : a.tensors) {
         const auto name = spectrum_correlator(name1,name2);
-        const bool grouped = P.symtype == "SP2KGSU2";
+        const bool grouped = is_grouped_symplectic(P.symtype.value());
         const bool transport = grouped && odd && stgt.find(name);
         if (!tokens.find(name) && !transport) continue;
-        const double dim = grouped ? 4.*P.sp_groups.at(Symplectic::fundamental_group(op1.weight,P.sp_groups))
+        const double dim = grouped ? (Sym->isfield() ? 2. : 4.)*P.sp_groups.at(Symplectic::fundamental_group(op1.weight,P.sp_groups))
                                    : double(Symplectic::Coefficients(int(P.channels)).dimension(op1.weight)) * (Sym->isfield() ? 1. : op1.spin+1.);
         const auto factor = [sym = Sym, dim](const Invar &, const Invar &bra) { return sym->mult(bra)/dim; };
         bool selected = transport && prepare_spec("gt",factor,Sym->TrivialCheckSpinFnc(),op1,op2,0,name,gf_type::fermionic);

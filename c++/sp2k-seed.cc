@@ -284,7 +284,7 @@ double write_seed(std::ostream &out, const Params &P, const Step &step, const Di
     throw std::invalid_argument("Nonfinite SP2K seed energy or invalid Wilson scale");
   out << std::setprecision(std::numeric_limits<double>::max_digits10);
   out << "#!9\n# symtype " << P.symtype.value() << "\n# sp_convention " << Symplectic::convention << '\n';
-  if (P.symtype == "SP2KGSU2") {
+  if (is_grouped_symplectic(P.symtype.value())) {
     out << "# sp_groups";
     for (int k : P.sp_groups) out << ' ' << k;
     out << '\n';
@@ -315,19 +315,20 @@ MatrixElements<S> scattering_vertex(const DiagInfo<S> &seed, MatrixElements<S> v
 
 template<scalar S>
 void grouped(std::ostream &out, Params &P, const size_t nmax, const SP2KKondo &model) {
-  const auto base = set_symmetry<S>(P,"SP2KGSU2",model.channels);
-  const auto &sym = dynamic_cast<const SymmetrySP2KGSU2<S> &>(*base);
+  const auto base = set_symmetry<S>(P,P.symtype.value(),model.channels);
+  const auto &sym = dynamic_cast<const SymmetrySP2KG<S> &>(*base);
+  const bool axial = sym.isfield();
   const auto &groups = P.sp_groups;
   const auto count = groups.size();
   const int t = model.bath_only ? 0 : model.twice_spin;
   const auto suffix = [](size_t g) { return std::string(1,char('A'+g)); };
-  std::set<std::string> valid{"S_imp","Q_imp"};
+  std::set<std::string> valid{axial ? "Sz_imp" : "S_imp",axial ? "Qzz_imp" : "Q_imp"};
   if (count == 2) valid.insert("Channel_imp");
   for (const auto g : range0(count))
     for (const auto prefix : {"E_","f0_","T_imp_"}) valid.insert(prefix+suffix(g));
   std::istringstream names(P.ops.value());
   for (std::string op; names >> op;)
-    if (!valid.contains(op)) throw std::invalid_argument("Unknown SP2KGSU2 operator: " + op);
+    if (!valid.contains(op)) throw std::invalid_argument("Unknown " + P.symtype.value() + " operator: " + op);
   const string_token requested(P.ops.value());
   P.Nmax = nmax;
   Step step(P);
@@ -336,7 +337,10 @@ void grouped(std::ostream &out, Params &P, const size_t nmax, const SP2KKondo &m
   labels[0] = t+1;
   const Invar moment(labels);
   DiagInfo<S> impurity, seed;
-  impurity.emplace(moment,Eigen<S>(std::vector<double>{0.},1.));
+  for (int m = axial ? -t : t; m <= t; m += 2) {
+    labels[0] = m+1;
+    impurity.emplace(Invar(labels),Eigen<S>(std::vector<double>{0.},1.));
+  }
   const SubspaceStructure structure(impurity,sym);
   DiagParams dp(P,1.);
   dp.diag = "default";
@@ -347,15 +351,21 @@ void grouped(std::ostream &out, Params &P, const size_t nmax, const SP2KKondo &m
     std::vector<Matrix_traits<S>> exchange(count,h);
     // Each group spin is a vector on the coupled shell. Unequal J_g
     // mix different intermediate spins, even at fixed total spin.
-    for (const auto i : range0(layout.combs()))
+    for (const auto i : range0(layout.combs())) {
+      if (axial) {
+        const double m = sym.spin(layout.row(i).ancestor)/2.;
+        h(i,i) = model.field*m + model.anisotropy*m*m + model.quartic*m*m*m*m;
+      }
       for (const auto j : range0(layout.combs())) {
         const auto a = layout.row(i).local, b = layout.row(j).local;
-        const auto spin = std::sqrt(spin_casimir(t))*spin_product(false,total,t,t,sym.site_spin(a),sym.site_spin(b),0,0,2,1.,1.);
+        const auto spin = std::sqrt(spin_casimir(t))*spin_product(axial,total,t,t,sym.site_spin(a),sym.site_spin(b),
+                                                                 sym.site_projection(a),sym.site_projection(b),2,1.,1.);
         for (const auto g : range0(count)) {
           exchange[g](i,j) = spin*sym.group_spin(g,b,a);
           h(i,j) += model.exchange[g]*exchange[g](i,j);
         }
       }
+    }
     if (!h.allFinite() || (h-h.adjoint()).norm() > 1e-11*(1.+h.norm()))
       throw std::invalid_argument("Invalid grouped Kondo Hamiltonian");
     h.template triangularView<::Eigen::StrictlyLower>().setZero();
@@ -365,6 +375,17 @@ void grouped(std::ostream &out, Params &P, const size_t nmax, const SP2KKondo &m
       if (requested.find(name)) scalars[name][{sector,sector}] = raw.vec*m*raw.vec.adjoint();
     };
     for (const auto g : range0(count)) save("E_"+suffix(g),exchange[g]);
+    if (axial && (requested.find("Sz_imp") || requested.find("Qzz_imp"))) {
+      auto sz = zero_matrix<S>(layout.total());
+      auto qzz = zero_matrix<S>(layout.total());
+      for (const auto i : range0(layout.combs())) {
+        const double m = sym.spin(layout.row(i).ancestor)/2.;
+        sz(i,i) = m;
+        qzz(i,i) = m*m-spin_casimir(t)/3.;
+      }
+      save("Sz_imp",sz);
+      save("Qzz_imp",qzz);
+    }
     if (requested.find("Channel_imp")) {
       const auto norm = std::sqrt(double(groups[0]*groups[1])*model.channels);
       save("Channel_imp",(double(groups[1])*exchange[0]-double(groups[0])*exchange[1])/norm);

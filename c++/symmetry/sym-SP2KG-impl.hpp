@@ -13,13 +13,14 @@ namespace NRG {
 // One common spin and independent type-C factors. Couple the site spins
 // from left to right, then couple the ancestor to the complete site.
 template<scalar S>
-class SymmetrySP2KGSU2 : public Symmetry<S> {
+class SymmetrySP2KG : public Symmetry<S> {
   using Weight = Symplectic::Weight;
   using Matrix = Matrix_traits<S>;
   struct Local {
     Weight degree{}; // primitive degree in each factor
     Weight path{};   // intermediate doubled spins, including the final one
     int spin = 0;
+    int projection = 0; // doubled M of the coupled shell (axial basis)
   };
   struct Group {
     int rank;
@@ -38,9 +39,10 @@ class SymmetrySP2KGSU2 : public Symmetry<S> {
   };
   std::vector<Group> groups;
   std::vector<Local> sites;
+  const bool axial;
 
-  static Invar init(const Params &P) {
-    std::vector<InvarStructure> structure{{"SS",additive}};
+  static Invar init(const Params &P, const bool axial) {
+    std::vector<InvarStructure> structure{{axial ? "SSZ" : "SS",additive}};
     for (const auto g : range0(P.sp_groups.size())) {
       const auto rank = P.sp_groups[g];
       if (rank < 1 || rank > Symplectic::max_rank || structure.size()+rank > Invar::MAX_INVDIM)
@@ -57,7 +59,10 @@ class SymmetrySP2KGSU2 : public Symmetry<S> {
 
   void extend(Local site, const size_t g) {
     if (g == groups.size()) {
-      sites.push_back(site);
+      for (int m = axial ? -site.spin : site.spin; m <= site.spin; m += 2) {
+        site.projection = m;
+        sites.push_back(site);
+      }
       return;
     }
     const int left = site.spin;
@@ -136,7 +141,8 @@ class SymmetrySP2KGSU2 : public Symmetry<S> {
     InvType labels;
     for (const auto i : range0(this->P.channels+1)) labels.push_back(I.getqn(i));
     const auto spins = [&] {
-      for (int j = std::abs(spin(I)-k); j <= spin(I)+k; j += 2) {
+      // In the axial basis k is the directed change of doubled projection.
+      for (int j = axial ? spin(I)+k : std::abs(spin(I)-k); j <= spin(I)+k; j += 2) {
         labels[0] = j+1;
         visit(Invar(labels));
       }
@@ -149,9 +155,10 @@ class SymmetrySP2KGSU2 : public Symmetry<S> {
     }
   }
 
- public:
-  explicit SymmetrySP2KGSU2(const Params &P)
-    : Symmetry<S>(P,{td::su2_z_square("<Sz^2>","SS"),td::su2_z_square("Tchi_z","SS")},init(P)) {
+ protected:
+  SymmetrySP2KG(const Params &P, const bool axial_)
+    : Symmetry<S>(P,axial_ ? std::vector<TDTrace>{td::sz("<Sz>"),td::sz_square("<Sz^2>"),{"Tchi_z",[](const Invar &I) { return spin(I)/2.; },true}}
+                           : std::vector<TDTrace>{td::su2_z_square("<Sz^2>","SS"),td::su2_z_square("Tchi_z","SS")},init(P,axial_)), axial(axial_) {
     size_t offset = 0;
     for (int rank : P.sp_groups) {
       groups.push_back({rank,offset,std::make_unique<Symplectic::Coefficients>(rank),{}});
@@ -159,16 +166,18 @@ class SymmetrySP2KGSU2 : public Symmetry<S> {
     }
   }
 
+ public:
   static int spin(const Invar &I) { return I.getqn(0)-1; }
+  bool isfield() const override { return axial; }
   bool uses_explicit_fusion() const override { return true; }
   bool Invar_allowed(const Invar &I) const override {
-    if (spin(I) < 0) return false;
+    if (!axial && spin(I) < 0) return false;
     for (const auto i : range1(this->P.channels))
       if (I.getqn(i) < 0) return false;
     return true;
   }
   size_t mult(const Invar &I) const override {
-    size_t d = I.getqn(0);
+    size_t d = axial ? 1 : I.getqn(0);
     for (const auto &group : groups) {
       const auto n = group.coeff->dimension(group.weight(I));
       if (d > std::numeric_limits<size_t>::max()/n) throw std::overflow_error("Symplectic product dimension overflow");
@@ -188,7 +197,9 @@ class SymmetrySP2KGSU2 : public Symmetry<S> {
           const auto &out = sites[i], &in = sites[j];
           const int b = out.degree[g], a = in.degree[g];
           if (std::abs(a-b) != 1) continue;
-          const double r = local_tensor(g,1,out,in);
+          if (axial && out.projection != in.projection+1) continue;
+          double r = local_tensor(g,1,out,in);
+          if (axial) r *= SU2Shell::clebsch_gordan(in.spin,in.projection,1,1,out.spin,out.projection);
           if (r == 0.) continue;
           const int l = group.rank-a;
           // Fock order: ancestor, group 0, group 1, ... . The ancestor
@@ -201,6 +212,7 @@ class SymmetrySP2KGSU2 : public Symmetry<S> {
   }
 
   int site_spin(const size_t i) const { return sites[i].spin; }
+  int site_projection(const size_t i) const { return sites[i].projection; }
   double group_spin(const size_t g, const size_t i, const size_t j) const {
     const int l = groups[g].rank-sites[j].degree[g];
     if (!l || sites[i].degree != sites[j].degree) return 0.;
@@ -214,7 +226,8 @@ class SymmetrySP2KGSU2 : public Symmetry<S> {
       const auto &site = sites[i];
       const auto fuse = [&](auto &self, const size_t g, const size_t count) -> void {
         if (g == groups.size()) {
-          for (int j = std::abs(spin(ancestor)-site.spin); j <= spin(ancestor)+site.spin; j += 2) {
+          const int upper = spin(ancestor)+site.projection;
+          for (int j = axial ? upper : std::abs(spin(ancestor)-site.spin); j <= upper; j += 2) {
             labels[0] = j+1;
             for (const auto copy : range0(count)) result.push_back({Invar(labels),i,copy});
           }
@@ -254,10 +267,14 @@ class SymmetrySP2KGSU2 : public Symmetry<S> {
               const auto in = layout.row(j);
               const auto r = creation(g,in.local,out.local,parity);
               if (r == 0.) continue;
-              const int A = site_spin(out.local), B = site_spin(in.local);
-              const auto [it,fresh] = spin_factors.try_emplace({A,B,spin(*first),spin(parent)},0.);
-              if (fresh) it->second = SP2K::hopping_spin(spin(child),A,B,spin(*first),spin(parent));
-              const double factor = string*r*it->second*recouple(g,child,child,out,in,Action::hopping);
+              double angular = 1.;
+              if (!axial) {
+                const int A = site_spin(out.local), B = site_spin(in.local);
+                const auto [it,fresh] = spin_factors.try_emplace({A,B,spin(*first),spin(parent)},0.);
+                if (fresh) it->second = SP2K::hopping_spin(spin(child),A,B,spin(*first),spin(parent));
+                angular = it->second;
+              }
+              const double factor = string*r*angular*recouple(g,child,child,out,in,Action::hopping);
               if (std::abs(factor) > 1e-14)
                 this->offdiag_function_impl(step,i+1,j+1,g,0,t*factor,h,layout,ancestors,opch);
             }
@@ -292,10 +309,14 @@ class SymmetrySP2KGSU2 : public Symmetry<S> {
               const auto in = right.row(j);
               const auto r = creation(g,out.local,in.local,parity);
               if (r == 0.) continue;
-              const int J = spin(bra), K = spin(ket), a = site_spin(out.local), b = site_spin(in.local), l = spin(out.ancestor);
-              const auto [f,fresh] = factors.try_emplace({J,K,a,b,l},0.);
-              if (fresh) f->second = SP2K::second_factor(1,J,K,a,b,l);
-              const double factor = r*f->second*sign(out.ancestor)*recouple(g,bra,ket,out,in,Action::end);
+              double angular = 1.;
+              if (!axial) {
+                const int J = spin(bra), K = spin(ket), a = site_spin(out.local), b = site_spin(in.local), l = spin(out.ancestor);
+                const auto [f,fresh] = factors.try_emplace({J,K,a,b,l},0.);
+                if (fresh) f->second = SP2K::second_factor(1,J,K,a,b,l);
+                angular = f->second;
+              }
+              const double factor = r*angular*sign(out.ancestor)*recouple(g,bra,ket,out,in,Action::end);
               if (std::abs(factor) > 1e-14) table.push_back({i+1,j+1,factor});
             }
           }
@@ -335,7 +356,7 @@ class SymmetrySP2KGSU2 : public Symmetry<S> {
     for (const auto &[sector,eig] : diag) {
       if (!eig.getnrstored()) continue;
       const auto &left = layout.at(sector);
-      partners(sector,g,k,[&, &bra = sector](const Invar &ket) {
+      partners(sector,g,axial ? -k : k,[&, &bra = sector](const Invar &ket) {
         if (!diag.size_subspace(ket)) return;
         const auto &right = layout.at(ket);
         const auto &parents = right.ancestor_labels();
@@ -349,11 +370,15 @@ class SymmetrySP2KGSU2 : public Symmetry<S> {
               const auto j = size_t(it-parents.begin());
               const auto in = right.row(j);
               if (out.local != in.local) continue;
-              const int J = spin(bra), K = spin(ket), a = spin(out.ancestor), b = spin(parent), l = site_spin(out.local);
-              const auto [f,fresh] = factors.try_emplace({J,K,a,b,l},0.);
-              if (fresh) f->second = SP2K::tensor_factor(k,J,K,a,b,l);
+              double angular = 1.;
+              if (!axial) {
+                const int J = spin(bra), K = spin(ket), a = spin(out.ancestor), b = spin(parent), l = site_spin(out.local);
+                const auto [f,fresh] = factors.try_emplace({J,K,a,b,l},0.);
+                if (fresh) f->second = SP2K::tensor_factor(k,J,K,a,b,l);
+                angular = f->second;
+              }
               const double bath = g == groups.size() ? double(out.copy == in.copy) : recouple(g,bra,ket,out,in,Action::propagate);
-              if (bath != 0.) table.push_back({i+1,j+1,out.ancestor,parent,f->second*bath});
+              if (bath != 0.) table.push_back({i+1,j+1,out.ancestor,parent,angular*bath});
             }
           }
         }
@@ -362,6 +387,18 @@ class SymmetrySP2KGSU2 : public Symmetry<S> {
     }
     return result;
   }
+};
+
+template<scalar S>
+class SymmetrySP2KGSU2 : public SymmetrySP2KG<S> {
+ public:
+  explicit SymmetrySP2KGSU2(const Params &P) : SymmetrySP2KG<S>(P,false) {}
+};
+
+template<scalar S>
+class SymmetrySP2KGSZ : public SymmetrySP2KG<S> {
+ public:
+  explicit SymmetrySP2KGSZ(const Params &P) : SymmetrySP2KG<S>(P,true) {}
 };
 
 } // namespace NRG

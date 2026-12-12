@@ -251,6 +251,79 @@ load varied during both sweeps. For the grouped equal-exchange and spectator con
 uses `dsyevr` with `diagratio=0.02`: the eigenvalue pass still supplies
 the full thermodynamic trace. The free bath uses `dsyev`.
 
+## Fixed-spin-projection control
+
+`SP2KGSZ` uses $\mathrm{U}(1)_{S_z}\times\mathrm{Sp}(6)\times\mathrm{Sp}(4)$
+and permits $D S_z^2$ at unequal $J_A,J_B$. At $D=0$, a retained level
+with labels $(2J+1,R_A,R_B)$ must occur once in each axial sector
+$(2M+1,R_A,R_B)$ for $M=-J,\ldots,J$. Compare the sorted energies
+within each such sector on every shell, the number of retained physical
+states, the full-shell entropy, $T\chi_z$, heat capacity and both scattering
+amplitudes. The bath subtraction is common to the two calculations. For
+the axial open chain ends the stored component has $\Delta S_z=+1/2$;
+its trace factor is $\dim R_A\dim R_B/(2k_g)$.
+
+The matched runs use `keep=6000`, `safeguardmax=2000` and the same
+energy cutoff and safeguard as the SU(2) reference. At cutoff 4.5,
+$\delta J=+0.0016$, shell 2 retains 405 SU(2) multiplets or 1444
+axial multiplets, both representing 61,312 physical states. On shells
+0–6 the largest retained energy difference is $4.2\times10^{-14}$ in
+shell units. The maximum absolute differences in entropy, $T\chi_z$ and
+heat capacity are $2.4\times10^{-14}$, $4.1\times10^{-14}$ and
+$9.3\times10^{-14}$. On shells 1–5 both scattering amplitudes agree
+within $1.2\times10^{-14}$.
+
+With the same positive $\delta J$ and full diagonalization, the retained
+physical counts and projected sectors match through shell 24. The maximum
+energy difference is $2.31\times10^{-12}$ in shell units; entropy,
+$T\chi_z$ and heat capacity agree within $5.2\times10^{-13}$. The largest
+scattering differences on shells 1–23 are $8.7\times10^{-13}$ for A and
+$1.01\times10^{-12}$ for B. The axial contrast crosses 0.5 at
+$3.299\times10^{-9}$ on odd shells and $2.326\times10^{-9}$ on even shells.
+Their geometric mean, $T^*=2.77016412\times10^{-9}$ in half-bandwidth
+units, agrees with the direct SU(2) run to $1.2\times10^{-11}$ relative.
+The direct SU(2) retained levels also agree with the corresponding shells
+of the 46-shell reference within $4.7\times10^{-14}$.
+
+At cutoff 5.5 and $\delta J=-0.0016$, shell 2 retains 728 SU(2) or
+2376 axial multiplets, representing 119,064 physical states. Through
+shell 3, physical counts and projected sectors match; all retained
+energies agree within $2.9\times10^{-14}$ in shell units. The maximum
+thermodynamic difference is $1.0\times10^{-13}$, and the two group
+scattering amplitudes agree within $4.5\times10^{-15}$ on shells 1–2.
+
+The table gives solver wall time and process peak resident memory on
+an Apple M1 Max (64 GiB, Release build, Accelerate). The SU(2) and axial
+runs in a pair were sequential; different pilots and validation jobs
+overlapped. The thread entries are requested limits: even with a limit
+of one, process CPU time was about three times wall time.
+`dsyevr` uses a full eigenvalue pass and `diagratio=0.02` for
+eigenvectors. The memory figures include temporary LAPACK workspace.
+
+| Cutoff | $\delta J$ | Last shell | Solver (BLAS thread limit) | SU(2) time | Axial time | SU(2) peak RSS | Axial peak RSS |
+| ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| 4.5 | +0.0016 | 6 | `dsyevr` (1) | 11.3 s | 281 s | 117 MiB | 419 MiB |
+| 4.5 | +0.0016 | 24 | `dsyevd` (4) | 44.1 s | 710 s | 542 MiB | 4639 MiB |
+| 5.5 | −0.0016 | 3 | `dsyevr` (1) | 23.7 s | 1014 s | 192 MiB | 958 MiB |
+
+At cutoff 4.5 a single axial run through this crossover is feasible:
+about 12 minutes and 4.53 GiB peak RSS, or 16 times the SU(2) wall time
+and 8.6 times its memory. The largest Hamiltonian block grows from
+1153 to 3451 states, and 692 of the 710 axial seconds go to building
+and diagonalizing the Hamiltonian blocks. At cutoff 5.5 the largest
+axial block already has 5677 states at shell 3; that shell alone takes
+688 s with the two-pass solver. This establishes short-chain agreement
+at the higher cutoff; the cost through the crossover was measured only
+at 4.5. Finite $D$ can change which states meet the energy cutoff.
+
+For an independent check at $D=0.13$, $J_A=0.41$, $J_B=0.26$ and
+$\Lambda=10$, the [Fock-space test](validate_sp2k_groups.py) compares
+all 3072 site-zero energies, the two group electron and vertex integrals
+at site zero, and all 3072 two-site energies with one electron in each
+channel, resolved by total $S_z$. For two one-channel groups it also
+compares longitudinal and fermion responses through one extension at
+both signs of $D$ with a local field.
+
 ## Reproduction
 
 Use a Release build with `SYM_MORE=ON`, Python 3.10 or later, NumPy and
@@ -273,3 +346,14 @@ output of each run. Append `--analyze` with the same options to regenerate
 the normalization residuals $X_g+Y_g-1$ and the signed splitting in
 shell units. For the independent short-chain tests, configure with
 `TEST_SCIENTIFIC=ON` and run `ctest --test-dir build -R '^scientific_sp2k_groups$' --output-on-failure`.
+
+The [axial pilot](benchmark_sp2kg_axial.py) runs a direct SU(2) control
+followed by the axial calculation. Peak RSS is measured with `/usr/bin/time`
+(macOS `-l`, or GNU time on Linux when installed); solver timing excludes initialization. Use fresh
+directories, or add `--analyze` with the original settings:
+
+```sh
+python3 -B test/scientific/benchmark_sp2kg_axial.py --build build --work-root build/axial-45 --partial
+python3 -B test/scientific/benchmark_sp2kg_axial.py --build build --work-root build/axial-55 --cutoff 5.5 --delta -0.0016 --last 3 --partial
+python3 -B test/scientific/benchmark_sp2kg_axial.py --build build --work-root build/axial-crossover --last 24 --threads 4
+```

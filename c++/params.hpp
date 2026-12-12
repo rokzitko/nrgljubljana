@@ -672,7 +672,7 @@ class Params {
   bool pretty_out;         // If true, produce color output using the {fmt} library.
   bool embedded;           // If true, the code is being called as a library from some application, not stand-alone.
   size_t channels = 0;     // Number of channels
-  std::vector<int> sp_groups; // Ordered ranks from the SP2KGSU2 seed
+  std::vector<int> sp_groups; // Ordered ranks from the grouped symplectic seed
   size_t coeffactor = 0;   // coefchannels = coeffactor * channels (typically coeffactor=1)
   size_t coefchannels = 0; // Number of coefficient sets (typically coefchannels=channels)
   size_t perchannel = 0;   // f-matrices per channel (typically 1)
@@ -930,7 +930,7 @@ class Params {
      for (const auto &i : all) i->h5save(file, "params");
      h5_dump_scalar(file, "params/Nmax", Nmax);
      h5_dump_scalar(file, "params/channels", channels);
-     if (symtype == "SP2KGSU2") H5Easy::dump(file, "params/sp_groups", sp_groups);
+     if (is_grouped_symplectic(symtype.value())) H5Easy::dump(file, "params/sp_groups", sp_groups);
      h5_dump_scalar(file, "params/coeffactor", coeffactor);
      h5_dump_scalar(file, "params/coefchannels", coefchannels);
      h5_dump_scalar(file, "params/perchannel", perchannel);

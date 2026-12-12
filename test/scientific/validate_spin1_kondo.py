@@ -76,10 +76,10 @@ def fock_hamiltonians(k, sites, coupling, lam, selected_charge=None, impurity=Tr
         yield sector, basis, h
 
 
-def fermion_transitions(k, sites, j, spin, lam):
+def fermion_transitions(k, sites, j, spin, lam, *, anisotropy=0., field=0., d4=0.):
     """Create one up electron in channel zero, with and without the isotropic exchange vertex."""
     blocks = {sector: (basis, *np.linalg.eigh(h)) for sector, basis, h in
-              fock_hamiltonians(k, sites, (j, j, 0), lam, spin=spin)}
+              fock_hamiltonians(k, sites, (j, j, anisotropy), lam, spin=spin, field=field, d4=d4)}
     j = np.broadcast_to(j, (k,))[0]
     levels = np.concatenate([e for _, e, _ in blocks.values()])
     ground = min(levels)
@@ -272,6 +272,24 @@ def check_exact(args, root, k, mode, coupling, *, sites=2, complex_data=False, t
         compare(td["Tchi_z"][n],spin_variance,f"Tchi_z, {directory.name}, shell {n}",1e-6)
 
 
+def check_spin_projection(full, axial, where):
+    """Compare multiplets by spin projection without expanding their bath irreps."""
+    projected, actual = defaultdict(list), defaultdict(list)
+    for energy, (mult, *labels) in full:
+        for two_m in range(1-mult, mult, 2):
+            projected[(two_m+1, *labels)].append(energy)
+    for energy, sector in axial:
+        actual[sector].append(energy)
+    if actual.keys() != projected.keys():
+        raise AssertionError(f"{where}: different spin-projection sectors")
+    worst = 0.
+    for sector, levels in projected.items():
+        x, y = sorted(actual[sector]), sorted(levels)
+        compare(x, y, f"{where}, sector {sector}")
+        worst = max(worst, np.max(np.abs(np.subtract(x, y))))
+    return worst
+
+
 def check_isotropic_flow(args, root, k, twice_spin):
     isotropic = (0.2,0.2,0.)
     full, td, first = run(args,root/f"flow-{k}-su2",k,12,isotropic,"SP2KSU2",keepenergy=1.5,twice_spin=twice_spin)
@@ -279,18 +297,8 @@ def check_isotropic_flow(args, root, k, twice_spin):
     assert first and first == second
     for field in ("S", "Tchi_z", "C"):
         compare(td[field], td_z[field], f"matched {field} k={k}", 1e-10)
-    for n, (a,b) in enumerate(zip(full,axial)):
-        # Resolve each spin multiplet into projections while keeping its Sp(2k)
-        # labels. Expanding the bath partners would cost millions of entries at k=6.
-        projected, actual = defaultdict(list), defaultdict(list)
-        for energy, (mult, *labels) in a:
-            for two_m in range(1-mult, mult, 2):
-                projected[(two_m+1, *labels)].append(energy)
-        for energy, sector in b:
-            actual[sector].append(energy)
-        assert actual.keys() == projected.keys(), f"matched sectors k={k}, shell {n}"
-        for sector, levels in projected.items():
-            compare(sorted(actual[sector]), sorted(levels), f"matched flow k={k}, shell {n}, sector {sector}")
+    for n, (a,b) in enumerate(zip(full,axial,strict=True)):
+        check_spin_projection(a,b,f"matched flow k={k}, shell {n}")
 
 
 def main():
