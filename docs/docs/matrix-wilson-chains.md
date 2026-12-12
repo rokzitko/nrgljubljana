@@ -145,9 +145,13 @@ nrg
   $\tfrac12\sum_{ij} D_{ij} f_i^\dagger f_j^\dagger + \mathrm{H.c.}$, and `Hc`
   to $\sum_{ij} (V_{ij}/\sqrt\pi)\thinspace d_i^\dagger f_{0j} + \mathrm{H.c.}$.
   Impurity mode $i$ is the spin of mode $i$ on an impurity orbital: the
-  orbital of `impuritybasis` in the channel of mode $i$ when it lists one
-  orbital per channel, or its only orbital; without `impuritybasis`, `d[]` in
-  every channel, as the coefficient seeds couple it. An orbital that serves
+  orbital of `impuritybasis` in the channel of mode $i$ (entry $k$ for
+  channel $k$) when it lists at least one orbital per channel, or its only
+  orbital; without `impuritybasis`, `d[]` in every channel, as the coefficient
+  seeds couple it. Entries past the number of channels are side-coupled: they
+  have no `V 0` and enter only through the model's Hamiltonian (with
+  `def1ch[2]` and `impuritybasis = {d[], a[]}`, `d[]` couples to the bath and
+  `a[]` only to the impurity terms that involve it). An orbital that serves
   several channels takes no `V 0` between channels: such an entry above
   $10^{-12}$ of the largest entry is an error that points to `impuritybasis`.
   `Hc` is evaluated when the model uses it, so an `impuritybasis` set after

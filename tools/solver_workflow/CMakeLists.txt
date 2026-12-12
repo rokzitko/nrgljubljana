@@ -20,7 +20,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 set_target_properties(nrgljubljana_workflow PROPERTIES
   EXPORT_NAME workflow VERSION ${PROJECT_VERSION}
-  WORKFLOW_API_VERSION 5 EXPORT_PROPERTIES WORKFLOW_API_VERSION
+  WORKFLOW_API_VERSION 6 EXPORT_PROPERTIES WORKFLOW_API_VERSION
   BUILD_RPATH "${PROJECT_BINARY_DIR}/c++")
 if(APPLE)
   set_target_properties(nrgljubljana_workflow PROPERTIES INSTALL_RPATH "@loader_path/nrgljubljana/workflow")
@@ -160,6 +160,22 @@ if(NRGLJUBLJANA_BUILD_TESTS_ENABLED)
   add_test(NAME solver_workflow_matrix_seed COMMAND workflow_matrix_seed
     ${PROJECT_SOURCE_DIR}/share/workflow/templates/two-orbital-qs ${CMAKE_CURRENT_BINARY_DIR}/matrix-seed)
   set_tests_properties(solver_workflow_matrix_seed PROPERTIES TIMEOUT 600 ENVIRONMENT "${workflow_test_env}")
+
+  # describe_model: channels and impurity orbitals of models with unbound parameters, and the refused declarations
+  add_executable(workflow_describe tests/describe.cc)
+  target_compile_features(workflow_describe PRIVATE cxx_std_20)
+  target_link_libraries(workflow_describe PRIVATE nrgljubljana::workflow project_warnings
+    $<$<BOOL:${ASAN}>:asan> $<$<BOOL:${UBSAN}>:ubsan>)
+  add_test(NAME solver_workflow_describe COMMAND workflow_describe ${CMAKE_CURRENT_BINARY_DIR}/describe)
+  set_tests_properties(solver_workflow_describe PROPERTIES TIMEOUT 300 ENVIRONMENT "${workflow_test_env}")
+
+  # side-coupled impurity orbitals in the seed of chain_file: a side dot listed in impuritybasis against SIDE
+  add_executable(workflow_side_seed tests/side_seed.cc)
+  target_compile_features(workflow_side_seed PRIVATE cxx_std_20)
+  target_link_libraries(workflow_side_seed PRIVATE nrgljubljana::workflow nrgljubljana::numerics project_warnings
+    $<$<BOOL:${ASAN}>:asan> $<$<BOOL:${UBSAN}>:ubsan>)
+  add_test(NAME solver_workflow_side_seed COMMAND workflow_side_seed ${CMAKE_CURRENT_BINARY_DIR}/side-seed)
+  set_tests_properties(solver_workflow_side_seed PROPERTIES TIMEOUT 600 ENVIRONMENT "${workflow_test_env}")
 
   # the readers of solver_output.hpp on the stored outputs of the regression tests
   add_executable(workflow_output tests/output.cc)
