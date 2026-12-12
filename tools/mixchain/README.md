@@ -115,7 +115,7 @@ is the same.
 | `discretization_files` | `false` | chain | Also write the chain as one file per matrix element, beside `chain.dat`. |
 | `chain_gauge` | `polar` | chain | `polar` or `nambu`; see Gauge below. |
 | `nambu_tolerance` | `1e-8` | chain | How far a block may depart from the Nambu structure before `chain_gauge=nambu` refuses it. |
-| `chain_version` | `1` | chain | `1` writes `chain.dat` as built; `2` (with `chain_gauge=nambu`) writes it in spin modes; see `chain.dat` below. |
+| `chain_version` | `1` | chain | `1` writes `chain.dat` as built; `2` (with `chain_gauge=nambu`) writes it in spin modes, the channels read as pairs (particle, hole); see Gauge and `chain.dat` below. |
 | `rank_tolerance` | `1e-20` | chain | Square of a singular value of a hopping or of $V$, relative to that of the largest, below which the direction counts as lost. |
 | `sensitivity_tolerance` | `1e-10` | chain | Relative change of the chain under a change of the star by one unit in the last place above which a site is reported as not determined by the star; see Sensitivity below. |
 
@@ -240,6 +240,15 @@ by this convention rather than left free.
 $V(2,2) = -V(1,1)^*$ and the two relations above are checked against `nambu_tolerance`, the worst deviation is
 reported, and a chain that is not of this form is refused. The gauge is recorded in the header of `chain.dat`.
 
+With `chain_version=2` the chain is written in spin modes, every element of it, so it needs none of this structure:
+any unitary of a site, one mixing particle and hole included, is a Bogoliubov transformation of the bath. The pairs
+are then fixed, channels $2k-1$ and $2k$ for the particle and the hole of pair $k$, and need not be blocks of the star
+of their own: the blocks of the star that share a pair are mapped onto one chain, which may hold several pairs. A
+normal bath, where the particle and the hole do not couple, a spin-polarized one, where the hole block is not minus
+the particle block, and several orbitals mixed by the bath all give a chain. The same flips are applied, so that a
+normal $V$ is ${\rm diag}(v,-v^*)$, and only an anomalous hybridization is refused (see Version 2 below). Whether
+the chain has the symmetry of a `symtype`, SPSU2 for one, is checked by `nrg` as it reads the chain.
+
 **Method.** The Lanczos recursion would give this chain in exact arithmetic, but it loses the orthogonality of the
 $Q_n$ to rounding and is usable only in multiprecision arithmetic. The stage instead adds the levels of the star one
 at a time and restores the form of the chain with plane rotations, which are unitary transformations of the bath: no
@@ -345,12 +354,13 @@ multiplies $f_{n+1,i}^\dagger f_{nj}$. $E_n$ and $T_n$ are in the units of the i
 $V^2 = \Theta = \int\Gamma\thinspace d\omega$; with the $\pi\rho$ convention of `adapt` the physical coupling is
 $V/\sqrt{\pi}$.
 
-**Version 2.** With `chain_version=2` and `chain_gauge=nambu`, each block of two channels (particle, hole), with
-$\psi = (f_\uparrow, f_\downarrow^\dagger)$, is written as one spinful channel. The header has `version=2` and no
+**Version 2.** With `chain_version=2` and `chain_gauge=nambu`, each pair of channels $(2k-1, 2k)$, read as (particle,
+hole) with $\psi = (f_\uparrow, f_\downarrow^\dagger)$, is written as one spinful channel; a block may hold several pairs,
+never part of one. The header has `version=2` and no
 `gauge`, `channels` is the number of spin modes (two per block, ordered channel 1 up, channel 1 down, ...), and the
 rows carry `V`, `E`, `T`, `D` and `A` with the meaning of the
 [matrix Wilson chain guide](../../docs/docs/matrix-wilson-chains.md). With $p_i$, $h_i$ the particle and hole
-channels of block $i$:
+channels of pair $i$:
 
 | Spin modes | From the Nambu blocks |
 | --- | --- |
@@ -361,8 +371,12 @@ channels of block $i$:
 | $V(i\uparrow, j\uparrow)$, $V(i\downarrow, j\downarrow)$ | $V(p_i, p_j)$, $-V(h_i, h_j)^*$ |
 
 The constant $\mathrm{tr}\thinspace E_n(h, h)$ left by normal ordering is not written. A particle-hole element of $V$ is an
-anomalous hybridization, which has no place in the file: above `nambu_tolerance` of the largest element of $V$ it is
-refused, below it is left out, and the line after the header records its size as `anomalous_coupling`.
+anomalous hybridization, which has no place in the file. It is judged on the input: a particle-hole element of
+$\int\Gamma d\omega$ above `nambu_tolerance` of its largest element is refused. Below that, a particle-hole element of
+$V$ is the error of the star, which reproduces $\int\Gamma d\omega$ exactly only where the eigenvectors of $\Gamma$ do
+not turn within an interval (as for a superconducting bath in a field); it is left out, the report gives both sizes,
+and the line after the header records the one of $V$, relative to its largest element, as `anomalous_coupling`. A
+chain whose star stage ran separately is judged on the $\Theta$ of the star instead.
 `discretization_files` still writes the Nambu blocks.
 
 ### `V11.dat`, `E11.dat`, `T11.dat`, …

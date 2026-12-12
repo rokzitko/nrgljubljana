@@ -60,6 +60,16 @@ namespace NRG::MixChain {
 //          T(2,2) = -conj(T(1,1)). The polar gauge is not: it absorbs the sign of the hole component into the orbitals
 //          of the site, which turns a constant gap into one alternating along the chain. Flipping the hole component of
 //          every second site, U_n = diag(1, (-1)^n), puts it back.
+//
+// A chain to be written in spin modes (spin_modes, chain_version=2) stores every element, so it needs none of this
+// structure: any unitary of a site, also one mixing particle and hole, is a Bogoliubov transformation of the bath. Its
+// pairs are fixed, channels 2k and 2k+1 for the particle and the hole of pair k; the blocks of the star that share a
+// pair are mapped onto one chain, so that a block holds whole pairs, any number of them; the same flips are applied,
+// so that a normal V is diag(v, -conj(v)); and only what spin modes cannot hold is refused: an anomalous hybridization,
+// a particle-hole element of the integral of Gamma. The star does not reproduce that integral exactly where the
+// eigenvectors of Gamma turn within an interval, so V may have a particle-hole element of the size of that error even
+// for a normal hybridization; it is left out of V and recorded as anomalous_coupling. Whether the chain has the
+// symmetry of a symtype is checked where the symtype is known, by nrg as it reads the chain.
 enum class ChainGauge { polar, nambu };
 
 inline auto chain_gauge_from_string(const std::string &value) {
@@ -84,6 +94,9 @@ struct ChainOptions {
   // How far a block may depart from the Nambu structure before the nambu gauge refuses the chain, relative to the
   // largest element of that block.
   double nambu_tolerance{1e-8};
+  // The chain is for spin modes: the pairs (2k, 2k+1), blocks that are unions of pairs, and in the nambu gauge only the
+  // particle-hole elements of V checked (see ChainGauge).
+  bool spin_modes{false};
   // The chain counts as no longer determined by the star from the first site that moves by more than this when every
   // number of the star is changed by one unit in the last place; see star_sensitivity().
   double sensitivity_tolerance{1e-10};
@@ -104,6 +117,11 @@ struct ChainDiagnostics {
   int coupled_levels{};
   // In the nambu gauge, the largest departure from the Nambu structure of a block, relative to its largest element.
   double max_nambu_deviation{};
+  // In the nambu gauge with spin_modes: the largest particle-hole element of the integral of Gamma relative to its
+  // largest element (of the star's Theta where the integral is not known), an anomalous hybridization of the input;
+  // and the largest particle-hole element of V relative to its largest element, which is then left out.
+  double anomalous_hybridization{};
+  double anomalous_coupling{};
   // How far the chain moves when every number of the star is changed by one unit in the last place: the largest
   // relative change of a block, the site where it occurs, and the first site where it exceeds sensitivity_tolerance.
   // It is a property of the star, not of the method: a chain cannot be known better than this from a star in double
@@ -121,11 +139,57 @@ template<typename S> struct Chain {
   std::vector<Matrix<S>> T; // the hoppings T_0..T_Nmax, the last one out of the chain
   Blocks blocks;            // the blocks of the star, each mapped onto a chain of its own
   ChainGauge gauge{ChainGauge::polar};
+  bool spin_modes{false};                          // built for spin modes (ChainOptions::spin_modes)
   ChainDiagnostics diagnostics;                    // of the whole chain
   std::vector<ChainDiagnostics> block_diagnostics; // one per block, in the order of 'blocks'
 };
 
 namespace detail {
+
+// Refuses blocks that split a pair (2k, 2k+1) of a chain in spin modes, and an odd number of channels.
+inline void check_nambu_pairs(const int channels, const Blocks &blocks) {
+  if (channels % 2 != 0)
+    throw std::invalid_argument("A chain in spin modes needs pairs of channels, read as particle and hole, but it has "
+                                + std::to_string(channels) + " channels.");
+  std::vector<int> block_of(static_cast<std::size_t>(channels), -1);
+  for (std::size_t b = 0; b < blocks.size(); b++)
+    for (const auto channel : blocks[b]) block_of.at(static_cast<std::size_t>(channel)) = static_cast<int>(b);
+  for (int k = 0; 2 * k < channels; k++)
+    if (block_of[static_cast<std::size_t>(2 * k)] != block_of[static_cast<std::size_t>(2 * k + 1)])
+      throw std::invalid_argument("A chain in spin modes keeps the particle and the hole of a pair in one block, but channels "
+                                  + std::to_string(2 * k + 1) + " and " + std::to_string(2 * k + 2) + " are in different blocks.");
+}
+
+// The blocks of the star joined so that no pair (2k, 2k+1) is split: each is the union of the blocks of the star that
+// share a pair, ascending, with the indices of those blocks of the star. Refuses an odd number of channels.
+inline std::vector<std::pair<Block, std::vector<std::size_t>>> join_nambu_pairs(const Blocks &blocks, const int channels) {
+  if (channels % 2 != 0)
+    throw std::invalid_argument("A chain in spin modes needs pairs of channels, read as particle and hole, but Gamma has "
+                                + std::to_string(channels) + " channels.");
+  std::vector<int> block_of(static_cast<std::size_t>(channels), -1);
+  for (std::size_t b = 0; b < blocks.size(); b++)
+    for (const auto channel : blocks[b]) block_of.at(static_cast<std::size_t>(channel)) = static_cast<int>(b);
+  const auto joined = connected_blocks(static_cast<int>(blocks.size()), [&](const int a, const int b) {
+    for (int k = 0; 2 * k < channels; k++) {
+      const auto p = block_of[static_cast<std::size_t>(2 * k)], h = block_of[static_cast<std::size_t>(2 * k + 1)];
+      if ((p == a && h == b) || (p == b && h == a)) return true;
+    }
+    return false;
+  });
+  std::vector<std::pair<Block, std::vector<std::size_t>>> result;
+  for (const auto &group : joined) {
+    Block block;
+    std::vector<std::size_t> parts;
+    for (const auto b : group) {
+      parts.push_back(static_cast<std::size_t>(b));
+      block.insert(block.end(), blocks[static_cast<std::size_t>(b)].begin(), blocks[static_cast<std::size_t>(b)].end());
+    }
+    std::sort(block.begin(), block.end());
+    result.emplace_back(std::move(block), std::move(parts));
+  }
+  std::sort(result.begin(), result.end(), [](const auto &x, const auto &y) { return x.first.front() < y.first.front(); });
+  return result;
+}
 
 // The diagnostics of the whole chain from those of its blocks. Ranks add up site by site; the ratios of eigenvalues
 // are taken within each block, since comparing eigenvalues across independent blocks means nothing.
@@ -154,7 +218,7 @@ inline ChainDiagnostics merge_diagnostics(const std::vector<ChainDiagnostics> &p
 
 // Move the chain into the nambu gauge: flip the hole component of every second site, U_n = diag(1, (-1)^(n+1)), so
 // that V -> V U_0 with U_0 = diag(1, -1), E_n -> U_n E_n U_n and T_n -> U_{n+1} T_n U_n. The blocks must be pairs of
-// channels read as (particle, hole).
+// channels read as (particle, hole); with spin_modes the pairs are (2k, 2k+1), and a block may hold several.
 //
 // U_0 is not the identity, and it must not be: only the chain orbitals are free, while the impurity index of V is
 // physical, and in Nambu space a normal hybridization v enters as V = diag(v, -conj(v)), since the hole row is
@@ -163,46 +227,78 @@ inline ChainDiagnostics merge_diagnostics(const std::vector<ChainDiagnostics> &p
 // relative signs along the chain, which is where the Nambu structure of E_n and T_n lives, untouched.
 //
 // What comes out is checked against that structure, since the consumer of such a chain stores only the (1,1) and
-// (1,2) elements of each block and reconstructs the rest from it.
+// (1,2) elements of each block and reconstructs the rest from it. With spin_modes every element is stored: an anomalous
+// hybridization (anomalous_hybridization, from the star) is refused, and below it the particle-hole elements of V are
+// left out and their size recorded.
 template<typename S> void apply_nambu_gauge(Chain<S> &chain, const double tolerance) {
   using std::abs;
-  for (const auto &block : chain.blocks) {
-    if (block.size() != 2)
-      throw std::invalid_argument("The nambu gauge needs blocks of two channels, read as particle and hole, but "
-                                  + blocks_name({block}) + " has " + std::to_string(block.size()) + ".");
-    const auto particle = block[0];
-    const auto hole     = block[1];
-    const auto flip     = [&](Matrix<S> &m, const int row_sign, const int column_sign) {
-      if (column_sign < 0) m(particle, hole) = -m(particle, hole);
-      if (row_sign < 0) m(hole, particle) = -m(hole, particle);
-      if (row_sign * column_sign < 0) m(hole, hole) = -m(hole, hole);
-    };
-    const auto column_sign = [](const unsigned int n) { return n % 2 == 0 ? -1 : 1; }; // U_n
-    flip(chain.V, 1, column_sign(0));                                                  // V U_0, the impurity index stays
-    for (unsigned int n = 0; n <= chain.Nmax; n++) {
-      flip(chain.E[n], column_sign(n), column_sign(n));      // U_n E_n U_n
-      flip(chain.T[n], column_sign(n + 1), column_sign(n));  // U_{n+1} T_n U_n
+  // The hole channels: with spin_modes the second of each pair (2k, 2k+1), otherwise the second of each block of two.
+  std::vector<bool> hole(static_cast<std::size_t>(chain.channels), false);
+  if (chain.spin_modes) {
+    check_nambu_pairs(chain.channels, chain.blocks);
+    for (int channel = 1; channel < chain.channels; channel += 2) hole[static_cast<std::size_t>(channel)] = true;
+  } else
+    for (const auto &block : chain.blocks) {
+      if (block.size() != 2)
+        throw std::invalid_argument("The nambu gauge needs blocks of two channels, read as particle and hole, but "
+                                    + blocks_name({block}) + " has " + std::to_string(block.size()) + ".");
+      hole[static_cast<std::size_t>(block[1])] = true;
     }
-
-    // V(2,2) = -conj(V(1,1)), E(2,2) = -E(1,1) and T(2,2) = -conj(T(1,1)) are what the stored numbers rely on.
-    auto &worst  = chain.diagnostics.max_nambu_deviation;
-    const auto check = [&worst](const Matrix<S> &m, const S &deviation) {
-      const auto scale = static_cast<double>(m.cwiseAbs().maxCoeff());
-      if (scale > 0) worst = std::max(worst, static_cast<double>(abs(deviation)) / scale);
-    };
-    check(chain.V, chain.V(hole, hole) + Eigen::numext::conj(chain.V(particle, particle)));
-    check(chain.V, chain.V(hole, particle) + Eigen::numext::conj(chain.V(particle, hole)));
-    for (unsigned int n = 0; n <= chain.Nmax; n++) {
-      check(chain.E[n], chain.E[n](hole, hole) + chain.E[n](particle, particle));
-      check(chain.T[n], chain.T[n](hole, hole) + Eigen::numext::conj(chain.T[n](particle, particle)));
-    }
-    if (chain.diagnostics.max_nambu_deviation > tolerance)
-      throw std::runtime_error("The chain of block " + blocks_name({block})
-                               + " does not have the Nambu structure in the nambu gauge: one of V(2,2) + conj(V(1,1)), "
-                                 "E(2,2) + E(1,1) and T(2,2) + conj(T(1,1)) reaches "
-                               + std::to_string(chain.diagnostics.max_nambu_deviation)
-                               + " of the largest element of its block. Is this a superconducting chain?");
+  // U_n = diag(1, (-1)^(n+1)) on each (particle, hole): V -> V U_0, E_n -> U_n E_n U_n, T_n -> U_{n+1} T_n U_n
+  const auto sign = [&hole](const Eigen::Index channel, const unsigned int n) {
+    return hole[static_cast<std::size_t>(channel)] && n % 2 == 0 ? -1 : 1;
+  };
+  const auto flip = [&](Matrix<S> &m, const std::optional<unsigned int> row_site, const unsigned int column_site) {
+    for (Eigen::Index i = 0; i < m.rows(); i++)
+      for (Eigen::Index j = 0; j < m.cols(); j++)
+        if ((row_site ? sign(i, *row_site) : 1) * sign(j, column_site) < 0) m(i, j) = -m(i, j);
+  };
+  flip(chain.V, std::nullopt, 0); // the impurity index stays
+  for (unsigned int n = 0; n <= chain.Nmax; n++) {
+    flip(chain.E[n], n, n);
+    flip(chain.T[n], n + 1, n);
   }
+
+  if (chain.spin_modes) {
+    // An anomalous hybridization has no place in spin modes. Below the tolerance, the particle-hole elements of V are
+    // the error of the star and are left out.
+    const auto hybridization = chain.diagnostics.anomalous_hybridization;
+    if (hybridization > tolerance)
+      throw std::runtime_error("Gamma has an anomalous hybridization: the particle-hole elements of its integral reach "
+                               + std::to_string(hybridization)
+                               + " of its largest element, and a chain in spin modes cannot hold them.");
+    auto &dropped     = chain.diagnostics.anomalous_coupling;
+    const auto scale  = static_cast<double>(chain.V.cwiseAbs().maxCoeff());
+    const auto pairs  = static_cast<Eigen::Index>(chain.channels / 2);
+    for (Eigen::Index i = 0; i < pairs; i++)
+      for (Eigen::Index j = 0; j < pairs; j++)
+        for (auto *element : {&chain.V(2 * i, 2 * j + 1), &chain.V(2 * i + 1, 2 * j)}) {
+          if (scale > 0) dropped = std::max(dropped, static_cast<double>(abs(*element)) / scale);
+          *element = S(0);
+        }
+  } else
+    for (const auto &block : chain.blocks) {
+      const auto particle = block[0];
+      const auto hole_channel = block[1];
+      // V(2,2) = -conj(V(1,1)), E(2,2) = -E(1,1) and T(2,2) = -conj(T(1,1)) are what the stored numbers rely on.
+      auto &worst      = chain.diagnostics.max_nambu_deviation;
+      const auto check = [&worst](const Matrix<S> &m, const S &deviation) {
+        const auto scale = static_cast<double>(m.cwiseAbs().maxCoeff());
+        if (scale > 0) worst = std::max(worst, static_cast<double>(abs(deviation)) / scale);
+      };
+      check(chain.V, chain.V(hole_channel, hole_channel) + Eigen::numext::conj(chain.V(particle, particle)));
+      check(chain.V, chain.V(hole_channel, particle) + Eigen::numext::conj(chain.V(particle, hole_channel)));
+      for (unsigned int n = 0; n <= chain.Nmax; n++) {
+        check(chain.E[n], chain.E[n](hole_channel, hole_channel) + chain.E[n](particle, particle));
+        check(chain.T[n], chain.T[n](hole_channel, hole_channel) + Eigen::numext::conj(chain.T[n](particle, particle)));
+      }
+      if (chain.diagnostics.max_nambu_deviation > tolerance)
+        throw std::runtime_error("The chain of block " + blocks_name({block})
+                                 + " does not have the Nambu structure in the nambu gauge: one of V(2,2) + conj(V(1,1)), "
+                                   "E(2,2) + E(1,1) and T(2,2) + conj(T(1,1)) reaches "
+                                 + std::to_string(chain.diagnostics.max_nambu_deviation)
+                                 + " of the largest element of its block. Is this a superconducting chain?");
+    }
   chain.gauge = ChainGauge::nambu;
 }
 
@@ -210,14 +306,15 @@ template<typename S> void apply_nambu_gauge(Chain<S> &chain, const double tolera
 
 // THE CHAIN IN SPIN MODES
 //
-// A chain in the nambu gauge, each block read as (particle, hole) with psi = (f_up, f_down^dag), written for spinful
-// fermions: block k is channel k, and the modes are ordered channel 1 up, channel 1 down, channel 2 up, ...
+// A chain in the nambu gauge, the channels (2k, 2k+1) read as (particle, hole) with psi = (f_up, f_down^dag), written
+// for spinful fermions: pair k is channel k, and the modes are ordered channel 1 up, channel 1 down, channel 2 up, ...
+// A block may hold several pairs, but never part of one.
 //
 //   H = sum_ij ( V_ij d_i^dag f_{0j} + h.c. )
 //       + sum_n [ f_n^dag E_n f_n + ( f_{n+1}^dag T_n f_n + h.c. ) ]
 //       + sum_n [ 1/2 f_n^dag D_n (f_n^dag)^T + ( f_{n+1}^dag A_n (f_n^dag)^T + h.c. ) ],
 //
-// the form of version 2 of the chain file of nrg. With p_i and h_i the particle and hole channels of block i, the
+// the form of version 2 of the chain file of nrg. With p_i and h_i the particle and hole channels of pair i, the
 // Nambu blocks expand to
 //
 //   E(i up, j up)   = E_n(p_i, p_j)    E(i down, j down) = -E_n(h_j, h_i)          D(i up, j down) = E_n(p_i, h_j)
@@ -240,15 +337,13 @@ template<typename S> struct SpinModeChain {
 template<typename S> SpinModeChain<S> to_spin_modes(const Chain<S> &chain, const double tolerance) {
   using Eigen::numext::conj;
   if (chain.gauge != ChainGauge::nambu) throw std::invalid_argument("A chain in spin modes requires chain_gauge=nambu.");
+  detail::check_nambu_pairs(chain.channels, chain.blocks);
+  const auto channels = static_cast<Eigen::Index>(chain.channels / 2);
   std::vector<Eigen::Index> particle, hole;
-  for (const auto &block : chain.blocks) {
-    if (block.size() != 2)
-      throw std::invalid_argument("A chain in spin modes needs blocks of two channels, read as particle and hole, but "
-                                  + blocks_name({block}) + " has " + std::to_string(block.size()) + ".");
-    particle.push_back(block[0]);
-    hole.push_back(block[1]);
+  for (Eigen::Index k = 0; k < channels; k++) {
+    particle.push_back(2 * k);
+    hole.push_back(2 * k + 1);
   }
-  const auto channels = static_cast<Eigen::Index>(particle.size());
   const auto up = [](const Eigen::Index i) { return 2 * i; };
   const auto down = [](const Eigen::Index i) { return 2 * i + 1; };
   const auto zero = [&] { return Matrix<S>::Zero(2 * channels, 2 * channels).eval(); };
@@ -268,6 +363,8 @@ template<typename S> SpinModeChain<S> to_spin_modes(const Chain<S> &chain, const
   if (result.anomalous_coupling > tolerance)
     throw std::runtime_error("The impurity coupling V has a particle-hole element of " + std::to_string(result.anomalous_coupling)
                              + " of its largest element: an anomalous hybridization, which a chain in spin modes cannot hold.");
+  // what was left out of V when the chain was built
+  result.anomalous_coupling = std::max(result.anomalous_coupling, chain.diagnostics.anomalous_coupling);
   for (unsigned int n = 0; n <= chain.Nmax; n++) {
     auto E = zero(), T = zero(), D = zero(), A = zero();
     for (Eigen::Index i = 0; i < channels; i++)
@@ -561,7 +658,8 @@ BlockChain<S0> matrix_block_chain(std::vector<const StarLevel<S0> *> levels, con
 //
 // The levels are given to the blocks by their branch labels, not by where their couplings are nonzero, so that every
 // block receives its levels with vanishing coupling as well and has 2*size*(mMAX+1) levels, in proportion to its size
-// exactly as the whole star.
+// exactly as the whole star. With spin_modes, the blocks of the star that share a pair (2k, 2k+1) are mapped onto one
+// chain together, with the levels of all of them.
 template<typename S0> Chain<S0> build_chain(const Star<S0> &star, const ChainOptions &options) {
   const auto channels = static_cast<Eigen::Index>(star.channels);
   if (channels < 1) throw std::invalid_argument("The star has no channels.");
@@ -570,23 +668,39 @@ template<typename S0> Chain<S0> build_chain(const Star<S0> &star, const ChainOpt
   Chain<S0> chain;
   chain.channels = star.channels;
   chain.Nmax     = options.Nmax;
-  chain.blocks   = star.blocks;
-  if (chain.blocks.empty()) { // a single block of all channels
-    chain.blocks.emplace_back(static_cast<std::size_t>(channels));
-    std::iota(chain.blocks.front().begin(), chain.blocks.front().end(), 0);
+  chain.spin_modes = options.spin_modes;
+  auto star_blocks = star.blocks;
+  if (star_blocks.empty()) { // a single block of all channels
+    star_blocks.emplace_back(static_cast<std::size_t>(channels));
+    std::iota(star_blocks.front().begin(), star_blocks.front().end(), 0);
   }
+  std::vector<int> offsets; // the first branch label of each block of the star
+  for (int offset = 0; const auto &block : star_blocks) {
+    offsets.push_back(offset);
+    offset += static_cast<int>(block.size());
+  }
+  // The blocks of the chain, each with the blocks of the star it is made of
+  std::vector<std::pair<Block, std::vector<std::size_t>>> parts;
+  if (options.spin_modes)
+    parts = detail::join_nambu_pairs(star_blocks, star.channels);
+  else
+    for (std::size_t b = 0; b < star_blocks.size(); b++) parts.emplace_back(star_blocks[b], std::vector<std::size_t>{b});
+  for (const auto &part : parts) chain.blocks.push_back(part.first);
   chain.V = Matrix<S0>::Zero(channels, channels);
   chain.E.assign(options.Nmax + 1, Matrix<S0>::Zero(channels, channels));
   chain.T.assign(options.Nmax + 1, Matrix<S0>::Zero(channels, channels));
 
-  int offset = 0; // the first branch label of the current block
-  for (const auto &block : chain.blocks) {
+  for (const auto &[block, from] : parts) {
     const auto size = static_cast<int>(block.size());
+    const auto in_block = [&](const int branch) {
+      return std::any_of(from.begin(), from.end(), [&](const std::size_t b) {
+        return branch >= offsets[b] && branch < offsets[b] + static_cast<int>(star_blocks[b].size());
+      });
+    };
 
     std::vector<const StarLevel<S0> *> levels;
     for (const auto &level : star.levels)
-      if (chain.blocks.size() == 1 || (level.branch >= offset && level.branch < offset + size))
-        levels.push_back(&level);
+      if (star_blocks.size() == 1 || in_block(level.branch)) levels.push_back(&level);
 
     if (size == 1) {
       const auto channel = static_cast<Eigen::Index>(block.front());
@@ -609,9 +723,17 @@ template<typename S0> Chain<S0> build_chain(const Star<S0> &star, const ChainOpt
       for (unsigned int n = 0; n <= options.Nmax; n++) place(chain.T[n], piece.T[n]);
       chain.block_diagnostics.push_back(piece.diagnostics);
     }
-    offset += size;
   }
   chain.diagnostics = detail::merge_diagnostics(chain.block_diagnostics, options.Nmax + 1);
+  if (options.spin_modes) {
+    const auto &theta = star.theta_exact.size() == channels * channels ? star.theta_exact : star.theta;
+    const auto scale  = theta.size() ? static_cast<double>(theta.cwiseAbs().maxCoeff()) : 0.0;
+    for (Eigen::Index i = 0; i < channels / 2 && scale > 0; i++)
+      for (Eigen::Index j = 0; j < channels / 2; j++)
+        for (const auto &element : {theta(2 * i, 2 * j + 1), theta(2 * i + 1, 2 * j)})
+          chain.diagnostics.anomalous_hybridization =
+            std::max(chain.diagnostics.anomalous_hybridization, static_cast<double>(std::abs(element)) / scale);
+  }
   if (options.gauge == ChainGauge::nambu) detail::apply_nambu_gauge(chain, options.nambu_tolerance);
   return chain;
 }

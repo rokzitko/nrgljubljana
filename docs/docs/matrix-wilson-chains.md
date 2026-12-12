@@ -35,8 +35,12 @@ observables agree for the same Hamiltonian up to that constant.
   `# ` and gives whitespace-separated `key=value` fields. Existing normal
   `mixchain` files use `gauge=polar`. For general matrices in the spin
   modes use `version=2`, which has no `gauge` field. `mixchain` writes a
-  superconducting (Nambu) chain in this form with `chain_gauge=nambu` and
-  `chain_version=2`; a version 1 file with `gauge=nambu` is refused.
+  Nambu chain in this form with `chain_gauge=nambu` and `chain_version=2`,
+  channels $2k-1$ and $2k$ of its input read as the particle and the hole of
+  channel $k$, for any bath of such pairs: normal or superconducting,
+  spin-polarized, several channels mixed. Whether the chain has the symmetry
+  of `symtype` is checked as it is read. A version 1 file with `gauge=nambu`
+  is refused.
 - The header's `channels` is the matrix dimension. For $K$ spinful channels
   use $K\times K$ normal matrices for identical up and down components, or
   $2K\times2K$ matrices in the order channel 1 up, channel 1 down, channel 2

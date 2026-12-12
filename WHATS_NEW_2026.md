@@ -79,6 +79,7 @@ This release summarizes changes since the `2024.12` release, with major improvem
 - `impuritybasis` in a `nrginit++` model can list several indexed impurity orbitals, `{d[1], d[2]}`, which take the places of `d[]` and `a[]` in its order, for every symmetry type.
 - With `chain_file`, `impuritybasis` may list more orbitals than channels: entry k couples to channel k, the entries past the number of channels are side-coupled and enter only through the model's Hamiltonian.
 - Version 2 of `chain_file` has no `gauge` field (`version=2`; `gauge` in version 2 is refused). `mixchain` writes a superconducting chain in this form with `chain_gauge=nambu` and `chain_version=2`: each Nambu block becomes a spinful channel with `E`, `T`, `D`, `A` and `V`.
+- A Nambu chain in spin modes (`chain_version=2`, and `discretize_hybridization` in the nambu gauge) takes any bath of pairs, channels 2k-1 and 2k as particle and hole: a normal bath, a spin-polarized one and several channels mixed by the bath, which the SPSU2 structure of the nambu gauge refused. A block of the chain holds whole pairs, the blocks of the star that share one joined; only an anomalous hybridization of Gamma is refused; a particle-hole part of `V` left by the discretization is dropped, its size in `WilsonChain::anomalous_coupling`. The symmetry of `symtype` is checked as `nrg` reads the chain.
 
 ## Installation
 

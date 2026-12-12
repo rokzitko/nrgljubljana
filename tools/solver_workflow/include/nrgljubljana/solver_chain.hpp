@@ -31,6 +31,9 @@ struct WilsonChain {
   double z = 0, Lambda = 0, bandrescale = 1;
   unsigned channels = 0, nmax = 0;
   std::string gauge;                         // polar or nambu
+  // In the nambu gauge: the largest particle-hole element of V, relative to its largest element, left out of V. An
+  // anomalous hybridization of Gamma above nambu_tolerance is refused; below it, this is the error of the star.
+  double anomalous_coupling = 0;
   ChainMatrix V;                             // the impurity coupling
   std::vector<ChainMatrix> E;                // the on-site blocks E_0..E_nmax
   std::vector<ChainMatrix> T;                // the hoppings T_0..T_nmax, the last one out of the chain

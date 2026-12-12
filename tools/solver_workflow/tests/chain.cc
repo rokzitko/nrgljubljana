@@ -365,7 +365,7 @@ void writer(const fs::path &nambu_directory) {
   rejects([&] { write(bad); }, "needs its blocks");
   bad = nambu;
   bad.blocks = {{0}, {1}};
-  rejects([&] { write(bad); }, "blocks of two channels");
+  rejects([&] { write(bad); }, "keeps the particle and the hole of a pair in one block");
   const auto largest = std::max(std::abs(nambu.V.real[0]), std::abs(nambu.V.real[3]));
   write(nambu);
   const auto good = read("written.dat");
