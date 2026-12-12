@@ -47,6 +47,8 @@ The [three-plus-two benchmark](SP2K_GROUPS.md) requires h5py and measures
 the crossover on both sides of equal exchange. Its
 [axial control](SP2K_GROUPS.md#fixed-spin-projection-control) compares
 retained levels, thermodynamics, scattering amplitudes and computational cost.
+At equal exchange the [single-ion benchmark](SP2K_SINGLE_ION.md) measures
+the odd-shell triplet splitting and impurity entropy for both signs of $D$.
 
 The [`scientific_spin1_kondo`](validate_spin1_kondo.py) test requires `SYM_MORE`.
 It compares `SP2KSU2` and `SP2KSZ` with independently constructed Fock-space
