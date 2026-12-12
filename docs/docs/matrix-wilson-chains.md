@@ -17,9 +17,9 @@ sidecar supplies the coefficients in
 $$
 \begin{aligned}
 H_{\rm chain}={}&\sum_n f_n^\dagger E_n f_n
-  + \sum_n \left[f_{n+1}^\dagger T_n f_n + \mathrm{H.c.}\right] \\
+  +\sum_n \left[f_{n+1}^\dagger T_n f_n + \mathrm{H.c.}\right] \\
   &+\sum_n \left[\tfrac12 f_n^\dagger D_n (f_n^\dagger)^T
-                     + f_{n+1}^\dagger A_n (f_n^\dagger)^T + \mathrm{H.c.}\right].
+                     +f_{n+1}^\dagger A_n (f_n^\dagger)^T + \mathrm{H.c.}\right].
 \end{aligned}
 $$
 
@@ -53,7 +53,7 @@ observables agree for the same Hamiltonian up to that constant.
   `Ninit..Nmax-1`, using the header's `Nmax`. Earlier matrices and a
   terminal `T Nmax` are optional. Missing `D` and `A` matrices represent
   zero pairing. The optional `V 0` block is the impurity coupling, with
-  $V V^\dagger=\int\Gamma(\omega)\,d\omega$. The solver does not read it;
+  $V V^\dagger=\int\Gamma(\omega)\thinspace d\omega$. The solver does not read it;
   `nrginit++` builds the seed from it ([below](#seeds-from-the-chain)).
 - Coefficients are physical energies in the input units, with the
   `bandrescale` factor already included. The solver applies the usual NRG
@@ -143,7 +143,7 @@ nrg
   ($\operatorname{tr}E$ for spinless types, the constant of the `zeta*(n-1)`
   convention of the coefficient seeds) plus
   $\tfrac12\sum_{ij} D_{ij} f_i^\dagger f_j^\dagger + \mathrm{H.c.}$, and `Hc`
-  to $\sum_{ij} (V_{ij}/\sqrt\pi)\, d_i^\dagger f_{0j} + \mathrm{H.c.}$.
+  to $\sum_{ij} (V_{ij}/\sqrt\pi)\thinspace d_i^\dagger f_{0j} + \mathrm{H.c.}$.
   Impurity mode $i$ is the spin of mode $i$ on an impurity orbital: the
   orbital of `impuritybasis` in the channel of mode $i$ when it lists one
   orbital per channel, or its only orbital; without `impuritybasis`, `d[]` in

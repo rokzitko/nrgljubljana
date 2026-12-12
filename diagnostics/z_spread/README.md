@@ -2,9 +2,9 @@
 
 With $N_z$ twist parameters $z=1/N_z,2/N_z,\dots,1$, the $z$-averaged
 thermodynamics (`tdavg`) removes most of the log-periodic oscillations of a
-single-$z$ calculation. `tdavg -e` adds two error estimates to the average.
+calculation at fixed $z$. `tdavg -e` adds two error estimates to the average.
 
-A quantity $f(T,z)$ of a single-$z$ run is periodic in $z$ with period 1, so
+A quantity $f(T,z)$ computed at fixed $z$ is periodic in $z$ with period 1, so
 
 $$f(T,z)=f_0(T)+\sum_{k\ge1}\left[a_k(T)\cos 2\pi kz+b_k(T)\sin 2\pi kz\right].$$
 
@@ -13,13 +13,13 @@ $k=N_z,2N_z,\dots$. Its error is therefore dominated by the harmonic $N_z$,
 which cannot be determined from the same $N_z$ runs. `tdavg -e` writes:
 
 - `td-avg-std.dat`: the standard deviation over the $N_z$ blocks. This is the
-  amplitude of the oscillations, i.e. the error of a *single*-$z$ result. It
+  amplitude of the oscillations, i.e. the error for a *single* value of $z$. It
   is not an error bar of the average, and it overestimates that error by one
   or two orders of magnitude.
 - `td-avg-split.dat`: $\vert\bar f_{\rm odd}-\bar f_{\rm even}\vert/2$, half
   the difference between the averages over $z=1/N_z,3/N_z,\dots$ and
   $z=2/N_z,4/N_z,\dots$. Each half-average keeps the harmonics
-  $N_z/2,\,3N_z/2,\dots$ with opposite signs, so the split measures the harmonic
+  $N_z/2,\thinspace3N_z/2,\dots$ with opposite signs, so the split measures the harmonic
   $N_z/2$. When the harmonics decrease with their order, this bounds the error
   of the full average from above. It is the error the average would have with
   half as many $z$ values.
@@ -62,14 +62,14 @@ Largest values of $\vert\Delta S_{\rm imp}\vert$ for $10^{-7}<T<10^{-2}$:
 | 4 | $1.9\times10^{-3}$ | $6.2\times10^{-3}$ | $6.5\times10^{-2}$ |
 | 8 | $3.7\times10^{-4}$ | $1.6\times10^{-3}$ | $5.2\times10^{-2}$ |
 
-(a) Single-$z$ curves oscillate by $\pm0.07$ around the average in the
+(a) Curves at fixed $z$ oscillate by $\pm0.07$ around the average in the
 strong-coupling regime. The $N_z=4$ average with its split estimate as a band
 is smooth.
 (b) The standard deviation (dotted) barely changes with $N_z$. It describes
 single runs. The split (dashed) lies a factor of 3–4 above the actual error
 of the average (solid) at most temperatures. It follows the actual error of
 the average over $N_z/2$ values; compare the $N_z=4$ actual error with the
-$N_z=8$ split. For $N_z=2$ the split is the difference of two single-$z$ runs
+$N_z=8$ split. For $N_z=2$ the split is the difference of two runs at individual $z$ values
 and is a poor estimate.
 
 The averaging error falls roughly as $N_z^{-2}$ here. The split is therefore

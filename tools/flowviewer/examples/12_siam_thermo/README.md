@@ -21,8 +21,8 @@ $z$ curves (thin) coincide with the average on this scale. The $x$ axis is
 the iteration $N$ of the run `z1`, $N(T)$ interpolated.
 
 The Fermi-liquid fit of `z1` gives $\chi_{\rm imp}(0)=1.4963\times10^4$; the
-averaged $\langle S_z^2\rangle_{\rm imp}/T$ at $T\approx(2\text{–}3)\times
-10^{-4}T_K$ is $1.4973$–$1.4983\times10^4$ (0.1%).
+averaged $\langle S_z^2\rangle_{\rm imp}/T$ at
+$T\approx(2\text{–}3)\times 10^{-4}T_K$ is $(1.4973\text{–}1.4983)\times10^4$ (0.1%).
 
 `td-avg.dat` and `td-avg.json` written by `tdavg -c -j` contain the same
 average; the viewer can also show them (*Thermodynamics*, data: `tdavg

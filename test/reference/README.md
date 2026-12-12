@@ -3,11 +3,11 @@
 This directory contains offline reference data for the canonical Cauchy
 transform used by `piecewise_polynomial.hpp` and `hilb`:
 
-\[
+$$
 p(E)=\sum_k c_{i,k}u^k,\qquad
 u=\frac{E-a_i}{b_i-a_i},\qquad
-H_n(z)=\int_L^R\frac{E^n p(E)}{z-E}\,dE.
-\]
+H_n(z)=\int_L^R\frac{E^n p(E)}{z-E}\thinspace dE.
+$$
 
 The coefficients are local normalized-coordinate coefficients, and `p` is
 zero outside `[L,R]`. Energy weighting means interpolate first and then
@@ -34,11 +34,11 @@ roundoff in the far-field series.
 
 The DMFT fixture uses
 
-\[
+$$
 z=\omega-\operatorname{Re}\Sigma(\omega)
   +i[-\operatorname{Im}\Sigma(\omega)],\qquad
 (\mathrm{reaw},\mathrm{imaw})=-H_0(z)/\pi.
-\]
+$$
 
 `dmft_resigma.dat`, `dmft_imsigma.dat`, `dmft_reaw.ref`, and
 `dmft_imaw.ref` are direct two-column CLI input/reference files. The same

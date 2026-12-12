@@ -55,7 +55,7 @@ $N$ is the iteration number printed in the log (`Iteration N/Nmax`). With the
 default `calc0=true` the first record is the initial Hamiltonian, $N=0$ for
 `Ninit=0`. Energies are measured from the ground state of each shell in units of
 
-$$\omega_N = \mathrm{SCALE}(N) = A_\Lambda\,\Lambda^{-(N-1)/2+1-z}\cdot\mathrm{bandrescale},$$
+$$\omega_N = \mathrm{SCALE}(N) = A_\Lambda\thinspace\Lambda^{-(N-1)/2+1-z}\cdot\mathrm{bandrescale},$$
 
 with $A_\Lambda=(1-\Lambda^{-1})/\ln\Lambda$ for discretizations `Z` and `C` and
 $A_\Lambda=(1+\Lambda^{-1})/2$ for `Y`. $T_N=\omega_N/\bar\beta$ is the
@@ -107,7 +107,7 @@ times $2T+1$ in `QST`; it is unknown for `SP2K*`.
   | Choice | Plotted quantity |
   | --- | --- |
   | E / ω_N | $E/\omega_N$ (default) |
-  | E (absolute) | $E=(E/\omega_N)\,\omega_N$, in the units of the model parameters (use with log axes) |
+  | E (absolute) | $E=(E/\omega_N)\thinspace\omega_N$, in the units of the model parameters (use with log axes) |
   | E + E_0 (total) | $E+E_0$, including the accumulated ground-state energy (needs `flow.jsonl`) |
   | E / E_1 | $E/E_1$, $E_1$ the lowest excitation of the shell; fixed-point ratios such as $1/8:1/2:5/8:1$ of the two-channel Kondo model appear directly |
   | E / E_ref | $E/E_{\rm ref}$ |
@@ -267,9 +267,10 @@ $-E_h$ is not the lowest level of the fitted model are omitted.
 Deep in the Fermi-liquid regime the fit becomes ill-conditioned. $E_p$ and
 $E_h$ approach their fixed-point values, with deviations of order
 $\omega_N/\tilde\Delta$ that carry the information on $\tilde\Delta$. The
-condition number $\kappa=|\partial\ln\tilde V^2/\partial\ln E_p|+|\partial\ln\tilde
-V^2/\partial\ln E_h|$ (variable `cond`) grows in proportion to $\tilde\Delta/\omega_N$ (about
-$50\,\tilde\Delta/\omega_N$ for `13_siam_sweep/delta0.008`),
+condition number
+$\kappa=|\partial\ln\tilde V^2/\partial\ln E_p|+|\partial\ln\tilde V^2/\partial\ln E_h|$
+(variable `cond`) grows in proportion to $\tilde\Delta/\omega_N$ (about
+$50\thinspace\tilde\Delta/\omega_N$ for `13_siam_sweep/delta0.008`),
 and relative errors of the energies, from the truncation of the NRG
 (typically $10^{-9}$ to $10^{-7}$), are amplified by $\kappa$. The panels draw
 records with $\kappa>10^4$ as open symbols without a connecting line and leave
@@ -317,14 +318,14 @@ Results for the examples ($\Lambda=2$, $z=1$):
 For the parameters of `12_siam_thermo` the fit gives
 $\chi_{\rm imp}(0)=1.4963\times10^4$. The $z$-averaged thermodynamics give
 $\langle S_z^2\rangle_{\rm imp}/T=1.4973\times10^4$ to $1.4983\times10^4$ at
-$T\approx(2\text{–}3)\times10^{-4}\,T_K$, an agreement to 0.1%. At lower
+$T\approx(2\text{–}3)\times10^{-4}\thinspace T_K$, an agreement to 0.1%. At lower
 temperatures the subtraction of the band contribution in `td` loses precision.
 
 ### Fixed points
 
 *Label fixed points* names the fixed point of each record and marks the $N$
 ranges on the flow panel. The low-lying levels (below `levels below`, default
-$2.5\,\omega_N$) are compared with spectra built from the fixed-point
+$2.5\thinspace\omega_N$) are compared with spectra built from the fixed-point
 candidates:
 
 | Label | Impurity part | Bath |

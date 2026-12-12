@@ -4,7 +4,7 @@ TDNRG computes the time evolution of impurity observables after a sudden
 quench $H_i\to H_f$ at $t=0$, starting from thermal equilibrium of $H_i$
 at temperature $T$:
 
-$$O(t)=\mathrm{Tr}\left[\rho_i\,e^{iH_ft}\,O\,e^{-iH_ft}\right].$$
+$$O(t)=\mathrm{Tr}\left[\rho_i\thinspace e^{iH_ft}\thinspace O\thinspace e^{-iH_ft}\right].$$
 
 The implementation follows Anders and Schiller (PRL 95, 196801 (2005); PRB 74,
 245113 (2006)) with the full-density-matrix initial state of Nghiem and Costi
@@ -170,7 +170,7 @@ The script runs `tdnrgavg.py` and `diagnostics/check_run.py` as a user would.
 polarizes the impurity spin of the symmetric Anderson model in the Kondo regime
 by a local field $B_i S_z^d$ and switches the field off at $t=0$
 ($U=12\Gamma$, $\varepsilon_d=-U/2$, $\Gamma=10^{-3}$, $T_K=2.2\times10^{-5}$,
-$T=0.01\,T_K$, $B_i=10\,T_K$ and $100\,T_K$; `symtype=QSZ`,
+$T=0.01\thinspace T_K$, $B_i=10\thinspace T_K$ and $100\thinspace T_K$; `symtype=QSZ`,
 `variant=MAGFIELDEPS`, $\Lambda=2$, keep 1500, $N_z=8$). The thermodynamic
 value of $\langle S_z^d\rangle$ in the final state is zero.
 
@@ -179,7 +179,7 @@ value of $\langle S_z^d\rangle$ in the final state is zero.
 - $\langle S_z^d\rangle(0)$ equals the thermodynamic value of the initial
   Hamiltonian, $-0.384$ and $-0.445$.
 - The spin relaxes on the Kondo time scale: it falls to half of its initial
-  value at $T_Kt=0.60$ for $B_i=10\,T_K$ and at $0.38$ for $B_i=100\,T_K$.
+  value at $T_Kt=0.60$ for $B_i=10\thinspace T_K$ and at $0.38$ for $B_i=100\thinspace T_K$.
 - The long-time value is $-0.0145$ and $-0.0248$ instead of 0, i.e. 3.8% and
   5.6% of the initial polarization remain: the TDNRG long-time error.
 
@@ -226,7 +226,7 @@ checks the final runs of a calculation. For every operator it prints:
 - the deviation of the trace of the projected density matrix from 1;
 - $O(0)$ minus the full-density-matrix value of the initial run;
 - the $t\to\infty$ limit, the thermodynamic value $O_f$ of the final run, and
-  the long-time error $100\,[O(\infty)-O_f]/O_f$.
+  the long-time error $100\thinspace[O(\infty)-O_f]/O_f$.
 
 The first two are exact identities. The script exits with status 1 if they
 are violated beyond $10^{-8}$, which indicates an inconsistent pair of runs.
@@ -279,7 +279,7 @@ thermodynamic value of the final Hamiltonian is $n_f=1.709$.
 | 4 | 1000 | −7.46% | −7.22% | −7.22% |
 
 The long-time error is set by $\Lambda$ alone. It is roughly proportional to
-$\ln\Lambda$ (between $-7.2\%\cdot\ln\Lambda$ and $-5.2\%\cdot\ln\Lambda$ over this
+$\ln\Lambda$ (between $-0.072\ln\Lambda$ and $-0.052\ln\Lambda$ over this
 range), and so tends to zero as $\Lambda\to1$. It does not depend on the
 truncation (500 to 2000 states change it by 0.03%) and changes by at most 0.2%
 with $N_z$. Averaging over $z$ therefore removes oscillations but not this
@@ -294,7 +294,7 @@ Fig. 7) for the Anderson model.
 charge relaxation of the resonant-level model after $E_d:0\to-2\Gamma$ with
 $\Gamma$ unchanged, $D/\Gamma=500$. As in the paper:
 $\Lambda=1.3^k$ ($k=1\ldots4$) with $N=96,48,36,24$ sites,
-$T=0.0018\,\Gamma$, $N_z=16$, no damping, and one curve at $\Lambda=1.3^4$
+$T=0.0018\thinspace\Gamma$, $N_z=16$, no damping, and one curve at $\Lambda=1.3^4$
 without averaging. The exact curve is the continuum result of their
 Eqs. (49)–(51) in the wide-band limit (`rlm_wide_band` in
 `test/scientific/quench_free.py`). The finite band $D=1$ of the NRG
@@ -320,7 +320,7 @@ Differences from the paper:
 
 Results that agree with the paper:
 - For $\Lambda\ge1.3^2$, the rise of $n_d$ over $\Gamma t\lesssim2$ is
-  reproduced to about $10^{-3}$–$5\times10^{-3}$.
+  reproduced with errors of about $(1\text{–}5)\times10^{-3}$.
 - At longer times every curve oscillates about a value below the
   thermodynamic one. The deficit shrinks as $\Lambda\to1$: 2.0% of $n(\infty)$
   at $\Lambda=1.3$ and 5.9% at $1.3^4$.
@@ -339,7 +339,7 @@ their truncation per spin species is out of reach with a spinful chain.
 Anderson model with $U=12\Gamma$, $\Gamma=10^{-3}$, $D=1$, and $\varepsilon_d$
 switched from the mixed-valence point $0$ to the symmetric point $-6\Gamma$
 ($T_K=2.2\times10^{-5}$). Parameters as in the paper: $\Lambda=2$, 660 kept
-states, $T=0.1\,T_K$, $100\,T_K$ and $10^5\,T_K$, without averaging and with
+states, $T=0.1\thinspace T_K$, $100\thinspace T_K$ and $10^5\thinspace T_K$, without averaging and with
 $N_z=32$. How states are counted for the 660 is not stated in the paper; here
 `keep` counts states, not multiplets.
 
@@ -354,12 +354,12 @@ $N_z=32$. How states are counted for the 660 is not stated in the paper; here
 | $10^5$ | 1 | 0.998580 | 0.998580 | 0.9995 | −0.05% |
 | $10^5$ | 32 | 0.998520 | 0.998520 | 0.9995 | −0.05% |
 
-Here $\delta n_d=100\,(n_d(\infty)-1)/1$, their Eq. (34); $n_f=1$ by
+Here $\delta n_d=100\thinspace(n_d(\infty)-1)/1$, their Eq. (34); $n_f=1$ by
 particle-hole symmetry. As in the paper:
 - $n_d(0)$ equals the initial thermodynamic value at every $T$ (to $10^{-10}$,
   their Fig. 4);
 - the long-time error is 2–3% at the two lower temperatures and negligible
-  at $10^5\,T_K\approx W$;
+  at $10^5\thinspace T_K\approx W$;
 - averaging over $z$ removes most of the noise at $\Gamma t\gtrsim1$ but not the
   long-time error.
 
@@ -369,7 +369,7 @@ particle-hole symmetry. As in the paper:
 $A(\omega,t)$ after quenches into the Kondo regime ($\Gamma=10^{-3}$,
 $\Lambda=4$, $N_z=32$ and 64). It shows the Hubbard satellites, the formation
 of the Kondo resonance for $t\gtrsim1/T_K$, and the long-time height
-$\pi\Gamma A\approx0.81$–$0.86$ below the equilibrium value. Details and the
+$\pi\Gamma A\approx 0.81$ to $0.86$, below the equilibrium value. Details and the
 comparison with the paper are in
 [`docs/docs/tdnrg-spectral-literature.md`](../docs/docs/tdnrg-spectral-literature.md).
 

@@ -16,7 +16,7 @@ spectrum ($\delta=\pi/2$) combined with a free spin 1/2. The residual spin
 couples ferromagnetically to the band, so the approach to this fixed point is
 logarithmic and the levels drift slowly even at $N=50$ (compare the flat
 spectra of `02`). The analysis therefore labels the regime `~LM δ=π/2`
-(approximate match, rms deviation up to $0.25\,\omega_N$), from $N=22$.
+(approximate match, rms deviation up to $0.25\thinspace\omega_N$), from $N=22$.
 
 At high energies the spectrum is close to the band with a free spin 1, but
 with $\rho J=0.15$ the deviations exceed the threshold for an approximate

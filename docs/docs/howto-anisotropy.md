@@ -2,19 +2,19 @@
 
 Magnetic impurities with spin $S \geq 1$ on surfaces have single-ion anisotropy. The built-in Kondo model
 (`model=KONDO`) couples an impurity spin $\mathbf{S}$ of size `spin` to the spin density of the first site of the
-Wilson chain, $J\, \mathbf{S}\cdot\mathbf{s}_0$, and the `variant` parameter adds the anisotropy terms.
+Wilson chain, $J\thinspace \mathbf{S}\cdot\mathbf{s}_0$, and the `variant` parameter adds the anisotropy terms.
 
 ## Variants
 
 | `variant` | Impurity terms | Parameters (`[extra]`) |
 | --- | --- | --- |
-| none | $J\,\mathbf{S}\cdot\mathbf{s}_0 + B S_z$ | `spin`, `Jkondo`, `B` |
-| `ANISONEW` | $+\, D S_z^2 + E (S_x^2 - S_y^2)$ | `anD`, `anE` |
-| `ANISO` | $-\, D S_z^2 - \tfrac{B_2}{2}(S_+^2+S_-^2) - \tfrac{B_4}{2}(S_+^4+S_-^4)$ | `anD`, `anB2`, `anB4` |
+| none | $J\thinspace\mathbf{S}\cdot\mathbf{s}_0 + B S_z$ | `spin`, `Jkondo`, `B` |
+| `ANISONEW` | $+\thinspace D S_z^2 + E (S_x^2 - S_y^2)$ | `anD`, `anE` |
+| `ANISO` | $-\thinspace D S_z^2 - \tfrac{B_2}{2}(S_+^2+S_-^2) - \tfrac{B_4}{2}(S_+^4+S_-^4)$ | `anD`, `anB2`, `anB4` |
 | `XXZANISONEW` | $J_z S_z s_{0z} + \tfrac{J_\perp}{2}(S_+ s_{0-} + S_- s_{0+}) + B S_z + D S_z^2 + E(S_x^2-S_y^2)$ (replaces the isotropic exchange) | `JkondoZ`, `JkondoP`, `anD`, `anE` |
 | `GENERAL` | $J_z$, $J_\perp$ exchange $+ D S_z^2 + E(S_x^2-S_y^2) + B_x S_x + B_y S_y + B_z S_z$ | `JkondoZ`, `JkondoP`, `anD`, `anE`, `Bx`, `By`, `Bz` |
-| `FIELDX` | $+\, B_x S_x$ | `Bx` |
-| `FIELDXYZ` | $J\,\mathbf{S}\cdot\mathbf{s}_0 + B_x S_x + B_y S_y + B_z S_z$ | `Bx`, `By`, `Bz` |
+| `FIELDX` | $+\thinspace B_x S_x$ | `Bx` |
+| `FIELDXYZ` | $J\thinspace\mathbf{S}\cdot\mathbf{s}_0 + B_x S_x + B_y S_y + B_z S_z$ | `Bx`, `By`, `Bz` |
 
 Note the opposite sign of $D$ in `ANISO` and `ANISONEW`. Exchange constants are multiplied internally by the
 discretization correction factor of the Wilson chain.

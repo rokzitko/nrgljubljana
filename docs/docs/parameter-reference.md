@@ -117,7 +117,7 @@ uses them again.
 | `readdir` | path | `.` | First directory searched for saved basis, Hamiltonian, and operator expressions; `..` is a fallback. |
 | `writedir` | path | empty | Prefix for saved Mathematica expressions; it does not relocate `data` or `mmalog`. |
 
-The [native `nrginit++` workflow](nrginit-workflow.md#native-qs-anderson-initialization)
+The [native `nrginit++` workflow](nrginit-workflow.md#native-initialization)
 accepts finite numeric literals and `!` expressions for `U`, `Gamma`, and
 `delta` with the same `[extra]` precedence and defaults. Local models also accept numeric
 expressions prefixed with `!` in `[extra]`, such as `phi=!Pi/4`.
@@ -268,7 +268,7 @@ The initializer and `instantiate` with a native SIAM template accept
 `Nmax`, `Tmin`, and `Tmin_ratio` with the chain-length rules below.
 `mMAX` defaults to `max(80, 2*Nmax)` with range `1..998` in both cases.
 For the names accepted by `ops` and their tensor ranks, see the
-[native observable list](nrginit-workflow.md#native-qs-observables).
+[native observable list](nrginit-workflow.md#native-observables).
 
 In the standard SIAM the impurity term is
 $\delta n_d+U(n_d-1)^2/2$. Thus `delta=0` is the particle-hole-symmetric
@@ -647,7 +647,7 @@ preserve the chosen symmetry. Operators named in `ops` can be defined
 in `modeloperators.m` using the native operator declarations or
 supported irreducible export tables. See
 [models and local operators](nrginit-workflow.md#models-and-local-operators)
-and [native observables](nrginit-workflow.md#native-qs-observables).
+and [native observables](nrginit-workflow.md#native-observables).
 
 With an archived real SPSU2 template, set `band=flat` and `bcsgap` so
 `instantiate` resolves the current hybridization and pairing coefficients.
@@ -903,13 +903,13 @@ in `ops`. See [Time-dependent NRG](tdnrg.md) for the formalism and workflow.
 |---|---|---|---|
 | `tdnrg` | string | empty | `initial` for the run with $H_i$, `final` for the run with $H_f$. Both need `seed.vec`, written by `nrginit++` when `tdnrg` is set or by `instantiate --seed-vectors` from one template. Enables the DM sweep and keeps all states at the last shell. |
 | `tdnrg_initial` | string | empty | `tdnrg=final`: the checkpoint directory of the initial run. |
-| `tdnrg_tmin`, `tdnrg_tmax` | double | `0.1`, `0` | Time range of `tdnrg_*.dat`, in units of $\hbar/$energy unit. `tdnrg_tmax=0` means $100/\omega_{N}$ of the last shell. |
+| `tdnrg_tmin`, `tdnrg_tmax` | double | `0.1`, `0` | Time range of `tdnrg_*.dat`, in units of $\hbar/\text{energy unit}$. `tdnrg_tmax=0` means $100/\omega_{N}$ of the last shell. |
 | `tdnrg_ppd` | integer | `20` | Output times per decade. |
-| `tdnrg_bins` | integer | `1000` | Bins per decade (at least 10) for singlet frequencies and for the distance of signed work from the nearer of zero and $\Delta E_0$. The phase error of a frequency displaced by $\delta\omega$ is $t\,\delta\omega$. |
+| `tdnrg_bins` | integer | `1000` | Bins per decade (at least 10) for singlet frequencies and for the distance of signed work from the nearer of zero and $\Delta E_0$. The phase error of a frequency displaced by $\delta\omega$ is $t\thinspace\delta\omega$. |
 | `tdnrg_work` | boolean | `false` | In `tdnrg=final`, compute the [work distribution and Loschmidt echo](tdnrg.md#work-distribution-and-loschmidt-echo) from the thermal initial state. Writes `tdnrg_work.bin` and `tdnrg_echo.dat`; no `ops` required. Uses `tdnrg_bins` and the TDNRG time mesh. Resolves transitions between all pairs of discard shells. |
-| `tdnrg_alpha` | double | `0` | Damping $e^{-\alpha\,\omega_m t}$ of the oscillating terms of shell $m$ in `tdnrg_<op>.dat`, with $\omega_m$ the energy scale of the shell (Anders and Schiller 2006, Eq. 42). It imitates the continuum of the bath, but it also damps physical oscillations. The static part and $O(0)$ are not changed, and the weights in `tdnrg_*.bin` and the Loschmidt echo are undamped. |
+| `tdnrg_alpha` | double | `0` | Damping $e^{-\alpha\thinspace\omega_m t}$ of the oscillating terms of shell $m$ in `tdnrg_<op>.dat`, with $\omega_m$ the energy scale of the shell (Anders and Schiller 2006, Eq. 42). It imitates the continuum of the bath, but it also damps physical oscillations. The static part and $O(0)$ are not changed, and the weights in `tdnrg_*.bin` and the Loschmidt echo are undamped. |
 | `tdnrg_spec` | string | empty | Spectral functions $A(\omega,t)$ after the quench, for $t>0$: correlators of doublet operators, named as in `specd` (e.g. `A_d-A_d`; per spin, e.g. `A_d-A_d-u`, for symmetry types with a field). Written to `tdnrg_spec_<name>.bin` ([formalism](tdnrg.md#spectral-function-after-the-quench)). |
-| `tdnrg_spec_bins` | integer | `100` | Bins per decade of `tdnrg_spec_<name>.bin`, both in the excitation energy and in the frequency of the time dependence (10 to $10^6$). The phase error of a cell grows as $t\,|\Omega|$ times the relative bin width. |
+| `tdnrg_spec_bins` | integer | `100` | Bins per decade of `tdnrg_spec_<name>.bin`, both in the excitation energy and in the frequency of the time dependence (10 to $10^6$). The phase error of a cell grows as $t\thinspace\lvert\Omega\rvert$ times the relative bin width. |
 
 The initial run needs `nrg --checkpoint-dir DIR` with `resume=true`; it
 computes the full density matrix at `T` and leaves its unitaries and density

@@ -64,7 +64,7 @@ What the groups check:
   this sign; for ISOLR this made the `A_d` spectral function wrong (`conv_lr_2ch_*`).
 - **Mirror parity in ISO2LR.** With the two channels on opposite sublattices, the mirror operator anticommutes with
   the isospin ladder operators, and the parity of a multiplet (that of its highest weight) composes as
-  $P = P' p\,(-1)^{I'+i-I}$. The Mathematica ISO2LR tables used $P = P' p$; their coefficients are correct, but the
+  $P = P' p\thinspace(-1)^{I'+i-I}$. The Mathematica ISO2LR tables used $P = P' p$; their coefficients are correct, but the
   Hamiltonian coupled the wrong ancestor subspaces, so the energies and all results were wrong (`conv_iso2lr_2ch_*`;
   the references of `test/c++sym_all/legacy_iso2lr` were regenerated). An even doublet operator connects
   $I_2 = I_1 + 1/2$ with the opposite parity.
@@ -75,8 +75,9 @@ What the groups check:
 
 - **Pairing phase.** The pairing term of the sites added in the C++ iteration must have the same phase convention as
   the pairing term of the initial sites set up by `nrginit`. With a uniform complex gap, the expectation values of the
-  isospin components of the first chain site obey $\langle I_y\rangle/\langle I_x\rangle = -\mathrm{Im}\,\Delta /
-  \mathrm{Re}\,\Delta$ in each channel. The SPSU2 phase convention is validated by exact diagonalization in
+  isospin components of the first chain site obey
+  $\langle I_y\rangle/\langle I_x\rangle = -\mathrm{Im}\thinspace\Delta / \mathrm{Re}\thinspace\Delta$
+  in each channel. The SPSU2 phase convention is validated by exact diagonalization in
   `../c++sym_spsu2/*/ref.nb`. An opposite convention for the added sites changes the relative phase of neighbouring
   pairing terms and hence all observables, including the energies in `tdfdm`.
 - **On-site energy.** The polarized on-site term $\sum_\sigma \zeta_\sigma (n_\sigma - 1/2)$ must agree with the

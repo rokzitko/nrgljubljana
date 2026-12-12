@@ -61,7 +61,7 @@ as `Delta.dat` does for the scalar tools.
 $E_n$ and $T_n$ unchanged and scales only the hybridization weight
 
 $$
-\Theta = \int\Gamma\,d\omega, \qquad V = \Theta^{1/2},
+\Theta = \int\Gamma\thinspace d\omega, \qquad V = \Theta^{1/2},
 $$
 
 so $V$ comes out in the normalization of the input and the convention is a question of what the consumer of the
@@ -70,20 +70,20 @@ chain expects. With
 $$
 \Delta(z) = \sum_k \frac{V_k V_k^\dagger}{z-\epsilon_k}, \qquad
 \rho(\omega) = -\frac{1}{2\pi i}\left[\Delta(\omega+i0^+) - \Delta(\omega+i0^+)^\dagger\right]
-= \sum_k V_k V_k^\dagger\,\delta(\omega-\epsilon_k),
+= \sum_k V_k V_k^\dagger\thinspace\delta(\omega-\epsilon_k),
 $$
 
-feeding $\pi\rho$, which for $N=1$ is $-{\rm Im}\,\Delta(\omega+i0^+)$, is the convention of the `dos` file of
+feeding $\pi\rho$, which for $N=1$ is $-{\rm Im}\thinspace\Delta(\omega+i0^+)$, is the convention of the `dos` file of
 `adapt` and `nrgchain`: then $\Theta = \pi\sum_k V_kV_k^\dagger$ and the physical coupling is $V/\sqrt{\pi}$, the
-factor `nrginit` applies as ${\rm hybV} = \sqrt{1/\pi}\,V$. Feeding $\rho$ itself makes $V$ the physical coupling
+factor `nrginit` applies as ${\rm hybV} = \sqrt{1/\pi}\thinspace V$. Feeding $\rho$ itself makes $V$ the physical coupling
 directly.
 
 **Band.** `bandrescale` maps the band edge to 1: $\omega\to\omega/$`bandrescale` and $\Gamma\to\Gamma\cdot$`bandrescale`,
-which leaves $\int\Gamma\,d\omega$ unchanged. The discretization runs in the rescaled band, and so do the level
+which leaves $\int\Gamma\thinspace d\omega$ unchanged. The discretization runs in the rescaled band, and so do the level
 energies of `star.dat`, which belong to its mesh. `chain.dat` is written in the units of the input instead: $E_n$ and
 $T_n$ carry the factor `bandrescale` back, as `nrgchain` applies it to `xi.dat` and `zeta.dat`, and as `nrg` expects,
 since its ${\rm SCALE}(N)$ carries `bandrescale` too. $\Theta$ and $V$ need no factor, since the rescaling leaves
-$\int\Gamma\,d\omega$ alone. Both files record `bandrescale` in their header.
+$\int\Gamma\thinspace d\omega$ alone. Both files record `bandrescale` in their header.
 
 The mesh reaches only $|\omega|\le1$, so weight tabulated beyond the band edge is discarded, and where the input
 stops short of the edge the density is continued at its last tabulated value. Both are reported per diagonal element
@@ -145,17 +145,17 @@ levels have zero coupling, so the choice does not affect the chain.
 
 ### Mesh
 
-The interval of index $m = 0,\ldots,$`mMAX` is $[\epsilon(z+m+2),\,\epsilon(z+m+1)]$, where
+The interval of index $m = 0,\ldots,$`mMAX` is $[\epsilon(z+m+2),\thinspace\epsilon(z+m+1)]$, where
 
 $$
 \epsilon(x) = \Lambda^{2-x} \quad\text{for } \texttt{adapt=false}, \qquad
-\epsilon(x) = W_{\rm mesh}^{-1}\!\left(\Lambda^{2-x}\right) \quad\text{for } \texttt{adapt=true},
+\epsilon(x) = W_{\rm mesh}^{-1}\negthinspace\left(\Lambda^{2-x}\right) \quad\text{for } \texttt{adapt=true},
 $$
 
 for $x>2$, and $\epsilon(x)=1$ otherwise. $W_{\rm mesh}$ is the cumulative of a scalar weight function of $\Gamma$,
 normalized to its value at $\omega=1$: $\lVert\Gamma(\omega)\rVert_F$ for `mesh_weight=frobenius`, or
-${\rm tr}\,\Gamma(\omega)$ for `mesh_weight=trace`. Both forms are followed by the `hardgap` rescaling
-$\epsilon\to(1-b)\,\epsilon+b$, with $b$ = `boundary`.
+${\rm tr}\thinspace\Gamma(\omega)$ for `mesh_weight=trace`. Both forms are followed by the `hardgap` rescaling
+$\epsilon\to(1-b)\thinspace\epsilon+b$, with $b$ = `boundary`.
 
 The adaptive mesh gives every interval the same share of the cumulative weight. Where the weight function vanishes
 identically below some frequency, as it does inside a gap, $W_{\rm mesh}$ is flat there and the mesh accumulates at
@@ -168,7 +168,7 @@ restores the fully adaptive grid.
 
 ### Branches
 
-$\Gamma$ is diagonalized at the input nodes, $\Gamma(\omega) = \sum_a \rho_a(\omega)\,u_a(\omega)\,u_a(\omega)^\dagger$.
+$\Gamma$ is diagonalized at the input nodes, $\Gamma(\omega) = \sum_a \rho_a(\omega)\thinspace u_a(\omega)\thinspace u_a(\omega)^\dagger$.
 With `branch_ordering=tracked`, the eigenvectors at neighbouring nodes are matched by overlap going outward from
 $\omega=0$, so that a branch keeps its identity where two eigenvalues cross, and degenerate subspaces are rotated to
 match the previous node. With `branch_ordering=sorted`, the branches are labelled by descending eigenvalue at every
@@ -181,15 +181,15 @@ Each branch $\rho_a$ is treated as a scalar density: its interval weight $w_a$ i
 its representative energy is given by the integral method of `adapt`,
 
 $$
-E_a(x) = W_a^{-1}\!\left[\int_x^{x+1} W_a(\epsilon(x'))\,dx'\right],
+E_a(x) = W_a^{-1}\negthinspace\left[\int_x^{x+1} W_a(\epsilon(x'))\thinspace dx'\right],
 $$
 
 with $W_a$ the normalized cumulative of $\rho_a$. The eigenvector $u_a$ at $E_a$ comes from $\Gamma$ interpolated
 element by element and diagonalized there. Each interval, branch and frequency branch then gives one bath level with
-energy $\pm E_a$ and coupling vector $v = \sqrt{w_a}\,u_a$, in the normalization of the input:
+energy $\pm E_a$ and coupling vector $v = \sqrt{w_a}\thinspace u_a$, in the normalization of the input:
 
 $$
-H = \sum_k E_k\,c_k^\dagger c_k + \sum_k\sum_i \left(v_{k,i}\,d_i^\dagger c_k + {\rm h.c.}\right).
+H = \sum_k E_k\thinspace c_k^\dagger c_k + \sum_k\sum_i \left(v_{k,i}\thinspace d_i^\dagger c_k + {\rm h.c.}\right).
 $$
 
 A branch without weight in some interval gives a level with vanishing coupling, which is kept.
@@ -199,9 +199,9 @@ A branch without weight in some interval gives a level with vanishing coupling, 
 The star is mapped onto
 
 $$
-H = \sum_{ij}\left(V_{ij}\,d_i^\dagger f_{0j} + {\rm h.c.}\right)
-+ \sum_n\sum_{ij}(E_n)_{ij}\,f_{ni}^\dagger f_{nj}
-+ \sum_n\sum_{ij}\left((T_n)_{ij}\,f_{n+1,i}^\dagger f_{nj} + {\rm h.c.}\right),
+H = \sum_{ij}\left(V_{ij}\thinspace d_i^\dagger f_{0j} + {\rm h.c.}\right)
++\sum_n\sum_{ij}(E_n)_ {ij}\thinspace f_{ni}^\dagger f_{nj}
++\sum_n\sum_{ij}\left((T_n)_ {ij}\thinspace f_{n+1,i}^\dagger f_{nj} + {\rm h.c.}\right),
 $$
 
 with $N\times N$ blocks, in the polar gauge: $V$ and every $T_n$ Hermitian positive semidefinite, the matrix
@@ -293,7 +293,7 @@ by the chain stage as whitespace-separated `key=value` pairs.
 | `z`, `Lambda` | The discretization. |
 | `bandrescale` | The rescaling applied to $\Gamma$; energies are in the rescaled band. |
 | `complex` | `1` if the couplings are complex, `0` if real. It fixes the number of columns. |
-| `untabulated` | Optional: `from,to`, the part of the band the mesh reaches where the input is not tabulated, $\mathrm{from} < \|\omega\| < \mathrm{to}$ in the rescaled band: between the accumulation point of the mesh and the innermost tabulated frequency, the widest over the frequency branches and blocks. `none` when the mesh reaches no such part, as when it accumulates at a gap edge. There the star follows the constant continuation of the input; the chain stage uses it to report from which site the chain samples it. |
+| `untabulated` | Optional: `from,to`, the part of the band the mesh reaches where the input is not tabulated, $\mathrm{from} < \lvert\omega\rvert < \mathrm{to}$ in the rescaled band: between the accumulation point of the mesh and the innermost tabulated frequency, the widest over the frequency branches and blocks. `none` when the mesh reaches no such part, as when it accumulates at a gap edge. There the star follows the constant continuation of the input; the chain stage uses it to report from which site the chain samples it. |
 
 | Column | Meaning |
 | --- | --- |
@@ -339,10 +339,10 @@ One row per matrix element. The second line is the header. With several blocks i
 | `i`, `j` | Matrix indices, `1..channels`, as in `Gamma_ij`. |
 | `value` | The element; for `complex=1` a pair `Re Im`. |
 
-$V_{ij}$ multiplies $d_i^\dagger f_{0j}$, $(E_n)_{ij}$ multiplies $f_{ni}^\dagger f_{nj}$, and $(T_n)_{ij}$
+$V_{ij}$ multiplies $d_i^\dagger f_{0j}$, $(E_n)_ {ij}$ multiplies $f_{ni}^\dagger f_{nj}$, and $(T_n)_ {ij}$
 multiplies $f_{n+1,i}^\dagger f_{nj}$. $E_n$ and $T_n$ are in the units of the input, carrying the factor
 `bandrescale` back as the Band paragraph above describes. $V$ is in the normalization of the input,
-$V^2 = \Theta = \int\Gamma\,d\omega$; with the $\pi\rho$ convention of `adapt` the physical coupling is
+$V^2 = \Theta = \int\Gamma\thinspace d\omega$; with the $\pi\rho$ convention of `adapt` the physical coupling is
 $V/\sqrt{\pi}$.
 
 **Version 2.** With `chain_version=2` and `chain_gauge=nambu`, each block of two channels (particle, hole), with
@@ -360,7 +360,7 @@ channels of block $i$:
 | $A(i\uparrow, j\downarrow)$, $A(i\downarrow, j\uparrow)$ | $T_n(p_i, h_j)$, $-T_n(h_i, p_j)^*$ |
 | $V(i\uparrow, j\uparrow)$, $V(i\downarrow, j\downarrow)$ | $V(p_i, p_j)$, $-V(h_i, h_j)^*$ |
 
-The constant $\mathrm{tr}\,E_n(h, h)$ left by normal ordering is not written. A particle-hole element of $V$ is an
+The constant $\mathrm{tr}\thinspace E_n(h, h)$ left by normal ordering is not written. A particle-hole element of $V$ is an
 anomalous hybridization, which has no place in the file: above `nambu_tolerance` of the largest element of $V$ it is
 refused, below it is left out, and the line after the header records its size as `anomalous_coupling`.
 `discretization_files` still writes the Nambu blocks.
@@ -368,7 +368,8 @@ refused, below it is left out, and the line after the header records its size as
 ### `V11.dat`, `E11.dat`, `T11.dat`, …
 
 With `discretization_files`, the same chain is written once more as one file per matrix element, in the directory of
-`chain.dat`. `V`$ij$`.dat` holds one row, `E`$ij$`.dat` and `T`$ij$`.dat` the sites $0\ldots$`Nmax`, one row per site. The rows are plain numbers with no header: a single column for a real chain,
+`chain.dat`. For matrix indices $i,j$, `Vij.dat` holds one row, and `Eij.dat` and `Tij.dat` hold one row per site
+from 0 through `Nmax`. The rows are plain numbers with no header: a single column for a real chain,
 and the pair `Re Im` for a complex one, as `complex` in the header of `chain.dat` says. The values are those of
 `chain.dat`, in the units of the input. All $N^2$ files of each block are written, including elements that are
 exactly zero between blocks, so the set is always complete.
@@ -411,7 +412,7 @@ is `boundary` times `bandrescale`, and `mesh_weight` is `inactive` without `adap
 | `# POS: k representative energy levels are indistinguishable from the accumulation point b in double precision` | Levels in intervals whose bounds are the same double, near an accumulation point away from zero. They carry no weight, which truncates the star there. |
 | `# POS: k of M intervals contain no tabulated point of the input, carrying f of the weight of this branch, the outermost being [lo, hi]; ...` | Intervals where the star follows the interpolant rather than data, and the share $f$ of the branch's weight that sits in them, which is what says whether the count matters: a mesh reaching far below the input has many such intervals and almost no weight in them. The ending says whether the input ends above them (constant continuation) or is merely coarser than the mesh. |
 | `# tr(theta)= tr(int Gamma)= difference=` | Trace of $\Theta=\sum_k v_k v_k^\dagger$ against the integral of $\Gamma$ over the range the mesh covers; equal by construction. |
-| `# ||theta - int Gamma||/||int Gamma||=` | The same for the whole matrix. The off-diagonal elements agree only approximately, since one level per interval and branch cannot follow a rotating eigenvector. |
+| `# \|\|theta - int Gamma\|\|/\|\|int Gamma\|\|=` | The same for the whole matrix. The off-diagonal elements agree only approximately, since one level per interval and branch cannot follow a rotating eigenvector. |
 | `# star written to`, `# star z=: t s`, `# star stage: t s` | The file, the wall time of this $z$, and of the whole stage. |
 
 ### Chain, for each $z$
@@ -427,7 +428,7 @@ is `boundary` times `bandrescale`, and `mesh_weight` is `inactive` without `adap
 | `min_residual_condition=` | Smallest ratio of the squares of the smallest and the largest nonzero singular value of a hopping along the chain: how close a direction came to being counted as zero by `rank_tolerance`. |
 | `# max_star_sensitivity= at site n` | Largest relative change of the chain when the star changes by one unit in the last place, and where; see Sensitivity. Rounding, about 1e-15, for a mesh that accumulates at zero. |
 | `# from site n on, the chain is determined by the star only to t or worse (...)` | The first site where that change exceeds `sensitivity_tolerance`. The coefficients from there on are not reproducible beyond that precision; a smaller `Nmax` avoids it. |
-| `# from site n on, the chain samples \|omega\| < w, where Gamma is not tabulated (...)` | From that site on the coefficients rest on the constant continuation of the input rather than on data; extend the input grid to lower $\|\omega\|$, or lower `Nmax`. The region comes from the star (`untabulated` in its header) and is printed in the units of the input, as `a < \|omega\| < w` when the mesh accumulates at $a>0$. The site is the first whose hopping falls below the width of the region, so a mesh accumulating at or above the innermost tabulated frequency, at a gap edge, never reports it. |
+| `# from site n on, the chain samples \|omega\| < w, where Gamma is not tabulated (...)` | From that site on the coefficients rest on the constant continuation of the input rather than on data; extend the input grid to lower $\lvert\omega\rvert$, or lower `Nmax`. The region comes from the star (`untabulated` in its header) and is printed in the units of the input, as `a < \|omega\| < w` when the mesh accumulates at $a>0$. The site is the first whose hopping falls below the width of the region, so a mesh accumulating at or above the innermost tabulated frequency, at a gap edge, never reports it. |
 | `# Theta has rank r of N: ...` | $\Gamma$ is rank deficient over the whole band. The chain along the decoupled combinations is zero, which is exact. |
 | `# matrix files written to d` | With `discretization_files`, the directory the per-element files went to. |
 | `# chain written to`, `# chain z=: t s`, `# chain stage: t s` | The file, the wall time of this $z$, and of the whole stage. |
@@ -449,17 +450,17 @@ add up site by site, and the ratios of eigenvalues are taken within each block.
 
 ## Flat-band benchmark
 
-For a flat band at $z=1$ the star has $E_m = c\,\Lambda^{-m}$ with $c = (1-\Lambda^{-1})/\ln\Lambda$ and weights
+For a flat band at $z=1$ the star has $E_m = c\thinspace\Lambda^{-m}$ with $c = (1-\Lambda^{-1})/\ln\Lambda$ and weights
 $w_m\propto\Lambda^{-m}(1-\Lambda^{-1})$. Wilson's discretization has the same weights and $c_W = (1+\Lambda^{-1})/2$,
 so the chain is Wilson's closed form divided by the Campo–Oliveira factor $A_\Lambda = c_W/c$:
 
 $$
-\xi_n = \frac{1-\Lambda^{-1}}{\ln\Lambda}\,
-\frac{(1-\Lambda^{-n-1})\,\Lambda^{-n/2}}{\sqrt{(1-\Lambda^{-2n-1})(1-\Lambda^{-2n-3})}},
+\xi_n = \frac{1-\Lambda^{-1}}{\ln\Lambda}\thinspace
+\frac{(1-\Lambda^{-n-1})\thinspace\Lambda^{-n/2}}{\sqrt{(1-\Lambda^{-2n-1})(1-\Lambda^{-2n-3})}},
 \qquad \zeta_n = 0.
 $$
 
-For $\Lambda=2$, `mMAX=80` and $n<20$, `mixchain` reproduces $\xi_n$ to machine precision; $\Gamma=\rho\,\mathbb{1}$
+For $\Lambda=2$, `mMAX=80` and $n<20$, `mixchain` reproduces $\xi_n$ to machine precision; $\Gamma=\rho\thinspace\mathbb{1}$
 gives $T_n=\xi_n\mathbb{1}$. With the usual `mMAX=2*Nmax`, the truncation of the star shows at the end of the chain:
 for `Nmax=20` the deviation starts at $2\times10^{-13}$ and doubles every two sites, reaching $1.7\times10^{-10}$ at
 the last site. The unit tests are in `test/unit/mixchain`.

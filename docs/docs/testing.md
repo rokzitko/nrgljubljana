@@ -71,7 +71,9 @@ cmake --build build --parallel 2
 ctest --test-dir build -L '^nrginit-cpp$' --output-on-failure --no-tests=error
 ```
 
-## Legacy Mathematica suites { #mathematica-dependent-suites }
+<a id="mathematica-dependent-suites"></a>
+
+## Legacy Mathematica suites
 
 Several suites depend on Mathematica being available during configuration:
 

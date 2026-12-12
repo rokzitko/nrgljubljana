@@ -157,7 +157,7 @@ directory: it reads `param` there, together with the model files it names
 (`model=X.m`, `modeloperators.m`, `hook_basis`), and writes `data` (and
 `dhdz.in` with `adaptive_broadening=true`), or `data.in` and its companion
 matrices with `options=GENERATE_TEMPLATE`. Its scope is that of `nrginit++`
-([nrginit workflow](nrginit-workflow.md#native-qs-anderson-initialization)), and
+([nrginit workflow](nrginit-workflow.md#native-initialization)), and
 the files are the executable's byte for byte (test `solver_workflow_seed`).
 `SeedResult.data_file` is the absolute path of `data`, or of `data.in` for a
 template. Errors are thrown as exceptions with the message `nrginit++` prints.

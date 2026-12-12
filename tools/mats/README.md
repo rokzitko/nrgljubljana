@@ -10,7 +10,7 @@ $$
 \overline{w}(\epsilon)
 = \frac{1}{N_z}
   \sum_{q=1}^{N_z}
-  \sum_{j:\,\epsilon_{qj}=\epsilon} w_{qj}.
+  \sum_{j:\thinspace\epsilon_{qj}=\epsilon} w_{qj}.
 $$
 
 It then evaluates the discrete spectral representation

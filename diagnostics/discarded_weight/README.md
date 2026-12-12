@@ -39,7 +39,7 @@ the physics at lower energies:
    $\hat\rho_{0,n'} = \frac{1}{g}\sum_{s\in G}\vert s\rangle_{n'}\langle s\vert$.
 2. Trace out the sites $n+1,\dots,n+n_0$ with the DM-NRG backward update
    $\hat{\mathcal P}$:
-   $\hat\rho^{[n;n_0]} = \hat{\mathcal P}_{n+1}\cdots\hat{\mathcal P}_{n+n_0}\,\hat\rho_{0,n+n_0}$.
+   $\hat\rho^{[n;n_0]} = \hat{\mathcal P}_ {n+1}\cdots\hat{\mathcal P}_ {n+n_0}\thinspace\hat\rho_{0,n+n_0}$.
    The result is a density matrix in the kept space of shell $n$,
    $\operatorname{Tr}\hat\rho^{[n;n_0]} = 1$.
 3. Diagonalize it, $\hat\rho^{[n;n_0]}\vert r\rangle = \rho_r\vert r\rangle$,
@@ -79,7 +79,7 @@ Notes on the implementation:
 ## How to read the result
 
 - **The number.** For the symmetric SIAM at $\Lambda=2$, Weichselbaum finds
-  converged physical data for $\varepsilon_D(\chi=5\%) \lesssim 10^{-12}$
+  converged physical data for $\varepsilon_D(\chi=0.05) \lesssim 10^{-12}$
   (and $\varepsilon_D(\min) \lesssim 10^{-16}$). Example 01 reproduces this
   scale. This value is guidance for one model class, not a universal criterion.
   Calibrate it once for the quantity and accuracy you need, as in example 01.
@@ -91,7 +91,7 @@ Notes on the implementation:
   `keepenergy` reflect the bunching of NRG levels: raising the cutoff changes
   nothing until it crosses the next group of levels.
 - **Choice of $n_0$.** Tracing out $n_0$ sites from $g$ ground states gives
-  $\operatorname{rank}\hat\rho^{[n;n_0]} \le g\,d^{n_0}$, with $d$ states per
+  $\operatorname{rank}\hat\rho^{[n;n_0]} \le g\thinspace d^{n_0}$, with $d$ states per
   site (4 per channel for spinful electrons). If the kept space is larger, the
   density matrix has exact zero eigenvalues. Kept states then fall into its null
   space, and $\varepsilon_n$ becomes meaningless, often absurdly small (example 03).
@@ -188,7 +188,7 @@ The same SIAM, truncated to `keep` = 150 or 250 multiplets
 ![02](examples/02_keep_vs_keepenergy/figure.png)
 
 With a fixed number of states, $\varepsilon_N$ is largest at the beginning of
-the chain, where the spectrum is densest ($N\approx3$–$5$). It decreases by
+the chain, where the spectrum is densest ($N\approx 3$ to $5$). It decreases by
 three to five decades towards the strong-coupling fixed point. That is, the
 early shells limit the accuracy, and states are wasted at late shells. With a
 fixed `keepenergy`, $\varepsilon_N$ varies by two to three decades. The number
@@ -217,7 +217,7 @@ The same SIAM at `keepenergy=6`.
 
 For $n_0 \ge 5$, $\varepsilon_D$ is stable to within a factor of 2. Here
 $M_K\lesssim900$ and $d=4$ give $\lceil\ln M_K/\ln d\rceil = 5$. For $n_0 = 3$
-and 4 the kept space exceeds the rank bound $g\,4^{n_0}$ at many shells. On
+and 4 the kept space exceeds the rank bound $g\thinspace4^{n_0}$ at many shells. On
 those shells $\varepsilon_n$ drops to $10^{-20}$ or below or vanishes (dotted
 gray). The maximum over the chain can still look plausible, which is why `nrg`
 warns about it. A larger $\chi$ averages over lower-lying states with larger
@@ -250,7 +250,7 @@ chain. The non-Fermi-liquid fixed point has a dense low-energy spectrum, so
 truncation matters at every shell.
 (c) The error of the fixed-point levels falls monotonically with
 $\varepsilon_D$, approximately as $\varepsilon_D^{0.4}$ (fit over $E_K=4$–7). The level error is
-about $10^{-4}\,\omega_N$ at $\varepsilon_D\sim10^{-11}$. The cost grows
+about $10^{-4}\thinspace\omega_N$ at $\varepsilon_D\sim10^{-11}$. The cost grows
 steeply with $E_K$, so the discarded weight of a cheap run is a useful guide
 for choosing `keepenergy` before a production calculation.
 

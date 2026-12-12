@@ -24,7 +24,7 @@ The positional arguments are:
 | `Nz` | Number of spectra to average. Must be at least one. |
 | `alpha` | Positive width of the logarithmic broadening kernel. It is also the width of the primary Gaussian selected by `-g`. |
 | `T` | Positive temperature. It sets the crossover and optional final-convolution scales. |
-| `omega0_ratio` | Optional positive ratio defining $\omega_0=\mathtt{omega0\_ratio}\,T$. See [Crossover scale](#crossover-scale). |
+| `omega0_ratio` | Optional positive ratio $r=\omega_0/T$. See [Crossover scale](#crossover-scale). |
 
 Without `-o`, the input files are read as
 
@@ -64,7 +64,7 @@ Write the raw spectrum as a sum of delta peaks,
 
 $$
 A_{\mathrm{raw}}(\epsilon)
-=\sum_i w_i\,\delta(\epsilon-\epsilon_i).
+=\sum_i w_i\thinspace\delta(\epsilon-\epsilon_i).
 $$
 
 The tool evaluates the broadened spectrum on its output mesh as
@@ -96,7 +96,7 @@ $\gamma=\alpha/4$ makes the kernel symmetric under
 $\omega\leftrightarrow\epsilon$. On the full frequency axis,
 
 $$
-\int_{-\infty}^{\infty}L_\alpha(\omega,\epsilon)\,d\omega=1.
+\int_{-\infty}^{\infty}L_\alpha(\omega,\epsilon)\thinspace d\omega=1.
 $$
 
 ### Low-energy Gaussian
@@ -119,11 +119,11 @@ The interpolation between the two kernels is controlled by
 $$
 h(x)=
 \begin{cases}
-1, & |x|\geq\omega_0,\\[2mm]
+1, & |x|\geq\omega_0,\\
 \displaystyle
 \exp\left[-\left(
 \frac{\ln(|x|/\omega_0)}{\alpha}
-\right)^2\right], & 0<|x|<\omega_0,\\[2mm]
+\right)^2\right], & 0<|x|<\omega_0,\\
 0, & x=0.
 \end{cases}
 $$
@@ -151,7 +151,7 @@ $$
 Because the mixing coefficient depends on the integration variable,
 
 $$
-\int_{-\infty}^{\infty}K_{\mathrm{out}}(\omega,\epsilon)\,d\omega
+\int_{-\infty}^{\infty}K_{\mathrm{out}}(\omega,\epsilon)\thinspace d\omega
 =1+
 \int_{-\infty}^{\infty}h(\omega)
 \left[L_\alpha(\omega,\epsilon)-G_{\omega_0}(\omega,\epsilon)\right]d\omega,
@@ -175,9 +175,9 @@ Here the mixing coefficient is constant with respect to $\omega$, so
 
 $$
 \begin{aligned}
-\int_{-\infty}^{\infty}K_{\mathrm{peak}}(\omega,\epsilon)\,d\omega
-&=h(\epsilon)\int L_\alpha\,d\omega
-+[1-h(\epsilon)]\int G_{\omega_0}\,d\omega\\
+\int_{-\infty}^{\infty}K_{\mathrm{peak}}(\omega,\epsilon)\thinspace d\omega
+&=h(\epsilon)\int L_\alpha\thinspace d\omega
++[1-h(\epsilon)]\int G_{\omega_0}\thinspace d\omega\\
 &=h(\epsilon)+[1-h(\epsilon)]=1.
 \end{aligned}
 $$
@@ -191,10 +191,10 @@ can therefore still change the estimated output weight.
 
 ## Crossover scale
 
-When `omega0_ratio` is present,
+When `omega0_ratio` is set to $r$,
 
 $$
-\omega_0=\mathtt{omega0\_ratio}\,T.
+\omega_0=rT.
 $$
 
 When it is omitted, `broaden` uses
@@ -208,12 +208,13 @@ frequencies. In that case both hybrid modes reduce almost everywhere to the
 modified log-Gaussian.
 
 This default differs from the main NRG executable. In the main executable,
+with $r$ the value of its `omega0_ratio` parameter,
 
 $$
 \omega_0=
 \begin{cases}
 \mathtt{omega0}, & \mathtt{omega0}>0,\\
-\mathtt{omega0\_ratio}\,T, & \mathtt{omega0}<0,
+rT, & \mathtt{omega0}<0,
 \end{cases}
 $$
 
@@ -238,7 +239,7 @@ In this mode `-n` has no effect because no crossover function is evaluated.
 ### Final Gaussian convolution
 
 Option `-f gamma` applies a second pass after primary broadening. Its standard
-deviation is $\sigma=\mathtt{gamma}\,T$, and its kernel is
+deviation is $\sigma=\mathtt{gamma}\thinspace T$, and its kernel is
 
 $$
 C_G(x,y;\sigma)=
@@ -252,7 +253,7 @@ deviation parameterization.
 ### Final Fermi-derivative convolution
 
 Option `-x gamma` applies a convolution of width
-$\sigma=\mathtt{gamma}\,T$ with
+$\sigma=\mathtt{gamma}\thinspace T$ with
 
 $$
 C_{\mathrm{FD}}(x,y;\sigma)=
@@ -269,7 +270,8 @@ of the preceding stage.
 ## Accumulation point
 
 Option `-a a` shifts the logarithmic accumulation points to $\pm a$. Its
-intended range is $0\leq a<\mathtt{broaden\_max}$. In that range, for the
+intended range is $0\leq a<\omega_{\max}$, where $\omega_{\max}$ is
+`broaden_max`. In that range, for the
 log-Gaussian term only, the tool replaces $(\omega,\epsilon)$ by
 
 $$
@@ -314,8 +316,8 @@ normalization guarantee in that case.
 | `-s` | Print raw spectral sums weighted by fermionic and bosonic thermal factors. |
 | `-c` | Write the cumulative raw spectral weight to `cumulative.dat`. |
 | `-g` | Use the primary Gaussian kernel of width `alpha`. |
-| `-f gamma` | Apply a final Gaussian convolution with $\sigma=\mathtt{gamma}\,T$. |
-| `-x gamma` | Apply a final Fermi-derivative convolution with $\sigma=\mathtt{gamma}\,T$. |
+| `-f gamma` | Apply a final Gaussian convolution with $\sigma=\mathtt{gamma}\thinspace T$. |
+| `-x gamma` | Apply a final Fermi-derivative convolution with $\sigma=\mathtt{gamma}\thinspace T$. |
 | `-a a` | Shift logarithmic accumulation points to $\pm a$. Default: `0`. |
 | `-l cutoff` | Zero input weights with $\lvert\epsilon\rvert<\mathtt{cutoff}$. |
 | `-h cutoff` with other arguments | Zero input weights with $\lvert\epsilon\rvert>\mathtt{cutoff}$. |

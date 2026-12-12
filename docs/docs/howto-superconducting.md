@@ -4,7 +4,7 @@ A superconducting (BCS) bath adds on-site pairing to every site of the Wilson ch
 
 $$
 H_{\text{pair}} = \sum_{n,\alpha} \left( \Delta_{n\alpha} f^\dagger_{n\alpha\uparrow} f^\dagger_{n\alpha\downarrow}
-+ \Delta^*_{n\alpha} f_{n\alpha\downarrow} f_{n\alpha\uparrow} \right),
++\Delta_{n\alpha}^* f_{n\alpha\downarrow} f_{n\alpha\uparrow} \right),
 $$
 
 where $n$ is the site and $\alpha$ the channel. Charge is no longer conserved, so the calculation needs one of the
@@ -87,9 +87,9 @@ channel-dependent gaps for `SPSU2`, `SPU1`, `SPZ4`, `P`, `NONE`, and `PP` agains
 `model=ONE` with `variant=SDS` describes a dot between two superconductors with gaps $\Delta e^{\pm i\varphi/2}$
 and equal hybridization, in the even/odd construction of M.-S. Choi et al. (2004). A gauge transformation moves the
 phases into the hybridizations, $V e^{\mp i\varphi/4}$, and the even and odd lead combinations couple to the dot with
-$\sqrt{2}V\cos(\varphi/4)$ and $-i\sqrt{2}V\sin(\varphi/4)$. Making the odd coupling real ($f_{\text{odd}}\to i
-f_{\text{odd}}$) reverses the odd channel's gap on every site. The model is therefore the junction only with opposite
-gaps:
+$\sqrt{2}V\cos(\varphi/4)$ and $-i\sqrt{2}V\sin(\varphi/4)$. Making the odd coupling real
+($f_{\text{odd}}\to i f_{\text{odd}}$) reverses the odd channel's gap on every site. The model is therefore the
+junction only with opposite gaps:
 
 ```ini
 [extra]
@@ -130,7 +130,7 @@ For a real coefficient $\kappa_{n\alpha}$ the link term on channel $\alpha$ is
 $$
 \kappa_{n\alpha}
 \left(f^\dagger_{n\alpha\uparrow} f^\dagger_{n+1,\alpha\downarrow}
-- f^\dagger_{n\alpha\downarrow} f^\dagger_{n+1,\alpha\uparrow}\right)
+-f^\dagger_{n\alpha\downarrow} f^\dagger_{n+1,\alpha\uparrow}\right)
 +\text{H.c.}
 $$
 

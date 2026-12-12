@@ -16,7 +16,7 @@ The three fixed points of Krishna-murthy, Wilkins and Wilson [Phys. Rev. B
 
 - free orbital (`~FO`, $N\lesssim11$): the four impurity states are
   degenerate on the scale $\omega_N\gg U$;
-- local moment (`~LM`, $N=23$–$28$): the charge states are frozen out, a free
+- local moment (`~LM`, $23\le N\le 28$): the charge states are frozen out, a free
   spin 1/2 remains;
 - strong coupling (FL with $\delta=\pi/2$, from $N=44$): the moment is
   screened.

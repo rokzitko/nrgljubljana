@@ -1,6 +1,6 @@
 # 02 — Spin-1/2 Kondo model
 
-$H=H_{\rm band}+J\,\mathbf S\cdot\mathbf s(0)$ with $S=1/2$, $J=0.3$, flat band
+$H=H_{\rm band}+J\thinspace\mathbf S\cdot\mathbf s(0)$ with $S=1/2$, $J=0.3$, flat band
 of half-width $D=1$ (density of states $\rho=1/2D$, so $\rho J=0.15$),
 $\Lambda=2$, $z=1$, `symtype=QS`.
 
@@ -21,7 +21,7 @@ $\delta=\pi/2$ — the strong-coupling fixed point of Wilson [Rev. Mod. Phys.
 The panels show the quasiparticle phase shift and the Wilson ratio from the
 fit of Hewson, Oguri and Meyer [Eur. Phys. J. B **40**, 177 (2004)]
 (see the main README, *Analysis*). Open symbols mark ill-conditioned records
-deep in the Fermi-liquid regime. Plateau values (even $N=42$–$50$):
+deep in the Fermi-liquid regime. Plateau values (even $N$ from 42 to 50):
 
 | Quantity | Value |
 | --- | --- |
@@ -31,4 +31,4 @@ deep in the Fermi-liquid regime. Plateau values (even $N=42$–$50$):
 | $R$ | 1.9994 (exactly 2 for the Kondo model) |
 | $T_K$ (Wilson, $\chi_{\rm imp}=w/4T_K$) | $4.19\times10^{-4}D$ |
 
-The fixed points are `~LM` for $N=4$–$7$ and FL $\delta=\pi/2$ from $N=27$.
+The fixed points are `~LM` for $4\le N\le 7$ and FL $\delta=\pi/2$ from $N=27$.

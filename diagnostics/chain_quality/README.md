@@ -14,13 +14,13 @@ diagonalized. The weights $w_k=\vert\langle f_0\vert k\rangle\vert^2$ at the
 eigenvalues $\varepsilon_k$ are the spectral function of the first chain site,
 i.e. the normalized hybridization density
 
-$$\rho(\omega)=\Gamma(\omega)\Big/\!\int\Gamma(\omega')\,d\omega'
-\;\approx\;\sum_k w_k\,\delta(\omega-\varepsilon_k).$$
+$$\rho(\omega)=\Gamma(\omega)\Big/\negthinspace\int\Gamma(\omega')\thinspace d\omega'
+\mkern5mu\approx\mkern5mu\sum_k w_k\thinspace\delta(\omega-\varepsilon_k).$$
 
 The discrete spectra are broadened with the log-Gaussian kernel
 
-$$K(\omega,\varepsilon)=\theta(\omega\varepsilon)\,\frac{e^{-b^2/4}}{\sqrt\pi\,b\,\vert\varepsilon\vert}\,
-\exp\!\left[-\left(\frac{\ln(\omega/\varepsilon)}{b}\right)^2\right]$$
+$$K(\omega,\varepsilon)=\theta(\omega\varepsilon)\thinspace\frac{e^{-b^2/4}}{\sqrt\pi\thinspace b\thinspace\vert\varepsilon\vert}\thinspace
+\exp\negthinspace\left[-\left(\frac{\ln(\omega/\varepsilon)}{b}\right)^2\right]$$
 
 and averaged over $z$. The input density is broadened with the same kernel.
 Comparing broadened with broadened removes the systematic broadening bias,
@@ -28,7 +28,7 @@ for a flat band a factor $e^{-b^2/4}$. With the $Z$ discretization the $z$
 integral of the star reproduces $\rho(\omega)$ exactly. The remaining deviation
 then measures finite $N_z$, the tridiagonalization, the chain length and, for
 tabulated input, the tabulation. The default width
-$b=\max(0.15,\,1.2\ln\Lambda/N_z)$ is about the spacing of the
+$b=\max(0.15,\thinspace1.2\ln\Lambda/N_z)$ is about the spacing of the
 $z$-averaged representative energies.
 
 ```sh
@@ -45,7 +45,7 @@ Each argument is a calculation directory or file for one $z$:
 | `flow.json` (`dumpflow>0`) | the chain actually used by `nrg` | everything above, at run time |
 
 A directory stands for its `flow.json` if present, otherwise for `data`. The
-comparison window is $30\,\omega_{\rm low}\le\vert\omega\vert\le$ half the band
+comparison window is $30\thinspace\omega_{\rm low}\le\vert\omega\vert\le$ half the band
 edge (`--ratio-min`, `--wmax`). Here $\omega_{\rm low}$ is the last hopping of
 a chain or the lowest star energy, below which the reconstruction has no
 resolution. The table (`--out`, default `chaincheck.dat`) has columns $\omega$,
@@ -57,7 +57,7 @@ supported. Pick the table (channel, then spin block) with `--table`.
 
 ## Example: asymmetric bath with a resonance
 
-$\Gamma(\omega)=0.05\,(1+0.6\,\omega)+0.05\,\gamma^2/[(\omega-0.02)^2+\gamma^2]$,
+$\Gamma(\omega)=0.05\thinspace(1+0.6\thinspace\omega)+0.05\thinspace\gamma^2/[(\omega-0.02)^2+\gamma^2]$,
 $\gamma=0.005$, tabulated on a logarithmic mesh, `band=asymode`, $\Lambda=2$,
 $N_z=4$, `tri=cpp`. `run.sh` prepares `FSOL.dat` and `FSOLNEG.dat` with
 `adapt`, runs `nrginit++` and a short `nrg` with `dumpflow` for each $z$, and
@@ -85,7 +85,7 @@ window is affected at the 3% level. This reflects finite $N_z$, not a defect
 of the chain.
 
 The check works at resolution $b$. Features of $\Gamma(\omega)$ narrower than
-about $b\,\vert\omega\vert$ are smoothed in both curves, as they are, at a
+about $b\thinspace\vert\omega\vert$ are smoothed in both curves, as they are, at a
 similar scale, in the NRG itself. Comparing at smaller $b$ (larger $N_z$)
 shows how well such a feature is represented.
 

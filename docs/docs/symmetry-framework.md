@@ -56,7 +56,7 @@ Each symmetry type labels its invariant subspaces with the quantum numbers decla
 | `Q1`, `Q2`, `Q3` | charge of one channel | as `Q` | DBLQSZ, SL3 |
 | `SS` | total spin $S$ | multiplicity $2S+1$ | QS, QSLR, QST, QSTZ, SPSU2, SPSU2LR, ISO, ISO2, ISOLR, ISO2LR, SP2KSU2 |
 | `SSZ` | spin projection $S_z$ | $2S_z+1$; for QSZ4 and SPZ4 $(2S_z+1) \bmod 4$ | QSZ, QSZLR, QSZTZ, QSZ4, SPU1, SPU1LR, SPZ4, ISOSZ, ISOSZLR, DBLQSZ, DBLISOSZ, SP2KSZ |
-| `a1`, …, `ak` | compact symplectic irrep | nonnegative type-$C_k$ Dynkin labels | SP2KSU2, SP2KSZ |
+| `a1`, …, `ak` | compact symplectic irrep | nonnegative Dynkin labels of type $C_k$ | SP2KSU2, SP2KSZ |
 | `II`, `II1`, `II2` | isospin $I$ (`II1`, `II2`: of one channel) | multiplicity $2I+1$ | ISO, ISO2, ISOLR, ISO2LR, ISOSZ, ISOSZLR, SU2; DBLSU2, DBLISOSZ |
 | `JJ` | total angular momentum $J$ | multiplicity $2J+1$ | QJ |
 | `T` | orbital isospin $T$ | $T$ (not $2T+1$) | QST |
@@ -113,8 +113,9 @@ the symmetry:
   projection $T_z$ (channels with $T_z = +1, 0, -1$) as a U(1) factor; their three
   channels share the Wilson-chain coefficients of channel 0, and the operator $f$ of all
   three channels is one block of `<||f||>`, distinguished by the transfer of $T_z$. `QST`
-  replaces $T_z$ by the orbital SU(2) with $T_+ = \sqrt{2}\sum_\sigma (c^\dagger_{+1\sigma}
-  c_{0\sigma} + c^\dagger_{0\sigma} c_{-1\sigma})$, under which $f^\dagger$ is an orbital
+  replaces $T_z$ by the orbital SU(2) with
+  $T_+ = \sqrt{2}\sum_\sigma (c^\dagger_{+1\sigma} c_{0\sigma} + c^\dagger_{0\sigma} c_{-1\sigma})$,
+  under which $f^\dagger$ is an orbital
   triplet; its multiplets have definite total charge only. `QJ` couples spin and orbital
   momentum to the total $J = L + S$ (one SU(2) factor); the creation operators form
   $j = 1/2$ and $j = 3/2$ tensors, stored as two blocks of `<||f||>`. The two-channel types with mirror
@@ -129,8 +130,8 @@ the symmetry:
   and the label $P$ is the parity of the highest weight $I_z = I$ (as in `nrginit`). The
   parities then compose with a sign: a state of the new shell built from an ancestor of
   isospin $I'$ and parity $P'$ and a multiplet of the added sites of isospin $i$ and parity
-  $p$ has $P = P' p\,(-1)^{I'+i-I}$, and an operator of isospin rank $k$ and parity $P_O$
-  (that of its component $k_z = k$) has matrix elements $\langle I_1 P_1\|O\|I_2 P_2\rangle$
+  $p$ has $P = P' p\thinspace(-1)^{I'+i-I}$, and an operator of isospin rank $k$ and parity $P_O$
+  (that of its component $k_z = k$) has matrix elements $\langle I_1 P_1\Vert O\Vert I_2 P_2\rangle$
   only for $P_1 = P_O P_2 (-1)^{k+I_2-I_1}$. An even doublet operator thus connects
   $I_2 = I_1 + 1/2$ with $P_2 = -P_1$ and $I_2 = I_1 - 1/2$ with $P_2 = P_1$. In
   `nrginit`, a mirror-even doublet of two impurities on opposite sublattices, such as
@@ -231,7 +232,7 @@ The same Hamiltonian must give the same results for every symmetry type that can
 describe it. The initial sites of the Wilson chain are set up by `nrginit`
 (`HBANDonsite` and `HBANDhop` in `nrginit/hamiltonian.m`); the terms of the
 sites added by the C++ iteration (`make_matrix()`) follow the same conventions.
-For site $n$ of channel $\alpha$ with spin $\sigma\in\{\uparrow,\downarrow\}$:
+For site $n$ of channel $\alpha$ with spin $\sigma\in\lbrace\uparrow,\downarrow\rbrace$:
 
 - **On-site energy.** Without spin polarization the term is
   $\zeta_{n\alpha}(n_{n\alpha}-1)$; with `polarized=true` it is
@@ -241,7 +242,7 @@ For site $n$ of channel $\alpha$ with spin $\sigma\in\{\uparrow,\downarrow\}$:
   energy, `E_fdm`, `F_fdm` in `tdfdm`, `dumpabs` levels) are therefore the same for
   all symmetry types and with or without `polarized`.
 - **Pairing.** The on-site pairing term is
-  $\Delta_{n\alpha} f^\dagger_{n\alpha\uparrow} f^\dagger_{n\alpha\downarrow} + \Delta^*_{n\alpha} f_{n\alpha\downarrow} f_{n\alpha\uparrow}$,
+  $\Delta_{n\alpha} f^\dagger_{n\alpha\uparrow} f^\dagger_{n\alpha\downarrow} + \Delta_{n\alpha}^* f_{n\alpha\downarrow} f_{n\alpha\uparrow}$,
   with complex $\Delta_{n\alpha}$ allowed (`bcsgap=!0.1+0.1I`, `options=COMPLEX`).
   The phase is physical when it varies along the chain or between channels, for
   example in Josephson junctions.
@@ -291,26 +292,27 @@ and their negatives as `in`, which become `Symmetry::QN` and `Symmetry::In`.
 
 **New subspaces and ancestors.** A subspace $I'$ of the previous step and a site state with changes $\Delta$ give the
 subspace $I = I' + \Delta$ (`new_subspaces()`). Conversely, the ancestors of $I$ are $I - \Delta$ for the four site
-states (`ancestors()`), for example $(Q, \mathrm{SSZ}) \leftarrow (Q+1, \mathrm{SSZ}),\ (Q, \mathrm{SSZ}-1),\
-(Q, \mathrm{SSZ}+1),\ (Q-1, \mathrm{SSZ})$. The basis of $I$ is the product of the kept states of each ancestor
+states (`ancestors()`), for example
+$(Q, \mathrm{SSZ}) \leftarrow (Q+1, \mathrm{SSZ}),\ (Q, \mathrm{SSZ}-1),\ (Q, \mathrm{SSZ}+1),\ (Q-1, \mathrm{SSZ})$.
+The basis of $I$ is the product of the kept states of each ancestor
 with the corresponding site state; `SubspaceDimensions` records the block sizes.
 
 **Hamiltonian.** `hamiltonian()` in `core.hpp` places the (rescaled) eigenvalues of the ancestors on the diagonal
 blocks. `make_matrix()` adds the terms of the new site:
 
 - the hopping $\xi_N \sum_\sigma (f^\dagger_{N\sigma} f_{N+1,\sigma} + \mathrm{h.c.})$ couples the blocks of two
-  ancestors that differ by one electron. The matrix element is the reduced matrix element $\langle\|f^\dagger\|\rangle$
+  ancestors that differ by one electron. The matrix element is the reduced matrix element $\langle\Vert f^\dagger\Vert\rangle$
   between the ancestors (`opch`), times the matrix element of $f_{N+1,\sigma}$ between the two site states with its
   fermionic sign (`Shell::hop_cr`, applied by `add_hopping`);
 - the on-site energy $\zeta_{N+1}(n_{N+1}-1)$ is diagonal (`add_number`).
 
 Each block is diagonalized; the eigenvectors are stored as blocks $U$, one per ancestor.
 
-**Operator recalculation.** For the next step, $\langle\|f^\dagger_{N+1,\sigma}\|\rangle$ between the new subspaces
+**Operator recalculation.** For the next step, $\langle\Vert f^\dagger_{N+1,\sigma}\Vert\rangle$ between the new subspaces
 is computed from the site matrix elements of $f^\dagger_\sigma$ (`Shell::f_table`) and the eigenvector blocks
 (`recalc_f_channel`). An impurity operator, for example the creation operator $d^\dagger_\sigma$ in `A_d`, acts only
 on the previous sites: its matrix elements between new subspaces $(Q+1, \mathrm{SSZ} \pm 1)$ and $(Q, \mathrm{SSZ})$
-are obtained from the old ones by the products $U^\dagger\, O\, U$ over pairs of ancestors with the same site state,
+are obtained from the old ones by the products $U^\dagger\thinspace O\thinspace U$ over pairs of ancestors with the same site state,
 with the sign $(-1)^{n}$ of the site occupation for a fermionic operator (`recalc_doublet`).
 
 **Spectral functions.** The doublet spectrum of spin up uses the pairs of subspaces whose $2S_z$ differ by $+1$, that

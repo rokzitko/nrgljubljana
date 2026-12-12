@@ -2,7 +2,7 @@
 
 Particle-hole symmetric Anderson model as `12` ($U=0.01D$, $\Gamma=0.0008D$,
 $T_K\approx7\times10^{-6}D$) with a field $B=10^{-4}D$ on the impurity
-($H_B=B\,S_z$, `variant=MAGFIELD`), so $B\approx15\,T_K$. `symtype=QSZ`.
+($H_B=B\thinspace S_z$, `variant=MAGFIELD`), so $B\approx15\thinspace T_K$. `symtype=QSZ`.
 
 ```sh
 ../run.sh 06_siam_field

@@ -330,7 +330,7 @@ The retarded Green function uses $-i\theta(t)$ times the expectation value
 of that bracket. Its spectral representation is
 
 $$
-G_{AB}(z)=\int \frac{\rho_{AB}(\epsilon)}{z-\epsilon}\,d\epsilon.
+G_{AB}(z)=\int \frac{\rho_{AB}(\epsilon)}{z-\epsilon}\thinspace d\epsilon.
 $$
 
 For real $\rho_{AB}$ this gives
@@ -367,7 +367,7 @@ For a tensor of rank $k$, the matrices $R_{JK}$ under `t/S_imp` or
 `quint/Q_imp` in each shell of `raw.h5` use
 
 $$
-\langle J M|T^{(k)}_q|K M'\rangle
+\langle J M|T_q^{(k)}|K M'\rangle
 =\langle K M'; k q|J M\rangle R_{JK}.
 $$
 
@@ -480,7 +480,7 @@ kept-state sum, with $Z=\sum_i e^{-\beta E_i}$, is
 
 $$
 L_n(T)=\sum_{ij} W_{ij}
-\frac{\beta\,(E_j-E_i)^n}{Z\,[e^{\beta E_i}+e^{\beta E_j}]}.
+\frac{\beta\thinspace(E_j-E_i)^n}{Z\thinspace[e^{\beta E_i}+e^{\beta E_j}]}.
 $$
 
 The energies in the moment are in bandwidth units, so an isolated line below
@@ -488,7 +488,7 @@ zero contributes a negative first moment for positive $W_{ij}$. The solver
 uses the operator normalization from `data`, with the appropriate symmetry
 factor. **To convert `gt` to conductance, supply the physical prefactor for
 your model and spin normalization.** For the flat-band, symmetric single-level
-case with a per-spin density, Eq. (8) uses $(2e^2/h)\,\pi\Gamma_w\,L_0$
+case with a per-spin density, Eq. (8) uses $(2e^2/h)\thinspace\pi\Gamma_w\thinspace L_0$
 with the hybridization width $\Gamma_w$ in that equation.
 [Yoshida, Seridonio & Oliveira, Eq. (8)](https://arxiv.org/pdf/0906.4289)
 
@@ -692,8 +692,8 @@ With `td_truncation=true`, `nrg` estimates the truncation error of the shell
 thermodynamics in `td`. The spectrum of $H_N$ is built from the states kept at
 shell $N-1$. The states built from the discarded ones are missing from
 $Z_N$. Each discarded multiplet of shell $N-1$ (energy $E$ in units of
-$\omega_{N-1}$, multiplicity $m$) is restored as $d\,m$ states at
-$E\,\omega_{N-1}/\omega_N$, with $d$ the dimension of the added site. The
+$\omega_{N-1}$, multiplicity $m$) is restored as $d\thinspace m$ states at
+$E\thinspace\omega_{N-1}/\omega_N$, with $d$ the dimension of the added site. The
 coupling to the new site, which shifts and splits these states, is neglected.
 The partition function, entropy, and heat capacity at $T_N$ are then evaluated
 with and without these states, using the Boltzmann factors of `td`
@@ -712,8 +712,8 @@ if shell $N-1$ was truncated, and the estimates are zero otherwise.
 | Column | Meaning |
 | --- | --- |
 | `w` | Boltzmann weight of the restored states in the completed partition function, $Z_{\rm miss}/(Z+Z_{\rm miss})$. |
-| `dS` | $S/k_B$(completed) $-$ $S/k_B$(computed). |
-| `dC` | $C/k_B$(completed) $-$ $C/k_B$(computed). |
+| `dS` | $(S_{\rm completed}-S_{\rm computed})/k_B$. |
+| `dC` | $(C_{\rm completed}-C_{\rm computed})/k_B$. |
 
 A summary line on standard output gives the largest values and their
 temperatures. In the tested SIAM runs, `dS` and `dC` exceed the actual
@@ -727,7 +727,7 @@ meaningful. Examples are in
 
 With `tdnrg=final`, `nrg` evaluates, for each singlet operator in `ops`,
 
-$$O(t)=\sum_m\sum_{(r,s)\notin KK} \mathrm{Re}\left[w_{rs}(m)\,e^{i[E_r(m)-E_s(m)]t}\right]$$
+$$O(t)=\sum_m\sum_{(r,s)\notin KK} \mathrm{Re}\left[w_{rs}(m)\thinspace e^{i[E_r(m)-E_s(m)]t}\right]$$
 
 after a quench from the Hamiltonian of the `tdnrg=initial` run
 ([formalism](tdnrg.md)).
@@ -750,14 +750,14 @@ whole static part in the absence of degeneracies between kept and discarded
 states. `tdnrg_<op>.bin` lists, per logarithmic frequency bin (`tdnrg_bins` per
 decade), the mean $|\omega|$, the cosine weight, the energy scale $\omega_m$ of
 the shell, and the sine weight, in four columns. A pair with
-$\omega=E_r-E_s$ contributes $\mathrm{Re}\,w$ to the cosine weight and
-$-\mathrm{sign}(\omega)\,\mathrm{Im}\,w$ to the sine weight, which is
+$\omega=E_r-E_s$ contributes $\mathrm{Re}\thinspace w$ to the cosine weight and
+$-\mathrm{sign}(\omega)\thinspace\mathrm{Im}\thinspace w$ to the sine weight, which is
 therefore zero in real calculations; the mean $|\omega|$ is weighted by the
 moduli of both. The bins are kept
 separately for each shell, so that `tdnrg_alpha` or `tdnrgavg.py --alpha` can
 apply the damping $e^{-\alpha\omega_m t}$. The first row, $\omega=0$, is the
 static part of all shells (with $\omega_m=0$). $O(t)$ at other times is
-$\sum[\text{weight}\cos(\omega t)+\text{sine weight}\sin(\omega t)]\,e^{-\alpha\omega_m t}$.
+$\sum[\text{weight}\cos(\omega t)+\text{sine weight}\sin(\omega t)]\thinspace e^{-\alpha\omega_m t}$.
 `tdnrg_shells.dat` lists, per shell, the energy scale and the contribution to
 the trace.
 
@@ -768,20 +768,20 @@ With `tdnrg=final` and `tdnrg_work=true` both files are **text** tables with
 `broaden` and `tdnrg_alpha`. The singlet names `work` and `echo` are reserved
 when this option is enabled.
 
-- `tdnrg_work.bin`: signed work \(W=E_f-E_i\) in physical energy units and
-  probability **mass** \(p\), sorted by \(W\). The distribution is
-  \(P(W)=\sum_j p_j\delta(W-W_j)\). The header gives the ground-state
-  energy difference \(\Delta E_0=E_0^f-E_0^i\), total probability and mean work.
+- `tdnrg_work.bin`: signed work $W=E_f-E_i$ in physical energy units and
+  probability **mass** $p$, sorted by $W$. The distribution is
+  $P(W)=\sum_j p_j\delta(W-W_j)$. The header gives the ground-state
+  energy difference $\Delta E_0=E_0^f-E_0^i$, total probability and mean work.
   The solver bins each line logarithmically in its distance from the nearer
-  of \(0\) and \(\Delta E_0\), separately on either side (`tdnrg_bins` per
+  of $0$ and $\Delta E_0$, separately on either side (`tdnrg_bins` per
   decade). Lines exactly at either reference have separate bins. The bin
   position is the probability-weighted mean work.
-- `tdnrg_echo.dat`: \(t,\mathrm{Re}\,G(t),\mathrm{Im}\,G(t),L(t)\), with
-  \(G(t)=\sum_j p_j e^{-iW_jt}\) and \(L(t)=|G(t)|^2\). The first row is
-  \(t=0\), followed by the same logarithmic times as for singlets, in
-  \(\hbar/\text{energy unit}\). Increase `tdnrg_bins` to check convergence
-  at long times: the phase error of a line displaced by \(\delta W\) is
-  \(t\,\delta W\). The energy differences also inherit the double-precision
+- `tdnrg_echo.dat`: $t,\mathrm{Re}\thinspace G(t),\mathrm{Im}\thinspace G(t),L(t)$, with
+  $G(t)=\sum_j p_j e^{-iW_jt}$ and $L(t)=|G(t)|^2$. The first row is
+  $t=0$, followed by the same logarithmic times as for singlets, in
+  $\hbar/\text{energy unit}$. Increase `tdnrg_bins` to check convergence
+  at long times: the phase error of a line displaced by $\delta W$ is
+  $t\thinspace\delta W$. The energy differences also inherit the double-precision
   resolution of the two absolute energies, even with arbitrarily fine bins.
 
 See [work distribution and Loschmidt echo](tdnrg.md#work-distribution-and-loschmidt-echo)
@@ -797,20 +797,20 @@ cell per row:
 # x Omega ac as bs bc
 ```
 
-A term \(W e^{-i\Omega t}/(\omega-x+i\eta)\) of \(G(\omega,t)\) adds
-\(\mathrm{Re}\,W\) to `ac`, \(\sigma\,\mathrm{Im}\,W\) to `as`,
-\(\sigma\,\mathrm{Re}\,W\) to `bs` and \(-\mathrm{Im}\,W\) to `bc`, with
-\(\sigma=\mathrm{sign}\,\Omega\), in the cell of \(x\) (both signs) and
-\(|\Omega|\), logarithmic with `tdnrg_spec_bins` per decade. `x` and `Omega`
-are the means over the cell weighted by \(|W|\). A row with `x` or `Omega`
-equal to 0 collects the energies below \(10^{-10}\omega_m\). The spectral
+A term $W e^{-i\Omega t}/(\omega-x+i\eta)$ of $G(\omega,t)$ adds
+$\mathrm{Re}\thinspace W$ to `ac`, $\sigma\thinspace\mathrm{Im}\thinspace W$ to `as`,
+$\sigma\thinspace\mathrm{Re}\thinspace W$ to `bs` and $-\mathrm{Im}\thinspace W$ to `bc`, with
+$\sigma=\mathrm{sign}\thinspace\Omega$, in the cell of $x$ (both signs) and
+$|\Omega|$, logarithmic with `tdnrg_spec_bins` per decade. `x` and `Omega`
+are the means over the cell weighted by $|W|$. A row with `x` or `Omega`
+equal to 0 collects the energies below $10^{-10}\omega_m$. The spectral
 function is
 
-$$A(\omega,t)=\sum_{\rm cells}\left[a(t)\,\delta(\omega-x)+b(t)\,\frac{\mathcal{P}}{\pi(\omega-x)}\right],$$
+$$A(\omega,t)=\sum_{\rm cells}\left[a(t)\thinspace\delta(\omega-x)+b(t)\thinspace\frac{\mathcal{P}}{\pi(\omega-x)}\right],$$
 
-with \(a(t)=\texttt{ac}\cos\Omega t+\texttt{as}\sin\Omega t\) and
-\(b(t)=\texttt{bs}\sin\Omega t+\texttt{bc}\cos\Omega t\). The header
-gives \(\int A(\omega,0)\,d\omega\), which is 1. `tdnrg/tdnrgavg.py --spec`
+with $a(t)=\texttt{ac}\cos\Omega t+\texttt{as}\sin\Omega t$ and
+$b(t)=\texttt{bs}\sin\Omega t+\texttt{bc}\cos\Omega t$. The header
+gives $\int A(\omega,0)\thinspace d\omega$, which is 1. `tdnrg/tdnrgavg.py --spec`
 evaluates broadened spectra from these files.
 
 ### `energies.nrg` And `states.nrg`

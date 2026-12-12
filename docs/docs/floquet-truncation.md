@@ -8,81 +8,81 @@ truncation controls operate on that cost.
 
 Let
 
-\[
+$$
 s_N=\texttt{step.scale()}.
-\]
+$$
 
-For a normally rescaled calculation, \(s_N\) is the current shell energy scale.
-With `absolute=true`, \(s_N=1\). The frequency used alongside the diagonalized
+For a normally rescaled calculation, $s_N$ is the current shell energy scale.
+With `absolute=true`, $s_N=1$. The frequency used alongside the diagonalized
 shell energies is
 
-\[
+$$
 \Omega_N=\frac{\Omega}{s_N}.
-\]
+$$
 
-Here \(\Omega\) is the physical input value from `[extra]` in bandwidth units.
+Here $\Omega$ is the physical input value from `[extra]` in bandwidth units.
 
 ## Recalculated Mode Operator
 
 Before selecting retained states, the runtime recalculates the singlet operator
-\(\hat M\) in the new shell eigenbasis. For state \((I,i)\), it reads
+$\hat M$ in the new shell eigenbasis. For state $(I,i)$, it reads
 
-\[
+$$
 \mu_{Ii}=\langle\psi_{Ii}|\hat M|\psi_{Ii}\rangle.
-\]
+$$
 
 The seed `m` blocks define the spectral interval used for these expectation
-values. Mode mixing can make \(\mu_{Ii}\) nonintegral.
+values. Mode mixing can make $\mu_{Ii}$ nonintegral.
 
 ## Mean Energy And Ranking Criterion
 
-Let \(e_{Ii}\) be the raw extended-zone shell energy. Define
+Let $e_{Ii}$ be the raw extended-zone shell energy. Define
 
-\[
+$$
 e_{\mathrm{mode},Ii}=\mu_{Ii}\Omega_N,
-\]
+$$
 
-\[
+$$
 \bar e_{Ii}=e_{Ii}-e_{\mathrm{mode},Ii},
-\]
+$$
 
 and
 
-\[
+$$
 c_{Ii}=\bar e_{Ii}+|e_{\mathrm{mode},Ii}|.
-\]
+$$
 
 Equivalently,
 
-\[
+$$
 c_{Ii}=e_{Ii}-\mu_{Ii}\Omega_N+|\mu_{Ii}\Omega_N|.
-\]
+$$
 
-Multiplication by \(s_N\) gives the same expression in physical energy units:
+Multiplication by $s_N$ gives the same expression in physical energy units:
 
-\[
+$$
 C_{Ii}=E_{Ii}-\mu_{Ii}\Omega+|\mu_{Ii}\Omega|.
-\]
+$$
 
 ## Replica Dependence
 
-For a replica shift by integer \(\ell\),
+For a replica shift by integer $\ell$,
 
-\[
+$$
 (e,\mu)\longmapsto(e+\ell\Omega_N,\mu+\ell).
-\]
+$$
 
 The mean-energy part is invariant:
 
-\[
+$$
 (e+\ell\Omega_N)-(\mu+\ell)\Omega_N=e-\mu\Omega_N,
-\]
+$$
 
 while the cost becomes
 
-\[
+$$
 c_\ell=\bar e+\Omega_N|\mu+\ell|.
-\]
+$$
 
 The runtime therefore preserves the extended-zone energy and uses the mode
 expectation separately when ranking replicas.
@@ -91,32 +91,32 @@ expectation separately when ranking replicas.
 
 Across all invariant sectors, define
 
-\[
+$$
 e_{\min}=\min_{I,i} e_{Ii},
 \qquad
 c_{\min}=\min_{I,i} c_{Ii}.
-\]
+$$
 
 Within each sector, states and eigenvector rows are permuted into ascending
 criterion order. The shifted values used after preparation are
 
-\[
+$$
 \widetilde e_{Ii}=e_{Ii}-e_{\min},
 \qquad
 \widetilde c_{Ii}=c_{Ii}-c_{\min}.
-\]
+$$
 
 The raw energy array remains available in extended-zone form; corrected-energy
 and criterion arrays carry their respective reference shifts.
 
 ## Retained-State Selection
 
-`truncate_prepare(...)` collects \(\widetilde c\) from every invariant sector
+`truncate_prepare(...)` collects $\widetilde c$ from every invariant sector
 and applies the existing global controls:
 
 - with `keepenergy<=0`, `keep` supplies the fixed retained-state count;
 - with `keepenergy>0`, the shell cutoff is
-  \(c_{\mathrm{cut}}=\texttt{keepenergy}\,\texttt{step.unscale()}\), and the
+  $c_{\mathrm{cut}}=\texttt{keepenergy}\thinspace\texttt{step.unscale()}$, and the
   existing selection includes one state beyond the counted cutoff subject to
   `keepmin` and `keep`;
 - `keepall` selects all computed states on its configured iterations;
@@ -133,30 +133,30 @@ those counts.
 
 Consider three states with
 
-\[
+$$
 e=(10,4,7),\qquad \mu=(2,-1,0.5),\qquad \Omega_N=2.
-\]
+$$
 
 Their mode energies, mean energies, and costs are
 
-\[
+$$
 e_{\mathrm{mode}}=(4,-2,1),
-\]
+$$
 
-\[
+$$
 \bar e=(6,6,6),
-\]
+$$
 
-\[
+$$
 c=(10,8,7).
-\]
+$$
 
-Thus \(e_{\min}=4\) and \(c_{\min}=7\). Criterion ordering produces shifted
+Thus $e_{\min}=4$ and $c_{\min}=7$. Criterion ordering produces shifted
 energy and cost arrays
 
-\[
+$$
 \widetilde e=(3,0,6),\qquad \widetilde c=(0,1,3).
-\]
+$$
 
 This is the synthetic case covered by the core unit test.
 

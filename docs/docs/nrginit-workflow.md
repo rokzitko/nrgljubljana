@@ -13,7 +13,9 @@ For models that need arbitrary Wolfram code, custom band scripts, or
 legacy basis and chain hooks beyond the native subset, use the
 [legacy `nrginit` launcher](#legacy-mathematica-initialization).
 
-## Native initialization { #native-qs-anderson-initialization }
+<a id="native-qs-anderson-initialization"></a>
+
+## Native initialization
 
 For normal bands, QS and QSZ support flat bands with discretization
 `Y` (Yoshida), `C` (Campo–Oliveira), or `Z`, and tabulated bands with `Z`.
@@ -195,7 +197,7 @@ retains more shells near zero. The same star supplies full and deferred
 chains.
 
 The local hopping to each band is
-$\sqrt{A_\Lambda\,\mathrm{bandrescale}\,\Gamma\,\theta_{\rm ch}/\pi}$,
+$\sqrt{A_\Lambda\thinspace\mathrm{bandrescale}\thinspace\Gamma\thinspace\theta_{\rm ch}/\pi}$,
 where $\theta_{\rm ch}$ is the integral of `gamma` over the normalized
 band. A negative `Gamma` selects a unit multiplier for $\theta_{\rm ch}$.
 `thetaCh[ch]` gives the integrated band weight in a local model.
@@ -373,7 +375,7 @@ Put model-specific numbers in `[extra]` and any requested operator
 definitions in `modeloperators.m`. Keep `H1` and `Hc` available when an
 operator definition uses them. Run `nrginit++` with the intended symmetry
 and check the seed spectrum and requested observables before a parameter
-sweep. See [native observables](#native-qs-observables) for the operator
+sweep. See [native observables](#native-observables) for the operator
 registration forms.
 
 For a direct seed, assign a fermionic projector to `BASISRULE` as an
@@ -765,7 +767,7 @@ QSZ, SPU1, ISOSZ, their LR variants, DBLISOSZ, and DBLQSZ add the
 impurity spin projection to the bath spin projection. Under DBLSU2,
 SU2, U1, NONE, P, and PP, the spin states contribute to each sector's
 dimension. Use `ops=SZ` for the impurity's longitudinal spin component
-in the symmetries listed under [Native observables](#native-qs-observables).
+in the symmetries listed under [Native observables](#native-observables).
 Archived SPU1LR and total-spin fixtures accept requests for `SZ` and
 `SZ2` as compatibility settings. The archived SPU1LR `ONEKONDO2CH`
 fixture also accepts its indexed spin component requests in this way.
@@ -828,7 +830,9 @@ For a flat band, the legacy symbols `gammaPolch1` through
 The initializer accepts `COMPLEX` with `SCHUR` in legacy phase-model
 inputs. Its complex Hermitian diagonalization uses LAPACK.
 
-### Native observables { #native-qs-observables }
+<a id="native-qs-observables"></a>
+
+### Native observables
 
 Select observables by name in the whitespace-separated `ops` list.
 The same Wolfram Language definitions supply the operators for direct
@@ -1016,8 +1020,8 @@ Separate couplings (`model=ONE` with `Jkondo1` and `Jkondo2`) are refused;
 generate such `data` directly. Unequal gaps with mirror symmetry are refused
 as in direct generation.
 
-A term that breaks the symmetry, such as a field \(B S_z\) with spin SU(2)
-(QS, SPSU2, ISO, ISO2, SL) or the level \(\delta(n_d-1)\) with isospin
+A term that breaks the symmetry, such as a field $B S_z$ with spin SU(2)
+(QS, SPSU2, ISO, ISO2, SL) or the level $\delta(n_d-1)$ with isospin
 symmetry (ISO, ISOSZ, ISO2, SU2), is allowed, as in direct generation, only
 if its coefficient vanishes. The template then fixes these parameters at
 zero (a `# fixed` line in `data.in`), and `instantiate` refuses other values.
@@ -1062,7 +1066,7 @@ scalar-template `instantiate` writes `dhdz.in` beside `data`. The derivative
 step defaults to `0.0001` and can be changed with `adaptive_dz`. The
 initializer keeps the seed basis, chain length, and star grid size fixed
 across the two nearby z evaluations. It uses a centered difference where
-both shifts fit in \(0<z\leq1\) and a second-order inward difference near
+both shifts fit in $0<z\leq1$ and a second-order inward difference near
 either endpoint. For `tri=cpp`, `nrginit` stores the neighboring star tables
 for the solver's selected tridiagonalizer.
 For real or complex QS and QSZ calculations with `band=flat` or
@@ -1351,8 +1355,9 @@ The bath orbitals are `f[1]`, `f[0]`, `f[-1]` (orbital projections
 $m_l = +1, 0, -1$, the same relabelling of `def3ch` channels as for QSTZ);
 impurity orbitals are given as triplets `{o[1], o[0], o[-1]}` in
 `qjImpurityTriplets` (`{}` for a bath-only model). The orbital raising operator
-of each triplet is $L_+ = \sqrt{2}\sum_\sigma (o^\dagger_{1\sigma} o_{0\sigma} +
-o^\dagger_{0\sigma} o_{-1\sigma})$. The creation operators of the bath are written
+of each triplet is
+$L_+ = \sqrt{2}\sum_\sigma (o^\dagger_{1\sigma} o_{0\sigma} + o^\dagger_{0\sigma} o_{-1\sigma})$.
+The creation operators of the bath are written
 as the $j = 1/2$ and $j = 3/2$ tensors
 $\sum \langle 1 m_l; \tfrac12 \sigma | j m\rangle f^\dagger_{m_l\sigma}$ (`fj[]`
 in `initial.m`). Use three spinful channels and `Ninit=0`, and supply each impurity
@@ -1377,7 +1382,9 @@ not clipped. Numerical composite operators no longer need rationalization
 merely to avoid `First[0.]`/`ReplacePart` errors; retaining exact coefficients
 can still be useful for symbolic symmetry identities.
 
-## Legacy Wilson-Chain Reconstruction { #wilson-chain-reconstruction }
+<a id="wilson-chain-reconstruction"></a>
+
+## Legacy Wilson-Chain Reconstruction
 
 The default remains `tri=old`, the existing high-precision recursion in
 `wilson.m`. The runtime method default remains `tridiag_method=lanczos`.

@@ -4,7 +4,7 @@ The conventional NRG thermodynamics (`td`) evaluates, at each shell $N$, the
 partition function of the spectrum of $H_N$ at the shell temperature
 $T_N=\omega_N/\bar\beta$:
 
-$$Z_N=\sum_{s} m_s\, e^{-\bar\beta E_s},\qquad E_s \text{ in units of } \omega_N .$$
+$$Z_N=\sum_{s} m_s\thinspace e^{-\bar\beta E_s},\qquad E_s \text{ in units of } \omega_N .$$
 
 $H_N$ is built from the states kept at shell $N-1$. The states that would have
 been built from the multiplets discarded at $N-1$ are missing from $Z_N$. Their
@@ -16,9 +16,9 @@ example 01c).
 
 `td_truncation=true` estimates this error from a single run. Each discarded
 multiplet of shell $N-1$, with energy $E$ (units of $\omega_{N-1}$) and
-multiplicity $m$, is restored in shell $N$ as $d\,m$ states at energy
+multiplicity $m$, is restored in shell $N$ as $d\thinspace m$ states at energy
 
-$$E' = E\,\frac{\omega_{N-1}}{\omega_N}\qquad(\text{units of } \omega_N),$$
+$$E' = E\thinspace\frac{\omega_{N-1}}{\omega_N}\qquad(\text{units of } \omega_N),$$
 
 where $d$ is the dimension of the added site (4 for one channel). This is the
 energy the states would have if the coupling to the new site were neglected.
@@ -31,8 +31,8 @@ of `td`:
 | Column | Meaning |
 | --- | --- |
 | `w` | Weight of the restored states in the completed partition function |
-| `dS` | $S$(completed) $-$ $S$(computed) |
-| `dC` | $C$(completed) $-$ $C$(computed) |
+| `dS` | $S_{\rm completed}-S_{\rm computed}$ |
+| `dC` | $C_{\rm completed}-C_{\rm computed}$ |
 
 The [format](../../docs/docs/output-formats.md#td_truncationdat) also has
 `N`, `ndx`, `T`, and a `truncated` flag. A summary line on standard output

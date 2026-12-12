@@ -169,14 +169,15 @@ These tools operate on tabulated spectral or response data after the main `nrg` 
   Double-check the record width before trusting the result. The default
   crossover matches the solver. Use `-n` for the unshifted, area-preserving
   peak-frequency crossover.
-- `kk` returns $K[S](\omega)=\pi^{-1}\operatorname{PV}\int
-  S(\epsilon)/(\epsilon-\omega)\,d\epsilon$ on the input grid. **To recover
+- `kk` returns
+  $K[S] (\omega)=\pi^{-1}\operatorname{PV}\int S(\epsilon)/(\epsilon-\omega)\thinspace d\epsilon$
+  on the input grid. **To recover
   $\operatorname{Re}G^R$ from a real NRG density $\rho=-\operatorname{Im}G^R/\pi$,
   use $S=-\pi\rho$ as the second input column.** Equivalently, multiply
   the output of `kk` on $\rho$ by $-\pi$. In either case supply two columns
   on a symmetric frequency grid.
 - `hilb -G -d DOSFILE` evaluates
-  $H_n(z)=\int \epsilon^n\rho(\epsilon)/(z-\epsilon)\,d\epsilon$ and returns
+  $H_n(z)=\int \epsilon^n\rho(\epsilon)/(z-\epsilon)\thinspace d\epsilon$ and returns
   both components. The default `n=0` is the Green function transform. Use
   $\operatorname{Im}z>0$ for a retarded Green function. In the DMFT
   self-energy file mode without `-G`, **both** components written to the
@@ -302,7 +303,7 @@ itself from the individual `td` files.
 `-e` also writes the spread over the blocks, with the reference subtracted,
 in the same layout: `td-avg-std.dat` holds the standard deviation over $z$
 (normalization $N_z-1$). This is the amplitude of the discretization
-oscillations, i.e. the error of a single-$z$ result. `td-avg-split.dat` holds
+oscillations, i.e. the error for a single value of $z$. `td-avg-split.dat` holds
 $|\bar f_{\rm odd}-\bar f_{\rm even}|/2$, half the difference between the
 averages over the odd blocks ($z=1/N_z,3/N_z,\dots$) and the even blocks. It
 estimates the error of the $N_z$-point average and is usually larger by a

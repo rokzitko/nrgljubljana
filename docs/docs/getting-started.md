@@ -405,7 +405,7 @@ For a one-channel tabulated hybridization, use `band=asymode` with
 `discretization=Z` and `solpath=.`. Generate the two
 representative-energy tables with `adapt P` and `adapt N` in the
 calculation directory, then run `nrginit++`. See
-[native initialization](nrginit-workflow.md#native-qs-anderson-initialization).
+[native initialization](nrginit-workflow.md#native-initialization).
 
 To initialize a QS or QSZ calculation from existing scalar Wilson
 coefficients, set `band=manual` and `tri=manual`. Place the `xi`, `zeta`,
@@ -455,7 +455,9 @@ The legacy `QJ` model can also group impurity orbitals into triplets. See
 [native QST and QJ baths](nrginit-workflow.md#native-qst-and-qj-baths) and
 [legacy QJ basis initialization](nrginit-workflow.md#qj-basis).
 
-### Scalar chain backends { #optional-scalar-chain-backend }
+<a id="optional-scalar-chain-backend"></a>
+
+### Scalar chain backends
 
 The native initializer uses Lanczos with `tri=old`, the default. Set
 `tri=rkpw` before running `nrginit++` to write a complete scalar chain
@@ -477,7 +479,7 @@ Regenerate `data` after changing the backend. `preccpp` sets the native
 Lanczos precision. Use full chain generation for a nonzero all-site
 `globalh` shift with a compatible symmetry. The native initializer requires
 `gap=0` or omission. See [scalar chain settings](parameter-reference.md#discretization-and-wilson-chain)
-and [legacy chain reconstruction](nrginit-workflow.md#wilson-chain-reconstruction).
+and [legacy chain reconstruction](nrginit-workflow.md#legacy-wilson-chain-reconstruction).
 
 To move beyond the ungapped example, initializer nonzero hard gaps require
 `band=asymode`, `adapt=false`, and complete fixed-mesh integral FSOL tables.

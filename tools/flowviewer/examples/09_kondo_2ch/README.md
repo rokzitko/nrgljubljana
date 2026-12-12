@@ -1,7 +1,7 @@
 # 09 — Two-channel Kondo model
 
-Spin-1/2 impurity coupled with equal exchange constants $\rho J_1=\rho
-J_2=0.15$ to two conduction channels, $\Lambda=3$, `symtype=QSLR` (charge,
+Spin-1/2 impurity coupled with equal exchange constants
+$\rho J_1=\rho J_2=0.15$ to two conduction channels, $\Lambda=3$, `symtype=QSLR` (charge,
 spin, and the parity exchanging the channels).
 
 ```sh

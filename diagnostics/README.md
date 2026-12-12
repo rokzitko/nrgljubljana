@@ -21,7 +21,7 @@ others are built into `nrg` or the tools and are documented elsewhere.
 | Spectral functions | sums `pos`, `neg`, `sum` and moments `mu1`–`mu4` of the raw spectral weight | always, on stdout for each spectrum | log | [output formats, sum-rule self-checks](../docs/docs/output-formats.md) |
 | Spectral functions, operator normalization | norms of doublet, quadruplet and Wilson-chain operators | `checksumrules=true` | `norm[...]=` on stdout | [parameter reference](../docs/docs/parameter-reference.md) |
 | Spectral moments of saved data | moments of the raw (unbroadened) spectral data | `specmoments` | stdout | [tools](../docs/docs/tools.md) |
-| Density matrices | $\mathrm{Tr}\,\rho = 1$ at every shell (stops the run otherwise) | `checkrho=true` (default in debug builds) | error message | [parameter reference](../docs/docs/parameter-reference.md) |
+| Density matrices | $\mathrm{Tr}\thinspace\rho = 1$ at every shell (stops the run otherwise) | `checkrho=true` (default in debug builds) | error message | [parameter reference](../docs/docs/parameter-reference.md) |
 | RG flow, fixed points | flow diagrams; fixed-point labelling; Fermi-liquid parameters from the chain and the levels | `dumpflow=N`, then `nrgflow` | `flow.json(l)`, viewer | [`tools/flowviewer`](../tools/flowviewer/README.md) |
 | Low-lying states | energies and diagonal matrix elements of singlet operators | `reportdiagonal=N` | `report.nrg` | [output formats](../docs/docs/output-formats.md) |
 

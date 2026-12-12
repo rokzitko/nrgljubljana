@@ -30,10 +30,10 @@ or several channels, for every symmetry type except SP2KSU2 and SP2KSZ (see
 None of these restrictions is physical. The direct route covers them,
 including TDNRG preparation (`tdnrg/quench.py` uses it by default).
 
-A complex template writes the Hamiltonian \(H=\sum_k f_kO_k\), with symbolic
-coefficients \(f_k\), as its Hermitian part
-\(H=\sum_k[\mathrm{Re}f_k\,(O_k+O_k^\dagger)/2+\mathrm{Im}f_k\,i(O_k-O_k^\dagger)/2]\),
-in which each recipe term is Hermitian. `nrginit++` checks that \(H\) is
+A complex template writes the Hamiltonian $H=\sum_k f_kO_k$, with symbolic
+coefficients $f_k$, as its Hermitian part
+$H=\sum_k[\mathrm{Re}f_k\thinspace(O_k+O_k^\dagger)/2+\mathrm{Im}f_k\thinspace i(O_k-O_k^\dagger)/2]$,
+in which each recipe term is Hermitian. `nrginit++` checks that $H$ is
 Hermitian for generic parameter values. The seed is
 diagonalized with `zheev`; each eigenvector's first largest component is
 made real and positive.
@@ -59,7 +59,7 @@ template's seed basis. The header records a fingerprint of the seed basis (the
 quantum numbers, dimensions and Hamiltonian recipes) and of the generated
 `data`. Two instantiations of one template with different `[extra]` values have
 the same basis fingerprint, and their eigenvectors give the seed overlap
-\(V_fV_i^T\) of a quench for [time-dependent NRG](../../docs/docs/tdnrg.md).
+$V_fV_i^T$ of a quench for [time-dependent NRG](../../docs/docs/tdnrg.md).
 
 ## Scalar Star Inputs
 

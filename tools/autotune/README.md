@@ -227,7 +227,7 @@ integral does not establish convergence of the line shape.
 For the density commutator above, the integral on $[-1,0]$ is $-0.13288580$
 at `keep=96`; the last two shifts are $+0.00082498$ and $+0.00044962$.
 For the fermionic spectrum `spec_FDM_dens_A_d-A_d.bin`, the full signed
-weight instead tests the anticommutator sum rule $\langle\{d,d^\dagger\}\rangle=1$.
+weight instead tests the anticommutator sum rule $\langle\lbrace d,d^\dagger\rbrace\rangle=1$.
 
 ## Signed singlet–doublet splitting
 
