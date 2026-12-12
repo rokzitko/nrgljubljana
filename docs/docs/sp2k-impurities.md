@@ -185,6 +185,53 @@ Consequently, a tensor of parity $p_A$ and irrep $\mu$ acquires
 $(p_A z_\mu)^a$ on a spectator of degree $a$. This is unity for an ordinary
 electron. Allowed Hamiltonian contractions conserve $p z_\lambda$.
 
+## Coupled observables
+
+In `SP2KSU2`, define an observable on the complete site-zero seed by
+coupling two tensors, before any truncation:
+
+```text
+product NAME LEFT RIGHT 2L b1 ... bk copy coefficient
+```
+
+The operands can be impurity tensors, `f0`, `T_imp` (the commutator
+with the seed Hamiltonian in physical units), or earlier products.
+`site` records are for Hamiltonian contractions. The product has the
+specified spin rank and Dynkin labels, and its parity is the product of
+the operand parities. The zero-based `copy` selects the embedding of the
+output irrep in the ordered product of the operand irreps. It is
+independent of the embeddings used in the three reduced matrix elements.
+
+For operands $A$ and $B$ in that order and coefficient $c$, the components are
+
+$$
+O_{qw}=c\sum_{q_A,q_B,u,v}
+\langle L_A q_A;L_B q_B|Lq\rangle
+C^{\mu w,{\rm copy}}_{\mu_A u,\mu_B v} A_{q_Au} B_{q_Bv}.
+$$
+
+`RIGHT` acts first. The builder sums over intermediate states coherently,
+including the fermionic strings already in the matrices. There is no
+implicit adjoint or normal ordering. The solver propagates the resulting
+tensor; multiplying separately truncated operators would omit intermediate
+states. Request just the desired outputs in `ops`.
+
+For example, the following model with `ops=A V` reproduces the
+[channel and potential probes](howto-multichannel.md#boundary-perturbations-at-isotropy)
+of the five-channel spin-one Kondo model. Omit the Kondo `[extra]` section
+and run `instantiate --sp2k-impurity FILE` followed by `nrg`.
+
+```text
+sp2k 1 5
+sector i 2 1 0 0 0 0 0 1 0
+spin_exchange total 0.4
+tensor S 2 1 0 0 0 0 0
+block S i i 0 1.4142135623730951
+product triplet f0 f0 2 0 1 0 0 0 0 1
+product A S triplet 0 0 1 0 0 0 0 -0.8660254037844386
+product V f0 f0 0 2 0 0 0 0 0 0.5
+```
+
 ## Other examples
 
 Use the same commands with the corresponding filename. For spectra replace

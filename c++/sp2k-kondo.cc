@@ -27,9 +27,27 @@ void write_sp2k_kondo_seed(std::ostream &out, Params &P, const size_t nmax, cons
     impurity.quartic = model.quartic;
     impurity.exchange.push_back({"",model.jz,model.jperp});
     const bool axial = name == "SP2KSZ";
-    std::istringstream names(P.ops.value());
+    const string_token requested(P.ops.value());
+    const bool channel = !axial && requested.find("Channel_imp");
+    const bool exchange = !axial && requested.find("X_imp");
+    if (channel) {
+      if (model.channels < 2) throw std::invalid_argument("Channel_imp requires at least two channels");
+      // The highest component of the triplet is sqrt(2) f1_up^+ f2_up^+.
+      // Coupling to S gives the composite pair with coefficient sigma/2.
+      impurity.products.push_back({"Triplet_0","f0","f0",2,{1,1},0,1.});
+      impurity.products.push_back({"Channel_imp","S_imp","Triplet_0",0,{1,1},0,-std::sqrt(3.)/2.});
+    }
+    if (!axial && requested.find("Potential_0"))
+      impurity.products.push_back({"Potential_0","f0","f0",0,{2},0,0.5});
+    if (exchange) {
+      // The symplectic singlet uses the staggered Nambu convention at site zero.
+      const double scale = (model.channels%2 ? -1. : 1.) * std::sqrt(double(model.channels))/2.;
+      impurity.products.push_back({"Spin_0","f0","f0",2,{},0,scale});
+      impurity.products.push_back({"X_imp","S_imp","Spin_0",4,{},0,std::sqrt(2./3.)});
+    }
+    std::istringstream names(P.ops.value()+((channel || exchange) && !requested.find("S_imp") ? " S_imp" : ""));
     for (std::string op; names >> op;) {
-      if (!axial && (op == "f0" || op == "T_imp")) continue;
+      if (!axial && (op == "f0" || op == "T_imp" || op == "Channel_imp" || op == "Potential_0" || op == "X_imp")) continue;
       const int rank = op == (axial ? "Sz_imp" : "S_imp") ? 1 : op == (axial ? "Qzz_imp" : "Q_imp") ? 2 : 0;
       if (!rank) throw std::invalid_argument("Unsupported " + name + " impurity operator: " + op);
       auto &tensor = impurity.tensors[op];

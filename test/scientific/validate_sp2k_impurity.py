@@ -265,6 +265,44 @@ block O full full 0 1
     check_mats(work, "spin", "O", [-2/(7*TEMP), 0., 0., 0.])
 
 
+def ordered_products(args, root):
+    # Two odd matrices. AB and BA are different occupation projectors;
+    # no extra string, exchange sign or adjoint is implicit in a product.
+    text = """sp2k 1 1
+sector a 0  1 0 1 0
+sector b 0 -1 0 1 0.26
+tensor A 0 -1 0
+tensor B 0 -1 0
+block A a b 0 (0,1)
+block B b a 0 (0,-1)
+product AB A B 0 0 0 (0,1)
+product BA B A 0 0 0 (0,1)
+"""
+    settings = "ops=AB BA\nspect=AB-AB BA-BA AB-BA\noptions=COMPLEX\ndiag=zheevd"
+    work, _ = run(args, root, "ordered", "SP2KSU2", text, settings)
+    p = 1/(1+np.exp(-0.26/TEMP))
+    for name, prob in (("AB", p), ("BA", 1-p)):
+        check_mats(work, "spin", name, [-2*prob/TEMP, 0., 0., 0.])
+    data = np.loadtxt(work / "spin_FTmats_dens_AB-BA.dat")
+    compare(data[:, 1]+1j*data[:, 2], np.zeros(4), "orthogonal products", 2e-11)
+
+    # The spinor coupled from S and f0 must have the same phase and
+    # normalization as [H_K, f0^dagger], also in a mixed response.
+    text = """sp2k 1 1
+sector i 2 1 0 1 0
+spin_exchange total 0.4
+tensor S 2 1 0
+block S i i 0 1.4142135623730951
+product F S f0 1 1 0 -0.34641016151377546
+"""
+    settings = "ops=F T_imp\nspecd=F-F F-T_imp T_imp-T_imp"
+    work, _ = run(args, root, "spinor", "SP2KSU2", text, settings)
+    reference = np.loadtxt(work / "spec_FTmats_dens_T_imp-T_imp.dat")
+    assert np.linalg.norm(reference[:, 1:]) > 0.01
+    for pair in ("F-F", "F-T_imp"):
+        compare(np.loadtxt(work / f"spec_FTmats_dens_{pair}.dat"), reference, pair, 2e-11)
+
+
 def malformed(args, root):
     work = root / "malformed"
     work.mkdir()
@@ -281,6 +319,10 @@ def malformed(args, root):
         ("tensor X 2 -1 0\nblock X a a 0 1", "grading"),
         ("tensor X 0 1 2\nblock X a a 0 1", "Forbidden symplectic"),
         ("tensor X 2 1 0\ncontract X f0 1", "Mismatched"),
+        ("product X f0 X 0 2 0 1", "Unknown operand"),
+        ("product X f0 f0 1 2 0 1", "Forbidden spin"),
+        ("product X f0 f0 0 2 1 1", "Forbidden symplectic coupling"),
+        ("product X f0 f0 0 2 0 (0,1)", "COMPLEX"),
         ("tensor X 2 1 0\nblock X a a 0 1\nblock X a a 0 2", "Duplicate reduced"),
         ("tensor X 2 1 0\nsite Y 2 1 0\nsite_block Y 0 2 0 1", "site degree"),
         ("spin_exchange total 0.1 0.2", "jz=jperp"),
@@ -308,6 +350,7 @@ def main():
         sp4(args, root)
         outer_copies(args, root)
         independent_grades(args, root)
+        ordered_products(args, root)
         malformed(args, root)
 
 

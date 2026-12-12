@@ -656,6 +656,36 @@ double Coefficients::propagate(const Weight &bra, const Weight &ket, const Branc
   return impl->general.emplace(key, impl->time_recoupling([&] { return impl->recouple(bra,ket,out,in,false,tensor,new_copy,old_copy); })).first->second;
 }
 
+double Coefficients::compose(const Weight &bra, const Weight &mid, const Weight &ket,
+                             const TensorLeg a, const TensorLeg b, const TensorLeg c, const int coupling) const {
+  std::lock_guard lock(impl->mutex);
+  auto &left = impl->tensor(mid,a.weight,bra);
+  auto &right = impl->tensor(ket,b.weight,mid);
+  auto &pair = impl->tensor(a.weight,b.weight,c.weight);
+  auto &result = impl->tensor(ket,c.weight,bra);
+  // Project the product on the highest bra. The target CG row has norm
+  // one after summing over ket states and all weight states of C.
+  double sum = 0.;
+  for (const auto &[u,x] : left.at(bra).product.blocks) {
+    const auto m = shifted(bra,u,-1);
+    for (const auto &[v,y] : right.at(m).product.blocks) {
+      const auto w = shifted(u,v);
+      if (!result.at(bra).product.blocks.contains(w)) continue;
+      for (Index j = 0; j < y.right; ++j) {
+        const Matrix cg = pair.component(w,v,j,coupling);
+        if (!cg.size()) continue;
+        const Matrix b_j = right.component(m,v,j,b.copy);
+        for (Index i = 0; i < x.right; ++i) {
+          const Matrix ab = left.component(bra,u,i,a.copy) * b_j;
+          for (Index t = 0; t < cg.rows(); ++t)
+            sum += cg(t,i) * (ab.array() * result.component(bra,w,t,c.copy).array()).sum();
+        }
+      }
+    }
+  }
+  return sum;
+}
+
 double Coefficients::local_creation(const int bra, const int ket) const {
   std::lock_guard lock(impl->mutex);
   const auto key = std::pair{bra,ket};

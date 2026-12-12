@@ -86,7 +86,11 @@ the symmetry:
   An even symplectic singlet acts as the identity on the spectator and
   fusion copy. A general impurity tensor can mix fusion copies with the
   same local multiplet. Operator embeddings are orthogonal and distinct
-  from the multiplicities of impurity levels. Ordinary impurity fermions
+  from the multiplicities of impurity levels. For an [ordered product](sp2k-impurities.md#coupled-observables),
+  `Symplectic::Coefficients::compose` projects the two successive
+  matrix elements onto a coupled tensor at the highest bra weight.
+  The coupling of the two operators carries its own embedding index.
+  Ordinary impurity fermions
   carry no spectator string because the ancestor comes first in Fock order.
   See the [grading and contraction conventions](sp2k-impurities.md#boundary-terms)
   for independent physical and symplectic parities. The axial FDM partial trace sums

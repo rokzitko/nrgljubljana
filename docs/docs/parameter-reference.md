@@ -317,9 +317,11 @@ and `rescalexi=false`. `options=COMPLEX` emits data for the
 complex solver. An `SP2KSU2` impurity requires `jperp=jz`, `anisotropy=0`, `D4=0`, and `B=0`.
 With `SP2KSZ`, `[param] ops` can request `Sz_imp` and `Qzz_imp` in the seed;
 `specs` selects correlator pairs of these singlets with `finite`, `finitemats`,
-`fdm`, `fdmgt`, `fdmls`, or `fdmmats`. With `SP2KSU2`, `ops` selects the
-rank-1 `S_imp` and rank-2 `Q_imp` tensors; `spect` accepts their same-name
-pairs with `finite` or `finitemats`. The `SP2KSU2` fermions `f0` and `T_imp`
+`fdm`, `fdmgt`, `fdmls`, or `fdmmats`. With `SP2KSU2`, `ops` selects
+`S_imp`, `Q_imp`, `X_imp`, `Channel_imp` (at least two channels) and
+`Potential_0` as [boundary probes](howto-multichannel.md#boundary-perturbations-at-isotropy).
+Use `spect` with `finite` or `finitemats` for their autocorrelators and
+the rank-2 pairs `Q_imp-X_imp` and `X_imp-Q_imp`. The `SP2KSU2` fermions `f0` and `T_imp`
 represent the local electron and the Kondo scattering vertex. Request their
 pairs with `specd` (`finite` or `finitemats`) or `specgt` (thermal average).
 Use unsuffixed names, e.g. `specgt=T_imp-T_imp`. Regenerate `data` after
@@ -331,7 +333,8 @@ for longitudinal responses, shell thermodynamics and the separate bath reference
 [model file](sp2k-impurities.md) owns the number of channels, impurity
 Hamiltonian, interactions and operator definitions. Omit the Kondo settings
 in `[extra]`; an optional `channels` must agree with the file. `ops` selects
-the operators to write. Regenerate `data` after changing these inputs.
+the operators to write, including [ordered products](sp2k-impurities.md#coupled-observables)
+in `SP2KSU2`. Regenerate `data` after changing these inputs.
 Use unsuffixed pairs of operators with matching tensor labels and grading:
 
 | Request | `SP2KSU2` | `SP2KSZ` |

@@ -4,7 +4,9 @@
 #include "sym-SP2K-impl.hpp"
 #include "instantiate/seed_eigenvectors.hpp"
 
+#include <algorithm>
 #include <iomanip>
+#include <set>
 #include <sstream>
 
 namespace NRG::SP2K {
@@ -201,15 +203,75 @@ void write_blocks(std::ostream &out, const std::string &tag, const MatrixElement
 }
 
 template<scalar S>
-bool hermitian(const MatrixElements<S> &blocks, const bool axial) {
+bool hermitian(const MatrixElements<S> &blocks, const bool axial, const bool coupled_spin = false) {
+  // A spin product can have entire blocks that cancel to roundoff.
+  // Use the tensor's own scale there, even for a weak probe.
+  double scale = 0.;
+  if (coupled_spin)
+    for (const auto &entry : blocks) scale = std::max(scale,entry.second.norm());
   for (const auto &[pair,m] : blocks) {
     const auto &[bra,ket] = pair;
     const auto reverse = blocks.find({ket,bra});
     const auto a = bra.getqn(0), b = ket.getqn(0);
     const double factor = axial ? 1. : ((std::abs(a-b)/2)%2 ? -1. : 1.)*std::sqrt(double(b)/a);
-    if (reverse == blocks.end() || !m.isApprox(factor*reverse->second.adjoint(),1e-12)) return false;
+    if (reverse == blocks.end()) return false;
+    const auto adjoint = factor*reverse->second.adjoint();
+    if (coupled_spin ? (m-adjoint).norm() > 1e-12*std::min(scale,1.+m.norm()) : !m.isApprox(adjoint,1e-12)) return false;
   }
   return true;
+}
+
+// Project <J,J|A B|K,M> onto the coupled tensor. All spin labels are doubled.
+double compose_spin(const int J, const int I, const int K, const int a, const int b, const int c) {
+  double result = 0.;
+  for (int u = -a; u <= a; u += 2)
+    for (int v = -b; v <= b; v += 2) {
+      const int M = J-u-v;
+      result += clebsch_gordan(I,J-u,a,u,J,J) * clebsch_gordan(K,M,b,v,I,J-u)
+              * clebsch_gordan(a,u,b,v,c,u+v) * clebsch_gordan(K,M,c,u+v,J,J);
+    }
+  return result;
+}
+
+template<scalar S>
+SpTensor<S> compose(const SymmetrySP2K<S> &symmetry, const SpTensor<S> &a, const SpTensor<S> &b, const TensorProduct &p) {
+  const auto &coeff = symmetry.sp_coefficients();
+  SpTensor<S> result{p.spin,p.weight,a.parity*b.parity,{}};
+  // The matrices already contain their fermionic strings. Multiply in
+  // the specified order, summing coherently over intermediate multiplets.
+  S scale = p.coefficient.real();
+  if constexpr (is_complex<S>::value) scale = p.coefficient;
+  for (const auto i : range0(a.copies.size())) for (const auto j : range0(b.copies.size())) {
+    for (const auto &[out,x] : a.copies[i]) for (const auto &[in,y] : b.copies[j]) {
+      if (out.second != in.first) continue;
+      const auto &bra = out.first, &mid = out.second, &ket = in.second;
+      const int J = symmetry.spin(bra), K = symmetry.spin(ket);
+      if (p.spin < std::abs(J-K) || p.spin > J+K || (J+K+p.spin)%2) continue;
+      const double spin = compose_spin(J,symmetry.spin(mid),K,a.spin,b.spin,p.spin);
+      if (spin == 0.) continue;
+      const auto w = symmetry.weight(bra), v = symmetry.weight(ket);
+      const auto fusion = coeff.fuse(v,p.weight);
+      if (!fusion.contains(w)) continue;
+      const auto count = size_t(fusion.at(w));
+      if (result.copies.size() < count) result.copies.resize(count);
+      for (const auto d : range0(count)) {
+        const double sp = coeff.compose(w,symmetry.weight(mid),v,{a.weight,int(i)},{b.weight,int(j)},{p.weight,int(d)},p.copy);
+        auto &target = result.copies[d][{bra,ket}];
+        if (!target.size()) target = zero_matrix<S>(x.rows(),y.cols());
+        target.noalias() += (scale*(spin*sp)) * (x*y);
+      }
+    }
+  }
+  return result;
+}
+
+template<scalar S>
+void write_tensor(std::ostream &out, const std::string &name, const SpTensor<S> &tensor, const size_t channels) {
+  out << "r" << name << '\n' << tensor.spin << ' ' << tensor.parity;
+  for (const auto i : range0(channels))
+    out << ' ' << tensor.weight[i] - (i+1 < channels ? tensor.weight[i+1] : 0);
+  out << ' ' << tensor.copies.size() << '\n';
+  for (const auto &copy : tensor.copies) write_blocks(out,"",copy);
 }
 
 template<scalar S>
@@ -251,8 +313,16 @@ void build(std::ostream &out, Params &P, const size_t nmax, const SP2KImpurity &
   }
   write_blocks(out,"f 0 0",edge[0][0]);
   const string_token requested(P.ops.value());
+  std::set<std::string> operands;
+  for (auto it = model.products.rbegin(); it != model.products.rend(); ++it)
+    if (requested.find(it->name) || operands.contains(it->name)) {
+      operands.insert(it->left);
+      operands.insert(it->right);
+    }
+  std::map<std::string,SpTensor<S>> tensors;
   if (requested.find("f0")) write_blocks(out,"df0",edge[0][0]);
-  if (requested.find("T_imp")) {
+  if (operands.contains("f0")) tensors["f0"] = {1,{1},-1,{edge[0][0]}};
+  if (requested.find("T_imp") || operands.contains("T_imp")) {
     // [H_0, f0^dagger] before Wilson rescaling, in physical energy units.
     auto vertex = edge[0][0];
     for (auto &[sectors, matrix] : vertex) {
@@ -262,12 +332,15 @@ void build(std::ostream &out, Params &P, const size_t nmax, const SP2KImpurity &
         for (const auto j : range0(ket.size()))
           matrix(i,j) *= bra[i]-ket[j];
     }
-    write_blocks(out,"dT_imp",vertex);
+    if (requested.find("T_imp")) write_blocks(out,"dT_imp",vertex);
+    if (operands.contains("T_imp")) tensors["T_imp"] = {1,{1},-1,{vertex}};
   }
   for (const auto &[op,tensor] : model.tensors) {
-    if (!requested.find(op)) continue;
+    if (!requested.find(op) && !operands.contains(op)) continue;
     auto bare = bare_tensor(tensor,model,symmetry,basis);
     const auto &blocks = bare.copies.front();
+    if (operands.contains(op)) tensors[op] = symmetry.recalc_sp_tensor(seed,structure,bare);
+    if (!requested.find(op)) continue;
     if (bare.weight == Weight{} && bare.parity == 1 && hermitian(blocks,symmetry.isfield())) {
       if (!bare.spin) {
         write_blocks(out,"s"+op,symmetry.recalc_singlet(seed,structure,blocks,1));
@@ -282,12 +355,26 @@ void build(std::ostream &out, Params &P, const size_t nmax, const SP2KImpurity &
       write_blocks(out,"d"+op,symmetry.recalc_doublet(seed,structure,blocks));
       continue;
     }
-    const auto reduced = symmetry.recalc_sp_tensor(seed,structure,bare);
-    out << "r" << op << '\n' << reduced.spin << ' ' << reduced.parity;
-    for (const auto i : range0(model.channels))
-      out << ' ' << reduced.weight[i] - (i+1 < model.channels ? reduced.weight[i+1] : 0);
-    out << ' ' << reduced.copies.size() << '\n';
-    for (const auto &copy : reduced.copies) write_blocks(out,"",copy);
+    if (!tensors.contains(op)) tensors[op] = symmetry.recalc_sp_tensor(seed,structure,bare);
+    write_tensor(out,op,tensors.at(op),model.channels);
+  }
+  for (const auto &p : model.products) {
+    if (!requested.find(p.name) && !operands.contains(p.name)) continue;
+    auto &t = tensors[p.name];
+    t = compose(symmetry,tensors.at(p.left),tensors.at(p.right),p);
+    if (!requested.find(p.name)) continue;
+    // Use the same families as elementary tensors so mixed correlators
+    // (e.g. a coupled spinor with T_imp) use the same spectral trace.
+    const bool spin = t.weight == Weight{} && t.parity == 1 && (t.spin == 0 || t.spin == 2 || t.spin == 4);
+    const bool doublet = t.spin == 1 && t.weight == Weight{1} && t.parity == -1;
+    if ((spin || doublet) && t.copies.empty()) t.copies.resize(1);
+    if (doublet) {
+      write_blocks(out,"d"+p.name,t.copies.front());
+    } else if (spin && hermitian(t.copies.front(),false,t.spin != 0)) {
+      write_blocks(out,(t.spin == 0 ? "s" : t.spin == 2 ? "t" : "5")+p.name,t.copies.front());
+    } else {
+      write_tensor(out,p.name,t,model.channels);
+    }
   }
   out << "e\n" << ground << '\n';
 }
@@ -301,7 +388,8 @@ void SP2KSeedBuilder::write(std::ostream &out, Params &P, const size_t nmax, con
   std::istringstream names(P.ops.value());
   for (std::string op; names >> op;) {
     if (P.symtype == "SP2KSU2" && (op == "f0" || op == "T_imp")) continue;
-    if (!model.tensors.contains(op)) throw std::invalid_argument("Unknown " + P.symtype.value() + " impurity operator: " + op);
+    if (!model.tensors.contains(op) && std::none_of(model.products.begin(),model.products.end(),[&](const auto &p) { return p.name == op; }))
+      throw std::invalid_argument("Unknown " + P.symtype.value() + " impurity operator: " + op);
   }
   if (complex_data) build<std::complex<double>>(out,P,nmax,model);
   else build<double>(out,P,nmax,model);

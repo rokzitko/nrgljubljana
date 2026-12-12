@@ -365,8 +365,9 @@ equal-energy term.
 `spin_FT_dens_S_imp-S_imp.bin` and `spin_FT_dens_Q_imp-Q_imp.bin` have the
 normalization of **one** spin component, $S_z$ and $Q_{zz}$, respectively.
 For $S=1/2$ the quadrupole spectrum is zero and there are no `Q_imp` matrix blocks.
-For a tensor of rank $k$, the matrices $R_{JK}$ under `t/S_imp` or
-`quint/Q_imp` in each shell of `raw.h5` use
+The exchange anisotropy `X_imp` uses the same rank-2 convention as `Q_imp`.
+For a tensor of rank $k$, the matrices $R_{JK}$ under `t/S_imp`,
+`quint/Q_imp` or `quint/X_imp` in each shell of `raw.h5` use
 
 $$
 \langle J M|T_q^{(k)}|K M'\rangle
@@ -416,6 +417,41 @@ Here $d_{\rm bra}$ includes both spin and symplectic degeneracy. For
 `SP2KSZ` omit the factor $2L+1$. The prefixes for `specs`, `spect` and
 `specd` are `corr`, `spin` and `spec`, respectively. The `spin` prefix
 also covers purely symplectic responses.
+
+For the [isotropic Kondo probes](howto-multichannel.md#boundary-perturbations-at-isotropy),
+`tensor/Channel_imp` and `tensor/Potential_0` have spin rank zero and bath
+dimensions $(k-1)(2k+1)$ and $k(2k+1)$, respectively. Their `spect`
+responses are per component, including the neutral channel difference
+or equivalently one normalized charged pair for `Channel_imp`.
+
+The [boundary analysis](https://github.com/rokzitko/nrgljubljana/blob/master/test/scientific/sp2k_boundary.py)
+reads shells 1 through `Nmax` after the seed. It divides `absenergy_zero`
+by `stats/<N>/energyscale` and groups adjacent levels within $10^{-9}$
+in shell units inside each invariant. The selected energy window must
+lie within the retained subspace. Complex blocks include `matrix-imag`.
+The script writes four tab-separated files to `--out`:
+
+- `transitions.tsv`: shell, operator, bra and ket projectors, their
+  excitation energies in shell units and the summed squared matrix
+  element per component, including the trace factor above. A projector
+  `invariant:i-j` spans zero-based rows $i$ through $j-1$.
+- `flow.tsv`: physical shell scale, number of physical states selected,
+  rms matrix element and local exponent from the preceding same-parity
+  shell. The squared rms is the sum of all transition weights divided by
+  the state count. An undefined slope is `nan`.
+- `mixing.tsv`: for each pair with matching labels and parity, the real
+  and imaginary parts of the projected trace $G_{AB}$ per state,
+  $G_{AB}/\sqrt{G_{AA}G_{BB}}$ and $G_{AB}/G_{AA}$. The first operator
+  is adjointed. Ratios with vanishing denominator are `nan`.
+- `fits.tsv`: separate even and odd log-log fits to the rms and to the
+  square roots of individual weights contributing over 1% of the total
+  on every fitted shell. Columns include the exponent, amplitude at unit
+  energy, maximum absolute log residual and maximum level drift relative
+  to the last shell of that parity.
+
+The projected trace includes elastic matrix elements. For a scalar with
+an identity contribution the rms can therefore approach a constant. Use
+inelastic transitions to study the fluctuating part in that case.
 
 ### QSZTZ transverse spin
 
@@ -977,8 +1013,9 @@ operator, and coefficient blocks. Complex files encode values textually as
 The symplectic initializer writes a `# sp_convention` header and one
 `f 0 0` block for the reduced Nambu tensor of the whole shell. The `z` block
 contains the identical hopping table and a zero onsite table for each channel.
-`SP2KSU2` stores the optional spin tensors in `tS_imp` and `5Q_imp` and
-the local fermions in `df0` and `dT_imp`;
+`SP2KSU2` stores the optional spin tensors in `tS_imp`, `5Q_imp` and `5X_imp`,
+the bath tensors in `rChannel_imp` and `rPotential_0`, and the local fermions
+in `df0` and `dT_imp`;
 `SP2KSZ` stores the longitudinal operators in `sSz_imp` and `sQzz_imp`.
 User-defined tensors can use the same tags with their own names. A general
 `rNAME` block contains the doubled spin rank or axial component, fermion

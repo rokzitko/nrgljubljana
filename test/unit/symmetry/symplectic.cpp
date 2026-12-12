@@ -2,6 +2,7 @@
 #include "su2_shell.hpp"
 
 #include <gtest/gtest.h>
+#include <numeric>
 
 using namespace NRG::Symplectic;
 
@@ -75,6 +76,36 @@ TEST(Symplectic, AdjointOuterCopies) {
   EXPECT_NEAR(gram[0][0],64.,1e-10);
   EXPECT_NEAR(gram[0][1],0.,1e-10);
   EXPECT_NEAR(gram[1][1],64.,1e-10);
+}
+
+TEST(Symplectic, OrderedTensorProducts) {
+  Coefficients coefficients(2);
+  const Weight w{2,1}, adj{2}, f{1};
+  // The change of coupling order is orthogonal, including both copies
+  // of 16 in 16 x 10, either on the output leg or in the operator pair.
+  const auto check = [&](Weight ket, Weight a, Weight b) {
+    std::vector<std::vector<double>> rows;
+    for (const auto &[mid,nb] : coefficients.fuse(ket,b)) {
+      const auto left = coefficients.fuse(mid,a);
+      if (!left.contains(w)) continue;
+      for (int i = 0; i < left.at(w); ++i) for (int j = 0; j < nb; ++j) {
+        auto &row = rows.emplace_back();
+        for (const auto &[c,n] : coefficients.fuse(a,b)) {
+          const auto result = coefficients.fuse(ket,c);
+          if (!result.contains(w)) continue;
+          for (int d = 0; d < result.at(w); ++d) for (int t = 0; t < n; ++t)
+            row.push_back(coefficients.compose(w,mid,ket,{a,i},{b,j},{c,d},t));
+        }
+      }
+    }
+    ASSERT_GE(rows.size(),2u);
+    for (const auto &row : rows) ASSERT_EQ(row.size(),rows.size());
+    for (const auto &x : rows) for (const auto &y : rows)
+      EXPECT_NEAR(std::inner_product(x.begin(),x.end(),y.begin(),0.),&x == &y ? 1. : 0.,1e-12);
+  };
+  check(w,f,f);
+  check({},w,adj);
+  check(w,adj,adj);
 }
 
 TEST(Symplectic, HigherTensorCharacter) {

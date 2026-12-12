@@ -25,6 +25,11 @@ struct Branch {
   auto operator<=>(const Branch &) const = default;
 };
 
+struct TensorLeg {
+  Weight weight;
+  int copy; // embedding in the corresponding operator matrix element
+};
+
 struct Statistics {
   double recoupling_seconds;
   size_t hopping_factors;
@@ -52,6 +57,10 @@ class Coefficients {
                                 int ancestor_copy, int site_copy) const;
   [[nodiscard]] double propagate(const Weight &bra, const Weight &ket, const Branch &out, const Branch &in,
                                  const Weight &tensor, int new_copy, int old_copy) const;
+  // <bra||[A x B]_C||ket> through mid. B acts first. The A x B -> C
+  // embedding is independent of the three matrix-element embeddings.
+  [[nodiscard]] double compose(const Weight &bra, const Weight &mid, const Weight &ket,
+                               TensorLeg a, TensorLeg b, TensorLeg c, int coupling) const;
   [[nodiscard]] double local_creation(int bra, int ket) const;
   void release_weight_spaces() const;
   [[nodiscard]] Statistics statistics() const;

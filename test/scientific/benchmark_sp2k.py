@@ -37,10 +37,10 @@ def grid_settings(k, grid):
     return grids(k)[grid]
 
 
-def parameters(k, m, grid, *, nmax=SITES-1, extra=""):
+def parameters(k, m, grid, *, nmax=SITES-1, extra="", symtype="SP2KSU2", jz=0.4, jperp=0.4, fixeps="1e-10", safeguard="1e-8"):
     lam, cutoff = grid_settings(k, grid)
     return f"""[param]
-symtype=SP2KSU2
+symtype={symtype}
 band=flat
 bandrescale=1
 Lambda={lam}
@@ -51,8 +51,8 @@ calc0=true
 betabar={BETA}
 keep={KEEP}
 keepenergy={cutoff}
-fixeps=1e-10
-safeguard=1e-8
+fixeps={fixeps}
+safeguard={safeguard}
 width_td=26
 prec_td=17
 diag={'dsyevd' if m else 'dsyev'}
@@ -62,8 +62,8 @@ dumpgroups=false
 [extra]
 channels={k}
 spin={m}/2
-jz=0.4
-jperp=0.4
+jz={jz}
+jperp={jperp}
 """
 
 
@@ -259,24 +259,29 @@ the interacting runs use `dsyevd`.
           f"{len(pairs)} complementary pairs: max difference {max(differences):.3g}. {path}")
 
 
-def sweep(description, calculate_case, cases, *, high_cases=None):
+def sweep_options(description, higher_cutoff=False):
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--build", type=Path, default=Path("build"))
     parser.add_argument("--work-root", type=Path, required=True, help="new directory for inputs, logs and results")
     parser.add_argument("--jobs", type=int, default=1, help="concurrent single-threaded solver processes")
     parser.add_argument("--analyze", action="store_true", help="reprocess an existing complete set of runs")
-    if high_cases:
+    if higher_cutoff:
         parser.add_argument("--higher-cutoff", action="store_true",
-                            help="also raise keepenergy by one in separate runs and compare scattering normalizations")
+                            help="also raise keepenergy by one in separate runs")
     args = parser.parse_args()
-    if high_cases and args.higher_cutoff:
-        cases = cases + high_cases
     args.build = args.build.resolve()
     if not args.analyze:
         args.work_root.mkdir(parents=True)
     for var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "BLIS_NUM_THREADS"):
         os.environ[var] = "1"
     os.environ["LC_ALL"] = "C"
+    return args
+
+
+def sweep(description, calculate_case, cases, *, high_cases=None):
+    args = sweep_options(description, bool(high_cases))
+    if high_cases and args.higher_cutoff:
+        cases = cases + high_cases
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         runs = dict(zip(cases, pool.map(lambda case: calculate_case(args, case), cases), strict=True))
     return args.work_root, runs

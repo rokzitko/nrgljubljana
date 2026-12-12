@@ -164,6 +164,11 @@ set_tests_properties(${scientific_tests} PROPERTIES
   ENVIRONMENT "${SCIENTIFIC_TEST_ENV}")
 
 if(SYM_MORE)
+  add_test(NAME scientific_sp2k_boundary
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/validate_sp2k_boundary.py"
+      --nrg $<TARGET_FILE:nrg> --instantiate $<TARGET_FILE:instantiate>)
+  set_tests_properties(scientific_sp2k_boundary PROPERTIES
+    LABELS scientific TIMEOUT 180 PROCESSORS 1 ENVIRONMENT "${SCIENTIFIC_TEST_ENV}")
   add_test(NAME scientific_sp2k_impurity
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/validate_sp2k_impurity.py"
       --nrg $<TARGET_FILE:nrg> --instantiate $<TARGET_FILE:instantiate>)

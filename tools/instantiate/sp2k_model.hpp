@@ -96,6 +96,8 @@ inline SP2K::SP2KImpurity read_sp2k_model(const std::string &filename) {
         const auto copies = [&](size_t i) { return site ? 1 : int(model.sectors[i].h.rows()); };
         if (!tensors.at(name).blocks.emplace(key,matrix(copies(key.bra),copies(key.ket))).second)
           throw std::invalid_argument("Duplicate reduced block for " + name);
+      } else if (keyword == "product") {
+        model.products.push_back({next(),next(),next(),integer(),weight(),integer(),scalar()});
       } else if (keyword == "spin_exchange") {
         const auto name = next();
         const double jz = real();

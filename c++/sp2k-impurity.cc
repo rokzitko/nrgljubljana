@@ -83,6 +83,27 @@ void validate(const SP2KImpurity &model, const bool axial, const bool complex_da
   };
   for (const auto &[name,tensor] : model.tensors) check_tensor(name,tensor,model.sectors);
   for (const auto &[name,tensor] : model.site_tensors) check_tensor(name,tensor,sites);
+  if (!model.products.empty()) {
+    if (axial) throw std::invalid_argument("Coupled tensor products require SP2KSU2");
+    using Labels = std::pair<int,Weight>;
+    std::map<std::string,Labels> labels{{"f0",{1,{1}}},{"T_imp",{1,{1}}}};
+    for (const auto &[name,t] : model.tensors) labels.emplace(name,Labels{t.spin,t.weight});
+    for (const auto &p : model.products) {
+      if (!labels.contains(p.left) || !labels.contains(p.right)) throw std::invalid_argument("Unknown operand in product " + p.name);
+      if (!Symplectic::valid_name(p.name) || p.name == "total" || !labels.emplace(p.name,Labels{p.spin,p.weight}).second)
+        throw std::invalid_argument("Invalid or duplicate product name: " + p.name);
+      const auto &[j,a] = labels.at(p.left);
+      const auto &[l,b] = labels.at(p.right);
+      check_labels(p.spin,p.weight,1,rank);
+      if (p.spin < std::abs(j-l) || p.spin > j+l || (j+l+p.spin)%2)
+        throw std::invalid_argument("Forbidden spin in product " + p.name);
+      const auto fusion = coefficients.fuse(a,b);
+      if (!fusion.contains(p.weight) || p.copy < 0 || p.copy >= fusion.at(p.weight))
+        throw std::invalid_argument("Forbidden symplectic coupling in product " + p.name);
+      if (!std::isfinite(p.coefficient.real()) || !std::isfinite(p.coefficient.imag()) || (!complex_data && p.coefficient.imag() != 0.))
+        throw std::invalid_argument("Invalid product coefficient; complex values require options=COMPLEX");
+    }
+  }
   for (const auto &term : model.contractions) {
     if (!model.tensors.contains(term.impurity) || (term.site != "f0" && !model.site_tensors.contains(term.site)))
       throw std::invalid_argument("Unknown tensor in SP2K contraction: " + term.impurity + ", " + term.site);

@@ -23,7 +23,17 @@ uncoupled spin and Fock-space diagonalization in both spin symmetries.
 The Sp(4) fundamental example is checked in a Nambu Fock basis using the
 generator completeness relation. Other checks cover two independent
 adjoint embeddings, a spin octupole, a spinless odd operator, complex
-hybridization, the Casimir formula and malformed input.
+hybridization, ordered tensor products, the Casimir formula and malformed input.
+
+[`scientific_sp2k_boundary`](validate_sp2k_boundary.py) compares independent
+Fock-space channel anisotropy and composite-pairing weights on the five-channel
+seed and on one and two sites with two channels. It also checks all five
+boundary probes, the mixed quadrupole response and scaling with degenerate
+projectors. It needs `SYM_MORE` and `h5dump` in `PATH`. With h5py installed
+it checks the analysis of `raw.h5` against the energy-resolved two-site
+weights and the full trace. The separate [five-channel benchmark](SP2K_BOUNDARY.md)
+requires h5py and measures dimensions, mixing and crossover scales with
+cutoff and mesh controls and explicitly perturbed axial runs.
 
 The [`scientific_spin1_kondo`](validate_spin1_kondo.py) test requires `SYM_MORE`.
 It compares `SP2KSU2` and `SP2KSZ` with independently constructed Fock-space

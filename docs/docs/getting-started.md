@@ -444,8 +444,10 @@ generates `data` directly for `SP2KSU2` or `SP2KSZ`. Set `channels` (one to six)
 and `spin` (default `1`, e.g. `3/2`) in `[extra]`. For longitudinal impurity
 responses, select `SP2KSZ`, set `B` and `D4` as needed (both default to zero) and request the
 singlets in `[param] ops` before generating `data`. At isotropy, `SP2KSU2`
-can generate the spin and quadrupole tensors with `ops=S_imp Q_imp` or the
-local electron and Kondo scattering vertex with `ops=f0 T_imp`. See the
+can generate the spin and quadrupole tensors with `ops=S_imp Q_imp`,
+the [boundary probes](howto-multichannel.md#boundary-perturbations-at-isotropy)
+with `ops=X_imp Channel_imp Potential_0` for two or more channels, or
+the local electron and Kondo scattering vertex with `ops=f0 T_imp`. See the
 [example parameter file and commands](howto-multichannel.md#kondo-model-with-symplectic-symmetry).
 For a cluster or a mixed-valence impurity, use
 [`instantiate --sp2k-impurity FILE`](sp2k-impurities.md). The model file

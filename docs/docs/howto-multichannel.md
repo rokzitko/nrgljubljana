@@ -154,6 +154,116 @@ Use `finitemats=true` for the forward Matsubara calculation. The tensor
 [matrix elements](output-formats.md#sp2ksu2-spin-tensors) are also available
 with `h5raw=true`, `h5all=true`, and `h5ops=true`.
 
+### Boundary perturbations at isotropy
+
+To test the stability of a fixed point, keep the Hamiltonian isotropic
+and propagate the perturbations as irreducible tensors. For example, use
+this `param` for the overscreened five-channel spin-one Kondo model:
+
+```ini
+[param]
+symtype=SP2KSU2
+band=flat
+Lambda=7
+z=1
+discretization=Y
+Nmax=63
+calc0=true
+keep=2000
+keepenergy=6.5
+fixeps=1e-10
+safeguard=1e-8
+diag=dsyevd
+ops=S_imp Q_imp X_imp Channel_imp Potential_0
+h5raw=true
+h5all=true
+h5ops=true
+
+[extra]
+channels=5
+spin=1
+jz=0.4
+```
+
+Run `instantiate --sp2k-kondo` and `nrg`. The table gives one component
+of each tensor and the continuum boundary dimensions for this fixed point.
+Here $f_{0i}$ is the spinor on site zero of channel $i$,
+$\mathbf s_{0i}=f_{0i}^\dagger\boldsymbol\sigma f_{0i}/2$,
+$\mathbf s_0=\sum_i\mathbf s_{0i}$ and $n_0=\sum_i f_{0i}^\dagger f_{0i}$.
+
+| Operator | Component | Spin rank | Bath irrep | $x$ |
+| --- | --- | ---: | --- | ---: |
+| `S_imp` | $S_z$ | 1 | singlet | $2/7$ |
+| `Q_imp` | $Q=S_z^2-S(S+1)/3$ | 2 | singlet | $6/7$ |
+| `X_imp` | $X=S_z s_0^z-\mathbf S\cdot\mathbf s_0/3$ | 2 | singlet | $6/7$ |
+| `Channel_imp` | $A=\mathbf S\cdot(\mathbf s_{01}-\mathbf s_{02})/\sqrt{2}$ | 0 | $\omega_2$ | $5/7$ |
+| `Potential_0` | $(n_0-k)/(2\sqrt{k})$ | 0 | $2\omega_1$ | $1$ |
+
+`Channel_imp` requires $k\ge 2$. The antisymmetric product of two Nambu
+fundamentals contains a symplectic singlet and a traceless part $\omega_2$.
+At $k=5$ the fundamental branches into $\mathbf 5_{+1}\oplus\overline{\mathbf 5}_{-1}$
+under channel SU(5) and charge U(1). Removing the singlet leaves
+
+$$
+\mathbf{44}=\mathbf{24}_0\oplus\mathbf{10}_{+2}\oplus\overline{\mathbf{10}}_{-2}.
+$$
+
+The neutral exchange difference $A$ and the composite pair
+
+$$
+P^\dagger=\frac12\sum_{a=x,y,z}S^a f_{01}^\dagger
+\sigma^a i\sigma_y(f_{02}^\dagger)^T
+$$
+
+are equally normalized components of this one spin-singlet tensor. In an
+invariant ensemble the two-point function is proportional to the identity
+in component space. Thus `Channel_imp-Channel_imp` gives both the $A,A$
+and $P,P^\dagger$ responses, with no factor of 44. A Hermitian pairing
+source with the same normalization couples to $(P^\dagger+P)/\sqrt{2}$.
+For $S=1$ the infinite-temperature weights are
+$\langle A^2\rangle=\langle P P^\dagger\rangle=1/4$.
+The $\mathrm{Sp}(10)_1$ primary has $x=C_2(\omega_2)/(5+2)=5/7$.
+At zero temperature $\chi''(\omega)\propto\omega^{2x-1}=\omega^{3/7}$ for $\omega>0$:
+the static susceptibility is infrared finite although the perturbation is relevant.
+
+For dynamical responses, add e.g. `spect=Channel_imp-Channel_imp Q_imp-X_imp`,
+`finitemats=true` and `T=0.001` to `[param]`. For the matrix-element flow
+alone, use the [analysis script](https://github.com/rokzitko/nrgljubljana/blob/master/test/scientific/sp2k_boundary.py)
+with Python 3.10 or later, NumPy and h5py. From the repository root, for
+a calculation in `run/`:
+
+```sh
+python3 -B test/scientific/sp2k_boundary.py run/raw.h5 S_imp Q_imp X_imp Channel_imp Potential_0 --out run/analysis
+python3 -B test/scientific/sp2k_boundary.py run/raw.h5 Channel_imp --dimension 0.7142857142857143 --coupling 1e-6 --out run/channel
+```
+
+The first command fits the rms matrix element $M_N$ within the lowest
+multiplets and resolves individual [projector transitions](output-formats.md#general-symplectic-tensors).
+For this mesh $D_{N+2}=D_N/\Lambda$, where $D_N$ is the Wilson scale.
+Once the rescaled levels are stationary, $M_N\propto D_N^x$ gives
+$x_{\rm eff}(N)=-\ln(M_{N+2}/M_N)/\ln\Lambda$. Check both parities and
+vary `--window` (last 16 shells by default), `--emax` (default $1.9$ in
+shell units), `keepenergy` and `Lambda`. Repeated projection can shift
+the fitted exponent even when the levels and slopes have converged.
+
+The second command estimates the crossover due to $g A$, i.e. shifts
+$\pm g/\sqrt{2}$ of the first two channel exchanges. For a known relevant
+dimension $x$, match the fitted rms matrix element at the geometric mean
+scale of each parity's fit:
+
+$$
+T^*\sim D_{\rm ref}
+\left(\frac{\lvert g\rvert M_{\rm ref}}{D_{\rm ref}}\right)^{1/(1-x)}.
+$$
+
+The amplitude depends on the energy window and operator normalization.
+Use the free slope to test scaling; a slightly subunit slope for the
+marginal potential current does not establish a crossover.
+The [five-channel benchmark](https://github.com/rokzitko/nrgljubljana/blob/master/test/scientific/SP2K_BOUNDARY.md)
+also tests the field and single-ion estimates against `SP2KSZ` splittings
+and uses the mixed $Q,X$ response to predict where single-ion and exchange
+anisotropy cancel to linear order.
+
 ### Single-particle scattering
 
 For `SP2KSU2`, the local creation operator `f0` and the composite fermion

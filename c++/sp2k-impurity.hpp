@@ -51,6 +51,14 @@ struct Contraction {
   std::complex<double> coefficient; // coefficient of sum_q A_q B_q^dagger, plus Hermitian conjugate
 };
 
+struct TensorProduct {
+  std::string name, left, right;
+  int spin;
+  Weight weight;
+  int copy; // embedding of weight in left x right
+  std::complex<double> coefficient;
+};
+
 struct SP2KImpurity {
   size_t channels = 0;
   std::vector<Sector> sectors;
@@ -59,6 +67,7 @@ struct SP2KImpurity {
   double symplectic_exchange = 0.;
   double field = 0., anisotropy = 0., quartic = 0.;
   std::vector<Contraction> contractions;
+  std::vector<TensorProduct> products; // ordered products on the complete site-zero seed
 };
 
 double spin_casimir(int spin);
