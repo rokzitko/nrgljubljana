@@ -35,8 +35,9 @@ the solver and require Mathematica.
 With both symmetry build sets enabled, 30 symmetry types have prepared
 solver regressions. The two symplectic types (`SP2KSU2` and `SP2KSZ`) add
 end-to-end runs in the opt-in scientific suite, including cross-symmetry
-comparisons for ranks 1 through 5. These runs check the energy flow and
-shell thermodynamics supported by those types.
+comparisons with `QS` and `QSZ` for ranks 1 through 5. Independent Fock-space
+checks cover both symplectic types through rank 6, including every overscreened
+spin $0<2S<k$ for $k=2,\ldots,6$.
 
 | Area | What the tests check |
 | --- | --- |

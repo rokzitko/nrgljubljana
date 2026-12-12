@@ -7,26 +7,37 @@ from pathlib import Path
 import numpy as np
 import scipy
 from exact import FREQUENCIES, MESH
-from models import MODELS, Case
+from models import MODELS, Case, impurity_spins
 from observables import CTESTS, overview
 
 
 def source_revision():
     try:
-        return subprocess.check_output(["git", "rev-parse", "--short=12", "HEAD"],
+        return subprocess.check_output(["git", "describe", "--always", "--abbrev=12", "--dirty", "--match", ""],
                                        cwd=Path(__file__).parent, text=True, stderr=subprocess.DEVNULL).strip()
     except (OSError, subprocess.CalledProcessError):
         return "unknown"
 
 
 def write_report(path, entries, results, energy_tol, thermal_tol, flow_tol, response_tol, supplementary=None):
-    rows = {(r.name, r.mode): r for r in results}
+    rows = {(r.name, r.mode, r.spin): r for r in results}
     passed = [r for r in results if r.status == "PASS"]
     models, checks, failures = [], [], []
     verified = {}
     for name, group in entries.items():
-        pair = [rows.get((name, mode)) for mode in ("real", "complex")]
-        status = [r.status if r else "MISSING" for r in pair]
+        runs, status = [], []
+        for mode in ("real", "complex"):
+            outcome = "PASS"
+            for spin in impurity_spins(name):
+                r = rows.get((name, mode, spin))
+                if r and r.status == "PASS":
+                    runs.append(r)
+                else:
+                    outcome = r.status if r else "MISSING"
+                    reason = " ".join(r.reason.split()).replace("`", "'") if r else "no result"
+                    label = mode if spin is None else f"{mode}, S={spin}"
+                    failures.append(f"- `{name}` ({label}): `{reason}`")
+            status.append(outcome)
         complete = name in MODELS and status == ["PASS", "PASS"]
         if name in MODELS:
             case = Case(name, False)
@@ -35,16 +46,12 @@ def write_report(path, entries, results, energy_tol, thermal_tol, flow_tol, resp
         else:
             models.append(f"| `{name}` | {group} | — | — | unassigned |")
         if complete:
-            verified[name] = pair[0].td_fields
-            numbers = (f"{sum(r.states for r in pair):,} | {sum(r.sectors for r in pair):,} | "
-                       f"{max(r.energy for r in pair):.2e} | {max(r.thermal for r in pair):.2e} | "
-                       f"{max(r.local for r in pair):.2e} | {max(r.mats for r in pair):.2e} | {max(r.bins for r in pair):.2e}")
+            verified[name] = runs[0].td_fields
+            numbers = (f"{sum(r.states for r in runs):,} | {sum(r.sectors for r in runs):,} | "
+                       f"{max(r.energy for r in runs):.2e} | {max(r.thermal for r in runs):.2e} | "
+                       f"{max(r.local for r in runs):.2e} | {max(r.mats for r in runs):.2e} | {max(r.bins for r in runs):.2e}")
         else:
             numbers = "— | — | — | — | — | — | —"
-            for mode, r in zip(("real", "complex"), pair):
-                if not r or r.status != "PASS":
-                    reason = " ".join(r.reason.split()).replace("`", "'") if r else "no result"
-                    failures.append(f"- `{name}` ({mode}): `{reason}`")
         checks.append(f"| `{name}` | {status[0]} | {status[1]} | {numbers} |")
 
     count = len(verified)
@@ -54,7 +61,7 @@ def write_report(path, entries, results, energy_tol, thermal_tol, flow_tol, resp
     lines = [
         "# Independent verification of NRG symmetries against exact diagonalisation",
         "",
-        f"**{summary}.** {len(passed)} of {2*len(entries)} runs passed.",
+        f"**{summary}.** {len(passed)} of {2*sum(len(impurity_spins(name)) for name in entries)} runs passed.",
         f"These runs compared {total:,} many-body states in {sectors:,} shell-resolved sectors,",
         "counting repeated energies and all multiplet components. They also compared",
         f"**{len(passed) * len(FREQUENCIES):,} Matsubara values** and **{len(passed) * 2 * len(MESH):,} signed spectral bins**.",
@@ -72,8 +79,9 @@ def write_report(path, entries, results, energy_tol, thermal_tol, flow_tol, resp
         "",
         "## Finite-chain results",
         "",
-        "Each row combines the real and complex calculations. Counts include the seed and every subsequent",
-        "shell in both runs. The last five columns give maximum absolute errors over the pair.",
+        "Each row combines real and complex calculations, including the seed and every subsequent shell.",
+        r"Both SP2K rows require all six impurity spins $S=1/2,1,3/2,2,5/2,3$ in each arithmetic mode.",
+        "The last five columns give maximum absolute errors across these runs.",
         "Thermal and local errors include the fixed-temperature FDM checks where applicable.",
         "The last two columns compare the complex correlator and the complex weight of every",
         "unbroadened bin, including bins expected to be empty. Incomplete rows receive no credit.",
@@ -122,7 +130,7 @@ def write_report(path, entries, results, energy_tol, thermal_tol, flow_tol, resp
         "",
         "## Conclusion",
         "",
-        "The score is the fraction of registry names passing every required finite-chain check in both runs,",
+        "The score is the fraction of registry names passing every required finite-chain check in both arithmetic modes,",
         "including separately registered variants. Missing, unsupported, failed or inconclusive",
         "cases stay in the denominator. This measures coverage of these finite-chain tests,",
         "not a probability of correctness. The score requires one nontrivial equilibrium autocorrelator",
@@ -170,21 +178,22 @@ $p_a^\dagger=c_{a\uparrow}^\dagger c_{a\downarrow}^\dagger$. Channels start at z
   orbital and spin moments. `L`: $0.09T_0^z$. `LS`: 0.15 times the occupation of
   the $j=1/2$ doublet. ED constructs the one-electron projector
   $(1-2\mathbf{l}\cdot\mathbf{s})/3$ in the uncoupled basis.
-- `K` and `Ka`: spin-one impurity coupled to both channels.
+- `K` and `Ka`: a spin $S$ coupled to both channels.
   The longitudinal and transverse exchange, axial anisotropy and field
   $(J_z,J_\perp,D,B)$ are $(0.24,0.24,0,0)$ and $(0.24,0.18,0.05,0.07)$,
-  respectively. The impurity terms are $D(S_{\rm imp}^z)^2+B S_{\rm imp}^z$."""
+  respectively. The impurity terms are $D(S_{\rm imp}^z)^2+B S_{\rm imp}^z+D_4(S_{\rm imp}^z)^4$,
+  with $D_4=0.013$ for `Ka` at $S\ne 1$ and zero otherwise."""
 
 
 METHOD = r"""[The driver](verify.py) generates fresh [model inputs](models.py), runs
-`nrginit++` (or `instantiate --spin1-kondo`) and the compiled `nrg`, and requires
+`nrginit++` (or `instantiate --sp2k-kondo`) and the compiled `nrg`, and requires
 `DONE`. It verifies the symmetry, quantum-number labels, arithmetic, full level
 counts and absence of discarded states. `keep=10000` exceeds every tested Hilbert
 space dimension. No broadening, energy fitting or truncation enters the comparison.
 
 [The ED calculation](exact.py) constructs creation matrices with fermionic signs
 in the occupation basis and diagonalises the complete finite Hamiltonian anew
-at each length. It uses the independent [spin-one reference](../test/scientific/validate_spin1_kondo.py)
+at each length. It uses the independent [Kondo reference](../test/scientific/validate_spin1_kondo.py)
 for the spin–Fock product Hamiltonian, symplectic weights and analytical chain
 formulas. It reads no solver coefficients, seed eigenvectors or reference outputs.
 
@@ -199,7 +208,7 @@ formulas. It reads no solver coefficients, seed eigenvectors or reference output
   parity, globally or by channel. The `SSZ` label is $2S_z+1$, reduced modulo four
   for `QSZ4` and `SPZ4`. Spinless charges count particles in the seed and subtract
   one per added orbital. For the electronic models ED checks for forbidden couplings
-  before splitting the matrix. The spin-one reference builds each conserved block directly.
+  before splitting the matrix. The Kondo reference builds each conserved block directly.
 - The shell ending at site $N$ has scale $\omega_N=(1+x)\Lambda^{(1-N)/2}/2$
   and temperature $T=\omega_N/1.3$. The scaled excitation $e$ corresponds to
   $E=E_0+\omega_N e$. The canonical trace uses $y=(E-E_0)/T$ and
@@ -236,7 +245,8 @@ $10^{-8}$ to $10$ on each sign. Trimming and broadening are disabled.
 - **FT (`SP2KSU2`):** the spin tensor gives one Cartesian component. The solver
   includes the seed and one extension. ED sums their separate Matsubara correlators.
   For the real axis each contributes its bins in the open window
-  $0.15\omega_N<\lvert\omega\rvert<0.15\Lambda\omega_N$. Both steps have patch index
+  $a\omega_N<\lvert\omega\rvert<a\Lambda\omega_N$. To sample the exchange splitting,
+  `goodE` is $a=0.15$ for $S<2$ and $a=0.30$ for $S\ge 2$. Both steps have patch index
   zero, so their in-window factors are one. This checks the shell-patched output,
   not a final-shell FDM spectrum.
 
@@ -256,7 +266,7 @@ Here $p_i$ is evaluated at the shell temperature. The double commutator gives mi
 the transverse exchange, whose two components have equal means by isotropy.
 The solver side uses the unpatched energies and `S_imp` matrix blocks in `raw.h5`,
 with the [one-component reduction factor](../docs/docs/output-formats.md#sp2ksu2-spin-tensors).
-The equal-time weight must also equal $2/3$."""
+The equal-time weight must also equal $S(S+1)/3$."""
 
 
 REPRODUCTION = r"""From the repository root, use the [build prerequisites](../README.md)

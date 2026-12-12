@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check native symplectic NRG against the spin-1 Fock Hamiltonian."""
+"""Check native symplectic NRG against the spin-S Fock Hamiltonian."""
 
 import argparse
 from collections import defaultdict
@@ -33,8 +33,9 @@ def move(state, to, source):
     return state ^ (1 << to) ^ (1 << source), (-1) ** ((state & between).bit_count() % 2)
 
 
-def fock_hamiltonians(k, sites, coupling, lam, selected_charge=None, impurity=True, *, total_charge=False, field=0.):
+def fock_hamiltonians(k, sites, coupling, lam, selected_charge=None, impurity=True, *, total_charge=False, field=0., spin=1, d4=0.):
     jz, jperp, anisotropy = coupling
+    two_s = int(2 * spin) if impurity else 0
     by_sector = defaultdict(list)
     if selected_charge is None:
         states = range(1 << (2 * k * sites))
@@ -49,20 +50,21 @@ def fock_hamiltonians(k, sites, coupling, lam, selected_charge=None, impurity=Tr
         charge = (sum(up) + sum(down) - k * sites if total_charge else
                   tuple(sum(up[a::k]) + sum(down[a::k]) - sites for a in range(k)))
         mz = sum(up) - sum(down)
-        for m in (-1, 0, 1) if impurity else (0,):
-            by_sector[charge, mz + 2 * m].append((state, m))
+        for two_m in range(-two_s, two_s + 1, 2):
+            by_sector[charge, mz + two_m].append((state, two_m / 2))
     for sector, basis in by_sector.items():
         where = {state: i for i, state in enumerate(basis)}
         h = np.zeros((len(basis), len(basis)))
         for i, (state, m) in enumerate(basis):
             site_sz = sum(((state >> (2 * a)) & 1) - ((state >> (2 * a + 1)) & 1) for a in range(k)) / 2
-            h[i, i] = jz * m * site_sz + anisotropy * m * m + field * m
-            if impurity and m < 1:
+            h[i, i] = jz * m * site_sz + anisotropy * m * m + field * m + d4 * m**4
+            if impurity and m < spin:
+                raising = math.sqrt((spin - m) * (spin + m + 1))
                 for a in range(k):
                     change = move(state, 2 * a + 1, 2 * a)
                     if change is not None:
                         j = where[change[0], m + 1]
-                        h[i, j] = h[j, i] = jperp * change[1] / math.sqrt(2)
+                        h[i, j] = h[j, i] = jperp * change[1] * raising / 2
             for n in range(sites - 1):
                 for a in range(2 * k):
                     source = n * 2 * k + a
@@ -73,9 +75,9 @@ def fock_hamiltonians(k, sites, coupling, lam, selected_charge=None, impurity=Tr
         yield sector, basis, h
 
 
-def exact(k, sites, coupling, lam, selected_charge=None, impurity=True):
+def exact(k, sites, coupling, lam, selected_charge=None, impurity=True, *, spin=1):
     return {sector: np.linalg.eigvalsh(h) for sector, _, h in
-            fock_hamiltonians(k, sites, coupling, lam, selected_charge, impurity)}
+            fock_hamiltonians(k, sites, coupling, lam, selected_charge, impurity, spin=spin)}
 
 
 def high_weight(labels):
@@ -129,18 +131,22 @@ def weight_count(hi, w):
 
 
 def run(args, directory, k, sites, coupling, mode, *, lam=10, complex_data=False,
-        bath=False, keepenergy=-1, resume=False, nrg_prefix=(), discretization="Y", twist=1):
+        bath=False, keepenergy=-1, resume=False, nrg_prefix=(), discretization="Y", twist=1, twice_spin=2, absolute=False):
     directory.mkdir(exist_ok=True, parents=True)
     jz, jperp, anisotropy = coupling
     (directory / "param").write_text(
         f"[param]\nsymtype={mode}\nLambda={lam}\nz={twist}\ndiscretization={discretization}\nNmax={sites-1}\n"
         "calc0=true\ndumpgroups=false\ndumpannotated=1000000\ndumpprecision=17\n"
+        "width_td=26\nprec_td=17\n"
         "fixeps=0\nsafeguard=1e-9\nsafeguardmax=100000\nkeep=20000\n"
         f"keepenergy={keepenergy}\nresume={str(resume).lower()}\n"
+        + ("dumpabs=true\ndumpscaled=false\n" if absolute else "")
         + ("options=COMPLEX\ndiag=zheevd\n" if complex_data else "diag=dsyevd\n")
         + f"[extra]\nchannels={k}\njz={jz}\njperp={jperp}\nanisotropy={anisotropy}\n"
+        + (f"spin={twice_spin}/2\n" if twice_spin != 2 else "")
     )
-    generate = [args.instantiate, "--spin1-kondo"] + (["--bath-only"] if bath else [])
+    # Keep exercising the original command and omitted spin for S=1.
+    generate = [args.instantiate, "--spin1-kondo" if twice_spin == 2 else "--sp2k-kondo"] + (["--bath-only"] if bath else [])
     run_command(generate,directory,"init.log")
     return run_solver(args.nrg, directory, sites, resume=resume, nrg_prefix=nrg_prefix)
 
@@ -201,26 +207,23 @@ def compare(actual, expected, where, atol=1e-8):
     np.testing.assert_allclose(actual, expected, rtol=0, atol=atol, err_msg=where)
 
 
-def check_exact(args, root, k, mode, coupling, *, sites=2, complex_data=False):
-    directory = root / f"exact-{k}-{mode}"
-    flow, td, _ = run(args,directory,k,sites,coupling,mode,complex_data=complex_data)
+def check_exact(args, root, k, mode, coupling, *, sites=2, complex_data=False, twice_spin=2):
+    directory = root / f"exact-{k}-{mode}-2S{twice_spin}"
+    flow, td, kept = run(args,directory,k,sites,coupling,mode,complex_data=complex_data,twice_spin=twice_spin,absolute=True)
+    assert kept == [(twice_spin+1) * 4**(k*n) for n in range(2, sites+1)], f"{directory.name}: truncated flow {kept}"
     for n, block in enumerate(flow):
         if k > 3 and n:
-            charge = (-1,) * k
-            data = exact(k, n+1, coupling, 10, charge)
-            selected_ground = min(values[0] for values in data.values())
-            actual_blocks = {sector: expanded(block,mode,*sector) for sector in data}
-            actual_ground = min(values[0] for values in actual_blocks.values() if len(values))
+            # One electron per channel on two sites; at k=6 leave one channel
+            # empty to bound the largest dense Fock block.
+            charge = (-2, -1, -1, -1, -1, -1) if k == 6 else (-1,) * k
+            data = exact(k, n+1, coupling, 10, charge, spin=twice_spin/2)
             for (q, m), values in data.items():
-                expected = (values-selected_ground) / shell_scale(n,10)
-                actual = actual_blocks[q,m]
-                compare(actual-actual_ground,expected,f"{directory.name}, shell {n}, spin {m}")
-            assert sum(dimension(q[1:]) * (q[0] if mode == "SP2KSU2" else 1) for _, q in block) == 3 * 4 ** (k*(n+1))
+                compare(expanded(block,mode,q,m),values,f"{directory.name}, shell {n}, spin {m}",1e-11)
+            assert sum(dimension(q[1:]) * (q[0] if mode == "SP2KSU2" else 1) for _, q in block) == (twice_spin+1) * 4 ** (k*(n+1))
             continue
-        data = exact(k, n+1, coupling, 10)
+        data = exact(k, n+1, coupling, 10, spin=twice_spin/2)
         all_energies = np.sort(np.concatenate(list(data.values())))
-        expected = (all_energies-all_energies[0]) / shell_scale(n,10)
-        compare(expanded(block,mode),expected,f"{directory.name}, shell {n}")
+        compare(expanded(block,mode),all_energies,f"{directory.name}, shell {n}",1e-11)
         temp = td["T"][n]
         energies = all_energies-all_energies[0]
         z = np.exp(-energies/temp).sum()
@@ -231,25 +234,50 @@ def check_exact(args, root, k, mode, coupling, *, sites=2, complex_data=False):
         compare(td["Tchi_z"][n],spin_variance,f"Tchi_z, {directory.name}, shell {n}",1e-6)
 
 
+def check_isotropic_flow(args, root, k, twice_spin):
+    isotropic = (0.2,0.2,0.)
+    full, td, first = run(args,root/f"flow-{k}-su2",k,12,isotropic,"SP2KSU2",keepenergy=1.5,twice_spin=twice_spin)
+    axial, td_z, second = run(args,root/f"flow-{k}-sz",k,12,isotropic,"SP2KSZ",keepenergy=1.5,twice_spin=twice_spin)
+    assert first and first == second
+    for field in ("S", "Tchi_z", "C"):
+        compare(td[field], td_z[field], f"matched {field} k={k}", 1e-10)
+    for n, (a,b) in enumerate(zip(full,axial)):
+        # Resolve each spin multiplet into projections while keeping its Sp(2k)
+        # labels. Expanding the bath partners would cost millions of entries at k=6.
+        projected, actual = defaultdict(list), defaultdict(list)
+        for energy, (mult, *labels) in a:
+            for two_m in range(1-mult, mult, 2):
+                projected[(two_m+1, *labels)].append(energy)
+        for energy, sector in b:
+            actual[sector].append(energy)
+        assert actual.keys() == projected.keys(), f"matched sectors k={k}, shell {n}"
+        for sector, levels in projected.items():
+            compare(sorted(actual[sector]), sorted(levels), f"matched flow k={k}, shell {n}, sector {sector}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--instantiate", type=Path, required=True)
     parser.add_argument("--nrg", type=Path, required=True)
-    parser.add_argument("--rank", type=int, choices=range(1,6))
+    parser.add_argument("--rank", type=int, choices=range(1,7))
     parser.add_argument("--mpi-prefix", nargs=argparse.REMAINDER, default=[])
     args = parser.parse_args()
     args.instantiate = args.instantiate.resolve()
     args.nrg = args.nrg.resolve()
     with tempfile.TemporaryDirectory(prefix="scientific-spin1-") as name:
         root = Path(name)
-        for k in [args.rank] if args.rank else range(1,6):
-            check_exact(args,root,k,"SP2KSU2",(0.2,0.2,0.),sites=3 if k <= 2 else 2)
-            check_exact(args,root,k,"SP2KSZ",(0.24,0.18,0.05),sites=3 if k <= 2 else 2,complex_data=(k == 2))
+        for k in [args.rank] if args.rank else range(1,7):
+            # The original S=1 cases plus every overscreened spin 0 < 2S < k.
+            for two_s in sorted({2, *range(1,k)}):
+                sites = 3 if k <= 2 else 2
+                check_exact(args,root,k,"SP2KSU2",(0.2,0.2,0.),sites=sites,twice_spin=two_s)
+                check_exact(args,root,k,"SP2KSZ",(0.24,0.18,0.05),sites=sites,complex_data=(k == 2),twice_spin=two_s)
         if args.rank is None:
-            _, impurity, _ = run(args,root/"disconnected",2,3,(0.,0.,0.),"SP2KSU2")
             _, bath, _ = run(args,root/"bath",2,3,(0.,0.,0.),"SP2KSU2",bath=True)
-            compare(impurity["S"]-bath["S"],np.full(3,math.log(3)),"disconnected entropy",1e-6)
-            compare(impurity["Tchi_z"]-bath["Tchi_z"],np.full(3,2/3),"disconnected Tchi_z",1e-6)
+            for two_s in (0,1,2,5,6):
+                _, impurity, _ = run(args,root/f"disconnected-{two_s}",2,3,(0.,0.,0.),"SP2KSU2",twice_spin=two_s)
+                compare(impurity["S"]-bath["S"],np.full(3,math.log(two_s+1)),"disconnected entropy",1e-11)
+                compare(impurity["Tchi_z"]-bath["Tchi_z"],np.full(3,two_s*(two_s+2)/12),"disconnected Tchi_z",1e-11)
             parameters = (2,4,(0.24,0.18,0.05),"SP2KSZ")
             serial, td, _ = run(args,root/"checkpoints",*parameters,resume=True,discretization="Z",twist=0.6)
             replay, td_replay, _ = run(args,root/"checkpoints",*parameters,resume=True,discretization="Z",twist=0.6)
@@ -260,13 +288,8 @@ def main():
                 mpi, _, _ = run(args,root/"mpi",*parameters,nrg_prefix=args.mpi_prefix,discretization="Z",twist=0.6)
                 for n, (a,b) in enumerate(zip(serial,mpi)):
                     compare(expanded(a,"SP2KSZ"),expanded(b,"SP2KSZ"),f"MPI shell {n}")
-            for k in (3,5):
-                isotropic = (0.2,0.2,0.)
-                full, _, first = run(args,root/f"flow-{k}-su2",k,12,isotropic,"SP2KSU2",keepenergy=1.5)
-                axial, _, second = run(args,root/f"flow-{k}-sz",k,12,isotropic,"SP2KSZ",keepenergy=1.5)
-                assert first and first == second
-                for n, (a,b) in enumerate(zip(full,axial)):
-                    compare(expanded(a,"SP2KSU2"),expanded(b,"SP2KSZ"),f"matched flow k={k}, shell {n}")
+            for k, two_s in ((3,2), (5,2), (6,3)):
+                check_isotropic_flow(args, root, k, two_s)
 
 
 if __name__ == "__main__":

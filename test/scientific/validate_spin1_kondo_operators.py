@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare longitudinal spin-1 transition strengths with Fock ED and ordinary QSZ."""
+"""Compare longitudinal impurity transition strengths with Fock ED and ordinary QSZ."""
 
 import argparse
 from collections import defaultdict
@@ -41,12 +41,12 @@ TENSOR_SETTINGS = SETTINGS.replace("Sz_imp", "S_imp").replace("Qzz_imp", "Q_imp"
 FDM_SETTINGS = "fdm=true\nfdmmats=true\nfdmgt=true\nfdmls=true\ncheckrho=true"
 
 
-def exact_blocks(k, sites, coupling, field):
+def exact_blocks(k, sites, coupling, field, spin, d4):
     blocks = []
-    for _, basis, h in fock_hamiltonians(k, sites, coupling, LAMBDA, field=field):
+    for _, basis, h in fock_hamiltonians(k, sites, coupling, LAMBDA, field=field, spin=spin, d4=d4):
         levels, vectors = np.linalg.eigh(h)
         m = np.array([m for _, m in basis])
-        blocks.append((levels, 1, [vectors.T @ (d[:, None] * vectors) for d in (m, m*m - 2/3)]))
+        blocks.append((levels, 1, [vectors.T @ (d[:, None] * vectors) for d in (m, m*m - spin*(spin+1)/3)]))
     return blocks
 
 
@@ -101,7 +101,7 @@ def summarize(blocks, energy_grid=None):
     return energy_grid, counts, traces, weights
 
 
-def check_responses(directory, k, shells, disconnected, *, tensors=False, fdm=False):
+def check_responses(directory, k, shells, disconnected, spin, *, tensors=False, fdm=False):
     mesh = 10. ** (np.arange(9*BINS + 1) / BINS - 8)
     reference = np.zeros((len(OPS), len(mesh)))
     nu = 2*np.pi*TEMP*np.arange(4)
@@ -133,7 +133,8 @@ def check_responses(directory, k, shells, disconnected, *, tensors=False, fdm=Fa
     family = "spin" if tensors else "corr"
     algorithm = "FDM" if fdm else "FT"
     for op, expected, mats in zip(("S_imp", "Q_imp") if tensors else OPS, reference, matsubara):
-        if not disconnected and expected.sum() < 1e-5:
+        rank = 2 if op.startswith("Q") else 1
+        if not disconnected and rank <= 2*spin and expected.sum() < 1e-5:
             raise AssertionError(f"{directory.name}: empty ED response for {op}")
         bins = np.fromfile(directory / f"{family}_{algorithm}_dens_{op}-{op}.bin").reshape(-1, 2)
         compare(bins[:, 0], np.r_[mesh, -mesh], f"{op} signed frequency grid", 1e-13)
@@ -149,12 +150,13 @@ def check_responses(directory, k, shells, disconnected, *, tensors=False, fdm=Fa
             compare(greater[0] + greater[len(mesh)], w.diagonal() @ p, f"{op} FDM elastic weight", 3e-10)
 
 
-def check_tensors(args, root, tag, k, coupling, references):
+def check_tensors(args, root, tag, k, coupling, references, spin):
     directory = root / (tag + "-SP2KSU2")
     directory.mkdir()
     sites = len(references)
-    write_parameters(directory, "SP2KSU2", k, sites, coupling, 3 * 4**(k*sites), settings=TENSOR_SETTINGS)
-    run_command([args.instantiate, "--spin1-kondo"], directory, "init.log")
+    mult = int(2*spin + 1)
+    write_parameters(directory, "SP2KSU2", k, sites, coupling, mult * 4**(k*sites), settings=TENSOR_SETTINGS, spin=spin)
+    run_command([args.instantiate, "--sp2k-kondo"], directory, "init.log")
     flow, _, _ = run_solver(args.nrg, directory, sites)
     raw = directory / "raw.h5"
     listing = subprocess.check_output(["h5dump", "-n", raw], text=True)
@@ -173,6 +175,9 @@ def check_tensors(args, root, tag, k, coupling, references):
         compare(actual_counts, counts, "tensor projector dimensions")
         for rank, (family, op) in enumerate((("t", "S_imp"), ("quint", "Q_imp")), 1):
             paths = re.findall(rf"dataset\s+(/{shell}/{family}/{op}/[^/]+/[^/]+/matrix)\s", listing)
+            if rank > 2*spin:
+                assert not paths and not np.any(weights[rank-1]), f"nonzero forbidden {op} for S={spin}"
+                continue
             assert paths, f"missing matrices for {op} at {shell}"
             cmd = ["h5dump", "-y", "-m", "%.17g"]
             for path in paths:
@@ -184,32 +189,33 @@ def check_tensors(args, root, tag, k, coupling, references):
                 assert bra[1:] == ket[1:]
                 rows, cols = indices[bra], indices[ket]
                 matrix = np.fromstring(block.strip().replace(",", " "), sep=" ").reshape(len(rows), len(cols))
-                if shell == 0 and bra == ket == (k+3, *(0,) * k):
-                    # The seed's maximum-spin state has impurity m=+1.
-                    j = 1 + k/2
+                if shell == 0 and bra == ket == (k+mult, *(0,) * k):
+                    # The seed's maximum-spin state has impurity m=+S.
+                    j = spin + k/2
                     cg = np.sqrt(j/(j+1) if rank == 1 else j*(2*j-1)/((j+1)*(2*j+3)))
-                    compare(cg * matrix, [[1. if rank == 1 else 1/3]], f"{op} signed stretched-state seed", 1e-12)
+                    compare(cg * matrix, [[spin if rank == 1 else spin*(2*spin-1)/3]], f"{op} signed stretched-state seed", 1e-12)
                 factor = dimension(bra[1:]) * bra[0] / (2*rank+1)
                 np.add.at(actual, (rows[:, None], cols[None, :]), factor * matrix**2)
             compare(actual, weights[rank-1], f"{tag} {op} shell {shell} projector weights", 3e-10)
-    check_responses(directory, k, references, disconnected=coupling == (0, 0, 0), tensors=True)
+    check_responses(directory, k, references, coupling == (0, 0, 0), spin, tensors=True)
 
 
-def check_case(args, root, tag, k, coupling, field, *, complex_data=False, cutoff=None, seed_only=False):
+def check_case(args, root, tag, k, coupling, field, *, complex_data=False, cutoff=None, seed_only=False, spin=1, d4=0.):
     sites = 2
+    states = int(2*spin + 1) * 4**(k*sites)
     native_dir = root / (tag + "-SP2KSZ")
     native_dir.mkdir()
     settings = SETTINGS + ("\noptions=COMPLEX" if complex_data else "")
     if not seed_only and cutoff is None:
         settings += "\n" + FDM_SETTINGS
-    write_parameters(native_dir, "SP2KSZ", k, sites, coupling, 3 * 4**(k*sites),
-                     field=field, settings=settings, complex_data=complex_data)
-    run_command([args.instantiate, "--spin1-kondo"], native_dir, "init.log")
+    write_parameters(native_dir, "SP2KSZ", k, sites, coupling, states,
+                     field=field, settings=settings, complex_data=complex_data, spin=spin, d4=d4)
+    run_command([args.instantiate, "--sp2k-kondo"], native_dir, "init.log")
     if seed_only or cutoff is not None:
         seed = read_native_seed(native_dir / "data", "SP2KSZ", k, sites)
         if seed_only:
             blocks = [(e, dimension(key[1:]), [seed.scalars[op][key] for op in OPS]) for key, e in seed.energies.items()]
-            expected = summarize(exact_blocks(k, 1, coupling, field))
+            expected = summarize(exact_blocks(k, 1, coupling, field, spin, d4))
             actual = summarize(blocks, expected[0])
             for a, b in zip(actual[1:], expected[1:]):
                 compare(a, b, f"{tag} full seed", 3e-10)
@@ -218,12 +224,12 @@ def check_case(args, root, tag, k, coupling, field, *, complex_data=False, cutof
         seed.write(native_dir / "data")
     legacy_dir = root / (tag + "-QSZ")
     legacy_dir.mkdir()
-    write_parameters(legacy_dir, "QSZ", k, sites, coupling, 3 * 4**(k*sites), field=field, settings=SETTINGS)
-    legacy = legacy_seed(k, sites, coupling, "QSZ", field=field, axial_ops=True)
+    write_parameters(legacy_dir, "QSZ", k, sites, coupling, states, field=field, settings=SETTINGS, spin=spin, d4=d4)
+    legacy = legacy_seed(k, sites, coupling, "QSZ", field=field, axial_ops=True, imp_spin=spin, d4=d4)
     if cutoff is not None:
         legacy = legacy.project(cutoff, tag)
         retained = sum(map(len, legacy.energies.values()))
-        assert 1 < retained < 3 * 4**k
+        assert 1 < retained < int(2*spin + 1) * 4**k
     legacy.write(legacy_dir / "data")
     flows = [run_solver(args.nrg, directory, sites)[0] for directory in (native_dir, legacy_dir)]
     custom = np.genfromtxt(native_dir / "custom", names=True, skip_header=1)
@@ -231,7 +237,7 @@ def check_case(args, root, tag, k, coupling, field, *, complex_data=False, cutof
     for shell in range(sites):
         actual = solver_blocks(native_dir, shell, flows[0][shell], "SP2KSZ", complex_data)
         qsz = solver_blocks(legacy_dir, shell, flows[1][shell], "QSZ", False)
-        reference = summarize(qsz if cutoff is not None else exact_blocks(k, shell + 1, coupling, field))
+        reference = summarize(qsz if cutoff is not None else exact_blocks(k, shell + 1, coupling, field, spin, d4))
         references.append(reference)
         levels, counts, traces, _ = reference
         boltzmann = np.exp(-levels / custom["T"][shell])
@@ -246,15 +252,34 @@ def check_case(args, root, tag, k, coupling, field, *, complex_data=False, cutof
             p /= counts @ p
             if field:
                 assert (traces[0] @ p) * field < 0, f"{tag}: wrong impurity magnetization"
-            if not field and coupling[0] == coupling[1] and coupling[2] == 0:
-                compare(weights.sum(axis=1) @ p, [2/3, 2/9], f"{tag} equal-time fluctuations", 1e-11)
+            if not field and not d4 and coupling[0] == coupling[1] and coupling[2] == 0:
+                c = spin*(spin+1)
+                moments = [c/3, c*(4*c-3)/45]
+                compare(weights.sum(axis=1) @ p, moments, f"{tag} equal-time fluctuations", 1e-11)
                 if coupling[0] == 0:
-                    compare(weights.diagonal(axis1=1, axis2=2) @ p, [2/3, 2/9], f"{tag} elastic weights", 1e-11)
-    check_responses(native_dir, k, references, disconnected=coupling == (0, 0, 0))
+                    compare(weights.diagonal(axis1=1, axis2=2) @ p, moments, f"{tag} elastic weights", 1e-11)
+    check_responses(native_dir, k, references, coupling == (0, 0, 0), spin)
     if cutoff is None:
-        check_responses(native_dir, k, references, disconnected=coupling == (0, 0, 0), fdm=True)
-    if coupling[0] == coupling[1] and not coupling[2] and not field:
-        check_tensors(args, root, tag, k, coupling, references)
+        check_responses(native_dir, k, references, coupling == (0, 0, 0), spin, fdm=True)
+    if coupling[0] == coupling[1] and not coupling[2] and not field and not d4:
+        check_tensors(args, root, tag, k, coupling, references, spin)
+
+
+def check_quartic(args, directory):
+    """For S <= 3/2, Sz^4 = a Sz^2 + b. Check the constant in absolute energies."""
+    directory.mkdir()
+    d4 = -0.016
+    for spin, a, b in ((".50", 0, 1/16), ("1", 1, 0), ("3/2", 5/2, -9/16)):
+        seeds = []
+        for d, quartic in ((0.05, d4), (0.05 + a*d4, 0.)):
+            write_parameters(directory, "SP2KSZ", 2, 2, (0.24, 0.18, d), 2000, field=0.07, spin=spin, d4=quartic)
+            run_command([args.instantiate, "--sp2k-kondo"], directory, "init.log")
+            seeds.append(read_native_seed(directory / "data", "SP2KSZ", 2, 2))
+        actual, reduced = seeds
+        compare(actual.ground, reduced.ground + b*d4, f"S={spin} quartic shift", 1e-13)
+        assert actual.energies.keys() == reduced.energies.keys()
+        for sector, energies in actual.energies.items():
+            compare(energies, reduced.energies[sector], f"S={spin} quartic excitations {sector}", 1e-13)
 
 
 def check_rejections(args, directory):
@@ -269,6 +294,13 @@ def check_rejections(args, directory):
 
     write_parameters(directory, "SP2KSU2", 1, 2, coupling, 48, field=0.1)
     reject(generate, "B=0")
+    write_parameters(directory, "SP2KSU2", 1, 2, coupling, 80, spin=2, d4=0.01)
+    reject(generate, "D4=0")
+    for spin in ("-1/2", "-0.5", "-1", "1/3", "0.499999999999999999", "1.25", "NaN", "1/2x", "9999999999"):
+        write_parameters(directory, "SP2KSZ", 1, 2, coupling, 48, spin=spin)
+        reject(generate, "spin")
+    write_parameters(directory, "SP2KSZ", 1, 2, coupling, 48, d4="inf")
+    reject(generate, "D4")
     write_parameters(directory, "SP2KSZ", 1, 2, coupling, 48)
     run_command(generate, directory, "init.log")
     write_parameters(directory, "SP2KSZ", 1, 2, coupling, 48, settings="ops=Sz_imp")
@@ -343,12 +375,18 @@ def main():
         check_case(args, root, "negative-field", 2, axial, -0.071)
         check_case(args, root, "isotropic", 1, (0.2, 0.2, 0), 0)
         check_case(args, root, "isotropic-two-channel", 2, (0.2, 0.2, 0), 0)
+        check_case(args, root, "overscreened-half", 2, (0.2, 0.2, 0), 0, spin=0.5)
+        check_case(args, root, "three-halves", 2, (0.2, 0.2, 0), 0, spin=1.5)
+        check_case(args, root, "spin-two-quartic", 2, axial, -0.071, spin=2, d4=0.013, complex_data=True)
+        for spin in (0, 2, 2.5, 3):
+            check_case(args, root, f"isotropic-S{spin}", 1, (0.2, 0.2, 0), 0, spin=spin)
         check_case(args, root, "decoupled", 1, (0, 0, 0), 0)
         check_case(args, root, "projected", 2, axial, 0.071, cutoff=0.25)
         check_case(args, root, "five-channel", 5, axial, -0.071, seed_only=True)
         check_truncated_spectra(args, root, ("SP2KSZ", "QSZ"), axial, 0.071)
         check_truncated_spectra(args, root, ("SP2KSU2", "SP2KSZ"), (0.2, 0.2, 0), 0)
         check_truncated_spectra(args, root, ("SP2KSZ", "QSZ"), axial, 0.071, fdm=True)
+        check_quartic(args, root / "quartic")
         check_rejections(args, root / "invalid")
 
 

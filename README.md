@@ -33,7 +33,8 @@ then run `nrg` for the iterative solution.
   that use broader Wolfram Language features or legacy initialization hooks.
 
 The December release also adds matrix-valued Wilson chains, derivative-based
-adaptive spectral broadening, and a native symplectic spin-1 Kondo workflow.
+adaptive spectral broadening, and a native symplectic Kondo workflow for
+integer and half-integer spins with up to six equivalent channels.
 See the [2026.12 release notes](docs/docs/release-2026-12.md) and the
 [model initialization guide](docs/docs/nrginit-workflow.md) for examples and
 supported configurations.

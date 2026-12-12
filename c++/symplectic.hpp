@@ -9,7 +9,7 @@
 
 namespace NRG::Symplectic {
 
-inline constexpr int max_rank = 5;
+inline constexpr int max_rank = 6;
 inline constexpr int convention = 1;
 
 // Coordinates on the orthonormal e_i axes. A highest weight is a decreasing

@@ -86,13 +86,26 @@ TEST(mk_sym, QJ_requires_three_channels) {
 #endif
 
 #ifdef NRG_SYM_MORE
+TEST(mk_sym, symplectic_large_spin_moment) {
+  Params P;
+  const auto sym = set_symmetry<std::complex<double>>(P, "SP2KSU2", 6);
+  // (2S+1)^2 exceeds the range of a signed 32-bit integer.
+  const Invar sector(InvType{50001,0,0,0,0,0,1});
+  EXPECT_EQ(sym->mult(sector), 50001u * 429u); // dim(omega_6) = binom(12,6) - binom(12,4)
+  EXPECT_DOUBLE_EQ(td::su2_z_square("Tchi_z","SS").value(sector), 25000. * 25001. / 3.);
+}
+
 TEST(mk_sym, symplectic_rank_required) {
-  for (const auto *name : {"SP2KSU2", "SP2KSZ"})
-    for (const size_t channels : {0, 6}) {
+  for (const auto *name : {"SP2KSU2", "SP2KSZ"}) {
+    Params six;
+    EXPECT_NO_THROW(set_symmetry<double>(six, name, 6));
+    EXPECT_EQ(Invar::invdim, 7);
+    for (const size_t channels : {0, 7}) {
       Params P;
       P.channels = channels;
       EXPECT_THROW(get<double>(name, P), std::invalid_argument) << name << " " << channels;
     }
+  }
 }
 #endif
 

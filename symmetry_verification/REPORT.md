@@ -1,11 +1,11 @@
 # Independent verification of NRG symmetries against exact diagonalisation
 
-**32 of 32 registered symmetry types passed the finite-chain checks.** 64 of 64 runs passed.
-These runs compared 134,592 many-body states in 6,768 shell-resolved sectors,
+**32 of 32 registered symmetry types passed the finite-chain checks.** 84 of 84 runs passed.
+These runs compared 160,704 many-body states in 10,952 shell-resolved sectors,
 counting repeated energies and all multiplet components. They also compared
-**512 Matsubara values** and **147,584 signed spectral bins**.
+**672 Matsubara values** and **193,704 signed spectral bins**.
 
-Maximum absolute errors: energies **7.77e-15**,
+Maximum absolute errors: energies **7.99e-15**,
 thermodynamics **5.51e-14**, local means **2.66e-15**,
 Matsubara values **7.67e-13**, bin weights **3.62e-13**.
 
@@ -25,7 +25,7 @@ requires agreement with independent ED in both real and complex arithmetic.
   real-frequency grid. FDM denotes the full density matrix method; FT denotes finite-temperature
   NRG with shell patching. The operator is the local $O$ except for `SP2KSU2`.
 
-The last four columns come from separate calculations (12/12 CTests passed).
+The last four columns come from separate calculations (13/13 CTests passed).
 Only comparisons against ED or analytic results are listed. Saved-output regressions,
 agreement between symmetries and convergence tests are excluded. A dash means no
 additional check in this run.
@@ -37,8 +37,8 @@ additional check in this run.
 | `ISO` | $S_z^2$, $Q^2$ | $\sum_a q_a^2$ | FDM $O$ | — | — | — | — |
 | `ISO2` | $S_z^2$, $Q^2$ | $\sum_a q_a^2$ | FDM $O$ | — | — | — | — |
 | `ISOSZ` | $S_z^2$, $S_z$, $Q^2$ | $\sum_a q_a^2$ | FDM $O$ | — | — | — | — |
-| `SP2KSU2` | $S_z^2$, $T\chi_z$ | $S_{\rm imp}^z s_0^z$ | FT $S_{\rm imp}^z$ | tensor weights | ranks 1, 2 | ranks 1, 2 | — |
-| `SP2KSZ` | $S_z$, $S_z^2$, $T\chi_z$ | $S_{\rm imp}^z$ | FDM $O$ | axial means, traces, weights | $S_{\rm imp}^z,Q_{zz}$ | $S_{\rm imp}^z,Q_{zz}$ | — |
+| `SP2KSU2` | $S_z^2$, $T\chi_z$ | $S_{\rm imp}^z s_0^z$ | FT $S_{\rm imp}^z$ | ED $k=1,\ldots,6$; tensor weights | ranks 1, 2 | ranks 1, 2 | — |
+| `SP2KSZ` | $S_z$, $S_z^2$, $T\chi_z$ | $S_{\rm imp}^z$ | FDM $O$ | ED $k=1,\ldots,6$; axial means, traces, weights | $S_{\rm imp}^z,Q_{zz}$ | $S_{\rm imp}^z,Q_{zz}$ | — |
 | `SPSU2` | $S_z^2$ | $\sum_a q_a^2$ | FDM $O$ | Curie | — | — | — |
 | `SPU1` | $S_z^2$, $S_z$ | $\sum_a q_a^2$ | FDM $O$ | — | — | — | — |
 | `DBLQSZ` | $S_z^2$, $S_z$, $Q_1$, $Q_1^2$, $Q_2$, $Q_2^2$ | $\sum_a q_a^2$ | FDM $O$ | — | — | — | — |
@@ -80,8 +80,13 @@ additional check in this run.
   also checks the solver against Wick contractions: local $T\chi_d$ at two shell temperatures
   and the FDM spin correlator $C_{zz}$ at four bosonic frequencies including zero, with
   $\chi_d=-C_{zz}(0)$ at the same temperature.
-- **[Spin-one impurity](../test/scientific/validate_spin1_kondo_operators.py):** axial operators are
-  $S_{\rm imp}^z$ and $Q_{zz}=(S_{\rm imp}^z)^2-2/3$. ED checks their signed traces and transition
+- **[Multichannel Kondo energies](../test/scientific/validate_spin1_kondo.py):** both SP2K types
+  cover $S=1$ for $k=1,\ldots,6$ and all 15 pairs with $0<2S<k\le 6$. The SU(2) runs
+  use isotropic exchange, the axial runs anisotropic exchange and a local quadratic term.
+  ED checks the complete seed and, after adding a site, the full spectrum for $k\le 3$
+  or selected charge sectors for $k=4,5,6$. These are finite-chain checks.
+- **[Kondo impurity operators](../test/scientific/validate_spin1_kondo_operators.py):** axial operators are
+  $S_{\rm imp}^z$ and $Q_{zz}=(S_{\rm imp}^z)^2-S(S+1)/3$. ED checks their signed traces and transition
   weights between energy eigenspaces in `QSZ` and `SP2KSZ`, and their thermal means in `SP2KSZ`.
   For `SP2KSU2` ED checks the corresponding rank-one and rank-two tensor weights.
   The response tests compare unbroadened commutator bins and four Matsubara values per operator:
@@ -101,8 +106,9 @@ additional check in this run.
 
 ## Finite-chain results
 
-Each row combines the real and complex calculations. Counts include the seed and every subsequent
-shell in both runs. The last five columns give maximum absolute errors over the pair.
+Each row combines real and complex calculations, including the seed and every subsequent shell.
+Both SP2K rows require all six impurity spins $S=1/2,1,3/2,2,5/2,3$ in each arithmetic mode.
+The last five columns give maximum absolute errors across these runs.
 Thermal and local errors include the fixed-temperature FDM checks where applicable.
 The last two columns compare the complex correlator and the complex weight of every
 unbroadened bin, including bins expected to be empty. Incomplete rows receive no credit.
@@ -114,8 +120,8 @@ unbroadened bin, including bins expected to be empty. Incomplete rows receive no
 | `ISO` | PASS | PASS | 8,736 | 166 | 5.33e-15 | 3.38e-14 | 1.44e-15 | 1.72e-13 | 4.88e-15 |
 | `ISO2` | PASS | PASS | 8,736 | 166 | 7.77e-15 | 3.64e-14 | 7.77e-16 | 3.91e-14 | 4.60e-15 |
 | `ISOSZ` | PASS | PASS | 680 | 108 | 2.78e-15 | 6.22e-15 | 3.33e-16 | 2.22e-15 | 1.32e-15 |
-| `SP2KSU2` | PASS | PASS | 1,632 | 296 | 3.55e-15 | 1.51e-14 | 4.16e-16 | 1.42e-14 | 1.50e-14 |
-| `SP2KSZ` | PASS | PASS | 1,632 | 296 | 4.44e-15 | 7.11e-15 | 1.11e-16 | 6.66e-15 | 3.61e-15 |
+| `SP2KSU2` | PASS | PASS | 14,688 | 2,388 | 7.99e-15 | 3.73e-14 | 9.99e-16 | 1.21e-13 | 2.53e-14 |
+| `SP2KSZ` | PASS | PASS | 14,688 | 2,388 | 4.44e-15 | 2.35e-14 | 5.00e-16 | 4.44e-14 | 7.55e-15 |
 | `SPSU2` | PASS | PASS | 680 | 48 | 3.11e-15 | 4.00e-15 | 4.44e-16 | 2.00e-15 | 4.06e-15 |
 | `SPU1` | PASS | PASS | 680 | 48 | 2.89e-15 | 7.99e-15 | 3.89e-16 | 1.87e-14 | 7.95e-16 |
 | `DBLQSZ` | PASS | PASS | 8,736 | 510 | 4.88e-15 | 2.66e-14 | 7.77e-16 | 3.67e-13 | 3.27e-15 |
@@ -220,22 +226,23 @@ $p_a^\dagger=c_{a\uparrow}^\dagger c_{a\downarrow}^\dagger$. Channels start at z
   orbital and spin moments. `L`: $0.09T_0^z$. `LS`: 0.15 times the occupation of
   the $j=1/2$ doublet. ED constructs the one-electron projector
   $(1-2\mathbf{l}\cdot\mathbf{s})/3$ in the uncoupled basis.
-- `K` and `Ka`: spin-one impurity coupled to both channels.
+- `K` and `Ka`: a spin $S$ coupled to both channels.
   The longitudinal and transverse exchange, axial anisotropy and field
   $(J_z,J_\perp,D,B)$ are $(0.24,0.24,0,0)$ and $(0.24,0.18,0.05,0.07)$,
-  respectively. The impurity terms are $D(S_{\rm imp}^z)^2+B S_{\rm imp}^z$.
+  respectively. The impurity terms are $D(S_{\rm imp}^z)^2+B S_{\rm imp}^z+D_4(S_{\rm imp}^z)^4$,
+  with $D_4=0.013$ for `Ka` at $S\ne 1$ and zero otherwise.
 
 ## Finite-chain comparison and acceptance criteria
 
 [The driver](verify.py) generates fresh [model inputs](models.py), runs
-`nrginit++` (or `instantiate --spin1-kondo`) and the compiled `nrg`, and requires
+`nrginit++` (or `instantiate --sp2k-kondo`) and the compiled `nrg`, and requires
 `DONE`. It verifies the symmetry, quantum-number labels, arithmetic, full level
 counts and absence of discarded states. `keep=10000` exceeds every tested Hilbert
 space dimension. No broadening, energy fitting or truncation enters the comparison.
 
 [The ED calculation](exact.py) constructs creation matrices with fermionic signs
 in the occupation basis and diagonalises the complete finite Hamiltonian anew
-at each length. It uses the independent [spin-one reference](../test/scientific/validate_spin1_kondo.py)
+at each length. It uses the independent [Kondo reference](../test/scientific/validate_spin1_kondo.py)
 for the spin–Fock product Hamiltonian, symplectic weights and analytical chain
 formulas. It reads no solver coefficients, seed eigenvectors or reference outputs.
 
@@ -250,7 +257,7 @@ formulas. It reads no solver coefficients, seed eigenvectors or reference output
   parity, globally or by channel. The `SSZ` label is $2S_z+1$, reduced modulo four
   for `QSZ4` and `SPZ4`. Spinless charges count particles in the seed and subtract
   one per added orbital. For the electronic models ED checks for forbidden couplings
-  before splitting the matrix. The spin-one reference builds each conserved block directly.
+  before splitting the matrix. The Kondo reference builds each conserved block directly.
 - The shell ending at site $N$ has scale $\omega_N=(1+x)\Lambda^{(1-N)/2}/2$
   and temperature $T=\omega_N/1.3$. The scaled excitation $e$ corresponds to
   $E=E_0+\omega_N e$. The canonical trace uses $y=(E-E_0)/T$ and
@@ -295,7 +302,8 @@ $10^{-8}$ to $10$ on each sign. Trimming and broadening are disabled.
 - **FT (`SP2KSU2`):** the spin tensor gives one Cartesian component. The solver
   includes the seed and one extension. ED sums their separate Matsubara correlators.
   For the real axis each contributes its bins in the open window
-  $0.15\omega_N<\lvert\omega\rvert<0.15\Lambda\omega_N$. Both steps have patch index
+  $a\omega_N<\lvert\omega\rvert<a\Lambda\omega_N$. To sample the exchange splitting,
+  `goodE` is $a=0.15$ for $S<2$ and $a=0.30$ for $S\ge 2$. Both steps have patch index
   zero, so their in-window factors are one. This checks the shell-patched output,
   not a final-shell FDM spectrum.
 
@@ -315,11 +323,11 @@ Here $p_i$ is evaluated at the shell temperature. The double commutator gives mi
 the transverse exchange, whose two components have equal means by isotropy.
 The solver side uses the unpatched energies and `S_imp` matrix blocks in `raw.h5`,
 with the [one-component reduction factor](../docs/docs/output-formats.md#sp2ksu2-spin-tensors).
-The equal-time weight must also equal $2/3$.
+The equal-time weight must also equal $S(S+1)/3$.
 
 ## Reproduction
 
-Source checkout: `934e8ac6b0f8`. Host: Darwin arm64,
+Source checkout: `546ff6188d7e-dirty`. Host: Darwin arm64,
 Python 3.14.10, NumPy 2.5.5, SciPy 1.18.1.
 
 From the repository root, use the [build prerequisites](../README.md)
@@ -340,7 +348,7 @@ fails, is skipped or is missing. Use `--report PATH` for a separate report and
 
 ## Conclusion
 
-The score is the fraction of registry names passing every required finite-chain check in both runs,
+The score is the fraction of registry names passing every required finite-chain check in both arithmetic modes,
 including separately registered variants. Missing, unsupported, failed or inconclusive
 cases stay in the denominator. This measures coverage of these finite-chain tests,
 not a probability of correctness. The score requires one nontrivial equilibrium autocorrelator

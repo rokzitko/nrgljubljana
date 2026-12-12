@@ -17,11 +17,15 @@ Wick sum, including the zero Matsubara frequency. Its prepared input needs
 
 The [`scientific_spin1_kondo`](validate_spin1_kondo.py) test requires `SYM_MORE`.
 It compares `SP2KSU2` and `SP2KSZ` with independently constructed Fock-space
-Hamiltonians through five channels. It checks full short-chain spectra and
-thermodynamics through three channels, then the full seed and selected two-site
-charge and spin-projection sectors at four and five channels. It also exercises
-complex data, bath subtraction, matched truncation across the two spin modes,
-and checkpoint replay. The native `instantiate` tool prepares the inputs.
+Hamiltonians for $S=1$ through six channels and all 15 overscreened combinations
+$0<2S<k\le 6$. It checks absolute spectra and thermodynamics of full short chains
+through three channels. At $k=4,5,6$ it checks the full seed, the two-site state
+count and all spin projections with one electron per channel across the two sites
+(at $k=6$ the first channel is empty). The native `instantiate` tool prepares the
+inputs. Other checks cover complex data, checkpoint replay, the free-spin limits
+$S_{\rm imp}=\ln(2S+1)$ and $T\chi_{\rm imp}=S(S+1)/3$, and twelve-site flows
+with matched truncation. These compare thermodynamics and levels within each
+spin projection and bath irrep at $(k,S)=(3,1),(5,1),(6,3/2)$.
 
 ## Running Tests
 
@@ -109,10 +113,10 @@ The direct commands here use the single-config executable path; adjust it for
 multi-config builds. CTest also fixes numerical-library thread counts to one
 and uses `LC_ALL=C`. The adapter applies these settings to each NRG subprocess.
 
-## Spin-1 Kondo Cross-Symmetry Tests
+## Kondo Cross-Symmetry Tests
 
 The tests `scientific_spin1_kondo_cross_k1` through
-`scientific_spin1_kondo_cross_k5` require `SYM_MORE`. Each compares `SP2KSU2` with `QS` at
+`scientific_spin1_kondo_cross_k5` require `SYM_MORE`. At $S=1$ each compares `SP2KSU2` with `QS` at
 $(J_z,J_\perp,D)=(0.20,0.20,0)$ and `SP2KSZ` with `QSZ` at
 $(0.24,0.18,0.05)$. NumPy constructs the `QS` and `QSZ` seeds from the Fock
 Hamiltonian and creation operators. Native `instantiate` prepares the
@@ -145,6 +149,10 @@ the same energy-projector weights and forward spectra. Separate matched-cutoff
 runs compare `SP2KSU2` with `SP2KSZ` and axial FDM with `QSZ`. On untruncated
 chains the axial FDM commutator bins, greater-function elastic and total
 weights, and Matsubara values are compared to the last-shell Fock-space trace.
+The isotropic cases cover $S=0,1/2,\ldots,3$, including vanishing tensors of
+rank greater than $2S$. The axial tests check an independent quartic splitting
+at $S=2$ and the constant energy shifts when $S_z^4$ reduces to a linear
+combination of $S_z^2$ and the identity at smaller spins.
 
 Run the cross-symmetry and independent Fock-space checks together with
 

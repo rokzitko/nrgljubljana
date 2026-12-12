@@ -198,7 +198,7 @@ private:
     my_assert(header.symtype == P.symtype.value());
     validate_symplectic_options(P);
     if (is_symplectic(header.symtype) && header.sp_convention != Symplectic::convention)
-      throw std::invalid_argument("Unsupported symplectic basis convention. Regenerate data with instantiate --spin1-kondo.");
+      throw std::invalid_argument("Unsupported symplectic basis convention. Regenerate data with instantiate --sp2k-kondo.");
     Sym = set_symmetry<S>(P, header.symtype, header.channels);
   }
 
@@ -343,7 +343,7 @@ private:
       const auto present = [&](const std::string &op) { return axial ? operators.ops.contains(op) : operators.opt.contains(op) || operators.opquint.contains(op); };
       std::istringstream names(P.ops.value()), pairs((axial ? P.specs : P.spect).value());
       for (std::string op; names >> op;)
-        if (!present(op)) throw std::invalid_argument("Missing seed operator " + op + "; regenerate data with instantiate --spin1-kondo");
+        if (!present(op)) throw std::invalid_argument("Missing seed operator " + op + "; regenerate data with instantiate --sp2k-kondo");
       for (std::string pair; pairs >> pair;) {
         const auto sep = pair.find('-');
         const auto first = pair.substr(0,sep), second = pair.substr(sep+1);

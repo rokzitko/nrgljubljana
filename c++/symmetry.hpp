@@ -97,7 +97,7 @@ inline TDTrace sz_square(std::string name, std::string qn = "SSZ") {
 }
 // SU(2) multiplet with multiplicity m = 2J+1 (label qn): <J_z^2> = J(J+1)/3 = (m^2-1)/12, times 'scale'
 inline TDTrace su2_z_square(std::string name, std::string qn, const double scale = 1.0) {
-  return {std::move(name), [qn, scale](const Invar &I) { const auto m = I.get(qn); return scale * (m * m - 1) / 12.; }};
+  return {std::move(name), [qn, scale](const Invar &I) { const double m = I.get(qn); return scale * (m * m - 1) / 12.; }};
 }
 } // namespace td
 

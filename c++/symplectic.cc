@@ -12,6 +12,7 @@
 #include <mutex>
 #include <numeric>
 #include <stdexcept>
+#include <string>
 #include <tuple>
 #include <vector>
 
@@ -31,7 +32,7 @@ Weight shifted(Weight a, const Weight &b, const int sign = 1) {
 class RootSystem {
  public:
   explicit RootSystem(const int rank) : rank(rank) {
-    if (rank < 1 || rank > max_rank) throw std::invalid_argument("Symplectic rank must be between 1 and 5");
+    if (rank < 1 || rank > max_rank) throw std::invalid_argument("Symplectic rank must be between 1 and " + std::to_string(max_rank));
     for (int i = 0; i < rank; ++i) {
       rho[i] = rank - i;
       roots[i][i] = i + 1 == rank ? 2 : 1;

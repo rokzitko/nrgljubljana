@@ -139,14 +139,14 @@ def read_native_seed(path, mode, channels, sites):
     return Seed(header, rank, nmax, energies, [blocks], ground, np.array(rows[:rank]), np.array(rows[rank:]), scalars)
 
 
-def highest_weights(channels, basis, raised_basis):
+def highest_weights(channels, basis, raised_basis, imp_spin):
     """Return the kernel of total S+ in a charge sector with nonnegative M."""
     if not raised_basis:
         return np.eye(len(basis))
     raising = np.zeros((len(raised_basis), len(basis)))
     for column, (state, m) in enumerate(basis):
-        if m < 1:
-            raising[raised_basis[state, m + 1], column] = math.sqrt(2)
+        if m < imp_spin:
+            raising[raised_basis[state, m + 1], column] = math.sqrt((imp_spin-m)*(imp_spin+m+1))
         for channel in range(channels):
             spin_flip = move(state, 2 * channel, 2 * channel + 1)
             if spin_flip is not None:
@@ -168,17 +168,17 @@ def create_on_basis(orbital, basis, vectors, bra_basis):
     return created
 
 
-def legacy_seed(channels, sites, coupling, mode, *, field=0., axial_ops=False):
+def legacy_seed(channels, sites, coupling, mode, *, field=0., axial_ops=False, imp_spin=1, d4=0.):
     """Construct QS or QSZ input using the spin and fermion operators in the Fock basis."""
     sectors = {labels: (basis, h) for labels, basis, h in
-               fock_hamiltonians(channels, 1, coupling, LAMBDA, total_charge=True, field=field)}
+               fock_hamiltonians(channels, 1, coupling, LAMBDA, total_charge=True, field=field, spin=imp_spin, d4=d4)}
     locations = {labels: {state: i for i, state in enumerate(basis)} for labels, (basis, _) in sectors.items()}
     eigenvalues, eigenvectors = {}, {}
     for (charge, twice_m), (basis, matrix) in sectors.items():
         if mode == "QS":
             if twice_m < 0:
                 continue
-            highest = highest_weights(channels, basis, locations.get((charge, twice_m + 2), {}))
+            highest = highest_weights(channels, basis, locations.get((charge, twice_m + 2), {}), imp_spin)
             if highest.shape[1] == 0:
                 continue
             levels, rotation = np.linalg.eigh(highest.T @ matrix @ highest)
@@ -216,7 +216,7 @@ def legacy_seed(channels, sites, coupling, mode, *, field=0., axial_ops=False):
         scalars = {"Sz_imp": {}, "Qzz_imp": {}}
         for (q, spin), vec in eigenvectors.items():
             m = np.array([m for _, m in sectors[q, spin][0]])
-            for op, diagonal in zip(scalars, (m, m**2 - 2/3)):
+            for op, diagonal in zip(scalars, (m, m**2 - imp_spin*(imp_spin+1)/3)):
                 scalars[op][q, spin + 1] = vec.T @ (diagonal[:, None] * vec)
     return Seed(("#!9", f"# symtype {mode}"), channels, sites - 1, energies, operators,
                 ground, xi, np.zeros_like(xi), scalars)
@@ -249,7 +249,8 @@ def compare_spectra(native, legacy, modes, channels, expected_states, context):
         compare(actual[spin], energies, f"{context}, twice spin label {spin}, energies and degeneracies")
 
 
-def write_parameters(directory, mode, channels, sites, coupling, max_states, *, field=0., settings="", complex_data=False, keepenergy=-1):
+def write_parameters(directory, mode, channels, sites, coupling, max_states, *, field=0., settings="", complex_data=False,
+                     keepenergy=-1, spin=1, d4=0.):
     jz, jperp, anisotropy = coupling
     (directory / "param").write_text(f"""[param]
 symtype={mode}
@@ -277,10 +278,12 @@ width_td=25
 
 [extra]
 channels={channels}
+spin={spin}
 jz={jz}
 jperp={jperp}
 anisotropy={anisotropy}
 B={field}
+D4={d4}
 """)
 
 

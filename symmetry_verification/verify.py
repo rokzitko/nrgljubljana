@@ -15,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 from exact import FREQUENCIES, MESH, diagonalize, kondo_ed
-from models import MODELS, TEMPERATURE, Case, write_input
+from models import MODELS, TEMPERATURE, Case, impurity_spins, write_input
 from observables import CTESTS
 from report import write_report
 
@@ -107,7 +107,7 @@ def run_command(directory, command):
 def run_solver(case, build, directory):
     directory.mkdir()
     write_input(case, directory)
-    init = [build / "tools/instantiate", "--spin1-kondo"] if case.kondo else [build / "nrginit++/nrginit++"]
+    init = [build / "tools/instantiate", "--sp2k-kondo"] if case.kondo else [build / "nrginit++/nrginit++"]
     run_command(directory, init)
     run_command(directory, [build / "c++/nrg"])
     require((directory / "DONE").is_file(), "missing DONE")
@@ -117,6 +117,7 @@ def run_solver(case, build, directory):
 class Result:
     name: str
     mode: str
+    spin: float | None = None
     status: str = "FAIL"
     reason: str = ""
     states: int = 0
@@ -155,7 +156,7 @@ def tensor_correlation(case, directory, n, temperature):
                 weights = (multiplicity(bra) / 3) * np.abs(matrix)**2 * (boltzmann[ket] / z)
                 total += weights.sum()
                 first += np.sum(weights * gap)
-    require(abs(total - 2/3) <= THERMAL_TOL, f"N={n}: spin-one equal-time weight {total}")
+    require(abs(total - case.spin*(case.spin+1)/3) <= THERMAL_TOL, f"N={n}: spin equal-time weight {total}")
     return -first / 0.24  # <[Sz_imp,[H,Sz_imp]]>/2 = -J <Sz_imp sz_0> by isotropy
 
 
@@ -204,7 +205,8 @@ def check_response(case, directory, shells, result):
 def check_shell(case, n, record, annotated, td, custom, result):
     reference, scale, expected_td, probe, response = diagonalize(case, n + 1)
     dimension = sum(map(len, reference.values()))
-    require(dimension == (3 if case.kondo else 1) * (2 if case.spinless else 4)**(case.channels * (n + 1)),
+    mult = int(2*case.spin + 1) if case.kondo else 1
+    require(dimension == mult * (2 if case.spinless else 4)**(case.channels * (n + 1)),
             f"N={n}: incomplete ED space")
     levels = record["levels"]
     require(record["N"] == n and len(levels) == record["nlevels"] == record["nkept"]
@@ -292,15 +294,16 @@ def compare(case, directory, result):
 def verify(entries, build, root):
     results = []
     for name in entries:
-        for mode in ("real", "complex"):
-            result = Result(name, mode)
+        for mode, spin in product(("real", "complex"), impurity_spins(name)):
+            result = Result(name, mode, spin)
             results.append(result)
+            label = f"{name}-{mode}" + (f"-S{spin}" if spin is not None else "")
             if name not in MODELS:
                 result.status, result.reason = "MISSING", "no independent model specified"
             else:
                 try:
-                    case = Case(name, mode == "complex")
-                    directory = root / f"{name}-{mode}"
+                    case = Case(name, mode == "complex", spin)
+                    directory = root / label
                     run_solver(case, build, directory)
                     compare(case, directory, result)
                     result.status = "PASS"
@@ -308,7 +311,7 @@ def verify(entries, build, root):
                         AssertionError, subprocess.SubprocessError) as exc:
                     # Preserve a failed case in the report and still test every other name.
                     result.reason = f"{type(exc).__name__}: {exc}"
-            print(name, mode, result.status, result.reason, flush=True)
+            print(label, result.status, result.reason, flush=True)
     return results
 
 

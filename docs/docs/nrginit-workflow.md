@@ -64,9 +64,10 @@ identical flat bands, `Ninit=0`, `polarized=false`, and `substeps=false`.
 Use `model=ZERO3CH` or a local model declaring `def3ch[0]`. A local
 `QST` or `SPSU2` model can also include neutral impurity states.
 
-Use [`instantiate --spin1-kondo`](howto-multichannel.md#spin-1-kondo-model-with-symplectic-symmetry)
-to prepare the native `SP2KSU2` or `SP2KSZ` spin-1 Kondo model. For `SP2KSZ`,
-regenerate `data` when changing the local field `[extra] B` or adding
+Use [`instantiate --sp2k-kondo`](howto-multichannel.md#kondo-model-with-symplectic-symmetry)
+to prepare the native `SP2KSU2` or `SP2KSZ` Kondo model. Set the integer or
+half-integer impurity `spin` in `[extra]` (default `1`). Regenerate `data` when
+changing the spin or couplings, including `anisotropy`, `B` and `D4` for `SP2KSZ`, or adding
 `Sz_imp` or `Qzz_imp` to `[param] ops`. For `SP2KSU2`, set `ops=S_imp Q_imp`
 before generating `data` for the rank-1 and rank-2 tensors. With a
 [matrix Wilson chain](matrix-wilson-chains.md), prepare a matching seed
@@ -993,7 +994,7 @@ A template keeps the model parameters symbolic, so one bundle serves many
 parameter sets. Set `Ninit=0` and `options=GENERATE_TEMPLATE` in `[param]`
 (add `COMPLEX` for a complex model),
 with any symmetry type except the symplectic SP2KSU2 and SP2KSZ (which have
-their own seed, `instantiate --spin1-kondo`), and any model: the built-in
+their own seed, `instantiate --sp2k-kondo`), and any model: the built-in
 SIAM (with its variants, including the projected `variant=KONDO`), KONDO,
 TWOKONDO, SIDE, CLEAN, the several-channel ONE, 3CH1 and SL3, or a local
 model file, with any number of impurity orbitals and channels, spin kets, a

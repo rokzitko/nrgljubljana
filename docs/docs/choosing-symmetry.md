@@ -17,7 +17,7 @@ diagonalization in separate blocks omits intersector matrix elements.
 | Rhombic anisotropy $E(S_x^2-S_y^2)$, with $D$, $B_z$ | `QSZ4` | `SPZ4` |
 | Arbitrary spin terms (transverse fields, spin-orbit coupling without $J$ conservation) | `U1` | `P` (or `NONE`) |
 | Particle-hole symmetric problems | `ISO`, `ISO2` (with spin SU(2)), `ISOSZ` (with $S_z$), `SU2` (isospin only) | |
-| Spin-1 Kondo model with equivalent half-filled channels | `SP2KSU2` (isotropic), `SP2KSZ` (axial) | |
+| Kondo model with equivalent half-filled channels | `SP2KSU2` (isotropic), `SP2KSZ` (axial) | |
 | Two channels with left-right mirror symmetry | `QSLR`, `QSZLR`, `ISOLR`, `ISO2LR`, `ISOSZLR` | `SPSU2LR`, `SPU1LR` |
 | Two channels with separately conserved charges or isospins | `DBLQSZ`, `DBLSU2`, `DBLISOSZ` | `PP` (fermion parity of each channel) |
 | Three channels forming an orbital triplet | `QST` (orbital SU(2)), `QSTZ` ($T_z$), `QSZTZ` ($S_z$ and $T_z$) | |
@@ -41,8 +41,8 @@ and initial-cluster choices can generate a seed for each symmetry.
 | `ISO` | `II`, `SS` | ≥1 |  |  |  |  | `SYM_MORE` |
 | `ISO2` | `II`, `SS` | 1–2 |  |  |  |  | `SYM_MORE` |
 | `ISOSZ` | `II`, `SSZ` | ≥1 |  |  |  | yes | `SYM_MORE` |
-| `SP2KSU2` | `SS`, `a1`, …, `ak` | 1–5 |  |  |  |  | `SYM_MORE` |
-| `SP2KSZ` | `SSZ`, `a1`, …, `ak` | 1–5 |  |  |  |  | `SYM_MORE` |
+| `SP2KSU2` | `SS`, `a1`, …, `ak` | 1–6 |  |  |  |  | `SYM_MORE` |
+| `SP2KSZ` | `SSZ`, `a1`, …, `ak` | 1–6 |  |  |  |  | `SYM_MORE` |
 | `SPSU2` | `SS` | ≥1 | yes |  | yes |  | `SYM_MORE` |
 | `SPU1` | `SSZ` | ≥1 | yes | yes | yes | yes | `SYM_MORE` |
 | `DBLQSZ` | `Q1`, `Q2`, `SSZ` | 2 |  |  |  | yes | `SYM_ALL` |

@@ -57,16 +57,16 @@ inline std::string typestr(const int t) {
   my_assert_not_reached();
 }
 
-// Quantum numbers of an invariant subspace. At most MAX_INVDIM numbers are stored inline (the symmetry types use up to
-// three), so that copying and combining Invar objects, which happens in the innermost loops of the recalculation, does
+// Quantum numbers of an invariant subspace. At most MAX_INVDIM numbers are stored inline (spin and up to six Sp(2k)
+// labels), so that copying and combining Invar objects, which happens in the innermost loops of the recalculation, does
 // not allocate memory. Ordering is lexicographic, as for std::vector<int>, and the serialized form is that of a
 // std::vector<int>, so checkpoint and MPI archives do not depend on the in-memory storage.
 class Invar {
  public:
-   static constexpr size_t MAX_INVDIM = 6;
+   static constexpr size_t MAX_INVDIM = 7;
  private:
    std::array<int, MAX_INVDIM> data{};
-   size_t len = 0;
+   unsigned len = 0; // keep the seven labels and length in eight words
    friend class boost::serialization::access;
    template <class Archive> void save(Archive &ar, [[maybe_unused]] const unsigned int version) const {
      const InvType v(data.begin(), data.begin() + len);
@@ -80,7 +80,7 @@ class Invar {
    BOOST_SERIALIZATION_SPLIT_MEMBER()
    void assign(const InvType &v) {
      if (v.size() > MAX_INVDIM) throw std::invalid_argument("Too many quantum numbers in Invar.");
-     len = v.size();
+     len = static_cast<unsigned>(v.size());
      std::copy(v.begin(), v.end(), data.begin());
    }
    [[nodiscard]] auto qn_begin() const { return data.begin(); }
@@ -91,7 +91,7 @@ class Invar {
    // invdim holds the number of quantum numbers required to specify the invariant subspaces (representations), i.e. (in
    // more fancy terms) the dimension of the Cartan subalgebra of the full symmetry algebra.
    inline static size_t invdim = 0; // 0 before initialization!
-   Invar() : len(invdim) { my_assert(invdim <= MAX_INVDIM); }
+   Invar() : len(static_cast<unsigned>(invdim)) { my_assert(invdim <= MAX_INVDIM); }
    explicit Invar(const InvType &d) {
      assign(d);
      my_assert(len == invdim);
@@ -99,7 +99,7 @@ class Invar {
    explicit Invar(const int i0) : data{i0}, len(1) {} // (int) constructor
    explicit Invar(const int i0, const int i1) : data{i0, i1}, len(2) {} // (int,int) constructor
    explicit Invar(const int i0, const int i1, const int i2) : data{i0, i1, i2}, len(3) {} // (int,int,int) constructor
-   [[nodiscard]] auto size() const { return len; } // number of quantum numbers
+   [[nodiscard]] size_t size() const { return len; } // number of quantum numbers
    std::ostream &insertor(std::ostream &os, const std::string &delim = " "s) const {
      for (size_t i = 0; i < len; i++) os << data[i] << (i != len - 1 ? delim : "");
      return os;

@@ -34,7 +34,7 @@
 #include <diag.hpp>
 #include <tridiag.hpp>
 #include <read-input.hpp>
-#include <spin1-kondo.hpp>
+#include <sp2k-kondo.hpp>
 #include <traits.hpp>
 #include <workdir.hpp>
 #include <parse_bool.hpp>
@@ -64,7 +64,7 @@ struct Options {
   bool diag_seed_only = false;
   bool generate_temporaries = false;
   bool seed_vectors = false;
-  bool spin1_kondo = false;
+  bool sp2k_kondo = false;
   bool bath_only = false;
   int verbosity = 0;
 };
@@ -73,8 +73,9 @@ void usage(std::ostream &out = std::cout) {
   out << "Usage: instantiate [options]\n"
       << "  --wilson-only          generate Wilson-chain files only\n"
       << "  --diag-seed-only       generate and diagonalize the seed only\n"
-      << "  --spin1-kondo          generate data for SP2KSU2 or SP2KSZ\n"
-      << "  --bath-only            generate the matching bath for --spin1-kondo\n"
+      << "  --sp2k-kondo           generate SP2KSU2 or SP2KSZ data ([extra] spin=1 by default)\n"
+      << "  --spin1-kondo          alias for --sp2k-kondo\n"
+      << "  --bath-only            generate the matching bath for --sp2k-kondo\n"
       << "  --generate-temporaries publish legacy temporary files\n"
       << "  --seed-vectors         write seed.vec, the seed eigenvectors (for TDNRG overlaps)\n"
       << "  --param FILE           read parameters from FILE (default: param)\n"
@@ -106,8 +107,8 @@ Options parse_options(const int argc, char *argv[]) {
       options.diag_seed_only = true;
       continue;
     }
-    if (arg == "--spin1-kondo") {
-      options.spin1_kondo = true;
+    if (arg == "--sp2k-kondo" || arg == "--spin1-kondo") {
+      options.sp2k_kondo = true;
       continue;
     }
     if (arg == "--bath-only") {
@@ -1369,16 +1370,37 @@ void validate_generated_data(const std::string &param_filename, const std::strin
   }
 }
 
-void run_spin1_kondo(const Options &options) {
+// Parse the spin exactly: a rounded floating-point value must not select a different multiplet.
+int parse_twice_spin(std::string_view text) {
+  if (text.starts_with('-')) throw std::invalid_argument("spin must be nonnegative");
+  const bool fraction = text.ends_with("/2");
+  if (fraction) text.remove_suffix(2);
+  bool half = false;
+  if (!fraction) {
+    if (const auto dot = text.find('.'); dot != std::string_view::npos) {
+      auto digits = text.substr(dot+1);
+      while (digits.ends_with('0')) digits.remove_suffix(1);
+      if (!digits.empty() && digits != "5") throw std::invalid_argument("spin must be an integer or half-integer");
+      half = digits == "5";
+      if (dot == 0 && half) return 1;
+      text = text.substr(0,dot);
+    }
+  }
+  const auto n = NRG::Tools::parse_parameter_int(text,"spin");
+  if (n < 0 || n > std::numeric_limits<int>::max()/2) throw std::invalid_argument("spin outside the supported range");
+  return fraction ? n : 2*n + int(half);
+}
+
+void run_sp2k_kondo(const Options &options) {
   if (options.wilson_only || options.diag_seed_only || options.generate_temporaries || options.template_dir != "template")
-    throw std::invalid_argument("--spin1-kondo uses its own seed and writes a complete data file");
+    throw std::invalid_argument("--sp2k-kondo uses its own seed and writes a complete data file");
   auto parameters = read_nrgchain_parameters(options.param_filename);
   parameters.try_emplace("band", "flat");
   const auto config = resolve_nrgchain_configuration(parameters, NrgChainTableMode::Calculate);
   validate_instantiation_configuration(config, false);
   validate_workflow_nmax(config.Nmax);
   if (config.band != "flat" || config.adapt || config.hardgap || config.tables_load || config.tables_save)
-    throw std::invalid_argument("--spin1-kondo requires a flat, ungapped band generated in this run");
+    throw std::invalid_argument("--sp2k-kondo requires a flat, ungapped band generated in this run");
 
   const auto destination = std::filesystem::absolute("data");
   NRG::Workdir staging(destination.parent_path().string(), true);
@@ -1389,14 +1411,16 @@ void run_spin1_kondo(const Options &options) {
     const auto it = extra.find(key);
     return it != extra.end() ? NRG::Tools::parse_parameter_double(it->second,key) : fallback;
   };
-  if (!extra.contains("channels")) throw std::invalid_argument("--spin1-kondo requires channels in [extra]");
+  if (!extra.contains("channels")) throw std::invalid_argument("--sp2k-kondo requires channels in [extra]");
   const size_t channels = NRG::from_string<size_t>(extra.at("channels"));
   const auto jz = get_coupling("jz", options.bath_only ? 0. : std::numeric_limits<double>::quiet_NaN());
-  if (!std::isfinite(jz)) throw std::invalid_argument("--spin1-kondo requires finite jz in [extra]");
+  if (!std::isfinite(jz)) throw std::invalid_argument("--sp2k-kondo requires finite jz in [extra]");
   const bool complex = parameters.contains("options") && parameters.at("options").find("COMPLEX") != std::string::npos;
-  const NRG::Spin1Kondo model{channels,jz,get_coupling("jperp",jz),get_coupling("anisotropy",0.),options.bath_only,complex,get_coupling("B",0.)};
+  const int twice_spin = extra.contains("spin") ? parse_twice_spin(extra.at("spin")) : 2;
+  const NRG::SP2KKondo model{channels,jz,get_coupling("jperp",jz),get_coupling("anisotropy",0.),options.bath_only,complex,
+                             get_coupling("B",0.),twice_spin,get_coupling("D4",0.)};
   std::ostringstream data;
-  NRG::write_spin1_kondo_seed(data,*params,config.Nmax,model);
+  NRG::write_sp2k_kondo_seed(data,*params,config.Nmax,model);
 
   NRG::Tools::NrgChain::WilsonChannel chain;
   if (params->discretization == "Y") {
@@ -1410,7 +1434,7 @@ void run_spin1_kondo(const Options &options) {
     }
     chain.zeta.resize(chain.xi.size(),0.);
   } else {
-    if (params->discretization != "Z") throw std::invalid_argument("--spin1-kondo supports discretization=Y or Z");
+    if (params->discretization != "Z") throw std::invalid_argument("--sp2k-kondo supports discretization=Y or Z");
     auto wilson = NRG::Tools::NrgChain::calculate_from_params(parameters, NrgChainTableMode::Calculate, directory);
     chain = std::move(wilson.channels.at(0));
     for (const auto n : NRG::range0(chain.zeta.size())) {
@@ -1806,14 +1830,14 @@ int main(int argc, char *argv[]) {
   if (NRG::Tools::report_version_if_requested(argc, argv, "instantiate")) return EXIT_SUCCESS;
   try {
     const auto options = parse_options(argc, argv);
-    if (options.bath_only && !options.spin1_kondo)
-      throw std::invalid_argument("--bath-only requires --spin1-kondo");
+    if (options.bath_only && !options.sp2k_kondo)
+      throw std::invalid_argument("--bath-only requires --sp2k-kondo");
     if (options.wilson_only && options.diag_seed_only)
       throw std::runtime_error("Use only one of --wilson-only and --diag-seed-only.");
-    if (options.seed_vectors && (options.spin1_kondo || options.wilson_only || options.diag_seed_only))
+    if (options.seed_vectors && (options.sp2k_kondo || options.wilson_only || options.diag_seed_only))
       throw std::invalid_argument("--seed-vectors requires full template instantiation.");
-    if (options.spin1_kondo) {
-      run_spin1_kondo(options);
+    if (options.sp2k_kondo) {
+      run_sp2k_kondo(options);
     } else if (options.wilson_only) {
       run_wilson_only(options);
     } else if (options.diag_seed_only) {

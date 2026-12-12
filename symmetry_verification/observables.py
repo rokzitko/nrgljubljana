@@ -21,6 +21,8 @@ CTESTS = {
         "QJ": {"real": "$j=3/2$ fermion"}},
     "scientific_matrix_discretization_sl": {
         "SL": {"real": "$A_{ij}$"}},
+    "scientific_spin1_kondo": {
+        "SP2KSU2 SP2KSZ": {"static": r"ED $k=1,\ldots,6$"}},
     "scientific_spin1_kondo_operators": {
         "QSZ": {"static": "axial traces, weights"},
         "SP2KSZ": {"static": "axial means, traces, weights", "mats": r"$S_{\rm imp}^z,Q_{zz}$", "real": r"$S_{\rm imp}^z,Q_{zz}$"},
@@ -146,8 +148,13 @@ REFERENCES = r"""### What the supplementary checks measure
   also checks the solver against Wick contractions: local $T\chi_d$ at two shell temperatures
   and the FDM spin correlator $C_{zz}$ at four bosonic frequencies including zero, with
   $\chi_d=-C_{zz}(0)$ at the same temperature.
-- **[Spin-one impurity](../test/scientific/validate_spin1_kondo_operators.py):** axial operators are
-  $S_{\rm imp}^z$ and $Q_{zz}=(S_{\rm imp}^z)^2-2/3$. ED checks their signed traces and transition
+- **[Multichannel Kondo energies](../test/scientific/validate_spin1_kondo.py):** both SP2K types
+  cover $S=1$ for $k=1,\ldots,6$ and all 15 pairs with $0<2S<k\le 6$. The SU(2) runs
+  use isotropic exchange, the axial runs anisotropic exchange and a local quadratic term.
+  ED checks the complete seed and, after adding a site, the full spectrum for $k\le 3$
+  or selected charge sectors for $k=4,5,6$. These are finite-chain checks.
+- **[Kondo impurity operators](../test/scientific/validate_spin1_kondo_operators.py):** axial operators are
+  $S_{\rm imp}^z$ and $Q_{zz}=(S_{\rm imp}^z)^2-S(S+1)/3$. ED checks their signed traces and transition
   weights between energy eigenspaces in `QSZ` and `SP2KSZ`, and their thermal means in `SP2KSZ`.
   For `SP2KSU2` ED checks the corresponding rank-one and rank-two tensor weights.
   The response tests compare unbroadened commutator bins and four Matsubara values per operator:

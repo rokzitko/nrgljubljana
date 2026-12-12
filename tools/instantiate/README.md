@@ -11,7 +11,7 @@ settings, see [native templates](../../docs/docs/nrginit-workflow.md#reusable-te
 
 Native templates cover real and complex (`options=COMPLEX`) models with one
 or several channels, for every symmetry type except SP2KSU2 and SP2KSZ (see
-`--spin1-kondo` below). Generate `data` directly with `nrginit++` for:
+`--sp2k-kondo` below). Generate `data` directly with `nrginit++` for:
 
 - several channels without a flat band (`instantiate` uses one flat-band
   chain in every channel);
@@ -38,12 +38,15 @@ Hermitian for generic parameter values. The seed is
 diagonalized with `zheev`; each eigenvector's first largest component is
 made real and positive.
 
-`instantiate --spin1-kondo` builds a native reduced seed for `SP2KSU2`
-or `SP2KSZ`. The axial seed accepts a local `+B Sz` term and the singlets
+`instantiate --sp2k-kondo` (alias `--spin1-kondo`) builds a native reduced seed
+for `SP2KSU2` or `SP2KSZ`. Set `[extra] channels` from one to six and specify
+`spin` as an integer or half-integer (`1` by default, e.g. `3/2` or `1.5`).
+The axial seed accepts independent `jz` and `jperp`, the local terms
+$D S_z^2 + B S_z + D_4 S_z^4$ (`anisotropy`, `B`, `D4`) and the singlets
 `ops=Sz_imp Qzz_imp`. Use `--bath-only` with the same chain settings in a
 separate directory, omitting impurity operator and correlator requests,
 to prepare the thermodynamic reference. See the
-[multichannel example](../../docs/docs/howto-multichannel.md#spin-1-kondo-model-with-symplectic-symmetry).
+[multichannel example](../../docs/docs/howto-multichannel.md#kondo-model-with-symplectic-symmetry).
 
 Seed-producing modes fix each real eigenvector's sign by making its first
 largest-magnitude component positive. Exact zero components are written as

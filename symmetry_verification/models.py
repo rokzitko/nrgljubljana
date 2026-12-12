@@ -4,7 +4,6 @@ TEMPERATURE = 0.17
 MATS = 8
 BINS = 128
 LOG_MIN, LOG_MAX = -8, 1
-GOOD_E = 0.15
 
 # Deliberately separate from the C++ registry: a new entry needs an explicit
 # physical model, quantum numbers and ED comparison before it can earn credit.
@@ -45,10 +44,15 @@ MODELS = {
 }
 
 
+def impurity_spins(name):
+    return (0.5, 1, 1.5, 2, 2.5, 3) if name.startswith("SP2K") else (None,)
+
+
 class Case:
-    def __init__(self, name, complex_data):
+    def __init__(self, name, complex_data, spin=1):
         self.name = name
         self.complex_data = complex_data
+        self.spin = spin
         self.channels, self.sites, labels = MODELS[name]
         self.labels = tuple(labels.split())
 
@@ -71,6 +75,11 @@ class Case:
     @property
     def tensor(self):
         return self.name == "SP2KSU2"
+
+    @property
+    def good_e(self):
+        # The dominant spin excitation moves up with the exchange splitting JS.
+        return 0.30 if self.spin >= 2 else 0.15
 
     @property
     def probe(self):
@@ -174,16 +183,18 @@ def write_input(case, directory):
     ]
     param.extend(["options=COMPLEX", "diag=zheevd"] if case.complex_data else ["diag=dsyevd"])
     if case.tensor:
-        param.extend(["spect=S_imp-S_imp", "finite=true", "finitemats=true", f"goodE={GOOD_E}",
+        param.extend(["spect=S_imp-S_imp", "finite=true", "finitemats=true", f"goodE={case.good_e}",
                       "h5raw=true", "h5all=true", "h5ops=true"])
     else:
         param.extend([f"specs={case.probe}-{case.probe}", "fdm=true", "fdmmats=true", "checkrho=true", "fdm_cutoff=0"])
         if not case.kondo:
             param.extend(["fdmexpv=true", "fdmexpvn=0"])
     if case.kondo:
-        param.extend(["[extra]", f"channels={case.channels}", "jz=0.24"])
+        param.extend(["[extra]", f"channels={case.channels}", f"spin={case.spin}", "jz=0.24"])
         if case.name == "SP2KSZ":
             param.extend(["jperp=0.18", "anisotropy=0.05", "B=0.07"])
+            if case.spin != 1:
+                param.append("D4=0.013")
         else:
             param.extend(["jperp=0.24", "anisotropy=0"])
     else:

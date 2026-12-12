@@ -42,16 +42,23 @@ Symmetries between the channels reduce the cost further:
   [native orbital-projection models](nrginit-workflow.md#native-orbital-projection-models)
   and [native QST and QJ baths](nrginit-workflow.md#native-qst-and-qj-baths).
 
-## Spin-1 Kondo Model With Symplectic Symmetry
+## Kondo Model With Symplectic Symmetry
 
-For a spin-1 impurity coupled equally to one through five channels of a half-filled flat band, use
+For an integer or half-integer spin $S$ coupled equally to $k=1,\ldots,6$ channels of a half-filled flat band, use
 `SP2KSU2` for spin SU(2) or `SP2KSZ` for total spin projection. Both exploit the full bath symmetry
-$\mathrm{Sp}(2k)$. With `SP2KSZ` the impurity terms are
-$J_z S_z s_0^z + J_\perp(S^+s_0^-+S^-s_0^+)/2 + D S_z^2 + B S_z$, where $\mathbf{s}_0$
-is the spin density summed over the channels. The field acts only on the impurity;
-positive `B` favors $m=-1$.
+$\mathrm{Sp}(2k)$. With `SP2KSZ` the exchange and local terms are
 
-Put the following in `param` for an example with five equivalent channels. `Nmax` counts sites beyond site zero.
+$$
+H_{\rm K}+H_{\rm imp}=J_z S_z s_0^z + \frac{J_\perp}{2}(S^+s_0^-+S^-s_0^+)
++D S_z^2 + B S_z + D_4 S_z^4.
+$$
+
+Here $\mathbf{s}_0$ is the spin density summed over the channels. Positive `B`
+favors negative impurity projections. The quartic term first gives an independent
+splitting at $S=2$: for $S=3/2$, for example, $S_z^4=(5/2)S_z^2-9/16$.
+
+Put the following in `param` for a spin-2 impurity with five equivalent channels.
+`Nmax` counts sites beyond site zero.
 
 ```ini
 [param]
@@ -66,25 +73,33 @@ dumpannotated=60
 
 [extra]
 channels=5
+spin=2
 jz=0.2
-jperp=0.2
+jperp=0.18
 anisotropy=0.01
+D4=0.001
 ```
 
-Run `instantiate --spin1-kondo` followed by `nrg`. Use `SP2KSU2` at
-`anisotropy=0`, `B=0` and `jperp=jz` for an isotropic comparison. Each row in
+Run `instantiate --sp2k-kondo` followed by `nrg`. The alias `--spin1-kondo`
+accepts the same settings. Omitting `spin` selects $S=1$; `spin=3/2` and
+`spin=1.5` select the same quartet. Regenerate `data` after changing any model parameter.
+
+For isotropic exchange use `SP2KSU2` with `anisotropy=0`, `D4=0`, `B=0` and
+`jperp=jz`. For antiferromagnetic exchange the overscreened cases have $0<2S<k$:
+at $k=6$ these are $S=1/2,1,3/2,2,5/2$. Each row in
 `annotated.dat` gives the spin label followed by the $k$ Dynkin labels of the bath irrep.
 `keep` counts multiplets. Match the retained energy projectors when comparing
 calculations with different spin symmetries.
 
 For impurity thermodynamics, copy `param` to a separate calculation directory, run
-`instantiate --spin1-kondo --bath-only` and `nrg`, and subtract the bath's
+`instantiate --sp2k-kondo --bath-only` and `nrg`, and subtract the bath's
 `S` and `Tchi_z` columns from the impurity calculation's `td` at the same shell temperatures.
-Keep the chain, twist, and temperature schedule identical.
+Keep the chain, twist, and temperature schedule identical. With all exchange and local
+terms set to zero, the exact differences are $\ln(2S+1)$ and $S(S+1)/3$, respectively.
 
 ### Longitudinal impurity response
 
-For `SP2KSZ`, add the following to `[param]` **before** running `instantiate --spin1-kondo`:
+For `SP2KSZ`, add the following to `[param]` **before** running `instantiate --sp2k-kondo`:
 
 ```ini
 ops=Sz_imp Qzz_imp
@@ -95,7 +110,7 @@ savebins=true
 broaden=false
 ```
 
-`Sz_imp` measures the impurity spin, and `Qzz_imp` measures $Q_{zz}=S_z^2-2/3$.
+`Sz_imp` measures the impurity spin projection, and `Qzz_imp` measures $Q_{zz}=S_z^2-S(S+1)/3$.
 Set `B` in `[extra]` for a longitudinal field in the same energy units as `jz`.
 Regenerate `data` after changing `B` or adding an operator.
 The solver propagates each operator independently: squaring the retained
@@ -115,7 +130,7 @@ transitions. These axial spectra allow both finite `B` and exchange anisotropy.
 
 ### Spin and quadrupole tensors at isotropy
 
-With `symtype=SP2KSU2`, `jz=jperp`, and `anisotropy=B=0`, use
+With `symtype=SP2KSU2`, `jz=jperp`, and `anisotropy=D4=B=0`, use
 
 ```ini
 ops=S_imp Q_imp
@@ -127,8 +142,9 @@ broaden=false
 ```
 
 `S_imp` (rank 1) and `Q_imp` (rank 2) resolve transitions between total-spin
-multiplets. Their longitudinal components are $S_z$ and $S_z^2-2/3$, so the
+multiplets. Their longitudinal components are $S_z$ and $Q_{zz}$, so the
 two spectra can be compared directly with the corresponding `SP2KSZ` results.
+For $S=1/2$ the quadrupole vanishes identically.
 Use `finitemats=true` for the forward Matsubara calculation. The tensor
 [matrix elements](output-formats.md#sp2ksu2-spin-tensors) are also available
 with `h5raw=true`, `h5all=true`, and `h5ops=true`.

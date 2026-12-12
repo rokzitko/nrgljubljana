@@ -216,7 +216,7 @@ inline void validate_template_scope(const ParameterSection &settings, const Para
       require_setting(token == "GENERATE_TEMPLATE" || token == "COMPLEX" || token.find('=') != std::string::npos, "options",
                       "GENERATE_TEMPLATE, COMPLEX, and model options of the form name=value");
     // Symmetry types whose templates agree with direct generation (test/templates/check_templates.py). The symplectic
-    // SP2KSU2 and SP2KSZ have their own seed (instantiate --spin1-kondo).
+    // SP2KSU2 and SP2KSZ have their own seed (instantiate --sp2k-kondo).
     constexpr std::array<std::string_view, 30> supported{"QS", "QSZ", "U1", "NONE", "P", "QSZ4", "SPZ4", "SPU1", "SPSU2", "SL",
                                                          "ISO", "ISOSZ", "ISO2", "SU2", "SL3", "QSLR", "QSZLR", "ISOLR", "ISO2LR",
                                                          "ISOSZLR", "SPSU2LR", "SPU1LR", "QST", "QSTZ", "QSZTZ", "QJ", "PP",

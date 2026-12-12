@@ -228,8 +228,9 @@ class SymmetrySP2K : public Symmetry<SC> {
   struct OperatorLabels { Invar singlet, fermion; };
 
   static OperatorLabels make_labels(const Params &P, const bool axial) {
+    static_assert(1 + Symplectic::max_rank <= Invar::MAX_INVDIM);
     if (P.channels == 0 || P.channels > size_t(Symplectic::max_rank))
-      throw std::invalid_argument("Symplectic rank must be between 1 and 5");
+      throw std::invalid_argument("Symplectic rank must be between 1 and " + std::to_string(Symplectic::max_rank));
     std::vector<InvarStructure> structure{{axial ? "SSZ" : "SS", additive}};
     for (const auto a : range1(P.channels)) structure.push_back({"a"+std::to_string(a), highest_weight});
     initInvar(structure);

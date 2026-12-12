@@ -1,5 +1,5 @@
-#ifndef NRG_SPIN1_KONDO_HPP
-#define NRG_SPIN1_KONDO_HPP
+#ifndef NRG_SP2K_KONDO_HPP
+#define NRG_SP2K_KONDO_HPP
 
 #include <cstddef>
 #include <iosfwd>
@@ -8,7 +8,7 @@ namespace NRG {
 
 class Params;
 
-struct Spin1Kondo {
+struct SP2KKondo {
   size_t channels;
   double jz;
   double jperp;
@@ -16,11 +16,13 @@ struct Spin1Kondo {
   bool bath_only;
   bool complex_data;
   double field = 0.; // local Zeeman energy, +B S_z
+  int twice_spin = 2;
+  double quartic = 0.; // D4 S_z^4
 };
 
 // Writes the data header, site-zero eigensystem, reduced chain-end fermion,
-// requested impurity singlets and unscaled ground energy. The caller appends the Wilson data.
-void write_spin1_kondo_seed(std::ostream &out, Params &P, size_t nmax, const Spin1Kondo &model);
+// requested impurity operators and unscaled ground energy. The caller appends the Wilson data.
+void write_sp2k_kondo_seed(std::ostream &out, Params &P, size_t nmax, const SP2KKondo &model);
 
 } // namespace NRG
 #endif

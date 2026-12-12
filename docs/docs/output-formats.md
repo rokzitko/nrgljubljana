@@ -343,13 +343,14 @@ enter $G^R_{AB}$ through the transform. [Spectral postprocessing tools](tools.md
 
 `corr_FT_dens_Sz_imp-Sz_imp.bin` and `corr_FT_dens_Qzz_imp-Qzz_imp.bin` contain
 the unbroadened, shell-patched **commutator** weights for the impurity spin and
-quadrupole. An equal-energy transition carries zero commutator weight. To
+quadrupole $Q_{zz}=S_z^2-S(S+1)/3$. An equal-energy transition carries zero commutator weight. To
 check an equal-time sum rule on a complete shell, use its operator matrices:
 sum $p_i|\langle j|O|i\rangle|^2$ over **all** $i,j$, including equal-energy
 pairs, multiplying each reduced block by its bath irrep dimension. Here $p_i$
-is the probability per physical state. At spin isotropy and zero field the
-sums are $2/3$ for $S_z$ and $2/9$ for $Q_{zz}$, even for a decoupled spin
-whose dissipative response vanishes.
+is the probability per physical state. At spin isotropy and zero field, write
+$c=S(S+1)$. The sums are $c/3$ for $S_z$ and $c(4c-3)/45$ for $Q_{zz}$,
+even for a decoupled spin whose dissipative response vanishes. For $S=1$
+these weights are $2/3$ and $2/9$.
 
 `fdm=true` writes `corr_FDM_dens_<pair>.bin` with the same commutator sign.
 With `fdmgt=true`, the bin sum of `corr_FDMgt_dens_<pair>.bin` includes
@@ -363,6 +364,7 @@ equal-energy term.
 
 `spin_FT_dens_S_imp-S_imp.bin` and `spin_FT_dens_Q_imp-Q_imp.bin` have the
 normalization of **one** spin component, $S_z$ and $Q_{zz}$, respectively.
+For $S=1/2$ the quadrupole spectrum is zero and there are no `Q_imp` matrix blocks.
 For a tensor of rank $k$, the matrices $R_{JK}$ under `t/S_imp` or
 `quint/Q_imp` in each shell of `raw.h5` use
 

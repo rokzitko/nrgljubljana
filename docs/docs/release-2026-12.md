@@ -55,9 +55,9 @@ of symmetry, bath, and model, and for adapting an existing definition.
 
 ## Symmetries, performance, and library workflows
 
-- Symplectic `SP2KSU2` and `SP2KSZ` symmetries support a spin-1 Kondo impurity
-  coupled to up to five equivalent channels. Prepare the calculation with
-  `instantiate --spin1-kondo`. [Spin-1 Kondo example](howto-multichannel.md#spin-1-kondo-model-with-symplectic-symmetry)
+- Symplectic `SP2KSU2` and `SP2KSZ` symmetries support an integer or half-integer
+  Kondo spin coupled to up to six equivalent channels. Prepare the calculation with
+  `instantiate --sp2k-kondo`. [Kondo example](howto-multichannel.md#kondo-model-with-symplectic-symmetry)
 - The solver generates coefficients for Abelian, SU(2), orbital, and
   reflection symmetries at run time. Interleaved NRG supports additional
   symmetry types and spin-polarized chains. `QSTZ` and `QSZTZ` support

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from models import BINS, GOOD_E, LOG_MAX, LOG_MIN, MATS, TEMPERATURE
+from models import BINS, LOG_MAX, LOG_MIN, MATS, TEMPERATURE
 from scipy import sparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "test" / "scientific"))
@@ -149,7 +149,8 @@ def blocks(case, sites):
         axial = case.name == "SP2KSZ"
         coupling = (0.24, 0.18, 0.05) if axial else (0.24, 0.24, 0.)
         for (q, spin), basis, h in kondo_ed.fock_hamiltonians(case.channels, sites, coupling, case.lam,
-                                                             field=0.07 if axial else 0.):
+                                                             field=0.07 if axial else 0., spin=case.spin,
+                                                             d4=0.013 if axial and case.spin != 1 else 0.):
             impurity = np.array([m for _, m in basis])
             if case.tensor:
                 # Direct trace of Sz_imp times the total spin projection on site zero.
@@ -265,7 +266,7 @@ def diagonalize(case, sites):
             # for FT patching. Each contributes its open window with unit weight.
             if case.sites != 2 or case.channels != 2:
                 raise ValueError("FT window requires two sites and two channels")
-            lo = GOOD_E * scale
+            lo = case.good_e * scale
             bins *= (lo < MESH) & (MESH < lo * case.lam)
         response = Response(mats, bins, tdfdm, mean)
     return spectra, scale, td, local, response
