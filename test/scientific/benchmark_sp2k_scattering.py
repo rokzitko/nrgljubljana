@@ -9,6 +9,7 @@ import re
 import numpy as np
 
 from benchmark_sp2k import KEEP, SETTINGS, SITES, WINDOW, grids, solve, sweep
+from sp2k_scaling import log_density, scaling_report
 from validate_spin1_kondo import dimension, fermion_transitions, shell_scale, thermal_fermions, wilson_hopping
 
 
@@ -96,7 +97,7 @@ def analyze(root, runs):
         print("k\t2S\tgrid\tN\tT\tX\tY\tX_alt\tY_alt\tX_propagated\tY_propagated", file=out)
         for (k, m, grid), (directory, _) in runs.items():
             lam, _ = grids(k)[grid]
-            rho = (lam-1)/((lam+1)*math.log(lam))
+            rho = log_density(lam)
             normalization = np.array([1/rho, math.pi**2*rho])
             temperatures = [GTP*shell_scale(n, lam) for n in range(SITES+1)]
             reference = thermal_fermions(*fermion_transitions(k, 1, 0.4, m/2, lam), temperatures[0])
@@ -182,6 +183,8 @@ $$
 Complementary spins $S$ and $k/2-S$ have opposite amplitudes but equal
 [residual entropies](SP2K_ENTROPY.md). For $S=k/4$ the single-electron
 amplitude vanishes; the T-matrix spectral density remains finite.
+The [approach to the fixed point](SP2K_SCALING.md) tests the leading
+correction to scattering and compares the two spins' multiplet spectra.
 
 ## Scattering amplitudes
 
@@ -308,8 +311,8 @@ python3 -B test/scientific/benchmark_sp2k_scattering.py --build build --work-roo
 
 The [driver](benchmark_sp2k_scattering.py) runs {len(results)} calculations, including the
 three controls. It preserves the input files, logs with `dump_f=true`,
-`annotated.dat` and transport data. `--analyze` regenerates `scattering.tsv`
-and `SP2K_SCATTERING.md` from completed runs. The TSV gives $X,Y$ for
+`annotated.dat` and transport data. `--analyze` regenerates both reports
+and their TSV files from completed runs. `scattering.tsv` gives $X,Y$ for
 each shell at the main and alternate temperature ratios, and the propagated
 values at the main ratio. `--jobs` sets concurrency (default one).
 """)
@@ -320,4 +323,6 @@ values at the main ratio. `--jobs` sets concurrency (default one).
 if __name__ == "__main__":
     cases = [(k, m, grid) for k in reversed(SETTINGS) for grid in grids(k) for m in range(1, k)]
     root, runs = sweep(__doc__, calculate, cases + CONTROLS)
-    report(root / "SP2K_SCATTERING.md", analyze(root, runs))
+    results = analyze(root, runs)
+    report(root / "SP2K_SCATTERING.md", results)
+    scaling_report(root, runs, results)

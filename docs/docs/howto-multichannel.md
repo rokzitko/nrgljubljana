@@ -189,6 +189,9 @@ drift even after the levels have converged. The
 [scattering benchmark](https://github.com/rokzitko/nrgljubljana/blob/master/test/scientific/SP2K_SCATTERING.md)
 reconstructs the low-energy matrix elements from the open chain end and
 checks the normalization, both shell parities, the cutoff and the discretization.
+To study the [approach to the fixed point](https://github.com/rokzitko/nrgljubljana/blob/master/test/scientific/SP2K_SCALING.md),
+compare shells $N$ and $N+2$ at fixed spin to remove the parity-dependent
+plateau. For complementary spins compare the rescaled levels at $N$ and $N-1$.
 
 ## Interleaved Diagonalization
 

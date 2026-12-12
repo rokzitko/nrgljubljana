@@ -28,7 +28,9 @@ with matched truncation. These compare thermodynamics and levels within each
 spin projection and bath irrep at $(k,S)=(3,1),(5,1),(6,3/2)$.
 Separate [residual entropy](SP2K_ENTROPY.md) and [single-electron scattering](SP2K_SCATTERING.md)
 benchmarks compare all 15 overscreened cases with boundary CFT, varying the
-cutoff and discretization. Both reports include reproduction commands.
+cutoff and discretization. The scattering runs also test the [leading correction
+to scaling](SP2K_SCALING.md) and compare the retained spectra of complementary
+spins one Wilson site apart. Each report includes reproduction commands.
 
 ## Running Tests
 

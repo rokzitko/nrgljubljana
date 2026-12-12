@@ -18,6 +18,8 @@ $$
 Complementary spins $S$ and $k/2-S$ have opposite amplitudes but equal
 [residual entropies](SP2K_ENTROPY.md). For $S=k/4$ the single-electron
 amplitude vanishes; the T-matrix spectral density remains finite.
+The [approach to the fixed point](SP2K_SCALING.md) tests the leading
+correction to scattering and compares the two spins' multiplet spectra.
 
 ## Scattering amplitudes
 
@@ -179,7 +181,7 @@ python3 -B test/scientific/benchmark_sp2k_scattering.py --build build --work-roo
 
 The [driver](benchmark_sp2k_scattering.py) runs 48 calculations, including the
 three controls. It preserves the input files, logs with `dump_f=true`,
-`annotated.dat` and transport data. `--analyze` regenerates `scattering.tsv`
-and `SP2K_SCATTERING.md` from completed runs. The TSV gives $X,Y$ for
+`annotated.dat` and transport data. `--analyze` regenerates both reports
+and their TSV files from completed runs. `scattering.tsv` gives $X,Y$ for
 each shell at the main and alternate temperature ratios, and the propagated
 values at the main ratio. `--jobs` sets concurrency (default one).
