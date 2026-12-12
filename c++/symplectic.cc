@@ -70,11 +70,10 @@ class RootSystem {
     return sum % 2 == 0;
   }
 
-  bool allowed(const Weight &w, const Weight &high) const {
-    Weight dominant = w;
-    for (auto &x : dominant) x = std::abs(x);
-    std::sort(dominant.begin(), dominant.end(), std::greater<int>{});
-    return below(dominant, high);
+  static Weight dominant(Weight w) {
+    for (auto &x : w) x = std::abs(x);
+    std::sort(w.begin(), w.end(), std::greater<int>{});
+    return w;
   }
 
   Product fuse(const Weight &high, const int a) const {
@@ -142,7 +141,8 @@ class Module {
 
   const WeightSpace &space(const Weight &w) {
     if (const auto it = spaces.find(w); it != spaces.end()) return it->second;
-    if (!roots.allowed(w, high)) return empty;
+    const Index rank = multiplicity(RootSystem::dominant(w));
+    if (!rank) return empty;
     std::array<const WeightSpace *, max_rank> above{};
     std::array<Index, max_rank+1> offsets{};
     for (int i = 0; i < roots.rank; ++i) {
@@ -166,16 +166,18 @@ class Module {
         else gram.block(offsets[j], offsets[i], above[j]->dim, above[i]->dim) = block.transpose();
       }
     }
-    if (n == 0) return spaces.try_emplace(w).first->second;
+    if (n < rank) throw std::runtime_error("Missing symplectic lowering directions");
 
     WeightSpace result;
-    Matrix factor(n,n);
+    // At large depth, accumulated roundoff in a null direction can exceed
+    // the pivot tolerance. Stop at the exact weight multiplicity.
+    Matrix factor(n,rank);
     Vector residual = gram.diagonal();
     const double tolerance = 1e-11 * std::max(1., residual.maxCoeff());
-    for (Index l = 0; l < n; ++l) {
+    for (Index l = 0; l < rank; ++l) {
       Index pivot = 0;
       const double value = residual.maxCoeff(&pivot);
-      if (value <= tolerance) break;
+      if (value <= tolerance) throw std::runtime_error("Rank-deficient symplectic weight space");
       Vector col = gram.col(pivot);
       if (l) col.noalias() -= factor.leftCols(l) * factor.row(pivot).head(l).transpose();
       col /= std::sqrt(value);
@@ -187,14 +189,43 @@ class Module {
       result.pivots.emplace_back(root, pivot-offsets[root]);
       ++result.dim;
     }
-    if (residual.minCoeff() < -100*tolerance)
-      throw std::runtime_error("Lost positive semidefiniteness in a symplectic weight space");
+    if (residual.cwiseAbs().maxCoeff() > 100*tolerance)
+      throw std::runtime_error("Inconsistent Gram factorization in a symplectic weight space");
     for (int i = 0; i < roots.rank; ++i)
       result.lower[i] = factor.block(offsets[i], 0, above[i]->dim, result.dim).transpose();
     return spaces.emplace(w, std::move(result)).first->second;
   }
 
  private:
+  // Freudenthal recursion on dominant representatives of Weyl orbits.
+  // The positive roots of C_k are 2 e_i and e_i +/- e_j for i < j.
+  Index multiplicity(const Weight &w) {
+    if (w == high) return 1;
+    if (!roots.below(w,high)) return 0;
+    if (const auto it = multiplicities.find(w); it != multiplicities.end()) return it->second;
+    using boost::multiprecision::cpp_int;
+    cpp_int numerator = 0, denominator = 0;
+    for (int i = 0; i < roots.rank; ++i) {
+      denominator += (high[i]-w[i]) * (cpp_int(high[i])+w[i]+2*roots.rho[i]);
+      for (int j = i; j < roots.rank; ++j)
+        for (const int sign : {-1,1}) {
+          if (i == j && sign < 0) continue;
+          auto v = w;
+          while (true) {
+            ++v[i];
+            v[j] += sign;
+            const auto m = multiplicity(RootSystem::dominant(v));
+            if (!m) break;
+            numerator += 2 * cpp_int(m) * (v[i]+sign*v[j]);
+          }
+        }
+    }
+    if (denominator <= 0 || numerator <= 0 || numerator % denominator != 0 || numerator / denominator > std::numeric_limits<Index>::max())
+      throw std::runtime_error("Invalid symplectic weight multiplicity");
+    return multiplicities.emplace(w, (numerator/denominator).convert_to<Index>()).first->second;
+  }
+
+  std::map<Weight, Index> multiplicities;
   std::map<Weight, WeightSpace> spaces;
   const WeightSpace empty;
 };

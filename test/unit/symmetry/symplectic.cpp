@@ -58,6 +58,26 @@ TEST(Symplectic, RecouplingPreservesTheTwoFusionCopies) {
   EXPECT_NEAR(gram[0][1],0.,1e-10);
 }
 
+TEST(Symplectic, SixChannelHoppingReciprocity) {
+  // This bath transition reaches a depth where a numerical rank decision
+  // can give 45 rather than 44 states at weight (1,-1,1,-1,-2,0) in a.
+  Coefficients coefficients(6);
+  const Weight a{3,2,1,1,1,0}, b{2,2,1,1,1,0}, child{2,1,1,0,0,0};
+  ASSERT_EQ(coefficients.fuse(a,4).at(child),1);
+  ASSERT_EQ(coefficients.fuse(b,5).at(child),2);
+  // Reversing each fundamental tensor changes its squared reduced
+  // matrix element by the ratio of output to input dimensions.
+  const double ratio = double(coefficients.dimension(a))*coefficients.dimension(fundamental_weight(5)) /
+                       (double(coefficients.dimension(b))*coefficients.dimension(fundamental_weight(4)));
+  for (int copy = 0; copy < 2; ++copy) {
+    const Branch bra{b,5,copy}, ket{a,4,0};
+    const double forward = coefficients.hopping(child,bra,ket);
+    const double reverse = coefficients.hopping(child,ket,bra);
+    EXPECT_GT(std::abs(forward),0.05);
+    EXPECT_NEAR(ratio*forward*forward,reverse*reverse,1e-11);
+  }
+}
+
 TEST(Symplectic, TrivialAncestorAndHoppingNormalization) {
   for (int k = 1; k <= max_rank; ++k) {
     Coefficients coefficients(k);
