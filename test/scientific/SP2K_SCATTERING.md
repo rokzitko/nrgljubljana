@@ -54,6 +54,8 @@ The first two use separate NRG runs; the third reweights the same transitions.
 The maximum absolute shifts are 0.00995, 0.00184 and 0.0197,
 respectively. They exceed the late-shell drift, so stationarity alone is
 insufficient to establish continuum accuracy.
+The [normalization comparison](SP2K_NORMALIZATION.md) uses the electron
+and vertex weights together and includes a higher-cutoff check.
 
 ### Complementary pairs
 
@@ -179,9 +181,10 @@ cmake --build build --target nrg instantiate --parallel 2
 python3 -B test/scientific/benchmark_sp2k_scattering.py --build build --work-root build/sp2k-scattering
 ```
 
-The [driver](benchmark_sp2k_scattering.py) runs 48 calculations, including the
-three controls. It preserves the input files, logs with `dump_f=true`,
+The [driver](benchmark_sp2k_scattering.py) runs 48 calculations by default,
+including the three controls. It preserves the input files, logs with `dump_f=true`,
 `annotated.dat` and transport data. `--analyze` regenerates both reports
 and their TSV files from completed runs. `scattering.tsv` gives $X,Y$ for
 each shell at the main and alternate temperature ratios, and the propagated
-values at the main ratio. `--jobs` sets concurrency (default one).
+values at the main ratio. `--jobs` sets concurrency (default one). Add
+`--higher-cutoff` to both generation and analysis to include the normalization comparison.

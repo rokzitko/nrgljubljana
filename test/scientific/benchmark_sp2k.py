@@ -30,8 +30,15 @@ def grids(k):
     return {"main": (lam, cutoff), "cut": (lam, cutoff-1), "mesh": (lam+1, cutoff)}
 
 
+def grid_settings(k, grid):
+    if grid == "high":
+        lam, cutoff = SETTINGS[k]
+        return lam, cutoff+1
+    return grids(k)[grid]
+
+
 def parameters(k, m, grid, *, nmax=SITES-1, extra=""):
-    lam, cutoff = grids(k)[grid]
+    lam, cutoff = grid_settings(k, grid)
     return f"""[param]
 symtype=SP2KSU2
 band=flat
@@ -252,13 +259,18 @@ the interacting runs use `dsyevd`.
           f"{len(pairs)} complementary pairs: max difference {max(differences):.3g}. {path}")
 
 
-def sweep(description, calculate_case, cases):
+def sweep(description, calculate_case, cases, *, high_cases=None):
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--build", type=Path, default=Path("build"))
     parser.add_argument("--work-root", type=Path, required=True, help="new directory for inputs, logs and results")
     parser.add_argument("--jobs", type=int, default=1, help="concurrent single-threaded solver processes")
     parser.add_argument("--analyze", action="store_true", help="reprocess an existing complete set of runs")
+    if high_cases:
+        parser.add_argument("--higher-cutoff", action="store_true",
+                            help="also raise keepenergy by one in separate runs and compare scattering normalizations")
     args = parser.parse_args()
+    if high_cases and args.higher_cutoff:
+        cases = cases + high_cases
     args.build = args.build.resolve()
     if not args.analyze:
         args.work_root.mkdir(parents=True)

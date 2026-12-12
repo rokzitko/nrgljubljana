@@ -8,6 +8,7 @@ import numpy as np
 
 from benchmark_sp2k import grids, sweep
 from benchmark_sp2k_scattering import ALTERNATE, GTP, calculate, reconstruct
+from sp2k_normalization import end_spectrum, kernel
 from sp2k_scaling import log_density, log_slopes
 from validate_spin1_kondo import shell_scale, wilson_hopping
 
@@ -17,21 +18,6 @@ RHO = log_density(LAM)
 NMAX = 40
 START = 16
 RATIOS = (GTP, ALTERNATE)
-
-
-def kernel(energies, temperature):
-    w = np.exp(-abs(energies)/temperature)
-    return w/(temperature*(1+w)**2)
-
-
-def end_spectrum(hoppings):
-    """Signed one-particle energies and weights on the first site, including any zero mode."""
-    h = np.diag(hoppings, 1) + np.diag(hoppings, -1)
-    # Resolve the small energies via the hopping block between the two sublattices.
-    u, s, _ = np.linalg.svd(h[::2, 1::2])
-    w = u[0]**2
-    pair = w[:len(s)]/2
-    return np.r_[s, -s, np.zeros(len(w)-len(s))], np.r_[pair, pair, w[len(s):]]
 
 
 def resonant_level(n, temperature, v):

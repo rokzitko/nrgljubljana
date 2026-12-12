@@ -8,7 +8,8 @@ import re
 
 import numpy as np
 
-from benchmark_sp2k import KEEP, SETTINGS, SITES, WINDOW, grids, solve, sweep
+from benchmark_sp2k import KEEP, SETTINGS, SITES, WINDOW, grid_settings, grids, solve, sweep
+from sp2k_normalization import cft_amplitude, normalization_report
 from sp2k_scaling import log_density, scaling_report
 from validate_spin1_kondo import dimension, fermion_transitions, shell_scale, thermal_fermions, wilson_hopping
 
@@ -96,7 +97,7 @@ def analyze(root, runs):
     with (root / "scattering.tsv").open("w") as out:
         print("k\t2S\tgrid\tN\tT\tX\tY\tX_alt\tY_alt\tX_propagated\tY_propagated", file=out)
         for (k, m, grid), (directory, _) in runs.items():
-            lam, _ = grids(k)[grid]
+            lam, _ = grid_settings(k, grid)
             rho = log_density(lam)
             normalization = np.array([1/rho, math.pi**2*rho])
             temperatures = [GTP*shell_scale(n, lam) for n in range(SITES+1)]
@@ -132,9 +133,8 @@ def report(path, results):
     errors, residuals, zeros, drifts, shifts = [], [], [], [], []
     signs = 0
     for k in SETTINGS:
-        theta = math.pi/(k+2)
         for m in range(1, k):
-            exact = math.cos((m+1)*theta)/math.cos(theta) if 2*m != k else 0.
+            exact = cft_amplitude(k, m)
             value = estimate(k, m)
             data = results[k, m, "main"]
             x, y, _, alt, xp, yp = data[-WINDOW:].mean(axis=0)
@@ -205,6 +205,8 @@ The first two use separate NRG runs; the third reweights the same transitions.
 The maximum absolute shifts are {max_cut:.3g}, {max_mesh:.3g} and {max_temp:.3g},
 respectively. They exceed the late-shell drift, so stationarity alone is
 insufficient to establish continuum accuracy.
+The [normalization comparison](SP2K_NORMALIZATION.md) uses the electron
+and vertex weights together and includes a higher-cutoff check.
 
 ### Complementary pairs
 
@@ -309,20 +311,25 @@ cmake --build build --target nrg instantiate --parallel 2
 python3 -B test/scientific/benchmark_sp2k_scattering.py --build build --work-root build/sp2k-scattering
 ```
 
-The [driver](benchmark_sp2k_scattering.py) runs {len(results)} calculations, including the
-three controls. It preserves the input files, logs with `dump_f=true`,
+The [driver](benchmark_sp2k_scattering.py) runs {len(results)} calculations by default,
+including the three controls. It preserves the input files, logs with `dump_f=true`,
 `annotated.dat` and transport data. `--analyze` regenerates both reports
 and their TSV files from completed runs. `scattering.tsv` gives $X,Y$ for
 each shell at the main and alternate temperature ratios, and the propagated
-values at the main ratio. `--jobs` sets concurrency (default one).
+values at the main ratio. `--jobs` sets concurrency (default one). Add
+`--higher-cutoff` to both generation and analysis to include the normalization comparison.
 """)
     print(f"{len(rows)} models: max absolute error {max(errors):.3g}; "
           f"{len(pairs)} complementary pairs: max absolute sum {max(residuals):.3g}. {path}")
 
 
 if __name__ == "__main__":
-    cases = [(k, m, grid) for k in reversed(SETTINGS) for grid in grids(k) for m in range(1, k)]
-    root, runs = sweep(__doc__, calculate, cases + CONTROLS)
+    cases = [(k, m, grid) for k in reversed(SETTINGS) for grid in grids(k) for m in range(1, k)] + CONTROLS
+    # Interleave channel counts to spread the cost of the largest runs across jobs.
+    high = [(k, m, "high") for m in range(1, max(SETTINGS)) for k in reversed(SETTINGS) if m < k]
+    root, runs = sweep(__doc__, calculate, cases, high_cases=high)
     results = analyze(root, runs)
-    report(root / "SP2K_SCATTERING.md", results)
+    report(root / "SP2K_SCATTERING.md", {case: results[case] for case in cases})
     scaling_report(root, runs, results)
+    if len(results) > len(cases):
+        normalization_report(root, results, GTP, ALTERNATE)
