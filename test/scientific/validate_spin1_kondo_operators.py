@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare longitudinal impurity transition strengths with Fock ED and ordinary QSZ."""
+"""Check symplectic impurity tensors and fermionic responses against Fock ED."""
 
 import argparse
 from collections import defaultdict
@@ -10,7 +10,10 @@ import tempfile
 
 import numpy as np
 
-from validate_spin1_kondo import compare, dimension, fock_hamiltonians, run_command, run_solver, shell_scale
+from benchmark_sp2k_scattering import reconstruct
+from validate_spin1_kondo import (
+    compare, dimension, fermion_transitions, fock_hamiltonians, run_command, run_solver, shell_scale, thermal_fermions,
+)
 from validate_spin1_kondo_cross import LAMBDA, legacy_seed, read_native_seed, write_parameters
 
 
@@ -18,9 +21,7 @@ OPS = ("Sz_imp", "Qzz_imp")
 TEMP = 0.17
 BINS = 128
 GOOD_E = 0.15
-SETTINGS = f"""ops={' '.join(OPS)}
-specs=Sz_imp-Sz_imp Qzz_imp-Qzz_imp
-finite=true
+RESPONSE = f"""finite=true
 finitemats=true
 mats=4
 prec_xy=17
@@ -33,7 +34,10 @@ discard_immediately=0
 bins={BINS}
 emin=1e-8
 emax=10
-goodE={GOOD_E}
+goodE={GOOD_E}"""
+SETTINGS = f"""ops={' '.join(OPS)}
+specs=Sz_imp-Sz_imp Qzz_imp-Qzz_imp
+{RESPONSE}
 h5raw=true
 h5all=true
 h5ops=true"""
@@ -148,6 +152,62 @@ def check_responses(directory, k, shells, disconnected, spin, *, tensors=False, 
             compare(greater + lesser, bins[:, 1], f"{op} greater + lesser", 3e-12)
             compare(greater.sum(), w.sum(axis=0) @ p, f"{op} FDM equal-time weight", 3e-10)
             compare(greater[0] + greater[len(mesh)], w.diagonal() @ p, f"{op} FDM elastic weight", 3e-10)
+
+
+def check_fermions(args, root, k, spin, j, complex_data=False, sites=2):
+    pairs = ("f0-f0", "T_imp-T_imp", "f0-T_imp")
+    names = " ".join(pairs)
+    settings = f"ops=f0 T_imp\nspecgt={names}\ngtp=0.5\n"
+    settings += f"specd={names}\n{RESPONSE}" if sites == 2 else "prec_xy=17\ndump_f=true"
+    if complex_data:
+        settings += "\noptions=COMPLEX"
+    directory = root / f"fermions-{k}-{spin}-{j}-{sites}"
+    directory.mkdir()
+    write_parameters(directory, "SP2KSU2", k, sites, (j, j, 0), int(2*spin+1)*4**(sites*k), settings=settings, spin=spin, complex_data=complex_data)
+    run_command([args.instantiate, "--sp2k-kondo"], directory, "init.log")
+    _, _, kept = run_solver(args.nrg, directory, sites)
+    assert kept == [int(2*spin+1)*4**(k*n) for n in range(2, sites+1)]
+    omega = np.pi*TEMP*(2*np.arange(4)+1)
+    mesh = 10. ** (np.arange(9*BINS + 1) / BINS - 8)
+    mats = np.zeros((3, len(omega)), complex)
+    bins = np.zeros((3, 2*len(mesh)))
+    gt = []
+    for shell in range(sites):
+        levels, transitions = fermion_transitions(k, shell+1, j, spin, LAMBDA)
+        scale = shell_scale(shell, LAMBDA)
+        t = 0.5*scale
+        gt.append([t, *thermal_fermions(levels, transitions, t)])
+        if sites != 2:
+            continue
+        a, b = transitions[:2]
+        weights = transitions[2:]
+        delta = a-b
+        strengths = weights * ((np.exp(-a/TEMP)+np.exp(-b/TEMP))/np.exp(-levels/TEMP).sum())
+        compare(strengths[0].sum(), 1., "one-channel, one-spin fermion sum rule", 1e-12)
+        mats += strengths @ (1/(1j*omega-delta[:, None]))
+        lo = GOOD_E*scale
+        window = (mesh > lo) & (mesh < lo*(LAMBDA**2 if k == 1 else LAMBDA))
+        for side, sign in enumerate((1, -1)):
+            select = sign*delta > 1e-9
+            x = (np.log10(sign*delta[select])+8)*BINS
+            idx = np.floor(x).astype(int)
+            for n, strength in enumerate(strengths):
+                row = np.zeros_like(mesh)
+                np.add.at(row, idx, strength[select]*(1-(x-idx)))
+                np.add.at(row, idx+1, strength[select]*(x-idx))
+                bins[n, side*len(mesh) + np.flatnonzero(window)] += row[window]
+    for n, pair in enumerate(pairs):
+        data = np.loadtxt(directory / f"gt_GT_dens_{pair}.dat")
+        compare(data, np.array(gt)[::-1, [0, n+1]], f"{pair} thermal average", 3e-11)
+        if sites != 2:
+            continue
+        data = np.loadtxt(directory / f"spec_FTmats_dens_{pair}.dat")
+        compare(data, np.column_stack((omega, mats[n].real, mats[n].imag)), f"{pair} Matsubara", 3e-11)
+        data = np.fromfile(directory / f"spec_FT_dens_{pair}.bin").reshape(-1, 2)
+        compare(data, np.column_stack((np.r_[mesh, -mesh], bins[n])), f"{pair} signed bins", 3e-10)
+    if sites > 2:
+        edge = reconstruct(directory, k, LAMBDA, (0.5,))
+        compare(edge[:, 0], np.array(gt)[1:-1, 1:3], "open-end reconstruction vs Fock ED", 3e-11)
 
 
 def check_tensors(args, root, tag, k, coupling, references, spin):
@@ -324,6 +384,13 @@ def check_rejections(args, directory):
     reject([args.nrg], "Unknown SP2KSU2 correlator")
     write_parameters(directory, "SP2KSU2", 1, 2, coupling, 48, settings="fdm=true\nspect=S_imp-S_imp")
     reject([args.nrg], "density-matrix")
+    write_parameters(directory, "SP2KSZ", 1, 2, coupling, 48, settings="ops=T_imp")
+    reject(generate, "Unsupported SP2KSZ impurity operator")
+    write_parameters(directory, "SP2KSU2", 1, 2, coupling, 48, settings="ops=T_imp\nfinite=true\nspecd=T_imp-S_imp")
+    reject(generate, "Unknown SP2KSU2 fermion correlator")
+    write_parameters(directory, "SP2KSU2", 1, 2, coupling, 48, settings="ops=T_imp\nspecgt=T_imp-T_imp")
+    reject([args.nrg], "Missing seed operator T_imp")
+    reject([*generate, "--bath-only"], "local fermion responses")
 
 
 def check_truncated_spectra(args, root, modes, coupling, field, *, fdm=False):
@@ -386,6 +453,12 @@ def main():
         check_truncated_spectra(args, root, ("SP2KSZ", "QSZ"), axial, 0.071)
         check_truncated_spectra(args, root, ("SP2KSU2", "SP2KSZ"), (0.2, 0.2, 0), 0)
         check_truncated_spectra(args, root, ("SP2KSZ", "QSZ"), axial, 0.071, fdm=True)
+        check_fermions(args, root, 1, 1, 0.4, complex_data=True)
+        check_fermions(args, root, 2, 0.5, 0.4)
+        check_fermions(args, root, 3, 0.5, 0.4)
+        check_fermions(args, root, 1, 0.5, 0.)
+        check_fermions(args, root, 1, 1.5, 0.4, sites=4)
+        check_fermions(args, root, 2, 0.5, 0.4, sites=3)
         check_quartic(args, root / "quartic")
         check_rejections(args, root / "invalid")
 

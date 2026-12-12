@@ -379,6 +379,23 @@ $(2J+1)|R_{JK}|^2/(2k+1)$ per bath partner. Multiply by the bath irrep
 dimension for a physical transition strength, and sum over all states in
 each degenerate energy level when comparing different symmetry bases.
 
+### SP2KSU2 fermions
+
+`f0` creates an electron at site zero. `T_imp` is the [exchange
+vertex](howto-multichannel.md#single-particle-scattering) including $J/2$.
+For each operator pair, `spec_FT_dens_<pair>.bin` holds binned weights per
+spin and channel; `spec_FTmats_dens_<pair>.dat` holds the forward sum over
+shells at fermionic Matsubara frequencies. The first operator is adjointed.
+For `T_imp-T_imp` the density is $A_F=-\operatorname{Im}\mathcal T^R/\pi$,
+in energy units. The `f0-f0` density has units of inverse energy.
+`gt_GT_dens_<pair>.dat` gives the corresponding kept-state integral against
+the negative derivative of the Fermi function at each transport temperature.
+
+The reduced matrices under `d/f0` and `d/T_imp` in `raw.h5` multiply the
+spin-doublet and bath-fundamental Clebsch–Gordan coefficients. The trace
+factor for one component is the full bra multiplet dimension divided by
+$4k$, the product of the spin and Nambu tensor dimensions.
+
 ### QSZTZ transverse spin
 
 The version-9 seed stores a `t` block for each requested physical ladder.
@@ -939,7 +956,8 @@ operator, and coefficient blocks. Complex files encode values textually as
 The symplectic initializer writes a `# sp_convention` header and one
 `f 0 0` block for the reduced Nambu tensor of the whole shell. The `z` block
 contains the identical hopping table and a zero onsite table for each channel.
-`SP2KSU2` stores the optional spin tensors in `tS_imp` and `5Q_imp`;
+`SP2KSU2` stores the optional spin tensors in `tS_imp` and `5Q_imp` and
+the local fermions in `df0` and `dT_imp`;
 `SP2KSZ` stores the longitudinal operators in `sSz_imp` and `sQzz_imp`.
 
 The format is coupled to the runtime reader and contains inferred dimensions

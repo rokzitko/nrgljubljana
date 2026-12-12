@@ -319,7 +319,11 @@ With `SP2KSZ`, `[param] ops` can request `Sz_imp` and `Qzz_imp` in the seed;
 `specs` selects correlator pairs of these singlets with `finite`, `finitemats`,
 `fdm`, `fdmgt`, `fdmls`, or `fdmmats`. With `SP2KSU2`, `ops` selects the
 rank-1 `S_imp` and rank-2 `Q_imp` tensors; `spect` accepts their same-name
-pairs with `finite` or `finitemats`.
+pairs with `finite` or `finitemats`. The `SP2KSU2` fermions `f0` and `T_imp`
+represent the local electron and the Kondo scattering vertex. Request their
+pairs with `specd` (`finite` or `finitemats`) or `specgt` (thermal average).
+Use unsuffixed names, e.g. `specgt=T_imp-T_imp`. Regenerate `data` after
+adding operators to `ops`.
 Follow the [multichannel workflow](howto-multichannel.md#kondo-model-with-symplectic-symmetry)
 for longitudinal responses, shell thermodynamics and the separate bath reference.
 

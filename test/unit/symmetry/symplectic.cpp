@@ -58,6 +58,32 @@ TEST(Symplectic, RecouplingPreservesTheTwoFusionCopies) {
   EXPECT_NEAR(gram[0][1],0.,1e-10);
 }
 
+TEST(Symplectic, AncestorFermionWithRepeatedFusion) {
+  Coefficients coefficients(3);
+  const Weight ancestor{2,1,0}, target{2,1,1};
+  // Both copies of ancestor in ancestor x site must remain orthogonal
+  // when the fundamental acts on the ancestor instead of the site.
+  ASSERT_EQ(coefficients.fuse(ancestor,2).at(ancestor),2);
+  const auto children = coefficients.fuse(target,2);
+  double gram[2][2]{};
+  for (const auto &[out,count] : coefficients.fuse(ancestor,1)) {
+    ASSERT_EQ(count,1);
+    if (!children.contains(out)) continue;
+    for (int copy = 0; copy < children.at(out); ++copy) {
+      const Branch bra{target,2,copy};
+      const double a = coefficients.propagate(out,ancestor,bra,{ancestor,2,0});
+      const double b = coefficients.propagate(out,ancestor,bra,{ancestor,2,1});
+      const double dim = coefficients.dimension(out);
+      gram[0][0] += dim*a*a;
+      gram[0][1] += dim*a*b;
+      gram[1][1] += dim*b*b;
+    }
+  }
+  EXPECT_NEAR(gram[0][0],coefficients.dimension(target),1e-10);
+  EXPECT_NEAR(gram[1][1],coefficients.dimension(target),1e-10);
+  EXPECT_NEAR(gram[0][1],0.,1e-10);
+}
+
 TEST(Symplectic, SixChannelHoppingReciprocity) {
   // This bath transition reaches a depth where a numerical rank decision
   // can give 45 rather than 44 states at weight (1,-1,1,-1,-2,0) in a.
@@ -86,6 +112,7 @@ TEST(Symplectic, TrivialAncestorAndHoppingNormalization) {
       const auto wa = fundamental_weight(a), wb = fundamental_weight(a+1);
       EXPECT_NEAR(coefficients.end(wb,wa,{zero,a+1,0},{zero,a,0}),1.,1e-11);
       EXPECT_NEAR(coefficients.end(wa,wb,{zero,a,0},{zero,a+1,0}),1.,1e-11);
+      EXPECT_NEAR(coefficients.propagate(wb,wa,{wb,0,0},{wa,0,0}),1.,1e-11);
     }
     EXPECT_NEAR(coefficients.hopping(fundamental_weight(1),{fundamental_weight(1),0,0},{zero,1,0}),1.,1e-11);
   }

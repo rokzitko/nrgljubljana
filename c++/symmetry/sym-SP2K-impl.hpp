@@ -128,6 +128,15 @@ class SymmetrySP2K : public Symmetry<SC> {
   // the spin trace of the squared CG is (2J+1)/(2k+1); the bath is a spectator.
   double dynamicsusceptibility_factor(const Invar &, const Invar &bra) const override { return mult(bra)/3.; }
 
+  // One electron spin and channel, out of 2 spin and 2k Nambu components.
+  double specdens_factor(const Invar &, const Invar &bra) const override { return mult(bra)/(4.*rank); }
+
+  MatrixElements<SC> recalc_doublet(const DiagInfo<SC> &diag, const SubspaceStructure &layout, const MatrixElements<SC> &old) const override {
+    auto result = recalc_impurity(diag, layout, old, 1);
+    coefficients.release_weight_spaces();
+    return result;
+  }
+
   MatrixElements<SC> recalc_triplet(const DiagInfo<SC> &diag, const SubspaceStructure &layout, const MatrixElements<SC> &old) const override {
     return recalc_spin_tensor(diag, layout, old, 1);
   }
@@ -137,9 +146,13 @@ class SymmetrySP2K : public Symmetry<SC> {
 
   MatrixElements<SC> recalc_spin_tensor(const DiagInfo<SC> &diag, const SubspaceStructure &structure,
                                         const MatrixElements<SC> &old, const int tensor_rank) const {
+    return recalc_impurity(diag, structure, old, 2*tensor_rank);
+  }
+
+  MatrixElements<SC> recalc_impurity(const DiagInfo<SC> &diag, const SubspaceStructure &structure, const MatrixElements<SC> &old, const int k) const {
     my_assert(!axial);
-    const int k = 2*tensor_rank;
-    const auto op = sector(k,{});
+    const bool fermion = k == 1; // doubled spin rank
+    const auto op = fermion ? this->invar_f() : sector(k,{});
     MatrixElements<SC> result;
     std::map<std::array<int,5>, double> spin_factors;
     const Invar first_ket(std::numeric_limits<int>::min());
@@ -147,8 +160,10 @@ class SymmetrySP2K : public Symmetry<SC> {
       if (!eig.getnrstored()) continue;
       const auto J = spin(bra);
       const auto &left = structure.at(bra);
-      for (int K = std::abs(J-k); K <= J+k; K += 2) {
-        const auto ket = sector(K,weight(bra));
+      const auto w = weight(bra);
+      const auto partners = fermion ? coefficients.fuse(w,1) : Symplectic::Product{{w,1}};
+      for (const auto &v : partners | ranges::views::keys) for (int K = std::abs(J-k); K <= J+k; K += 2) {
+        const auto ket = sector(K,v);
         if (!diag.size_subspace(ket)) continue;
         const auto &right = structure.at(ket);
         const auto &parents = right.ancestor_labels();
@@ -161,11 +176,14 @@ class SymmetrySP2K : public Symmetry<SC> {
             for (auto it = first; it != last; ++it) {
               const auto p = size_t(it-parents.begin());
               const auto in = right.row(p);
-              if (out.local != in.local || out.copy != in.copy) continue;
+              if (out.local != in.local || (!fermion && out.copy != in.copy)) continue;
               const auto a = spin(out.ancestor), b = spin(parent), l = site(out.local).spin;
               const auto [factor, fresh] = spin_factors.try_emplace({J,K,a,b,l}, 0.);
               if (fresh) factor->second = impurity_tensor_factor(k,J,K,a,b,l);
-              if (factor->second != 0.) table.push_back({i+1,p+1,out.ancestor,parent,factor->second});
+              if (factor->second == 0.) continue;
+              // The ancestor is first in Fock order: no string on the spectator.
+              const double bath = fermion ? coefficients.propagate(w,v,branch(out),branch(in)) : 1.;
+              if (bath != 0.) table.push_back({i+1,p+1,out.ancestor,parent,factor->second*bath});
             }
           }
         }

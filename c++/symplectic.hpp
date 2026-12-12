@@ -42,6 +42,8 @@ class Coefficients {
   // string. Hopping takes creation on the ancestor and annihilation on the site.
   [[nodiscard]] double hopping(const Weight &child, const Branch &bra, const Branch &ket) const;
   [[nodiscard]] double end(const Weight &bra, const Weight &ket, const Branch &out, const Branch &in) const;
+  // Fundamental tensor acting on the ancestor, with the added site a spectator.
+  [[nodiscard]] double propagate(const Weight &bra, const Weight &ket, const Branch &out, const Branch &in) const;
   [[nodiscard]] double local_creation(int bra, int ket) const;
   void release_weight_spaces() const;
   [[nodiscard]] Statistics statistics() const;

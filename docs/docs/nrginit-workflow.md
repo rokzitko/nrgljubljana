@@ -69,8 +69,9 @@ to prepare the native `SP2KSU2` or `SP2KSZ` Kondo model. Set the integer or
 half-integer impurity `spin` in `[extra]` (default `1`). Regenerate `data` when
 changing the spin or couplings, including `anisotropy`, `B` and `D4` for `SP2KSZ`, or adding
 `Sz_imp` or `Qzz_imp` to `[param] ops`. For `SP2KSU2`, set `ops=S_imp Q_imp`
-before generating `data` for the rank-1 and rank-2 tensors. With a
-[matrix Wilson chain](matrix-wilson-chains.md), prepare a matching seed
+before generating `data` for the rank-1 and rank-2 tensors, or `ops=f0 T_imp`
+for the [local electron and scattering vertex](howto-multichannel.md#single-particle-scattering).
+With a [matrix Wilson chain](matrix-wilson-chains.md), prepare a matching seed
 for site `Ninit` and give `chain_file` to the solver. With `tri=none` and
 `chain_file` in `param`, `nrginit++` takes the seed's coupling and site-zero
 energy from that file ([seeds from the chain](matrix-wilson-chains.md#seeds-from-the-chain)).

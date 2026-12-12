@@ -75,6 +75,42 @@ def fock_hamiltonians(k, sites, coupling, lam, selected_charge=None, impurity=Tr
         yield sector, basis, h
 
 
+def fermion_transitions(k, sites, j, spin, lam):
+    """Create one up electron in channel zero, with and without the isotropic exchange vertex."""
+    blocks = {sector: (basis, *np.linalg.eigh(h)) for sector, basis, h in
+              fock_hamiltonians(k, sites, (j, j, 0), lam, spin=spin)}
+    levels = np.concatenate([e for _, e, _ in blocks.values()])
+    ground = min(levels)
+    transitions = []
+    for (q, sz), (basis, e, v) in blocks.items():
+        target = ((q[0]+1, *q[1:]), sz+1)
+        if target not in blocks:
+            continue
+        out, ep, vp = blocks[target]
+        rows = {state: i for i, state in enumerate(out)}
+        f = np.zeros((len(out), len(basis)))
+        vertex = np.zeros_like(f)
+        for col, (state, m) in enumerate(basis):
+            if not state & 1:
+                row = rows[state | 1, m]
+                f[row, col] = 1
+                vertex[row, col] = j*m/2
+            if not state & 2 and m < spin:
+                sign = 1 - 2*(state & 1)
+                vertex[rows[state | 2, m+1], col] = sign*j/2*math.sqrt((spin-m)*(spin+m+1))
+        fermion, composite = (vp.T @ op @ v for op in (f, vertex))
+        a, b = np.broadcast_arrays(ep[:, None]-ground, e-ground)
+        transitions.append(np.array([a, b, fermion**2, composite**2, fermion*composite]).reshape(5, -1))
+    return levels-ground, np.hstack(transitions)
+
+
+def thermal_fermions(levels, transitions, temperature):
+    a, b = transitions[:2]
+    weights = transitions[2:]
+    z = np.exp(-levels/temperature).sum()
+    return weights @ (1/(temperature*z*(np.exp(a/temperature)+np.exp(b/temperature))))
+
+
 def exact(k, sites, coupling, lam, selected_charge=None, impurity=True, *, spin=1):
     return {sector: np.linalg.eigvalsh(h) for sector, _, h in
             fock_hamiltonians(k, sites, coupling, lam, selected_charge, impurity, spin=spin)}

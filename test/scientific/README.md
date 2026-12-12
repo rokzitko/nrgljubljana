@@ -26,6 +26,9 @@ inputs. Other checks cover complex data, checkpoint replay, the free-spin limits
 $S_{\rm imp}=\ln(2S+1)$ and $T\chi_{\rm imp}=S(S+1)/3$, and twelve-site flows
 with matched truncation. These compare thermodynamics and levels within each
 spin projection and bath irrep at $(k,S)=(3,1),(5,1),(6,3/2)$.
+Separate [residual entropy](SP2K_ENTROPY.md) and [single-electron scattering](SP2K_SCATTERING.md)
+benchmarks compare all 15 overscreened cases with boundary CFT, varying the
+cutoff and discretization. Both reports include reproduction commands.
 
 ## Running Tests
 
@@ -153,6 +156,12 @@ The isotropic cases cover $S=0,1/2,\ldots,3$, including vanishing tensors of
 rank greater than $2S$. The axial tests check an independent quartic splitting
 at $S=2$ and the constant energy shifts when $S_z^4$ reduces to a linear
 combination of $S_z^2$ and the identity at smaller spins.
+The fermion tests construct the channel-zero electron and the spin-exchange
+vertex directly in the Fock basis. They check both autocorrelators and their
+mixed response in signed FT bins, on the Matsubara axis and in the thermal
+transport integral, including complex arithmetic and vanishing exchange.
+On untruncated chains they also check the reconstruction of both thermal
+autocorrelators from the open chain end.
 
 Run the cross-symmetry and independent Fock-space checks together with
 

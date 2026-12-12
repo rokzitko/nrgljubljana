@@ -52,8 +52,9 @@ void write_sp2k_kondo_seed(std::ostream &out, Params &P, const size_t nmax, cons
     throw std::invalid_argument("The Kondo couplings must be finite");
   if (name == "SP2KSU2" && !model.bath_only && (model.jz != model.jperp || model.anisotropy != 0. || model.field != 0. || model.quartic != 0.))
     throw std::invalid_argument("SP2KSU2 requires jz=jperp, anisotropy=0, B=0 and D4=0. Use SP2KSZ for axial anisotropy or field.");
-  if (model.bath_only && (!P.ops.value().empty() || !P.specs.value().empty() || !P.spect.value().empty()))
-    throw std::invalid_argument("--bath-only has no impurity spin operators");
+  if (model.bath_only && (!P.ops.value().empty() || !P.specs.value().empty() || !P.spect.value().empty() ||
+                          !P.specd.value().empty() || !P.specgt.value().empty()))
+    throw std::invalid_argument("--bath-only has no impurity spin operators or local fermion responses");
   const auto base = set_symmetry<double>(P,name,model.channels);
   P.Nmax = nmax;
   const auto &symmetry = dynamic_cast<const SymmetrySP2K<double> &>(*base);
@@ -105,6 +106,20 @@ void write_sp2k_kondo_seed(std::ostream &out, Params &P, const size_t nmax, cons
   };
   write_blocks("f 0 0", edge[0][0]);
   const string_token requested(P.ops.value());
+  if (requested.find("f0")) write_blocks("df0", edge[0][0]);
+  if (requested.find("T_imp")) {
+    // At site zero H = H_K. Form [H_K, f0^dagger] in physical units,
+    // before Wilson rescaling, and propagate it as a local fermion.
+    auto vertex = edge[0][0];
+    for (auto &[sectors, matrix] : vertex) {
+      const auto &bra = seed.at(sectors.first).values.all_rel();
+      const auto &ket = seed.at(sectors.second).values.all_rel();
+      for (const auto i : range0(bra.size()))
+        for (const auto j : range0(ket.size()))
+          matrix(i,j) *= bra[i]-ket[j];
+    }
+    write_blocks("dT_imp", vertex);
+  }
   for (const std::string op : {"S_imp", "Q_imp"}) {
     if (!requested.find(op)) continue;
     const int rank = op == "S_imp" ? 1 : 2;

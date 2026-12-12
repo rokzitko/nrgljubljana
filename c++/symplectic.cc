@@ -456,7 +456,7 @@ struct Coefficients::Impl {
   std::map<Weight, Module> modules;
   std::map<std::tuple<Weight, int, Weight>, Intertwiner> tensors;
   std::map<std::tuple<Weight, Branch, Branch>, double> hopping;
-  std::map<std::tuple<Weight, Weight, Branch, Branch>, double> ends;
+  std::map<std::tuple<Weight, Weight, Branch, Branch>, double> ends, propagated;
   std::map<std::pair<int,int>, double> local;
   double recoupling_seconds = 0.;
 
@@ -507,11 +507,11 @@ struct Coefficients::Impl {
     return factor;
   }
 
-  double end(const Weight &bra, const Weight &ket, const Branch &out, const Branch &in) {
+  double fundamental(const Weight &bra, const Weight &ket, const Branch &out, const Branch &in, const bool on_site) {
     const auto &a = tensor(out.ancestor, out.local, bra).at(bra);
     auto &ket_tensor = tensor(in.ancestor, in.local, ket);
     auto &cg = tensor(ket, 1, bra);
-    auto &site = tensor(fundamental_weight(in.local), 1, fundamental_weight(out.local));
+    auto &op = on_site ? tensor(fundamental_weight(in.local), 1, fundamental_weight(out.local)) : tensor(in.ancestor, 1, out.ancestor);
     double factor = 0;
     for (const auto &component : roots.weights[1]) {
       const auto &u = component.first;
@@ -521,13 +521,14 @@ struct Coefficients::Impl {
       const auto dim = projection.cols();
       const Vector reduced = b.values.middleCols(in.copy*dim, dim) * projection.transpose();
       for (const auto &[v, kb] : b.product.blocks) {
-        const auto it = a.product.blocks.find(shifted(v, u));
+        const auto it = a.product.blocks.find(on_site ? shifted(v, u) : v);
         if (it == a.product.blocks.end()) continue;
-        const Matrix y = site.component(it->first, u);
+        const Matrix y = op.component(on_site ? it->first : shifted(bra,v,-1), u);
         if (!y.size()) continue;
         const auto A = as_matrix(a.values.col(out.copy), it->second);
         const auto B = as_matrix(reduced, kb);
-        factor += (A.array() * (B * y.transpose()).array()).sum();
+        if (on_site) factor += (A.array() * (B * y.transpose()).array()).sum();
+        else factor += (A.array() * (y * B).array()).sum();
       }
     }
     return factor;
@@ -559,7 +560,14 @@ double Coefficients::end(const Weight &bra, const Weight &ket, const Branch &out
   std::lock_guard lock(impl->mutex);
   const auto key = std::tuple{bra,ket,out,in};
   if (const auto it = impl->ends.find(key); it != impl->ends.end()) return it->second;
-  return impl->ends.emplace(key, impl->time_recoupling([&] { return impl->end(bra,ket,out,in); })).first->second;
+  return impl->ends.emplace(key, impl->time_recoupling([&] { return impl->fundamental(bra,ket,out,in,true); })).first->second;
+}
+
+double Coefficients::propagate(const Weight &bra, const Weight &ket, const Branch &out, const Branch &in) const {
+  std::lock_guard lock(impl->mutex);
+  const auto key = std::tuple{bra,ket,out,in};
+  if (const auto it = impl->propagated.find(key); it != impl->propagated.end()) return it->second;
+  return impl->propagated.emplace(key, impl->time_recoupling([&] { return impl->fundamental(bra,ket,out,in,false); })).first->second;
 }
 
 double Coefficients::local_creation(const int bra, const int ket) const {

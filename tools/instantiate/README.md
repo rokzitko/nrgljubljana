@@ -43,8 +43,9 @@ for `SP2KSU2` or `SP2KSZ`. Set `[extra] channels` from one to six and specify
 `spin` as an integer or half-integer (`1` by default, e.g. `3/2` or `1.5`).
 The axial seed accepts independent `jz` and `jperp`, the local terms
 $D S_z^2 + B S_z + D_4 S_z^4$ (`anisotropy`, `B`, `D4`) and the singlets
-`ops=Sz_imp Qzz_imp`. Use `--bath-only` with the same chain settings in a
-separate directory, omitting impurity operator and correlator requests,
+`ops=Sz_imp Qzz_imp`. For `SP2KSU2`, `ops=f0 T_imp` generates the local
+electron and the exchange vertex for the T-matrix. Use `--bath-only` with
+the same chain settings in a separate directory, omitting operator and correlator requests,
 to prepare the thermodynamic reference. See the
 [multichannel example](../../docs/docs/howto-multichannel.md#kondo-model-with-symplectic-symmetry).
 

@@ -26,7 +26,7 @@ CTESTS = {
     "scientific_spin1_kondo_operators": {
         "QSZ": {"static": "axial traces, weights"},
         "SP2KSZ": {"static": "axial means, traces, weights", "mats": r"$S_{\rm imp}^z,Q_{zz}$", "real": r"$S_{\rm imp}^z,Q_{zz}$"},
-        "SP2KSU2": {"static": "tensor weights", "mats": "ranks 1, 2", "real": "ranks 1, 2"}},
+        "SP2KSU2": {"static": "tensor weights", "mats": "ranks 1, 2; electron, T-matrix", "real": "ranks 1, 2; electron, T-matrix"}},
     "specchit": {
         "QS QST": {"static": "Curie, dimer"},
         "SPSU2 QSLR SPSU2LR QSTZ": {"static": "Curie"}},
@@ -159,7 +159,9 @@ REFERENCES = r"""### What the supplementary checks measure
   For `SP2KSU2` ED checks the corresponding rank-one and rank-two tensor weights.
   The response tests compare unbroadened commutator bins and four Matsubara values per operator:
   finite-temperature NRG for both symplectic types, also FDM with equal-time and elastic weights
-  for `SP2KSZ`. These tests do not determine every matrix-element phase.
+  for `SP2KSZ`. For `SP2KSU2`, Fock ED also checks the site-zero electron, the exchange vertex and
+  their mixed correlator: signed fermionic bins, four Matsubara values and the thermal transport
+  integral per spin and channel. These tests do not determine every matrix-element phase.
 - **Equilibrium spectra:** [two-site analytic results](../test/scientific/validate_tensor_spectra.py)
   check FDM weights near both poles and leakage elsewhere. For hopping $t>0$, `QST` has orbital
   weights $\pm\tanh(t/(2T))$ at $\pm 2t$; `QJ` has weight $1/2$ at each of $\pm t$.

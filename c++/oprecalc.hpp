@@ -231,6 +231,8 @@ class Oprecalc {
              Sym->TrivialCheckSpinFnc(), "spin", "quint", "quint", gf_type::bosonic, 0);
     if (P.symtype == "SP2KSU2" && runtype == RUNTYPE::NRG) {
       const string_token requested(P.ops);
+      for (const auto &name : a.opd | ranges::views::keys)
+        if (requested.find(name)) ops.insert({"d",name});
       for (const auto &name : a.opt | ranges::views::keys)
         if (requested.find(name)) ops.insert({"t",name});
       for (const auto &name : a.opquint | ranges::views::keys)

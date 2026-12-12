@@ -96,6 +96,9 @@ For impurity thermodynamics, copy `param` to a separate calculation directory, r
 `S` and `Tchi_z` columns from the impurity calculation's `td` at the same shell temperatures.
 Keep the chain, twist, and temperature schedule identical. With all exchange and local
 terms set to zero, the exact differences are $\ln(2S+1)$ and $S(S+1)/3$, respectively.
+For an overscreened impurity, complementary spins $S$ and $k/2-S$ have equal
+[residual entropies](https://github.com/rokzitko/nrgljubljana/blob/master/test/scientific/SP2K_ENTROPY.md)
+but opposite single-electron scattering amplitudes.
 
 ### Longitudinal impurity response
 
@@ -148,6 +151,44 @@ For $S=1/2$ the quadrupole vanishes identically.
 Use `finitemats=true` for the forward Matsubara calculation. The tensor
 [matrix elements](output-formats.md#sp2ksu2-spin-tensors) are also available
 with `h5raw=true`, `h5all=true`, and `h5ops=true`.
+
+### Single-particle scattering
+
+For `SP2KSU2`, the local creation operator `f0` and the composite fermion
+`T_imp` on site zero transform identically. For one channel and spin up,
+
+$$
+F^\dagger_\uparrow=[H_{\rm K},f^\dagger_{0\uparrow}]
+=\frac{J}{2}(S_z f^\dagger_{0\uparrow}+S^+ f^\dagger_{0\downarrow}).
+$$
+
+At zero field the static spin expectation vanishes. The equation of motion
+then gives the electron T-matrix as the retarded Green function of $F_\uparrow$.
+Add the following to `[param]` before generating `data`:
+
+```ini
+ops=f0 T_imp
+specd=T_imp-T_imp
+finite=true
+T=0.001
+savebins=true
+broaden=false
+specgt=f0-f0 T_imp-T_imp
+gtp=0.5
+```
+
+`specd` gives the [T-matrix spectrum](output-formats.md#sp2ksu2-fermions)
+per spin and channel. `specgt` gives the thermally averaged spectral densities
+at successive shell temperatures without broadening. In the continuum,
+$\mathcal S^{(1)}=1-2\pi i\rho\mathcal T^R(0)$ with $\rho$ the free local
+density of states per spin and channel. At particle–hole symmetry this reduces
+to $1-2\pi^2\rho A_F(0)$.
+
+Repeated truncation can cause the directly propagated `specgt` weights to
+drift even after the levels have converged. The
+[scattering benchmark](https://github.com/rokzitko/nrgljubljana/blob/master/test/scientific/SP2K_SCATTERING.md)
+reconstructs the low-energy matrix elements from the open chain end and
+checks the normalization, both shell parities, the cutoff and the discretization.
 
 ## Interleaved Diagonalization
 

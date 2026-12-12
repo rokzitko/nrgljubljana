@@ -79,11 +79,15 @@ the symmetry:
   $\omega_a$. The solver enumerates each fusion copy separately, and a Hamiltonian
   row records its ancestor, local multiplet and copy index. It computes on-demand
   recouplings from the required weight spaces and caches the reduced coefficients.
-  The chain-end tensor has the bath fundamental irrep. The staggered Nambu basis
+  Freudenthal recursion fixes the rank of each lowering-operator Gram matrix
+  from the exact weight multiplicity. The chain-end tensor and the isotropic
+  local fermions have the bath fundamental irrep. The staggered Nambu basis
   pairs up-electron creation with down-electron annihilation.
   An impurity spin tensor acts as the identity on the local multiplet and
-  fusion copy. The axial FDM partial trace sums the diagonal product-row
-  blocks separately for each copy, weighted by the ratio of child to
+  fusion copy. An impurity fermion can mix fusion copies with the same local
+  multiplet. Its action on the ancestor carries no parity string because the
+  ancestor comes first in the Fock basis. The axial FDM partial trace sums
+  the diagonal product-row blocks separately for each copy, weighted by the ratio of child to
   ancestor irrep dimensions. Each unobserved Wilson site contributes
   $4^k$ physical states to the FDM environment.
   See [Weichselbaum's construction](https://arxiv.org/html/1202.5664v2#A1.SS10.SSS3)
