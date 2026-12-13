@@ -1,4 +1,5 @@
 #include "sp2k-impurity.hpp"
+#include "sp2k-spin.hpp"
 
 #include <cmath>
 #include <limits>
@@ -16,6 +17,31 @@ double sp_casimir(const Weight &weight, const int rank) {
   double result = 0.;
   for (int i = 0; i < rank; ++i) result += weight[i]*(double(weight[i])+2*(rank-i));
   return result/4.;
+}
+
+SP2KImpurity anderson_hund(const int channels, const double jh, const double hybridization) {
+  if (!std::isfinite(jh) || !std::isfinite(hybridization)) throw std::invalid_argument("JH and V must be finite");
+  Symplectic::Coefficients coeff(channels);
+  SP2KImpurity model;
+  model.channels = channels;
+  auto &d = model.tensors["d"] = {1,{1},-1,{}};
+  auto &s2 = model.tensors["S2_imp"] = {0,{},1,{}};
+  for (int a = 0; a <= channels; ++a) {
+    const auto i = size_t(a);
+    const int spin = channels-a; // doubled; physical charge parity is (-1)^(2S)
+    const double ss = spin_casimir(spin);
+    model.sectors.push_back({spin,Symplectic::fundamental_weight(a),spin%2 ? -1 : 1,Matrix::Constant(1,1,-jh*ss)});
+    s2.blocks[{i,i,0}] = Matrix::Constant(1,1,ss);
+    for (const int b : {a-1,a+1})
+      if (0 <= b && b <= channels)
+        d.blocks[{size_t(b),i,0}] = Matrix::Constant(1,1,shell_creation(coeff,channels,b,a,-1));
+  }
+  // The full Nambu contraction includes both orientations of the physical hopping.
+  model.contractions.push_back({"d","f0",hybridization/2.});
+  // (n1-n2)/2 has trace norm squared 1 in the fundamental, twice that
+  // of a conventionally normalized Sp generator (product coefficient 1/2).
+  if (channels >= 2) model.products.push_back({"Orb_imp","d","d",0,{2},0,1./std::sqrt(2.)});
+  return model;
 }
 
 namespace {

@@ -2,8 +2,17 @@
 #define NRG_SP2K_SPIN_HPP
 
 #include "su2_shell.hpp"
+#include "symplectic.hpp"
 
 namespace NRG::SP2K {
+
+// Spin- and Sp-reduced Nambu fermion of a complete shell. The staggered
+// phase is +1 on Wilson site zero and -1 on the preceding impurity site.
+inline double shell_creation(const Symplectic::Coefficients &coeff, const int rank, const int bra, const int ket, const int phase) {
+  const int j = rank-ket;
+  const double fock = bra > ket ? 1. : phase / std::sqrt(j+1.);
+  return coeff.local_creation(bra,ket) * fock / SU2Shell::clebsch_gordan(j,-j,1,1,rank-bra,1-j);
+}
 
 // All labels are doubled. Project a tensor on the first member of a
 // coupled pair at highest bra and ket weights, tracing over spectator l.

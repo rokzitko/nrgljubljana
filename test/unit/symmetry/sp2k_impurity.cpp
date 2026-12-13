@@ -14,6 +14,24 @@ TEST(SP2KImpurity, FundamentalCasimir) {
   }
 }
 
+TEST(SP2KImpurity, AndersonHundShell) {
+  for (int k = 1; k <= NRG::Symplectic::max_rank; ++k) {
+    const auto model = anderson_hund(k,0.2,0.16);
+    ASSERT_EQ(model.sectors.size(),size_t(k+1));
+    NRG::Symplectic::Coefficients coeff(k);
+    size_t states = 0;
+    for (int a = 0; a <= k; ++a) {
+      const auto &s = model.sectors[a];
+      EXPECT_EQ(s.spin,k-a);
+      EXPECT_EQ(s.parity,(k-a)%2 ? -1 : 1);
+      EXPECT_EQ(s.weight,NRG::Symplectic::fundamental_weight(a));
+      EXPECT_DOUBLE_EQ(s.h(0,0).real(),-0.2*(k-a)*(k-a+2)/4.);
+      states += coeff.dimension(s.weight)*(s.spin+1);
+    }
+    EXPECT_EQ(states,size_t{1} << (2*k));
+  }
+}
+
 #ifdef NRG_SYM_MORE
 // Expand the seed without using the solver's energy conversion or multiplicities.
 std::vector<double> levels(const SP2KImpurity &model, const std::string &name, const bool complex_data = false) {

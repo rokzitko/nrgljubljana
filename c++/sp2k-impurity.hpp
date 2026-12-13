@@ -72,6 +72,7 @@ struct SP2KImpurity {
 
 double spin_casimir(int spin);
 double sp_casimir(const Weight &weight, int rank);
+SP2KImpurity anderson_hund(int channels, double jh, double hybridization);
 void validate(const SP2KImpurity &model, bool axial, bool complex_data);
 class SP2KSeedBuilder {
  public:

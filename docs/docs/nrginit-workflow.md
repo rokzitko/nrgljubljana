@@ -82,6 +82,9 @@ For a [reduced impurity model](sp2k-impurities.md), use `instantiate --sp2k-impu
 The file supplies the channel count, Hamiltonian blocks, reduced tensors
 and optional [coupled observables](sp2k-impurities.md#coupled-observables).
 Regenerate `data` after editing it or adding operators to `ops`.
+`instantiate --sp2k-anderson-hund` generates the reduced model directly
+for [equivalent Hund-coupled orbitals](sp2k-impurities.md#multiorbital-andersonhund-impurity);
+regenerate after changing `channels`, `JH`, `V` or the requested operators.
 With a [matrix Wilson chain](matrix-wilson-chains.md), prepare a matching seed
 for site `Ninit` and give `chain_file` to the solver. With `tri=none` and
 `chain_file` in `param`, `nrginit++` takes the seed's coupling and site-zero

@@ -447,6 +447,12 @@ Here $d_{\rm bra}$ includes both spin and symplectic degeneracy. For
 `specd` are `corr`, `spin` and `spec`, respectively. The `spin` prefix
 also covers purely symplectic responses.
 
+For the [Anderson–Hund impurity](sp2k-impurities.md#multiorbital-andersonhund-impurity),
+`S2_imp` is the dimensionless mean of the squared total impurity spin in
+`custom`. `spec_FTmats_dens_d-d.dat` is per spin and orbital;
+`spin_FTmats_dens_Orb_imp-Orb_imp.dat` uses $(n_{d1}-n_{d2})/2$
+without summing over orbital generators.
+
 For the [isotropic Kondo probes](howto-multichannel.md#boundary-perturbations-at-isotropy),
 `tensor/Channel_imp` and `tensor/Potential_0` have spin rank zero and bath
 dimensions $(k-1)(2k+1)$ and $k(2k+1)$, respectively. Their `spect`

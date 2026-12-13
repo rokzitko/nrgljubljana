@@ -334,11 +334,7 @@ class SymmetrySP2K : public Symmetry<SC> {
   [[nodiscard]] int local_spin(const int a) const { return rank-a; }
 
   [[nodiscard]] double local_creation(const size_t out, const size_t in, const int parity) const {
-    using SU2Shell::clebsch_gordan;
-    const int a = site(in).irrep, b = site(out).irrep;
-    const int j = local_spin(a), j_out = local_spin(b);
-    const double fock = b > a ? 1. : parity / std::sqrt(j+1.);
-    return coefficients.local_creation(b,a) * fock / clebsch_gordan(j,-j,1,1,j_out,1-j);
+    return SP2K::shell_creation(coefficients,rank,site(out).irrep,site(in).irrep,parity);
   }
 
   [[nodiscard]] double hopping_spin(const int J, const CouplingRow &out, const CouplingRow &in) const {

@@ -15,6 +15,12 @@ untruncated three-channel spin response against an independent free-fermion
 Wick sum, including the zero Matsubara frequency. Its prepared input needs
 `SYM_ALL`, but no Mathematica at test time.
 
+[`scientific_sp2k_anderson_hund`](validate_sp2k_anderson_hund.py) checks
+the two-orbital atomic and resonant-level limits, charge- and spin-resolved
+levels, the Hund moment, charge variance, and electron and orbital responses
+against physical Fock-space calculations. It also reproduces the one-orbital
+Anderson reference and the free seed energies and degeneracies for three to six orbitals.
+
 [`scientific_sp2k_impurity`](validate_sp2k_impurity.py) uses the
 [reduced model examples](../../docs/docs/sp2k-impurities.md) with `SYM_MORE`.
 It checks absolute energies and Matsubara responses for a Hund pair,

@@ -53,6 +53,10 @@ the same chain settings in a separate directory, omitting operator and correlato
 to prepare the thermodynamic reference. See the
 [multichannel example](../../docs/docs/howto-multichannel.md#kondo-model-with-symplectic-symmetry).
 
+`instantiate --sp2k-anderson-hund` builds a charge-fluctuating `SP2KSU2`
+impurity with `channels` equivalent orbitals, Hund coupling `JH` and
+orbital-diagonal hybridization `V`. See the [two-orbital example](../../docs/docs/sp2k-impurities.md#multiorbital-andersonhund-impurity).
+
 Seed-producing modes fix each real eigenvector's sign by making its first
 largest-magnitude component positive. Exact zero components are written as
 positive zero. The same vectors are used for all operator transformations and

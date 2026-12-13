@@ -66,6 +66,75 @@ site zero the sixteen states then have energies $-2V,-V,0,V,2V$ with
 degeneracies $1,4,6,4,1$. Detuning the level away from particle–hole
 symmetry would split the charge doublet and break this symmetry.
 
+## Multiorbital Anderson–Hund impurity
+
+`instantiate --sp2k-anderson-hund` couples $k$ degenerate impurity orbitals
+to $k$ equivalent particle–hole-symmetric bath channels, with $1\le k\le6$.
+Use `SP2KSU2` in a build with `SYM_MORE=ON`. With $\mathbf S_d$ the sum of the impurity
+orbital spins, the local and hybridization terms in physical energy units are
+
+$$
+H_{\rm imp}+H_{\rm hyb}=-J_H\mathbf S_d^2+
+ V\sum_{a=1}^k\sum_{\sigma}\left(d^\dagger_{a\sigma}f_{0a\sigma}+
+ f^\dagger_{0a\sigma}d_{a\sigma}\right).
+$$
+
+For two orbitals, use this `param` and run `instantiate --sp2k-anderson-hund`
+followed by `nrg`. No model file is needed.
+
+```ini
+[param]
+symtype=SP2KSU2
+Lambda=4
+z=1
+discretization=Y
+Nmax=20
+keep=1000
+calc0=true
+ops=S2_imp d Orb_imp
+specd=d-d
+spect=Orb_imp-Orb_imp
+finitemats=true
+T=0.01
+
+[extra]
+channels=2
+JH=0.2
+V=0.16
+```
+
+The full $4^k$-state impurity contains one copy of each spin
+$S=(k-a)/2$ and symplectic irrep $\omega_a$, $a=0,\ldots,k$.
+For $J_H>0$ the atomic ground state has one electron per orbital,
+maximum spin, and no orbital degeneracy. At $k=2$ the atomic spectrum is:
+
+| $S$ | $\mathrm{Sp}(4)$ dimension | Impurity occupancy and orbital content | Energy |
+| ---: | ---: | --- | ---: |
+| $1$ | 1 | $N_d=2$: orbital singlet | $-2J_H$ |
+| $1/2$ | 4 | $N_d=1,3$: one orbital doublet at each occupancy | $-3J_H/4$ |
+| $0$ | 5 | $N_d=0,4$: singlets; $N_d=2$: orbital triplet | $0$ |
+
+Thus addition or removal costs $5J_H/4$ in this example. Hybridization
+mixes impurity occupancies; the total charge of impurity plus bath is conserved.
+An independent charging term proportional to $(N_d-k)^2$ would split
+states within a symplectic multiplet for $k>1$ and is not part of this model.
+
+`S2_imp` gives $\langle\mathbf S_d^2\rangle$ in `custom`. At particle–hole
+symmetry $\langle N_d\rangle=k$; the charge variance in a symplectic-invariant
+ensemble follows from the same measurement:
+
+$$
+\langle(N_d-k)^2\rangle =
+\frac{k(k+2)-4\langle\mathbf S_d^2\rangle}{2k+1}.
+$$
+
+This is a trace identity, not an operator substitution for a charge correlator.
+`d-d` gives the electron spectrum for **one** orbital and spin.
+For $k\ge2$, `Orb_imp-Orb_imp` measures the orbital response of
+$(n_{d1}-n_{d2})/2$, with $n_{da}$ summed over both spins.
+It is a component of the spin-singlet symplectic adjoint; its mean
+vanishes by symmetry, but its autocorrelator need not vanish.
+
 ## Model records
 
 The header `sp2k 1 k` specifies basis convention 1 and the number of equivalent

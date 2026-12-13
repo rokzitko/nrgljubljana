@@ -354,6 +354,13 @@ responses. The exchange observables and group fermion names stay the same;
 the fermion has fixed spin transfer $+1/2$. Grouped symmetries support
 shell thermodynamics, `finite`, `finitemats` and `specgt`.
 
+`instantiate --sp2k-anderson-hund` uses `SP2KSU2` and the same scalar chain.
+Its `[extra]` settings are `channels` (integer, 1–6), `JH` (coefficient of
+$-\mathbf S_d^2$) and `V` (real impurity–site-zero hopping for each spin
+and orbital). All three are required; both couplings are in physical energy
+units and may be zero. Regenerate `data` after changing them or `ops`.
+See the [two-orbital example and probes](sp2k-impurities.md#multiorbital-andersonhund-impurity).
+
 `instantiate --sp2k-impurity FILE` uses the same chain settings. The
 [model file](sp2k-impurities.md) owns the number of channels, impurity
 Hamiltonian, interactions and operator definitions. Omit the Kondo settings
