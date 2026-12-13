@@ -148,7 +148,8 @@ TEST(QsztzTransfer, NamedDispatchAllJointMasks) {
     });
     Oprecalc<double> recalc(RUNTYPE::NRG, ops, sym, mt, P);
     ASSERT_EQ(recalc.sl.size(), 1u);
-    EXPECT_EQ(recalc.sl.front().op1.at(accidental_zero)(0, 0), 0.0);
+    ASSERT_EQ(recalc.sl.front().op1.size(), 1u);
+    EXPECT_EQ(recalc.sl.front().op1[0].at(accidental_zero)(0, 0), 0.0);
 
     const auto dense = sym->recalc_doublet(diag, sub, op);
     ASSERT_EQ(dense.size(), branches.size());

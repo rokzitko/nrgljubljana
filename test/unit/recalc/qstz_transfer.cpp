@@ -125,7 +125,8 @@ TEST(QstzTransfer, NamedRecalcBothSpinSigns) {
     });
     Oprecalc<double> recalc(RUNTYPE::NRG, ops, sym, mt, P);
     ASSERT_EQ(recalc.sl.size(), 1u);
-    const auto &initial = recalc.sl.front().op1; // spectrum before the first recalc (calc0)
+    ASSERT_EQ(recalc.sl.front().op1.size(), 1u);
+    const auto &initial = recalc.sl.front().op1[0]; // spectrum before the first recalc (calc0)
     ASSERT_EQ(initial.size(), 7u);
     ASSERT_EQ(initial.at(accidental_zero)(0, 0), 0.0);
 
