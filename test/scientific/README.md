@@ -82,8 +82,9 @@ count and all spin projections with one electron per channel across the two site
 (at $k=6$ the first channel is empty). The native `instantiate` tool prepares the
 inputs. Other checks cover complex data, checkpoint replay, the free-spin limits
 $S_{\rm imp}=\ln(2S+1)$ and $T\chi_{\rm imp}=S(S+1)/3$, and twelve-site flows
-with matched truncation. These compare thermodynamics and levels within each
-spin projection and bath irrep at $(k,S)=(3,1),(5,1),(6,3/2)$.
+with matched truncation. The twelve-site flows use $\Lambda=4$ to limit the
+amplification of roundoff by shell rescaling. They compare thermodynamics and
+levels within each spin projection and bath irrep at $(k,S)=(3,1),(5,1),(6,3/2)$.
 Separate [residual entropy](SP2K_ENTROPY.md) and [single-electron scattering](SP2K_SCATTERING.md)
 benchmarks compare all 15 overscreened cases with boundary CFT, varying the
 cutoff and discretization. The scattering runs also test the [leading correction

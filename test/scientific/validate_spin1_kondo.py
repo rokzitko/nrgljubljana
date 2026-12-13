@@ -292,8 +292,11 @@ def check_spin_projection(full, axial, where):
 
 def check_isotropic_flow(args, root, k, twice_spin):
     isotropic = (0.2,0.2,0.)
-    full, td, first = run(args,root/f"flow-{k}-su2",k,12,isotropic,"SP2KSU2",keepenergy=1.5,twice_spin=twice_spin)
-    axial, td_z, second = run(args,root/f"flow-{k}-sz",k,12,isotropic,"SP2KSZ",keepenergy=1.5,twice_spin=twice_spin)
+    # Each rescaling amplifies early roundoff by sqrt(Lambda) in shell units.
+    # Use Lambda=4 for the twelve-site comparison; the short ED tests use 10.
+    lam = 4
+    full, td, first = run(args,root/f"flow-{k}-su2",k,12,isotropic,"SP2KSU2",lam=lam,keepenergy=1.5,twice_spin=twice_spin)
+    axial, td_z, second = run(args,root/f"flow-{k}-sz",k,12,isotropic,"SP2KSZ",lam=lam,keepenergy=1.5,twice_spin=twice_spin)
     assert first and first == second
     for field in ("S", "Tchi_z", "C"):
         compare(td[field], td_z[field], f"matched {field} k={k}", 1e-10)
