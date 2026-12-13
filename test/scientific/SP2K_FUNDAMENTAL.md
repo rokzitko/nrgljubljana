@@ -204,3 +204,57 @@ solver-reported memory of 2304 and 3594 MB, respectively.
 python3 -B test/scientific/benchmark_sp2k_fundamental.py --build build --work-root build/fundamental-pilot-sp10-E6 --rank 5 --cutoff 6
 python3 -B test/scientific/benchmark_sp2k_fundamental.py --build build --work-root build/fundamental-pilot-sp10-E8 --rank 5 --cutoff 8
 ```
+
+## Comparison with the spin-1/2 multichannel Kondo fixed point
+
+The two models couple to different currents of the same free bath:
+$\mathrm{Sp}(2k)_1$ for the fundamental moment and $\mathrm{SU}(2)_k$ for
+the conventional spin. They nevertheless have the same residual entropy
+and primary spectrum [after identifying the symmetry labels](https://arxiv.org/abs/2407.12093).
+Write a final sector as $(\omega_b,j)$, where $j$ denotes charge isospin in
+the fundamental model and physical spin in the conventional model. On an
+even chain the free towers obey $2j=b$; on an odd chain they obey $2j=k-b$.
+Fusing with $\omega_1$ changes the column index by one. Fusing instead
+with spin $1/2$ changes $2j$ by one. Restricting both indices to $0,\ldots,k$
+therefore gives **the same pairs on the same bath-site parity**:
+$\lvert 2j-b\rvert=1$ on even chains and $\lvert 2j-(k-b)\rvert=1$ on odd
+chains. Each pair has the same conformal weight and physical degeneracy
+$(2j+1)\dim\omega_b$ in the two descriptions.
+
+The numerical check uses a separate `--sp2k-kondo` run with `spin=1/2`
+and `jz=jperp=0.4`. All chain, diagonalization and truncation settings
+match the fundamental run. These bare couplings do not set equal Kondo
+temperatures: even the free-moment entropies differ, $\ln 2$ and $\ln(2k)$.
+For each shell, subtract each model's ground energy and match its lowest
+multiplets by the full sector label. The table gives the largest absolute
+gap difference in shell units over the last eight shells ($h-h_0<1$),
+without fitting a scale. $\Delta S$ is the fundamental minus the spin-$1/2$
+entropy, averaged over that window in units of $k_B$.
+
+| $k$ | `keepenergy` | Primaries (odd/even) | Max. gap difference, odd | Max. gap difference, even | $\Delta S$ |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 8 | 4/4 | 2.19e−8 | 1.55e−8 | −1.42e−10 |
+| 3 | 8 | 6/4 | 6.38e−7 | 3.39e−7 | −3.63e−9 |
+| 4 | 8 | 8/4 | 5.33e−6 | 2.32e−6 | −2.56e−8 |
+| 5 | 8 | 10/4 | 2.25e−5 | 8.28e−6 | −9.01e−8 |
+
+At cutoff 6 the largest gap differences over either parity are
+$5.39\times10^{-6}$ for $k=4$ and $2.30\times10^{-5}$ for $k=5$.
+The common bath cancels from $\Delta S$. For example, at $k=5$ and cutoff 6
+the two entropies agree within $10^{-7}$ even though each is about
+0.038 below the continuum value. The comparison tests the shared
+fixed-point spectrum; it does not measure the leading irrelevant operators.
+
+After running the fundamental benchmarks above, add the controls:
+
+```sh
+python3 -B test/scientific/benchmark_sp2k_fundamental.py --build build --work-root build/fundamental-cut8 --rank 2 3 --cutoff 8 --spin-control
+for E in 6 8; do
+  python3 -B test/scientific/benchmark_sp2k_fundamental.py --build build --work-root "build/fundamental-pilot-sp8-E$E" --rank 4 --cutoff "$E" --spin-control
+  python3 -B test/scientific/benchmark_sp2k_fundamental.py --build build --work-root "build/fundamental-pilot-sp10-E$E" --rank 5 --cutoff "$E" --spin-control
+done
+```
+
+`--spin-control` reads the completed fundamental and bath runs, generates
+`spin-half/`, and writes the sector-resolved gaps to `spin-comparison.tsv` per
+rank. Add `--analyze` to regenerate the comparison from the saved runs.

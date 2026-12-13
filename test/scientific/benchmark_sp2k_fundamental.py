@@ -66,10 +66,10 @@ jsp=0.4
 """
 
 
-def calculate(args, k, bath):
+def calculate(args, k, bath, *, existing=False):
     work = args.work_root / f"k{k}" / ("bath" if bath else "impurity")
     param = parameters(k, args.last, args.lam, args.cutoff, bath)
-    if not args.analyze:
+    if not (args.analyze or existing):
         work.mkdir(parents=True)
         (work/"param").write_text(param)
         start = time.monotonic()
@@ -77,6 +77,10 @@ def calculate(args, k, bath):
         run_command(command + (["--bath-only"] if bath else []), work, "init.log")
         run_command([args.build/"c++/nrg"], work, "run.log")
         print(f"{work.name}, k={k}: {time.monotonic()-start:.1f} s", flush=True)
+    return work, read_entropy(args, work, param)
+
+
+def read_entropy(args, work, param):
     if (work/"param").read_text() != param or not (work/"DONE").is_file() or "WARNING:" in (work/"run.log").read_text():
         raise ValueError(f"{work}: inputs, completion marker or solver warnings")
     header, = [line.split()[1:] for line in (work/"td").read_text().splitlines() if line.split()[:2] == ["#", "T"]]
@@ -85,7 +89,18 @@ def calculate(args, k, bath):
         raise ValueError(f"{work}: invalid thermodynamics")
     expected = [shell_scale(n, args.lam)/BETA for n in range(args.last+1)]
     np.testing.assert_allclose(td[:, 0], expected, atol=0, rtol=2e-13)
-    return work, td[:, header.index("S")]
+    return td[:, header.index("S")]
+
+
+def primary_energies(work, n, block, expected):
+    rows = block.splitlines()[:len(expected)]
+    levels = {tuple(map(int, labels)): float(e) for e, *labels in map(str.split, rows)}
+    if levels.keys() != set(expected):
+        raise ValueError(f"{work}, shell {n}: unexpected lowest multiplets; check approach to fixed point")
+    energies = list(levels.values())
+    if not np.isfinite(energies).all() or energies[1] <= energies[0] or energies != sorted(energies):
+        raise ValueError(f"{work}, shell {n}: invalid primary energies")
+    return levels
 
 
 def analyze(args, k, work, full, bath):
@@ -116,13 +131,9 @@ def analyze(args, k, work, full, bath):
                 # The first conformal descendant lies one unit above the ground primary.
                 primary = [(h, labels) for h, labels in primary if h < h0+1]
             reference = {labels: (h-h0)/(h1-h0) for h, labels in primary}
-            rows = [line.split() for line in shells[n].splitlines()[:len(primary)]]
-            energies = np.array([float(row[0]) for row in rows])
-            sectors = [tuple(map(int, row[1:])) for row in rows]
-            if len(rows) != len(primary) or set(sectors) != reference.keys():
-                raise ValueError(f"k={k}, shell {n}: unexpected lowest multiplets {sectors}; check approach to fixed point")
-            if not np.all(np.isfinite(energies)) or energies[1] <= energies[0]:
-                raise ValueError(f"k={k}, shell {n}: invalid gap")
+            levels = primary_energies(work, n, shells[n], reference)
+            sectors = list(levels)
+            energies = np.array(list(levels.values()))
             gaps = energies-energies[0]
             ratios = gaps/gaps[1]
             summary = f"{parity} bath sites: ratios={ratios.round(4)}"
@@ -142,6 +153,42 @@ def analyze(args, k, work, full, bath):
                 print(summary)
 
 
+def compare_spin(args, k, work, full, bath):
+    """Compare two independently initialized impurities on the same Wilson shells."""
+    spin = work.with_name("spin-half")
+    chain = (work/"param").read_text().split("[extra]", 1)[0]
+    param = chain + f"[extra]\nchannels={k}\nspin=1/2\njz=0.4\njperp=0.4\n"
+    if not args.analyze:
+        spin.mkdir()
+        (spin/"param").write_text(param)
+        run_command([args.build/"tools/instantiate", "--sp2k-kondo"], spin, "init.log")
+        run_command([args.build/"c++/nrg"], spin, "run.log")
+    spin_entropy = read_entropy(args, spin, param)
+    shells = [(directory/"annotated.dat").read_text().strip().split("\n\n") for directory in (work, spin)]
+    if any(len(flow) != args.last+1 for flow in shells):
+        raise ValueError(f"k={k}: incomplete annotated flow")
+
+    rows = []
+    for n in range(args.last+1-WINDOW, args.last+1):
+        primary = primary_levels(k, (n+1)%2)
+        expected = {sector for h, sector in primary if h < primary[0][0]+1}
+        gaps = []
+        for flow, directory in zip(shells, (work, spin)):
+            levels = primary_energies(directory, n, flow[n], expected)
+            ground = min(levels.values())
+            gaps.append({sector: e-ground for sector, e in levels.items()})
+        for sector in sorted(expected):
+            sym_gap, spin_gap = (g[sector] for g in gaps)
+            rows.append((n, n+1, sector[0], ",".join(map(str, sector[1:])),
+                         sector[0]*dimension(sector[1:]), sym_gap, spin_gap, sym_gap-spin_gap))
+    with (work.parent/"spin-comparison.tsv").open("w") as out:
+        print("shell\tsites\tSU2_dim\tSp_Dynkin\tdegeneracy\tgap_fundamental\tgap_spin_half\tdifference", file=out)
+        for row in rows:
+            print(*row, sep="\t", file=out)
+    print(f"k={k}: S_fund={(full-bath)[-WINDOW:].mean():.8f}, S_spin={(spin_entropy-bath)[-WINDOW:].mean():.8f}, "
+          f"max final-window gap difference={max(abs(row[-1]) for row in rows):.4g}")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", required=True, type=Path)
@@ -151,11 +198,16 @@ if __name__ == "__main__":
     parser.add_argument("--lambda", dest="lam", type=float, default=4.)
     parser.add_argument("--cutoff", type=float, default=-1., help="keepenergy, default: 2000 multiplets without an energy cutoff")
     parser.add_argument("--analyze", action="store_true", help="regenerate tables from matching existing runs")
+    parser.add_argument("--spin-control", action="store_true",
+                        help="compare a conventional spin-1/2 run with a completed fundamental benchmark in --work-root")
     args = parser.parse_args()
     if args.last+1 < 2*WINDOW:
         parser.error("need at least two entropy windows")
     args.build = args.build.resolve()
     for k in args.rank:
-        work, full = calculate(args, k, False)
-        _, bath = calculate(args, k, True)
-        analyze(args, k, work, full, bath)
+        work, full = calculate(args, k, False, existing=args.spin_control)
+        _, bath = calculate(args, k, True, existing=args.spin_control)
+        if args.spin_control:
+            compare_spin(args, k, work, full, bath)
+        else:
+            analyze(args, k, work, full, bath)
