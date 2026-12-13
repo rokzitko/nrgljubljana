@@ -279,22 +279,37 @@ $$
 \begin{cases}
 (\omega-a,\epsilon-a), & \omega>a\ \text{and}\ \epsilon>a,\\
 (\omega+a,\epsilon+a), & \omega<-a\ \text{and}\ \epsilon<-a,\\
-(\omega,\epsilon), & \text{otherwise}.
+(\omega,\epsilon), & \text{otherwise},
 \end{cases}
 $$
 
+except that for a peak with $\lvert\epsilon\rvert>a$ the log-Gaussian term
+vanishes at $\lvert\omega\rvert\leq a$. In the shifted coordinates such a
+peak is an ordinary log-Gaussian with unit weight on $\lvert\omega\rvert>a$,
+so it adds no weight inside the gap $[-a,a]$. A peak with
+$\lvert\epsilon\rvert\leq a$ keeps the unshifted kernel.
+
 The Gaussian and crossover function continue to use the original frequencies.
 For a positive accumulation point, the generated logarithmic mesh approaches
-$+a$ from above and $-a$ from below rather than approaching zero.
+$+a$ from above and $-a$ from below rather than approaching zero. Frequencies
+inside the gap occur only on a mesh loaded with `-L`.
+
+Up to version 2026.09, `broaden` applied the unshifted kernel at
+$\lvert\omega\rvert\leq a$ also to peaks with $\lvert\epsilon\rvert>a$. On a
+custom mesh covering the gap, a peak just above $a$ then contributed an
+additional weight of about $0.45$ inside the gap for $\alpha=0.3$ to $0.5$, and
+the broadened spectrum jumped at $\lvert\omega\rvert=a$. Output on the
+generated mesh is unchanged.
 
 The current command-line parser does not reject accumulation values outside
 the intended range. Their mesh and coordinate-shift behavior should not be
 relied upon.
 
-The full-axis normalization proof for `-n` assumes the unshifted kernel
-($a=0$). A nonzero accumulation point changes the log-Gaussian coordinates and
-the represented output domain, so `-n` should not be interpreted as an exact
-normalization guarantee in that case.
+The full-axis normalization proof for `-n` extends to $a>0$: each
+log-Gaussian term keeps unit area, and the crossover weight depends only on
+$\epsilon$. The generated mesh represents only $\lvert\omega\rvert>a$, so the
+trapezoidal estimate on that mesh omits the weight of sub-gap peaks and the
+Gaussian tails inside the gap.
 
 ## Options
 

@@ -52,6 +52,11 @@ of symmetry, bath, and model, and for adapting an existing definition.
   [Adaptive spectral broadening](adaptive-broadening.md)
 - The [spinless examples](https://github.com/rokzitko/nrgljubljana/tree/master/discretization/SL)
   compare scalar and matrix Wilson chains with exact resonant-level results.
+- With a shifted accumulation point (`broaden -a a`), peaks beyond $a$ no
+  longer add weight inside the gap $[-a,a]$. Earlier versions applied the
+  unshifted log-Gaussian there, which was visible only on a custom mesh
+  (`-L`). Output on the generated mesh is unchanged.
+  [Accumulation point](https://github.com/rokzitko/nrgljubljana/blob/master/tools/broaden/README.md#accumulation-point)
 
 ## Symmetries, performance, and library workflows
 

@@ -24,9 +24,13 @@ inline double log_gaussian(const double output, const double peak, const double 
 }
 
 // Shift the logarithmic accumulation points to +/-accumulation. The Gaussian
-// and crossover terms continue to use the original frequencies.
+// and crossover terms continue to use the original frequencies. A peak beyond
+// the accumulation point has unit weight on |output| > accumulation in the
+// shifted coordinates and none inside [-accumulation, accumulation]. The
+// unshifted kernel there would add spurious weight inside the gap.
 inline double log_gaussian(const double output, const double peak, const double alpha,
                            const double accumulation) {
+  if (accumulation > 0.0 && std::abs(peak) > accumulation && std::abs(output) <= accumulation) return 0.0;
   auto shifted_output = output;
   auto shifted_peak = peak;
   if (shifted_output > accumulation && shifted_peak > accumulation) {

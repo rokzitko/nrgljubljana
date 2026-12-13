@@ -83,8 +83,39 @@ TEST(Broadening, shifted_accumulation_coordinates) { // NOLINT
                    log_gaussian(0.3, 0.2, alpha));
   EXPECT_DOUBLE_EQ(log_gaussian(-0.5, -0.4, alpha, accumulation),
                    log_gaussian(-0.3, -0.2, alpha));
-  EXPECT_DOUBLE_EQ(log_gaussian(0.1, 0.4, alpha, accumulation),
-                   log_gaussian(0.1, 0.4, alpha));
+  // A peak beyond the accumulation point has no weight inside the gap.
+  EXPECT_EQ(log_gaussian(0.1, 0.4, alpha, accumulation), 0.0);
+  EXPECT_EQ(log_gaussian(-0.2, -0.4, alpha, accumulation), 0.0);
+  // A peak inside the gap keeps the unshifted kernel.
+  EXPECT_DOUBLE_EQ(log_gaussian(0.3, 0.1, alpha, accumulation),
+                   log_gaussian(0.3, 0.1, alpha));
+}
+
+TEST(Broadening, shifted_accumulation_keeps_unit_weight_outside_gap) { // NOLINT
+  using namespace NRG::Broadening;
+
+  constexpr double alpha = 0.3;
+  constexpr double accumulation = 0.1;
+  constexpr double omega0 = 1e-6;
+  // In s=log(|omega|-a) the kernel is a Gaussian times exp(s), so the
+  // trapezoidal rule on a uniform grid converges spectrally.
+  for (const double peak : {accumulation * (1 + 1e-4), 1.1 * accumulation, -2 * accumulation}) {
+    const double distance = std::abs(peak) - accumulation;
+    const double sign = peak > 0 ? 1.0 : -1.0;
+    constexpr std::size_t points = 4000;
+    const double first = std::log(distance) - 14 * alpha, step = 28 * alpha / points;
+    double outside = 0.0;
+    for (std::size_t i = 0; i <= points; ++i) {
+      const double s = first + static_cast<double>(i) * step;
+      outside += hybrid_kernel(sign * (accumulation + std::exp(s)), peak, alpha, omega0, CrossoverMode::peak_frequency,
+                               accumulation) * std::exp(s) * step;
+    }
+    EXPECT_NEAR(outside, 1.0, 1e-12);
+    for (std::size_t i = 0; i <= 100; ++i) {
+      const double output = sign * accumulation * static_cast<double>(i) / 100;
+      EXPECT_EQ(hybrid_kernel(output, peak, alpha, omega0, CrossoverMode::peak_frequency, accumulation), 0.0);
+    }
+  }
 }
 
 TEST(Broadening, peak_frequency_mode_conserves_full_axis_weight) { // NOLINT
