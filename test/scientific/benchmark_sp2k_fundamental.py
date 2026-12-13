@@ -36,24 +36,23 @@ def primary_levels(k, odd):
     return sorted(levels)
 
 
-def calculate(args, k, bath):
-    work = args.work_root / f"k{k}" / ("bath" if bath else "impurity")
+def parameters(k, last, lam, cutoff, bath):
     diag = "dsyev" if bath else "dsyevd"
-    if k == 5 or (bath and k == 3 and args.cutoff <= 0):
+    if k == 5 or (bath and k == 3 and cutoff <= 0):
         # All eigenvalues enter the entropy; only a subset of eigenvectors is needed for the next shell.
         diag = "dsyevr\ndiagratio=0.05"
-    param = f"""[param]
+    return f"""[param]
 symtype=SP2KSU2
 band=flat
 bandrescale=1
-Lambda={args.lam}
+Lambda={lam}
 z=1
 discretization=Y
-Nmax={args.last}
+Nmax={last}
 calc0=true
 betabar={BETA}
 keep={KEEP}
-keepenergy={args.cutoff}
+keepenergy={cutoff}
 fixeps=1e-10
 diag={diag}
 width_td=26
@@ -65,6 +64,11 @@ dumpprecision=17
 channels={k}
 jsp=0.4
 """
+
+
+def calculate(args, k, bath):
+    work = args.work_root / f"k{k}" / ("bath" if bath else "impurity")
+    param = parameters(k, args.last, args.lam, args.cutoff, bath)
     if not args.analyze:
         work.mkdir(parents=True)
         (work/"param").write_text(param)

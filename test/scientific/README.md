@@ -20,6 +20,12 @@ symplectic Kondo initializer against physical lead fermions and explicit
 impurity generators. The [Sp(4) and Sp(6) benchmark](SP2K_FUNDAMENTAL.md)
 compares bath-subtracted entropies, both chain parities and physical
 degeneracies with the unperturbed fixed points of Lotem et al.
+[`scientific_sp6_fixed_point`](validate_sp6_fixed_point.py) runs 32 bath
+sites at $\Lambda=4$ and `keepenergy=8`. On bath lengths 25–32 it checks
+for one Sp(6) singlet ground multiplet with degeneracy 3 on odd lengths
+and 2 on even lengths. Its parity-averaged, bath-subtracted entropy must
+agree with $\ln[(1+\sqrt{5})/2]$ to $5\times10^{-4}$ in units of $k_B$;
+the measured cutoff bias is $-2.63\times10^{-4}$.
 
 [`scientific_sp2k_anderson_hund`](validate_sp2k_anderson_hund.py) checks
 the two-orbital atomic and resonant-level limits, charge- and spin-resolved

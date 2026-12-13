@@ -103,13 +103,13 @@ published figure; the line width is not an uncertainty on the raw NRG data.
 
 ## Reproduction
 
-Use a Release build with `SYM_MORE=ON`. The short CTest also requires
+Use a Release build with `SYM_MORE=ON`. The scientific CTests also require
 `TEST_SCIENTIFIC=ON` and the [scientific Python environment](README.md#running-tests).
 From the repository root:
 
 ```sh
 cmake --build build --target instantiate nrg sp2k_impurity --parallel 2
-ctest --test-dir build -R '^(scientific_sp2k_fundamental|sp2k_impurity)$' --output-on-failure --no-tests=error
+ctest --test-dir build -R '^(scientific_sp2k_fundamental|scientific_sp6_fixed_point|sp2k_impurity)$' --output-on-failure --no-tests=error
 python3 -B test/scientific/benchmark_sp2k_fundamental.py --build build --work-root build/fundamental-main
 python3 -B test/scientific/benchmark_sp2k_fundamental.py --build build --work-root build/fundamental-cut8 --cutoff 8
 python3 -B test/scientific/benchmark_sp2k_fundamental.py --build build --work-root build/fundamental-lambda3-cut8 --lambda 3 --cutoff 8
