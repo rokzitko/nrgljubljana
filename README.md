@@ -49,11 +49,21 @@ supported configurations.
 - Abelian and non-Abelian symmetry sectors for charge, spin, axial charge (isospin), and orbital degrees of freedom
 - logarithmic discretization, Wilson-chain coefficients, Hilbert transforms, $z$-averaging, and spectral broadening
 
+## Validation and comparisons
+
 The [symmetry validation suite](symmetry_verification/REPORT.md) compares NRG
 without truncation against independent exact diagonalization of short Wilson
 chains for all 32 registered symmetry types. In both real and complex arithmetic,
 it checks many-body energies, thermodynamics, a local expectation value,
 Matsubara correlators, and unbroadened real-frequency spectral weights.
+
+The [packe](https://github.com/rokzitko/packe) community project collects
+reference data for comparisons across impurity solvers. Each entry specifies
+the model, observables, and numerical uncertainties. For the symmetric
+Anderson model in the [SIAM tutorial](#siam-tutorial), compare the
+[impurity entropy and uniform susceptibility](https://github.com/rokzitko/packe/tree/main/problems/siam-002)
+or the [spectral density and self-energy](https://github.com/rokzitko/packe/tree/main/problems/siam-003).
+You can [contribute independent results or report a discrepancy](https://github.com/rokzitko/packe#contribute-results).
 
 ## Installation
 
