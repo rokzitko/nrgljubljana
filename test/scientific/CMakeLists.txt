@@ -39,6 +39,10 @@ add_test(NAME scientific_unit
     -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_*.py")
 set(scientific_tests scientific_unit)
 
+add_test(NAME scientific_bcft COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover -s tests)
+set_tests_properties(scientific_bcft PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/tools/bcft")
+list(APPEND scientific_tests scientific_bcft)
+
 set(adaptive_validation ${PROJECT_SOURCE_DIR}/broadening/validation)
 set(adaptive_readers --broaden $<TARGET_FILE:broaden> --binavg $<TARGET_FILE:binavg>
                      --mats $<TARGET_FILE:mats> --bw $<TARGET_FILE:bw> --specmoments $<TARGET_FILE:specmoments>)

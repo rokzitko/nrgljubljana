@@ -3,6 +3,8 @@
 The `tools/` directory is the repository's standalone utility layer. These executables are separate from the main `nrg` runtime, but they are part of the same workflow ecosystem: some prepare discretization-related inputs, some transform intermediate files, and many postprocess spectral or tabulated output.
 
 This page documents the tools as a subsystem rather than as a flat command list.
+The standalone Python companion [`nrg-bcft`](kondo-bcft.md) analyzes
+symmetry-resolved spin Kondo spectra and is installed separately from the C++ tools.
 
 ## Design Pattern
 

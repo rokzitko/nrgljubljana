@@ -100,6 +100,8 @@ For impurity thermodynamics, copy `param` to a separate calculation directory, r
 `S` and `Tchi_z` columns from the impurity calculation's `td` at the same shell temperatures.
 Keep the chain, twist, and temperature schedule identical. With all exchange and local
 terms set to zero, the exact differences are $\ln(2S+1)$ and $S(S+1)/3$, respectively.
+For a metallic isotropic impurity, [compare the annotated flow with conformal
+towers](kondo-bcft.md) or generate the double-fusion boundary operators.
 For an overscreened impurity in a flat band, complementary spins $S$ and $k/2-S$ have equal
 [residual entropies](https://github.com/rokzitko/nrgljubljana/blob/master/test/scientific/SP2K_ENTROPY.md)
 but opposite single-electron scattering amplitudes.
