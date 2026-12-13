@@ -164,3 +164,43 @@ only Sp(6) and Sp(4). To reproduce the pilot:
 python3 -B test/scientific/benchmark_sp2k_fundamental.py --build build --work-root build/fundamental-pilot-sp8-E6 --rank 4 --cutoff 6
 python3 -B test/scientific/benchmark_sp2k_fundamental.py --build build --work-root build/fundamental-pilot-sp8-E8 --rank 4 --cutoff 8
 ```
+
+## Sp(10) pilot
+
+For five leads, single fusion predicts $S_{\rm imp}/k_B=\ln[2\cos(\pi/7)]=0.58886261$.
+The Sp(10) runs use the same $J_{\rm Sp}=0.4$, $\Lambda=4$, 64 bath sites
+and eight-shell parity average as the Sp(8) pilot.
+
+| `keepenergy` | Peak kept multiplets (impurity/bath) | $S_{\rm imp}/k_B$ | NRG minus CFT | Max. bath entropy error |
+| ---: | ---: | ---: | ---: | ---: |
+| 6 | 464/359 | 0.551220 | −0.037643 | 0.100563 |
+| 8 | 1392/1263 | 0.588652 | −0.000211 | 0.015065 |
+
+At cutoff 8 the matched-bath subtraction is close to the prediction, but
+its absolute error is not established by that agreement. Subtracting the
+exact free-chain entropy from the same truncated impurity run gives
+0.580560: the matched subtraction cancels a mean bath error of −0.008092.
+The nominal 2000-multiplet cap was inactive at both cutoffs.
+
+All ten odd-chain and four even-chain primaries below the first conformal
+descendant have the predicted sectors and degeneracies throughout the last
+eight shells at both cutoffs. Ratios are normalized to the first gap of
+each parity. The largest change in a ratio on raising the cutoff is 0.0264.
+
+| Bath sites | Physical degeneracies in energy order | Continuum gap ratios | NRG gap ratios, cutoff 8 |
+| --- | --- | --- | --- |
+| Odd | 5, 40, 132, 220, 165, 264, 495, 440, 220, 60 | 0, 1, 2, 3, 4, 7, 8, 9, 10, 11 | 0, 1, 2.000, 3.002, 4.004, 7.035, 8.064, 9.119, 10.227, 11.476 |
+| Even | 2, 10, 30, 88 | 0, 1, 2, 5/2 | 0, 1, 2.060, 2.523 |
+
+Both runs use `dsyevr` with `diagratio=0.05`. As a check at cutoff 8,
+full diagonalization (`dsyevd`) gave the same kept counts through four
+bath sites for both models. The shell entropies agreed within
+$1.5\times10^{-14}$ and the annotated energies within $2.4\times10^{-14}$
+in shell units. On Apple Silicon with Accelerate, the 64-site cutoff-8
+impurity and bath runs each took about seven minutes, with peak
+solver-reported memory of 2304 and 3594 MB, respectively.
+
+```sh
+python3 -B test/scientific/benchmark_sp2k_fundamental.py --build build --work-root build/fundamental-pilot-sp10-E6 --rank 5 --cutoff 6
+python3 -B test/scientific/benchmark_sp2k_fundamental.py --build build --work-root build/fundamental-pilot-sp10-E8 --rank 5 --cutoff 8
+```

@@ -39,8 +39,8 @@ def primary_levels(k, odd):
 def calculate(args, k, bath):
     work = args.work_root / f"k{k}" / ("bath" if bath else "impurity")
     diag = "dsyev" if bath else "dsyevd"
-    if bath and k == 3 and args.cutoff <= 0:
-        # All eigenvalues for entropy, but avoid computing thousands of unused bath eigenvectors.
+    if k == 5 or (bath and k == 3 and args.cutoff <= 0):
+        # All eigenvalues enter the entropy; only a subset of eigenvectors is needed for the next shell.
         diag = "dsyevr\ndiagratio=0.05"
     param = f"""[param]
 symtype=SP2KSU2
@@ -142,7 +142,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", required=True, type=Path)
     parser.add_argument("--work-root", required=True, type=Path)
-    parser.add_argument("--rank", nargs="+", type=int, choices=(2, 3, 4), default=[2, 3])
+    parser.add_argument("--rank", nargs="+", type=int, choices=(2, 3, 4, 5), default=[2, 3])
     parser.add_argument("--last", type=int, default=63)
     parser.add_argument("--lambda", dest="lam", type=float, default=4.)
     parser.add_argument("--cutoff", type=float, default=-1., help="keepenergy, default: 2000 multiplets without an energy cutoff")
