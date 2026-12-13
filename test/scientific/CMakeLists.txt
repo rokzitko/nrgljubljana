@@ -164,6 +164,11 @@ set_tests_properties(${scientific_tests} PROPERTIES
   ENVIRONMENT "${SCIENTIFIC_TEST_ENV}")
 
 if(SYM_MORE)
+  add_test(NAME scientific_sp2k_bands
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/validate_sp2k_bands.py"
+      --nrg $<TARGET_FILE:nrg> --instantiate $<TARGET_FILE:instantiate> --adapt $<TARGET_FILE:adapt>)
+  set_tests_properties(scientific_sp2k_bands PROPERTIES
+    LABELS scientific TIMEOUT 180 PROCESSORS 1 ENVIRONMENT "${SCIENTIFIC_TEST_ENV}")
   add_test(NAME scientific_sp2k_rotations
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/validate_sp2k_rotations.py"
       --nrg $<TARGET_FILE:nrg> --instantiate $<TARGET_FILE:instantiate>)

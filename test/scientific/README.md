@@ -10,6 +10,12 @@ chain frontends, a nontrivial seed, and a nonflat noninteracting Green function.
 It does not change the flat-SIAM fixtures, provenance, or reference assumptions
 documented below.
 
+[`scientific_sp2k_bands`](validate_sp2k_bands.py) tests symmetric power-law
+and tabulated baths, including divergent DOS, hard gaps, Wilson-chain
+spectral weights and a two-site Kondo comparison with exact diagonalization.
+The [two-channel pseudogap benchmark](../../docs/docs/sp2k-pseudogap.md)
+compares the stable and critical flows with published NRG thermodynamics.
+
 The separate [QSTZ dynamical-spin regression](QSTZ_SPIN.md) checks an exact,
 untruncated three-channel spin response against an independent free-fermion
 Wick sum, including the zero Matsubara frequency. Its prepared input needs

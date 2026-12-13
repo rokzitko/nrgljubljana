@@ -319,10 +319,33 @@ Use the last three rows with `SP2K` or a [single conserved pi rotation](howto-mu
 The basis of `spinmatrix` is in ascending $m$ along $z$ for `SP2K` and along the selected axis for a rotation symmetry.
 `E`, `Bx`, `By`, `B`, `anisotropy`, `D4` and exchange always refer to the physical $x,y,z$ axes.
 
-The flat bath uses the half-width `bandrescale`. The native initializer accepts
-`discretization=Y, z=1` for the analytic Yoshida chain or `discretization=Z`
-and $0<z\le 1$ for the `nrgchain` backend. Run with `Ninit=0`, `tri=old`,
-and `rescalexi=false`. `options=COMPLEX` emits data for the
+All native SP2K initializers use one particle–hole-symmetric scalar bath of
+half-width $D$ (`bandrescale`), identical in every channel. Run with
+`Ninit=0`, `tri=old`, `rescalexi=false`, and `adapt=false`.
+
+| `[param] band` | Inputs and discretization |
+| --- | --- |
+| `flat` (default) | `Y` at `z=1` gives the analytic Yoshida chain; `Z` accepts $0<z\le1$. |
+| `powerlaw` | Set the real `[param] exponent` $r>-1$. The DOS per spin and channel is $(1+r)\lvert\omega/D\rvert^r/(2D)$ inside the band. Both `Y` (shell first moment) and `Z` accept $0<z\le1$. |
+| `asymode` | `Z` with a single two-column `dos` file (default `Delta.dat`) and `FSOL.dat`, `FSOLNEG.dat` under `solpath` (default `..`). Supply mirrored nonzero energy knots with identical nonnegative densities; the two representative-energy tables must agree numerically row for row. |
+
+`powerlaw` integrates shells analytically without sampling $\rho(0)$.
+The finite star retains the fraction $1-\Lambda^{-(1+r)(\mathtt{mMAX}+z)}$
+of the continuum weight and normalizes its site-zero orbital to unity.
+The SP2K default is `mMAX=2*Nmax`. Check convergence in `mMAX` for
+exponents close to $-1$; the star poles and amplitudes must remain
+representable at the chosen mesh depth.
+`asymode` uses the [scalar interpolation and endpoint conventions](#discretization-and-wilson-chain),
+including constant continuation below the innermost nonzero frequency.
+It also supports the fixed-mesh `hardgap` construction with the integral
+`adapt` method. The shape of a tabulated DOS determines the normalized
+chain; multiplying the DOS by a constant does not rescale the impurity
+couplings. Set the physical exchange or hybridization explicitly.
+Both structured bands default to `tridiag_method=rkpw`; `lanczos` selects
+GMP with `preccpp` bits. Regenerate `data` after changing the band,
+exponent, tables, or mesh. See the [two-channel benchmark](sp2k-pseudogap.md).
+
+`options=COMPLEX` emits data for the
 complex solver. An `SP2KSU2` impurity requires `jperp=jz`, `anisotropy=0`, `D4=0`, and `B=0`.
 With `SP2KSZ`, `[param] ops` can request `Sz_imp` and `Qzz_imp` in the seed;
 `specs` selects correlator pairs of these singlets with `finite`, `finitemats`,
@@ -428,7 +451,7 @@ hybridization amplitudes when the normalized bath chains coincide.
 | `tri` | string | `old` | Tridiagonalization implementation. |
 | `wilsonchain` | string | `legacy` | Coefficient-table interface. `matrix` is an experimental initializer output not consumed by a normal build. |
 | `prec` | integer | method-dependent | Mathematica decimal precision for discretization and legacy tridiagonalization; RKPW reconstruction always uses machine arithmetic. Defaults to `30` with RKPW. |
-| `tridiag_method` | string | `lanczos` | Scalar backend, `lanczos` or `rkpw`; used at runtime for `tri=cpp`, by `nrgchain`/`instantiate`, and for the initializer's `cpp`/`none` seed. |
+| `tridiag_method` | string | `lanczos` (`rkpw` for structured SP2K baths) | Scalar backend, `lanczos` or `rkpw`; used at runtime for `tri=cpp`, by `nrgchain`/`instantiate`, and for the initializer's `cpp`/`none` seed. |
 | `preccpp` | non-negative integer | `2000` | Legacy C++ Lanczos precision in GMP **bits**, not decimal digits; unused by `rkpw`. |
 | `mMAX` | integer | derived | Maximum star-shell index, giving `mMAX+1` values per branch. The initializer defaults to `max(80, 2*Nmax)` using the resolved chain length. The supported range is `1..998`. |
 | `dos` | path | `Delta.dat` | Tabulated density of states for methods that require one. |
@@ -558,6 +581,8 @@ also loads a custom band from a `.m` file. Non-flat branches can require additio
 files and parameters such as `hardgap`, `boundary`, `gap`, `bcsgap`,
 `bcsgap1`, `bcsgap2`, ..., `globalB`, `globalh`, or `bulkh`; consult the
 documentation supplied with that band implementation before using it.
+Native SP2K initializers also accept `powerlaw`; see
+[structured baths](howto-multichannel.md#structured-baths).
 
 The `nambu` band branch is currently a placeholder. `asymode` and
 `flat_with_bulk_field` require `discretization=Z`; the bulk-field branch also
@@ -595,14 +620,15 @@ weight independently of the selected reconstruction backend.
 Native `asymode` uses `polarized=false`,
 `adapt=false`, and `discretization=Z`. It reads `dos` (default
 `Delta.dat`) in the calculation directory and `FSOL.dat` and
-`FSOLNEG.dat` in `solpath` (default `..`). For channels two and higher
+`FSOLNEG.dat` in `solpath` (default `..`). SP2K uses the same symmetric
+bath in every channel. For independent scalar channels two and higher
 append the one-based channel number to all three names. The DOS file supplies
 physical energies and densities. Use the same `density_interpolation`
 (`linear` by default) as for table generation. For an ungapped band,
 `xmax` defaults to 30 and caps the argument of the representative-energy
 coefficient at `xmax-1`. The positive and negative shell tables contribute
 signed star energies `ep` and `-em`. Either can cross zero while carrying
-the amplitude from its original shell. The seed uses $\sqrt{\theta/\pi}$ for
+the amplitude from its original shell. A scalar hybridization seed uses $\sqrt{\theta/\pi}$ for
 hybridization, with $\theta$ the integrated DOS within the half bandwidth
 `bandrescale` or the retained weight for a nonzero hard gap.
 

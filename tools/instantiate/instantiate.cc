@@ -48,6 +48,7 @@
 #include "../common/tabulated_density.hpp"
 #include "matrix_evaluator.hpp"
 #include "seed_eigenvectors.hpp"
+#include "sp2k_band.hpp"
 #include "sp2k_model.hpp"
 #include "nrgchain.hpp"
 #include "workflow.hpp"
@@ -1418,11 +1419,19 @@ void run_sp2k(const Options &options) {
     throw std::invalid_argument("The SP2K initializer uses its own seed and writes a complete data file");
   auto parameters = read_nrgchain_parameters(options.param_filename);
   parameters.try_emplace("band", "flat");
+  if (parameters.at("band") == "powerlaw" || parameters.at("band") == "asymode")
+    parameters.try_emplace("tridiag_method", "rkpw");
   const auto config = resolve_nrgchain_configuration(parameters, NrgChainTableMode::Calculate);
   validate_instantiation_configuration(config, false);
   validate_workflow_nmax(config.Nmax);
-  if (config.band != "flat" || config.adapt || config.hardgap || config.tables_load || config.tables_save)
-    throw std::invalid_argument("SP2K requires a flat, ungapped band generated in this run");
+  if (config.band != "flat" && config.band != "powerlaw" && config.band != "asymode")
+    throw std::invalid_argument("SP2K requires band=flat, powerlaw, or asymode");
+  if (config.adapt || config.tables_load || config.tables_save)
+    throw std::invalid_argument("SP2K requires direct fixed-mesh generation");
+  if (config.hardgap && config.band != "asymode")
+    throw std::invalid_argument("SP2K hardgap requires band=asymode");
+  if (parameters.contains("exponent") != (config.band == "powerlaw"))
+    throw std::invalid_argument("Specify exponent exactly for band=powerlaw");
 
   const auto destination = std::filesystem::absolute("data");
   NRG::Workdir staging(destination.parent_path().string(), true);
@@ -1501,7 +1510,19 @@ void run_sp2k(const Options &options) {
   }
 
   NRG::Tools::NrgChain::WilsonChannel chain;
-  if (params->discretization == "Y") {
+  if (config.band == "powerlaw") {
+    if (params->discretization != "Y" && params->discretization != "Z")
+      throw std::invalid_argument("SP2K powerlaw requires discretization=Y or Z");
+    const auto r = NRG::Tools::parse_parameter_double(parameters.at("exponent"), "exponent");
+    const auto star = NRG::Tools::powerlaw_star(r, config.Lambda, config.z, config.mMAX, params->discretization == "Y");
+    chain = NRG::Tools::NrgChain::tridiagonalize_star(parameters, directory, star, 1.);
+  } else if (config.band == "asymode") {
+    if (params->discretization != "Z") throw std::invalid_argument("SP2K asymode requires discretization=Z");
+    NRG::Tools::validate_sp2k_asymode(config.dos, parameters.contains("solpath") ? parameters.at("solpath") : "..");
+    auto wilson = NRG::Tools::NrgChain::calculate_asymode_from_params(parameters, directory);
+    chain = std::move(wilson.channels.at(0));
+    SIAM::scale_chain(chain, config.bandrescale, false);
+  } else if (params->discretization == "Y") {
     if (config.z != 1.) throw std::invalid_argument("The analytic Yoshida chain requires z=1. Use discretization=Z for other twists.");
     const double inverse = 1. / config.Lambda;
     const double prefactor = config.bandrescale * (1.+inverse)/2.;
@@ -1515,12 +1536,12 @@ void run_sp2k(const Options &options) {
     if (params->discretization != "Z") throw std::invalid_argument("SP2K supports discretization=Y or Z");
     auto wilson = NRG::Tools::NrgChain::calculate_from_params(parameters, NrgChainTableMode::Calculate, directory);
     chain = std::move(wilson.channels.at(0));
-    for (const auto n : NRG::range0(chain.zeta.size())) {
-      const auto scale = std::max(std::abs(chain.xi.at(n)),std::abs(chain.xi.at(n ? n-1 : n)));
-      if (!std::isfinite(chain.zeta[n]) || std::abs(chain.zeta[n]) > 1e-12*scale)
-        throw std::invalid_argument("Flat-band Wilson chain has a nonzero onsite energy at index " + std::to_string(n));
-      chain.zeta[n] = 0.;
-    }
+  }
+  for (const auto n : NRG::range0(chain.zeta.size())) {
+    const auto scale = std::max(std::abs(chain.xi.at(n)),std::abs(chain.xi.at(n ? n-1 : n)));
+    if (!std::isfinite(chain.zeta[n]) || std::abs(chain.zeta[n]) > 1e-12*scale)
+      throw std::invalid_argument("Symplectic Wilson chain has a nonzero onsite energy at index " + std::to_string(n));
+    chain.zeta[n] = 0.;
   }
   write_z_coefficients(data,{std::vector(channels,chain)},channels,config.Nmax);
   const auto text = data.str();

@@ -65,7 +65,9 @@ Use `model=ZERO3CH` or a local model declaring `def3ch[0]`. A local
 `QST` or `SPSU2` model can also include neutral impurity states.
 
 Use [`instantiate --sp2k-kondo`](howto-multichannel.md#kondo-model-with-symplectic-symmetry)
-to prepare an ordinary spin coupled to a symplectic bath. Set the integer or
+to prepare an ordinary spin coupled to a symplectic bath. A [structured bath](howto-multichannel.md#structured-baths)
+uses `band=powerlaw` and `exponent` or `band=asymode` and a mirrored DOS table;
+regenerate `data` after changing the bath. Set the integer or
 half-integer impurity `spin` in `[extra]` (default `1`). Regenerate `data` when
 changing the spin or couplings, including `anisotropy`, `B` and `D4` for `SP2KSZ`, or adding
 `Sz_imp` or `Qzz_imp` to `[param] ops`. For `SP2KSU2`, set `ops=S_imp Q_imp`

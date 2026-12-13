@@ -441,7 +441,10 @@ instantiated for a fixed-mesh `asymode` bath as well.
 
 For the particle–hole-symmetric Kondo model, `instantiate --sp2k-kondo`
 generates `data` directly for the symplectic Kondo symmetries. Set `channels` (one to six)
-and `spin` (default `1`, e.g. `3/2`) in `[extra]`. For [groups of equivalent channels](howto-multichannel.md#groups-of-equivalent-channels)
+and `spin` (default `1`, e.g. `3/2`) in `[extra]`. For a pseudogap or
+integrably divergent DOS, set `band=powerlaw` and `exponent` in `[param]`;
+see the [power-law and tabulated bath example](howto-multichannel.md#structured-baths).
+For [groups of equivalent channels](howto-multichannel.md#groups-of-equivalent-channels)
 use `SP2KGSU2` with e.g. `channels=5`, `groups=3 2` and `exchange=0.404 0.394`,
 or `SP2KGSZ` when including a local `anisotropy`.
 For [rhombic anisotropy or transverse fields](howto-multichannel.md#rhombic-anisotropy-and-transverse-fields)

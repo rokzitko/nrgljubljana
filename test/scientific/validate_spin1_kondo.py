@@ -33,10 +33,12 @@ def move(state, to, source):
     return state ^ (1 << to) ^ (1 << source), (-1) ** ((state & between).bit_count() % 2)
 
 
-def fock_hamiltonians(k, sites, coupling, lam, selected_charge=None, impurity=True, *, total_charge=False, field=0., spin=1, d4=0.):
+def fock_hamiltonians(k, sites, coupling, lam, selected_charge=None, impurity=True, *, total_charge=False, field=0., spin=1, d4=0., hoppings=None):
     jz, jperp, anisotropy = coupling
     jz, jperp = (np.broadcast_to(j, (k,)) for j in (jz, jperp))
     two_s = int(2 * spin) if impurity else 0
+    if hoppings is None:
+        hoppings = [wilson_hopping(n, lam) for n in range(sites-1)]
     by_sector = defaultdict(list)
     if selected_charge is None:
         states = range(1 << (2 * k * sites))
@@ -72,7 +74,7 @@ def fock_hamiltonians(k, sites, coupling, lam, selected_charge=None, impurity=Tr
                     change = move(state, source + 2 * k, source)
                     if change is not None:
                         j = where[change[0], m]
-                        h[i, j] = h[j, i] = wilson_hopping(n, lam) * change[1]
+                        h[i, j] = h[j, i] = hoppings[n] * change[1]
         yield sector, basis, h
 
 

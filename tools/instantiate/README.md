@@ -41,6 +41,7 @@ made real and positive.
 `instantiate --sp2k-kondo` (alias `--spin1-kondo`) builds a native reduced seed
 for equivalent or grouped symplectic channels. Set `[extra] channels` from one to six and specify
 `spin` as an integer or half-integer (`1` by default, e.g. `3/2` or `1.5`).
+All native SP2K seeds accept the same [flat, power-law or symmetric tabulated bath](../../docs/docs/howto-multichannel.md#structured-baths).
 The axial seed accepts independent `jz` and `jperp`, the local terms
 $D S_z^2 + B S_z + D_4 S_z^4$ (`anisotropy`, `B`, `D4`) and the singlets
 `ops=Sz_imp Qzz_imp`. For `SP2KSU2`, `ops=f0 T_imp` generates the local

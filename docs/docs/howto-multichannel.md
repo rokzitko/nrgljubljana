@@ -44,7 +44,7 @@ Symmetries between the channels reduce the cost further:
 
 ## Kondo Model With Symplectic Symmetry
 
-For an integer or half-integer spin $S$ coupled equally to $k=1,\ldots,6$ channels of a half-filled flat band, use
+For an integer or half-integer spin $S$ coupled equally to $k=1,\ldots,6$ particle–hole-symmetric channels, use
 `SP2KSU2` for spin SU(2) or `SP2KSZ` for total spin projection. Both exploit the full bath symmetry
 $\mathrm{Sp}(2k)$. With `SP2KSZ` the exchange and local terms are
 
@@ -100,9 +100,52 @@ For impurity thermodynamics, copy `param` to a separate calculation directory, r
 `S` and `Tchi_z` columns from the impurity calculation's `td` at the same shell temperatures.
 Keep the chain, twist, and temperature schedule identical. With all exchange and local
 terms set to zero, the exact differences are $\ln(2S+1)$ and $S(S+1)/3$, respectively.
-For an overscreened impurity, complementary spins $S$ and $k/2-S$ have equal
+For an overscreened impurity in a flat band, complementary spins $S$ and $k/2-S$ have equal
 [residual entropies](https://github.com/rokzitko/nrgljubljana/blob/master/test/scientific/SP2K_ENTROPY.md)
 but opposite single-electron scattering amplitudes.
+
+### Structured baths
+
+For the conventional two-channel Kondo model with spin $S=1/2$ and a pseudogap,
+use the following `param` and run `instantiate --sp2k-kondo` followed by `nrg`:
+
+```ini
+[param]
+symtype=SP2KSU2
+band=powerlaw
+exponent=0.1
+bandrescale=1
+Lambda=4
+discretization=Z
+z=1
+Nmax=95
+calc0=true
+betabar=1.25
+keep=2000
+keepenergy=10
+
+[extra]
+channels=2
+spin=1/2
+jz=1
+```
+
+The DOS per spin and channel integrates to one. `jz` is an energy coupling
+to the normalized site-zero orbital, with `jperp=jz` by default. Change
+`exponent` to a number between $-1$ and zero for a divergent bath. Run
+`--bath-only` with the same exponent and truncation in a separate directory.
+The [two-channel benchmark](sp2k-pseudogap.md) gives expected entropy and
+susceptibility values for the pseudogap case.
+
+For a tabulated DOS, replace `band=powerlaw` and `exponent` by
+`band=asymode`, `dos=rho.dat`, `solpath=.`, and `adapt=false`.
+Write two columns of physical energies and densities on a mirrored grid
+(one file for all channels). In the calculation directory run `adapt --integral P`,
+`adapt --integral N`, then `instantiate --sp2k-kondo` and `nrg`. Use identical
+discretization settings when preparing the bath reference. Below the
+innermost tabulated frequency, `asymode` holds the corresponding density
+constant; resolve the lowest energy under study or use the analytic power
+law. See the [parameter reference](parameter-reference.md) for table and mesh conventions.
 
 ### Rhombic anisotropy and transverse fields
 

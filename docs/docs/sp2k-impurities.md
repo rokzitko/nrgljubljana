@@ -202,7 +202,7 @@ vanishes by symmetry, but its autocorrelator need not vanish.
 ## Model records
 
 The header `sp2k 1 k` specifies basis convention 1 and the number of equivalent
-channels $1\le k\le 6$. Use the [same flat bath settings](parameter-reference.md)
+channels $1\le k\le 6$. Use the [same flat, power-law or tabulated bath](howto-multichannel.md#structured-baths)
 as for `--sp2k-kondo`. Omit the Kondo parameters in `[extra]`; if `channels`
 is present it must match the header. Regenerate `data` after changing the
 model, symmetry, chain or requested operators.
