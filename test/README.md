@@ -216,7 +216,13 @@ a local model with nonzero anomalous hopping.
 The ISO, ISO2, and ISOSZ seed cases compare energies and reduced matrix
 magnitudes by sector. Their solver cases check the staggered two-channel
 phases, the `B_d` self-energy correlator, and spin-resolved spectra in a
-local field. The model convention cases run the original `.m` inputs,
+local field. `nrginit_cpp_iso_spin_*` compares the response of the sum
+of the two site-zero spins along $z$ in QS, QSZ, ISO, ISO2 and ISOSZ,
+adding ISOLR, ISO2LR and ISOSZLR with `SYM_ALL`. Two independent,
+identical channels admit both isospin sign conventions. A single
+untruncated step gives two free dimers, with analytic signed FDM weights,
+Matsubara Green functions and shell `T*chi` values.
+The model convention cases run the original `.m` inputs,
 including an explicit impurity `nnop` in the coupled two-orbital ISO2
 model. The two long Yoshida SIAM fixtures use `preccpp=4096` for their
 Lanczos chain tails.

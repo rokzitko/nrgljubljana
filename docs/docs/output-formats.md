@@ -594,6 +594,13 @@ multiplicity `2*T_orb+1`, matching the partition function. This applies to
 both triplet CHIT and dynamical spin spectra; no extra orbital factor should
 be applied in postprocessing.
 
+For an isospin-singlet spin operator, both triplet `specchit` and `spect`
+include all $2I+1$ isospin projections. In `ISO` and `ISO2` the trace
+factor for one Cartesian component is $(2I+1)(2S_{\rm bra}+1)/3$.
+In `ISOSZ` the spin projections are explicit, so the factor is $2I+1$.
+The same factors apply in `ISOLR`, `ISO2LR` and `ISOSZLR`, respectively;
+mirror parity carries no multiplicity.
+
 The three transport files report $L_n$ for $n=0,1,2$, respectively. Their
 kept-state sum, with $Z=\sum_i e^{-\beta E_i}$, is
 

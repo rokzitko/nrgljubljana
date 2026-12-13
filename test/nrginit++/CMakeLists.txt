@@ -215,6 +215,14 @@ if(SYM_ALL)
 endif()
 
 foreach(backend IN LISTS CHAIN_TEST_BACKENDS)
+  if(SYM_MORE)
+    add_test(NAME nrginit_cpp_iso_spin_${backend}
+      COMMAND "${Python3_EXECUTABLE}" -B ${CMAKE_CURRENT_SOURCE_DIR}/iso_spin.py
+              $<TARGET_FILE:nrginit++> $<TARGET_FILE:nrg> ${backend} $<BOOL:${SYM_ALL}>)
+    set_tests_properties(nrginit_cpp_iso_spin_${backend} PROPERTIES
+      TIMEOUT 180 LABELS "nrginit-cpp;conventions;chain-${backend}"
+      ENVIRONMENT "${TEST_BUILD_ENV};MKL_NUM_THREADS=1;OPENBLAS_NUM_THREADS=1;OMP_NUM_THREADS=1")
+  endif()
   add_test(NAME nrginit_cpp_boolean_options_${backend}
     COMMAND ${PERL_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/boolean-options.pl $<TARGET_FILE:nrginit++> ${backend})
   set_tests_properties(nrginit_cpp_boolean_options_${backend} PROPERTIES

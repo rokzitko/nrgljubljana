@@ -17,6 +17,21 @@
 using namespace NRG;
 
 #ifdef NRG_SYM_MORE
+TEST(recalc, isospin_spin_trace) {
+  Params P;
+  for (const auto type : {"ISO", "ISO2"}) {
+    const auto sym = set_symmetry<std::complex<double>>(P, type, 2);
+    // Sum over both isospin projections and one Cartesian spin component.
+    // The second argument is the bra, even for downward transitions.
+    EXPECT_DOUBLE_EQ(sym->dynamicsusceptibility_factor(Invar(2, 2), Invar(2, 4)), 8.0 / 3.0);
+    EXPECT_DOUBLE_EQ(sym->dynamicsusceptibility_factor(Invar(2, 4), Invar(2, 2)), 4.0 / 3.0);
+    EXPECT_DOUBLE_EQ(sym->dynamicsusceptibility_factor(Invar(1, 2), Invar(1, 2)), 2.0 / 3.0);
+  }
+  const auto axial = set_symmetry<std::complex<double>>(P, "ISOSZ", 2);
+  EXPECT_DOUBLE_EQ(axial->dynamicsusceptibility_factor(Invar(3, 1), Invar(3, 3)), 3.0);
+  EXPECT_DOUBLE_EQ(axial->dynamicsusceptibility_factor(Invar(3, 3), Invar(3, 1)), 3.0);
+}
+
 TEST(recalc, SP2KGSU2_independent_outer_copies) {
   Params P;
   P.sp_groups = {3,3};
