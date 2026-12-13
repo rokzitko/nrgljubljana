@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reproduce the unperturbed Sp(4) and Sp(6) NFL spectra in Lotem et al., Fig. 7."""
+"""Compare fundamental Kondo spectra with single fusion and, for Sp(4) and Sp(6), Lotem et al., Fig. 7."""
 
 import argparse
 import math
@@ -103,37 +103,46 @@ def analyze(args, k, work, full, bath):
         for n in range(len(shells)-WINDOW, len(shells)):
             odd = (n+1)%2
             parity = "odd" if odd else "even"
-            y = np.array(FIGURE_Y[k, parity])
-            figure = (y[0]-y)/(y[0]-y[1])
-            primary = primary_levels(k, odd)[:len(y)]
+            y = np.array(FIGURE_Y.get((k, parity), ()))
+            primary = primary_levels(k, odd)
             h0, h1 = primary[0][0], primary[1][0]
+            if y.size:
+                primary = primary[:len(y)]
+            else:
+                # The first conformal descendant lies one unit above the ground primary.
+                primary = [(h, labels) for h, labels in primary if h < h0+1]
             reference = {labels: (h-h0)/(h1-h0) for h, labels in primary}
-            rows = [line.split() for line in shells[n].splitlines()[:len(y)]]
+            rows = [line.split() for line in shells[n].splitlines()[:len(primary)]]
             energies = np.array([float(row[0]) for row in rows])
             sectors = [tuple(map(int, row[1:])) for row in rows]
-            if len(rows) != len(y) or set(sectors) != reference.keys():
+            if len(rows) != len(primary) or set(sectors) != reference.keys():
                 raise ValueError(f"k={k}, shell {n}: unexpected lowest multiplets {sectors}; check approach to fixed point")
             if not np.all(np.isfinite(energies)) or energies[1] <= energies[0]:
                 raise ValueError(f"k={k}, shell {n}: invalid gap")
             gaps = energies-energies[0]
             ratios = gaps/gaps[1]
-            # Fix the ground position and fit only the vertical energy scale.
-            scale = np.dot(gaps, y[0]-y)/np.dot(gaps, gaps)
-            offset = y[0]-scale*gaps-y
+            summary = f"{parity} bath sites: ratios={ratios.round(4)}"
+            figure_columns = [("", "")] * len(primary)
+            if y.size:
+                figure = (y[0]-y)/(y[0]-y[1])
+                # Fix the ground position and fit only the vertical energy scale.
+                scale = np.dot(gaps, y[0]-y)/np.dot(gaps, gaps)
+                offset = y[0]-scale*gaps-y
+                figure_columns = list(zip(figure, offset))
+                summary += f", Fig. 7={figure.round(4)}, max line-center offset={abs(offset).max():.3f} SVG units"
             for idx, (ss, *labels) in enumerate(sectors):
                 mult = ss*dimension(tuple(labels))
                 print(n, n+1, ss, ",".join(map(str, labels)), mult, energies[idx], ratios[idx],
-                      reference[sectors[idx]], figure[idx], offset[idx], sep="\t", file=out)
+                      reference[sectors[idx]], *figure_columns[idx], sep="\t", file=out)
             if n >= len(shells)-2:
-                print(f"{parity} bath sites: ratios={ratios.round(4)}, Fig. 7={figure.round(4)}, "
-                      f"max line-center offset={abs(offset).max():.3f} SVG units")
+                print(summary)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", required=True, type=Path)
     parser.add_argument("--work-root", required=True, type=Path)
-    parser.add_argument("--rank", nargs="+", type=int, choices=(2, 3), default=[2, 3])
+    parser.add_argument("--rank", nargs="+", type=int, choices=(2, 3, 4), default=[2, 3])
     parser.add_argument("--last", type=int, default=63)
     parser.add_argument("--lambda", dest="lam", type=float, default=4.)
     parser.add_argument("--cutoff", type=float, default=-1., help="keepenergy, default: 2000 multiplets without an energy cutoff")

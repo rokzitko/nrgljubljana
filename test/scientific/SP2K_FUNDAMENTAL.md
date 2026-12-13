@@ -129,3 +129,38 @@ shells its entropies agree with full `dsyev` to within $2.1\times10^{-13}$.
 On Apple Silicon with Accelerate, the impurity/bath runs took 2.7/12.3 min
 for Sp(4) and 10.4/16.4 min for Sp(6); the largest solver-reported memory
 use was 1660 MB for the Sp(6) impurity.
+
+## Sp(8) pilot: truncation and the lowest multiplets
+
+With four leads the single-fusion prediction is $S_{\rm imp}=\ln\sqrt{3}$
+in units of $k_B$. Two impurity/bath pairs use the same $\Lambda=4$ mesh,
+coupling and 64 sites as above. The entropy is averaged over the last eight
+shells; the bath error is the largest absolute deviation from the exact
+free-chain entropy over those shells.
+
+| `keepenergy` | Peak kept multiplets (impurity/bath) | $S_{\rm imp}$ | NRG minus $\ln\sqrt{3}$ | Bath error |
+| ---: | ---: | ---: | ---: | ---: |
+| 6 | 347/257 | 0.535245 | −0.014062 | 0.030810 |
+| 8 | 971/757 | 0.548467 | −0.000839 | 0.002541 |
+
+Both entropy plateaus drift by less than $6\times10^{-9}$ between adjacent
+eight-shell windows, yet raising the cutoff shifts the entropy by 0.0132.
+Late-shell stability alone would therefore underestimate the truncation error.
+
+Below the first conformal descendant ($h-h_0<1$), the observed multiplets
+have the predicted sectors and degeneracies on every shell in the final
+window. The gap ratios change by less than 0.0024 between cutoffs. Ratios
+below refer to the first gap of the same parity:
+
+| Bath sites | Physical degeneracies in energy order | Continuum gap ratios | NRG gap ratios, cutoff 8 |
+| --- | --- | --- | --- |
+| Odd | 4, 24, 54, 48, 84, 144, 108, 40 | 0, 1, 2, 3, 6, 7, 8, 9 | 0, 1, 2.001, 3.003, 6.039, 7.079, 8.165, 9.375 |
+| Even | 2, 8, 24, 54 | 0, 1, 7/3, 8/3 | 0, 1, 2.409, 2.694 |
+
+The Sp(8) reference is the continuum prediction above; Fig. 7(b,c) covers
+only Sp(6) and Sp(4). To reproduce the pilot:
+
+```sh
+python3 -B test/scientific/benchmark_sp2k_fundamental.py --build build --work-root build/fundamental-pilot-sp8-E6 --rank 4 --cutoff 6
+python3 -B test/scientific/benchmark_sp2k_fundamental.py --build build --work-root build/fundamental-pilot-sp8-E8 --rank 4 --cutoff 8
+```
