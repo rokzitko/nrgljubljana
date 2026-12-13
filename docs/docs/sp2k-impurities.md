@@ -66,6 +66,70 @@ site zero the sixteen states then have energies $-2V,-V,0,V,2V$ with
 degeneracies $1,4,6,4,1$. Detuning the level away from particle–hole
 symmetry would split the charge doublet and break this symmetry.
 
+## Fundamental symplectic Kondo impurity
+
+`instantiate --sp2k-fundamental-kondo` couples a $2k$-state impurity in
+the defining representation of $\mathrm{Sp}(2k)$ to $k$ identical spinful
+leads. Together the leads form **one** symplectic screening channel. With
+$\psi$ the column of $2k$ site-zero annihilation operators, the exchange is
+
+$$
+H_K=J_{\rm Sp}\sum_{A=1}^{k(2k+1)}
+T^A_{\rm imp}\thinspace\psi^\dagger T^A\psi,
+\qquad \operatorname{tr}(T^A T^B)=\delta_{AB}/2 .
+$$
+
+A particle–hole transformation on the down-spin species, staggered along
+the chain, puts the half-filled normal leads into the solver's Nambu basis.
+Here the `SP2KSU2` label `SS` is $2I+1$ for **charge isospin**; the remaining
+labels describe physical spin and channel in $\mathrm{Sp}(2k)$. In particular,
+`Tchi_z` measures isospin fluctuations. The impurity has $I=0$.
+`--sp2k-kondo` instead couples an ordinary spin to the SU(2) current.
+
+For example, use the following `param` in a `SYM_MORE=ON` build to measure
+the Sp(6) impurity responses in a flat band of half-width one:
+
+```ini
+[param]
+symtype=SP2KSU2
+Lambda=4
+z=1
+discretization=Y
+Nmax=31
+keep=2000
+keepenergy=8
+ops=G_imp C_imp T_imp
+spect=G_imp-G_imp C_imp-C_imp
+specd=T_imp-T_imp
+finitemats=true
+T=0.01
+
+[extra]
+channels=3
+jsp=0.4
+```
+
+Run `instantiate --sp2k-fundamental-kondo` followed by `nrg`. The seed uses
+the [Casimir difference](#boundary-terms) with $C_2(\omega_1)=(2k+1)/4$.
+For positive `jsp` its lowest level is a symplectic singlet with
+$I=(k-1)/2$ and energy $-(2k+1)J_{\rm Sp}/4$.
+
+- `G_imp` is an impurity generator (adjoint $2\omega_1$). For $k>1$,
+  `C_imp` is a traceless complementary operator ($\omega_2$). Each
+  autocorrelator is for **one** component of trace norm squared $1/2$.
+  At $k=1$ the three generators exhaust the traceless impurity operators.
+- `T_imp` is the scattering vertex $[H_K,\psi^\dagger_\alpha]$ for one
+  flavor, including `jsp`. `f0` is the corresponding local electron.
+- For $S_{\rm imp}=S_{\rm full}-S_{\rm bath}$, run the same chain in a
+  separate directory with `--sp2k-fundamental-kondo --bath-only`, omitting
+  operator and spectrum requests. At `jsp=0` the difference is $\ln(2k)$.
+
+[Lotem et al.](https://arxiv.org/abs/2407.12093) normalize the generators
+to trace norm squared one on **both** legs; with the same local bath
+normalization `jsp` is twice their $\lambda$. This initializer describes
+their effective Kondo Hamiltonian, Eq. (3). The charging and pairing terms
+of the microscopic island Hamiltonian, Eq. (4), are separate physical inputs.
+
 ## Multiorbital Anderson–Hund impurity
 
 `instantiate --sp2k-anderson-hund` couples $k$ degenerate impurity orbitals

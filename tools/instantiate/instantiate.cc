@@ -66,6 +66,7 @@ struct Options {
   bool generate_temporaries = false;
   bool seed_vectors = false;
   bool sp2k_kondo = false;
+  bool sp2k_fundamental_kondo = false;
   bool sp2k_anderson_hund = false;
   std::optional<std::string> sp2k_impurity;
   bool bath_only = false;
@@ -76,11 +77,12 @@ void usage(std::ostream &out = std::cout) {
   out << "Usage: instantiate [options]\n"
       << "  --wilson-only          generate Wilson-chain files only\n"
       << "  --diag-seed-only       generate and diagonalize the seed only\n"
-      << "  --sp2k-kondo           generate symplectic Kondo data (SU(2), axial, pi rotation or unrestricted spin)\n"
+      << "  --sp2k-kondo           generate multichannel spin Kondo data with a symplectic bath\n"
       << "  --spin1-kondo          alias for --sp2k-kondo\n"
+      << "  --sp2k-fundamental-kondo  couple a fundamental Sp(2k) moment to the bath current ([extra] channels, jsp)\n"
       << "  --sp2k-anderson-hund   generate SP2KSU2 data for equivalent impurity orbitals ([extra] channels, JH, V)\n"
       << "  --sp2k-impurity FILE   generate data from reduced SP2K multiplets and tensors\n"
-      << "  --bath-only            generate the matching bath for --sp2k-kondo\n"
+      << "  --bath-only            generate the matching bath for either Kondo initializer\n"
       << "  --generate-temporaries publish legacy temporary files\n"
       << "  --seed-vectors         write seed.vec, the seed eigenvectors (for TDNRG overlaps)\n"
       << "  --param FILE           read parameters from FILE (default: param)\n"
@@ -119,6 +121,10 @@ Options parse_options(const int argc, char *argv[]) {
     if (arg == "--sp2k-impurity") {
       if (options.sp2k_impurity || i+1 >= argc) throw std::invalid_argument("--sp2k-impurity requires one filename.");
       options.sp2k_impurity = argv[++i];
+      continue;
+    }
+    if (arg == "--sp2k-fundamental-kondo") {
+      options.sp2k_fundamental_kondo = true;
       continue;
     }
     if (arg == "--sp2k-anderson-hund") {
@@ -1406,7 +1412,7 @@ int parse_twice_spin(std::string_view text) {
 }
 
 void run_sp2k(const Options &options) {
-  if (int(options.sp2k_kondo)+int(options.sp2k_impurity.has_value())+int(options.sp2k_anderson_hund) != 1)
+  if (int(options.sp2k_kondo)+int(options.sp2k_impurity.has_value())+int(options.sp2k_anderson_hund)+int(options.sp2k_fundamental_kondo) != 1)
     throw std::invalid_argument("Select only one SP2K initializer");
   if (options.wilson_only || options.diag_seed_only || options.generate_temporaries || options.template_dir != "template")
     throw std::invalid_argument("The SP2K initializer uses its own seed and writes a complete data file");
@@ -1433,7 +1439,19 @@ void run_sp2k(const Options &options) {
   const bool grouped = NRG::is_grouped_symplectic(params->symtype.value());
   if (!grouped && (extra.contains("groups") || extra.contains("exchange")))
     throw std::invalid_argument("[extra] groups and exchange require SP2KGSU2 or SP2KGSZ");
-  if (options.sp2k_anderson_hund) {
+  if (options.sp2k_fundamental_kondo) {
+    if (params->symtype != "SP2KSU2") throw std::invalid_argument("--sp2k-fundamental-kondo requires symtype=SP2KSU2");
+    for (const auto &[key,value] : extra)
+      if (key != "channels" && key != "jsp") throw std::invalid_argument("Unknown fundamental Kondo parameter: " + key);
+    if (!extra.contains("channels") || (!options.bath_only && !extra.contains("jsp")))
+      throw std::invalid_argument("--sp2k-fundamental-kondo requires channels and jsp in [extra] (jsp optional for --bath-only)");
+    const auto model = NRG::SP2K::fundamental_kondo(NRG::Tools::parse_parameter_int(extra.at("channels"),"channels"),get_coupling("jsp",0.));
+    channels = model.channels;
+    if (options.bath_only)
+      NRG::write_sp2k_kondo_seed(data,*params,config.Nmax,{channels,0.,0.,0.,true,complex});
+    else
+      NRG::SP2K::SP2KSeedBuilder(model).write(data,*params,config.Nmax,complex);
+  } else if (options.sp2k_anderson_hund) {
     if (params->symtype != "SP2KSU2") throw std::invalid_argument("--sp2k-anderson-hund requires symtype=SP2KSU2");
     for (const auto &[key,value] : extra)
       if (key != "channels" && key != "JH" && key != "V") throw std::invalid_argument("Unknown Anderson-Hund model parameter: " + key);
@@ -1890,11 +1908,11 @@ int main(int argc, char *argv[]) {
   if (NRG::Tools::report_version_if_requested(argc, argv, "instantiate")) return EXIT_SUCCESS;
   try {
     const auto options = parse_options(argc, argv);
-    if (options.bath_only && !options.sp2k_kondo)
-      throw std::invalid_argument("--bath-only requires --sp2k-kondo");
+    if (options.bath_only && !options.sp2k_kondo && !options.sp2k_fundamental_kondo)
+      throw std::invalid_argument("--bath-only requires --sp2k-kondo or --sp2k-fundamental-kondo");
     if (options.wilson_only && options.diag_seed_only)
       throw std::runtime_error("Use only one of --wilson-only and --diag-seed-only.");
-    const bool sp2k = options.sp2k_kondo || options.sp2k_impurity || options.sp2k_anderson_hund;
+    const bool sp2k = options.sp2k_kondo || options.sp2k_fundamental_kondo || options.sp2k_impurity || options.sp2k_anderson_hund;
     if (options.seed_vectors && (sp2k || options.wilson_only || options.diag_seed_only))
       throw std::invalid_argument("--seed-vectors requires full template instantiation.");
     if (sp2k) {

@@ -14,6 +14,22 @@ TEST(SP2KImpurity, FundamentalCasimir) {
   }
 }
 
+TEST(SP2KImpurity, FundamentalMomentOperators) {
+  for (int k = 1; k <= NRG::Symplectic::max_rank; ++k) {
+    const auto model = fundamental_kondo(k,0.4);
+    const NRG::Symplectic::Coefficients coeff(k);
+    size_t operator_count = 1; // identity
+    for (const auto &[name,t] : model.tensors) {
+      const auto d = coeff.dimension(t.weight);
+      EXPECT_EQ(t.weight,(name == "G_imp" ? Weight{2} : Weight{1,1}));
+      const auto &r = t.blocks.at({0,0,0});
+      EXPECT_DOUBLE_EQ(r.squaredNorm()*2*k/d,0.5);
+      operator_count += d;
+    }
+    EXPECT_EQ(operator_count,size_t(4*k*k));
+  }
+}
+
 TEST(SP2KImpurity, AndersonHundShell) {
   for (int k = 1; k <= NRG::Symplectic::max_rank; ++k) {
     const auto model = anderson_hund(k,0.2,0.16);

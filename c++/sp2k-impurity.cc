@@ -19,6 +19,24 @@ double sp_casimir(const Weight &weight, const int rank) {
   return result/4.;
 }
 
+SP2KImpurity fundamental_kondo(const int channels, const double jsp) {
+  if (channels < 1 || channels > Symplectic::max_rank) throw std::invalid_argument("Invalid fundamental Kondo rank");
+  if (!std::isfinite(jsp)) throw std::invalid_argument("jsp must be finite");
+  SP2KImpurity model;
+  model.channels = channels;
+  model.sectors.push_back({0,{1},1,Matrix::Zero(1,1)});
+  model.symplectic_exchange = jsp;
+  // For a tensor of dimension d on the fundamental, a unit reduced
+  // element gives tr(O^dagger O) = 2k/d per component. Use trace norm 1/2.
+  const auto add = [&](const std::string &name, const Weight &weight, int d) {
+    auto &op = model.tensors[name] = {0,weight,1,{}};
+    op.blocks[{0,0,0}] = Matrix::Constant(1,1,std::sqrt(d/(4.*channels)));
+  };
+  add("G_imp",{2},channels*(2*channels+1));
+  if (channels > 1) add("C_imp",{1,1},(channels-1)*(2*channels+1));
+  return model;
+}
+
 SP2KImpurity anderson_hund(const int channels, const double jh, const double hybridization) {
   if (!std::isfinite(jh) || !std::isfinite(hybridization)) throw std::invalid_argument("JH and V must be finite");
   Symplectic::Coefficients coeff(channels);

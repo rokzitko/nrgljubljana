@@ -85,6 +85,8 @@ accepts the same settings. Omitting `spin` selects $S=1$; `spin=3/2` and
 `spin=1.5` select the same quartet. Regenerate `data` after changing any model parameter.
 For multiple spin multiplets, a symplectic local moment or a fluctuating
 valence, use [reduced symplectic impurities](sp2k-impurities.md).
+For a fixed moment **in** the fundamental of $\mathrm{Sp}(2k)$,
+use [`--sp2k-fundamental-kondo`](sp2k-impurities.md#fundamental-symplectic-kondo-impurity).
 
 For isotropic exchange use `SP2KSU2` with `anisotropy=0`, `D4=0`, `B=0` and
 `jperp=jz`. For antiferromagnetic exchange the overscreened cases have $0<2S<k$:

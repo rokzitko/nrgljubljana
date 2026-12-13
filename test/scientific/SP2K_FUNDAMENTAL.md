@@ -1,0 +1,131 @@
+# Fundamental symplectic Kondo impurity: Sp(4) and Sp(6)
+
+The [fundamental Kondo initializer](../../docs/docs/sp2k-impurities.md#fundamental-symplectic-kondo-impurity)
+implements Eq. (3) of [Lotem et al., Phys. Rev. B **110**, 235122 (2024)](https://doi.org/10.1103/PhysRevB.110.235122).
+The benchmark compares the isotropic model to the **unperturbed** spectra
+(leftmost black levels) of their [Fig. 7(b,c)](https://arxiv.org/html/2407.12093v3#A3.F7)
+and to their boundary entropy and single-fusion predictions, Eq. (1) and Sec. V.
+Fig. 7 uses the microscopic island Anderson model; the universal low-energy
+levels and entropy can be compared without matching its bare tunneling or
+assigning the two models the same Kondo temperature.
+
+## Physical finite-chain reference
+
+The [exact test](validate_sp2k_fundamental.py) constructs Hermitian
+generators in the physical lead basis (all spin-up flavors, then all
+spin-down flavors). The generators are the three Pauli matrices tensored
+with real symmetric channel matrices, together with the identity tensored
+with imaginary antisymmetric channel matrices. Each has trace norm squared
+$1/2$. The reference applies $\sum_A J_{\rm Sp}T^A_{\rm imp}\psi^\dagger T^A\psi$
+directly, conserving bath particle number and all total symplectic Cartan
+weights. For the seed and first step it compares every absolute energy in
+every such sector. The largest reference has $6\cdot 4^6=24576$ states,
+with at most 312 states in a block.
+
+The tests also compare single-component Matsubara responses for `G_imp`,
+`C_imp`, `T_imp` and the signed mixed pair `f0-T_imp`. For example, the
+diagonal complementary tested is $(P_1-P_2)/\sqrt{8}$, where $P_a$
+projects onto the two impurity states in channel $a$. The electron and
+exchange vertex are constructed independently from their physical
+operators. At $k=1$ the levels and generator response reproduce ordinary
+spin-$1/2$ Kondo. At ranks one through six the seed spectrum checks all
+fusion branches in $\omega_1\otimes\omega_a$ and their physical degeneracies.
+
+## Low-temperature comparison
+
+Use $J_{\rm Sp}=0.4$, a flat band of half-width one, the Yoshida mesh at
+$z=1$ (unshifted here), and 64 bath sites added without interleaving.
+Lotem et al. use $\Lambda=4$, one twist (their $z=0$), and a nominal cap
+of 2000 multiplets. The symmetry used to keep multiplets need not be the
+same: all calculations here keep complete $\mathrm{SU}(2)\times\mathrm{Sp}(2k)$
+multiplets. Subtract an independent bath run with identical truncation and
+temperatures $T_N=D_N/1.25$; compare its entropy with the free finite-chain
+one-particle spectrum. Shell $N$ contains $N+1$ bath sites, so even shell
+indices correspond to the **odd** panels in the paper.
+
+The continuum entropy, in units of $k_B$, is $\ln[2\cos(\pi/(k+2))]$.
+Average the last eight shell differences with equal weight on both parities.
+The main runs use $\Lambda=4$ and `keep=2000` without an energy cutoff;
+the last two columns show the effect of imposing `keepenergy=8`.
+
+| Model | CFT | Main run | NRG minus CFT | $\Lambda=4$, cutoff 8 | $\Lambda=3$, cutoff 8 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sp(4) | 0.34657359 | 0.34657729 | $+3.70\times10^{-6}$ | 0.346496 | 0.346481 |
+| Sp(6) | 0.48121183 | 0.48120859 | $-3.23\times10^{-6}$ | 0.480948 | 0.480668 |
+
+The main-run odd/even entropy means are 0.3000532/0.3931014 for Sp(4)
+and 0.4380786/0.5243386 for Sp(6). The parity averages change by
+$7.4\times10^{-12}$ and $4.3\times10^{-10}$ from the preceding eight
+shells. The largest final-window deviations of the bath entropy from
+the exact free chain are $5.2\times10^{-13}$ and $9.9\times10^{-8}$,
+respectively.
+
+For the spectra, write a free tower as $(\omega_a,I)$, with $2I=a$
+for even chain length and $2I=k-a$ for odd. Single fusion acts on the
+symplectic factor: $\omega_b$ occurs for $b=a\pm1$ within $0\le b\le k$.
+The predicted primary energy and physical degeneracy are
+
+$$
+h(b,I)=\frac{b(2k+2-b)}{4(k+2)}+\frac{I(I+1)}{k+2},
+\qquad d=(2I+1)\dim\omega_b .
+$$
+
+Subtract the ground energy and normalize to the first gap separately on
+each parity. The table omits the first two ratios, which are 0 and 1 by
+definition; the degeneracy column includes both. Figure ratios are read
+from the line centers in the [published vector graphic](https://arxiv.org/html/2407.12093v3/Fig7_NRG_Appendix.svg),
+not from raw QSpace data. The $\Lambda=4$ column uses the main runs;
+the $\Lambda=3$ column uses `keepenergy=8`.
+
+| Model | Bath sites | Physical degeneracies | CFT ratios | NRG, $\Lambda=3$ | NRG, $\Lambda=4$ | Fig. 7, $\Lambda=4$ |
+| --- | --- | --- | --- | --- | --- | --- |
+| Sp(4) | both | 2, 4, 10, 12 | 4, 5 | 4.01, 5.05 | 4.05, 5.17 | 4.25, 5.50 |
+| Sp(6) | odd | 3, 12, 14, 28, 42, 24 | 2, 5, 6, 7 | 2.00, 5.01, 6.02, 7.08 | 2.00, 5.04, 6.11, 7.27 | 1.94, 4.94, 6.00, 7.12 |
+| Sp(6) | even | 2, 6, 28, 18 | 3, 3 | 3.01, 3.03 | 3.04, 3.10 | 3.00, 3.06 |
+
+On the even Sp(6) chain the coincident continuum primaries have
+$(\omega_2,I=1/2)$ and $(\omega_1,I=1)$, giving 46 states in all.
+At finite $\Lambda$, both the published and calculated spectra split this
+level. The smaller $\Lambda$ reduces the splitting. The multiplet counts
+agree; the finite-mesh ratios need not match the plotted values to their
+digitization precision.
+Removing the energy cutoff at fixed nominal `keep=2000` changes the tabulated
+gap ratios by at most $1.8\times10^{-5}$ for Sp(4) and $2.3\times10^{-5}$
+for Sp(6) over the last eight shells.
+
+The Sp(4) first gap spans only 7.42 units in the SVG; division by this
+small gap magnifies differences. As a second comparison, align the ground
+positions and fit **one** vertical energy scale by least squares to all
+the displayed gaps per parity. At $\Lambda=4$ the largest
+line-center offsets are 0.42 SVG units for Sp(4) and 0.15 for Sp(6), against
+a plotted line width of 2.00. The spectra agree at the resolution of the
+published figure; the line width is not an uncertainty on the raw NRG data.
+
+## Reproduction
+
+Use a Release build with `SYM_MORE=ON`. The short CTest also requires
+`TEST_SCIENTIFIC=ON` and the [scientific Python environment](README.md#running-tests).
+From the repository root:
+
+```sh
+cmake --build build --target instantiate nrg sp2k_impurity --parallel 2
+ctest --test-dir build -R '^(scientific_sp2k_fundamental|sp2k_impurity)$' --output-on-failure --no-tests=error
+python3 -B test/scientific/benchmark_sp2k_fundamental.py --build build --work-root build/fundamental-main
+python3 -B test/scientific/benchmark_sp2k_fundamental.py --build build --work-root build/fundamental-cut8 --cutoff 8
+python3 -B test/scientific/benchmark_sp2k_fundamental.py --build build --work-root build/fundamental-lambda3-cut8 --lambda 3 --cutoff 8
+```
+
+The driver preserves `param`, `data`, logs, `td` and `annotated.dat` in
+separate bath and impurity directories. It writes `entropy.tsv` and
+`levels.tsv` per rank. Use `--analyze` with the original arguments to
+regenerate the tables without rerunning the solver.
+
+The main runs kept up to 2000 impurity multiplets. Degeneracies at the
+truncation energy raised the bath maxima to 2489 for Sp(4) and 2262 for
+Sp(6). The Sp(6) bath uses `dsyevr` with `diagratio=0.05`: all eigenvalues
+enter the shell entropy, while the solver computes only the eigenvectors
+needed for truncation or requested by `diagratio`. Over the first ten
+shells its entropies agree with full `dsyev` to within $2.1\times10^{-13}$.
+On Apple Silicon with Accelerate, the impurity/bath runs took 2.7/12.3 min
+for Sp(4) and 10.4/16.4 min for Sp(6); the largest solver-reported memory
+use was 1660 MB for the Sp(6) impurity.

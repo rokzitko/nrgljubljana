@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""Reproduce the unperturbed Sp(4) and Sp(6) NFL spectra in Lotem et al., Fig. 7."""
+
+import argparse
+import math
+from pathlib import Path
+import time
+
+import numpy as np
+
+from benchmark_sp2k import BETA, KEEP, WINDOW, free_entropy
+from validate_spin1_kondo import dimension, run_command, shell_scale
+
+
+# Figure 7(b,c), https://arxiv.org/html/2407.12093v3/Fig7_NRG_Appendix.svg,
+# leftmost black spectra. SVG coordinates increase downwards; the lines
+# are 2 units thick. Odd/even counts bath sites, including site 0.
+FIGURE_Y = {
+    (2, "odd"): (504.449, 497.031, 472.926, 463.652),
+    (2, "even"): (593.699, 586.281, 562.176, 552.902),
+    (3, "odd"): (281, 274.766, 268.898, 250.199, 243.602, 236.633),
+    (3, "even"): (370.25, 357.785, 332.852, 332.117),
+}
+
+
+def primary_levels(k, odd):
+    """Single fusion with omega_1 in the Sp sector of the free towers."""
+    levels = []
+    for a in range(k+1):
+        i = k-a if odd else a  # doubled charge isospin
+        for b in (a-1, a+1):
+            if 0 <= b <= k:
+                dynkin = tuple(int(j == b) for j in range(1, k+1))
+                h = (b*(2*k+2-b) + i*(i+2))/(4*(k+2))
+                levels.append((h, (i+1, *dynkin)))
+    return sorted(levels)
+
+
+def calculate(args, k, bath):
+    work = args.work_root / f"k{k}" / ("bath" if bath else "impurity")
+    diag = "dsyev" if bath else "dsyevd"
+    if bath and k == 3 and args.cutoff <= 0:
+        # All eigenvalues for entropy, but avoid computing thousands of unused bath eigenvectors.
+        diag = "dsyevr\ndiagratio=0.05"
+    param = f"""[param]
+symtype=SP2KSU2
+band=flat
+bandrescale=1
+Lambda={args.lam}
+z=1
+discretization=Y
+Nmax={args.last}
+calc0=true
+betabar={BETA}
+keep={KEEP}
+keepenergy={args.cutoff}
+fixeps=1e-10
+diag={diag}
+width_td=26
+prec_td=17
+dumpgroups=false
+dumpannotated=20
+dumpprecision=17
+[extra]
+channels={k}
+jsp=0.4
+"""
+    if not args.analyze:
+        work.mkdir(parents=True)
+        (work/"param").write_text(param)
+        start = time.monotonic()
+        command = [args.build/"tools/instantiate", "--sp2k-fundamental-kondo"]
+        run_command(command + (["--bath-only"] if bath else []), work, "init.log")
+        run_command([args.build/"c++/nrg"], work, "run.log")
+        print(f"{work.name}, k={k}: {time.monotonic()-start:.1f} s", flush=True)
+    if (work/"param").read_text() != param or not (work/"DONE").is_file() or "WARNING:" in (work/"run.log").read_text():
+        raise ValueError(f"{work}: inputs, completion marker or solver warnings")
+    header, = [line.split()[1:] for line in (work/"td").read_text().splitlines() if line.split()[:2] == ["#", "T"]]
+    td = np.loadtxt(work/"td")
+    if td.shape != (args.last+1,len(header)) or not np.isfinite(td).all():
+        raise ValueError(f"{work}: invalid thermodynamics")
+    expected = [shell_scale(n, args.lam)/BETA for n in range(args.last+1)]
+    np.testing.assert_allclose(td[:, 0], expected, atol=0, rtol=2e-13)
+    return work, td[:, header.index("S")]
+
+
+def analyze(args, k, work, full, bath):
+    target = math.log(2*math.cos(math.pi/(k+2)))
+    imp = full-bath
+    with (work.parent/"entropy.tsv").open("w") as out:
+        print("shell\tT\tS_full\tS_bath\tS_imp\tS_free_exact", file=out)
+        for n, value in enumerate(imp):
+            t = shell_scale(n, args.lam)/BETA
+            print(n, t, full[n], bath[n], value, free_entropy(k, args.lam, n, t), sep="\t", file=out)
+    plateau = imp[-WINDOW:].mean()
+    drift = plateau-imp[-2*WINDOW:-WINDOW].mean()
+    print(f"k={k}: S_imp={plateau:.8f}, CFT={target:.8f}, last-window drift={drift:+.3g}")
+    shells = (work/"annotated.dat").read_text().strip().split("\n\n")
+    if len(shells) != args.last+1:
+        raise ValueError("Incomplete annotated flow")
+    with (work.parent/"levels.tsv").open("w") as out:
+        print("shell\tsites\t2I+1\tSp_Dynkin\tdegeneracy\tE_shell\tgap_ratio\tCFT_ratio\tFig7_ratio\tFig7_offset_svg", file=out)
+        for n in range(len(shells)-WINDOW, len(shells)):
+            odd = (n+1)%2
+            parity = "odd" if odd else "even"
+            y = np.array(FIGURE_Y[k, parity])
+            figure = (y[0]-y)/(y[0]-y[1])
+            primary = primary_levels(k, odd)[:len(y)]
+            h0, h1 = primary[0][0], primary[1][0]
+            reference = {labels: (h-h0)/(h1-h0) for h, labels in primary}
+            rows = [line.split() for line in shells[n].splitlines()[:len(y)]]
+            energies = np.array([float(row[0]) for row in rows])
+            sectors = [tuple(map(int, row[1:])) for row in rows]
+            if len(rows) != len(y) or set(sectors) != reference.keys():
+                raise ValueError(f"k={k}, shell {n}: unexpected lowest multiplets {sectors}; check approach to fixed point")
+            if not np.all(np.isfinite(energies)) or energies[1] <= energies[0]:
+                raise ValueError(f"k={k}, shell {n}: invalid gap")
+            gaps = energies-energies[0]
+            ratios = gaps/gaps[1]
+            # Fix the ground position and fit only the vertical energy scale.
+            scale = np.dot(gaps, y[0]-y)/np.dot(gaps, gaps)
+            offset = y[0]-scale*gaps-y
+            for idx, (ss, *labels) in enumerate(sectors):
+                mult = ss*dimension(tuple(labels))
+                print(n, n+1, ss, ",".join(map(str, labels)), mult, energies[idx], ratios[idx],
+                      reference[sectors[idx]], figure[idx], offset[idx], sep="\t", file=out)
+            if n >= len(shells)-2:
+                print(f"{parity} bath sites: ratios={ratios.round(4)}, Fig. 7={figure.round(4)}, "
+                      f"max line-center offset={abs(offset).max():.3f} SVG units")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--build", required=True, type=Path)
+    parser.add_argument("--work-root", required=True, type=Path)
+    parser.add_argument("--rank", nargs="+", type=int, choices=(2, 3), default=[2, 3])
+    parser.add_argument("--last", type=int, default=63)
+    parser.add_argument("--lambda", dest="lam", type=float, default=4.)
+    parser.add_argument("--cutoff", type=float, default=-1., help="keepenergy, default: 2000 multiplets without an energy cutoff")
+    parser.add_argument("--analyze", action="store_true", help="regenerate tables from matching existing runs")
+    args = parser.parse_args()
+    if args.last+1 < 2*WINDOW:
+        parser.error("need at least two entropy windows")
+    args.build = args.build.resolve()
+    for k in args.rank:
+        work, full = calculate(args, k, False)
+        _, bath = calculate(args, k, True)
+        analyze(args, k, work, full, bath)

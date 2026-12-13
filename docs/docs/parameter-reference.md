@@ -354,6 +354,13 @@ responses. The exchange observables and group fermion names stay the same;
 the fermion has fixed spin transfer $+1/2$. Grouped symmetries support
 shell thermodynamics, `finite`, `finitemats` and `specgt`.
 
+`instantiate --sp2k-fundamental-kondo` uses `SP2KSU2` and the same scalar chain.
+In `[extra]` set `channels` (required integer, 1–6) and `jsp` (required finite
+exchange in physical energy units; positive is antiferromagnetic). `jsp` is
+optional and ignored for `--bath-only`. Regenerate `data` after changing
+these settings, the chain or `ops`. See the [fundamental moment example](sp2k-impurities.md#fundamental-symplectic-kondo-impurity)
+for the generator, complementary and scattering responses.
+
 `instantiate --sp2k-anderson-hund` uses `SP2KSU2` and the same scalar chain.
 Its `[extra]` settings are `channels` (integer, 1–6), `JH` (coefficient of
 $-\mathbf S_d^2$) and `V` (real impurity–site-zero hopping for each spin

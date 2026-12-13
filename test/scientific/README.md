@@ -15,6 +15,12 @@ untruncated three-channel spin response against an independent free-fermion
 Wick sum, including the zero Matsubara frequency. Its prepared input needs
 `SYM_ALL`, but no Mathematica at test time.
 
+[`scientific_sp2k_fundamental`](validate_sp2k_fundamental.py) checks the
+symplectic Kondo initializer against physical lead fermions and explicit
+impurity generators. The [Sp(4) and Sp(6) benchmark](SP2K_FUNDAMENTAL.md)
+compares bath-subtracted entropies, both chain parities and physical
+degeneracies with the unperturbed fixed points of Lotem et al.
+
 [`scientific_sp2k_anderson_hund`](validate_sp2k_anderson_hund.py) checks
 the two-orbital atomic and resonant-level limits, charge- and spin-resolved
 levels, the Hund moment, charge variance, and electron and orbital responses

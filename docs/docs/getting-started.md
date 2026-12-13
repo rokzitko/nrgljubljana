@@ -454,6 +454,9 @@ the [boundary probes](howto-multichannel.md#boundary-perturbations-at-isotropy)
 with `ops=X_imp Channel_imp Potential_0` for two or more channels, or
 the local electron and Kondo scattering vertex with `ops=f0 T_imp`. See the
 [example parameter file and commands](howto-multichannel.md#kondo-model-with-symplectic-symmetry).
+For a [fundamental symplectic Kondo moment](sp2k-impurities.md#fundamental-symplectic-kondo-impurity),
+set `symtype=SP2KSU2` and `[extra] channels` and `jsp`, then run
+`instantiate --sp2k-fundamental-kondo` followed by `nrg`.
 For [degenerate Anderson–Hund orbitals](sp2k-impurities.md#multiorbital-andersonhund-impurity),
 set `symtype=SP2KSU2`, supply `[extra] channels`, `JH` and `V`, and run
 `instantiate --sp2k-anderson-hund` followed by `nrg`.

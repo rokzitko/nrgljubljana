@@ -53,6 +53,11 @@ the same chain settings in a separate directory, omitting operator and correlato
 to prepare the thermodynamic reference. See the
 [multichannel example](../../docs/docs/howto-multichannel.md#kondo-model-with-symplectic-symmetry).
 
+`instantiate --sp2k-fundamental-kondo` builds a fixed fundamental Sp(2k)
+moment with isotropic exchange `jsp`. Its SU(2) label denotes charge isospin.
+See the [Sp(6) example](../../docs/docs/sp2k-impurities.md#fundamental-symplectic-kondo-impurity)
+for operator normalization and the `--bath-only` reference.
+
 `instantiate --sp2k-anderson-hund` builds a charge-fluctuating `SP2KSU2`
 impurity with `channels` equivalent orbitals, Hund coupling `JH` and
 orbital-diagonal hybridization `V`. See the [two-orbital example](../../docs/docs/sp2k-impurities.md#multiorbital-andersonhund-impurity).

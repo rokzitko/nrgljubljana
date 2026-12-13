@@ -65,7 +65,7 @@ Use `model=ZERO3CH` or a local model declaring `def3ch[0]`. A local
 `QST` or `SPSU2` model can also include neutral impurity states.
 
 Use [`instantiate --sp2k-kondo`](howto-multichannel.md#kondo-model-with-symplectic-symmetry)
-to prepare the native symplectic Kondo model. Set the integer or
+to prepare an ordinary spin coupled to a symplectic bath. Set the integer or
 half-integer impurity `spin` in `[extra]` (default `1`). Regenerate `data` when
 changing the spin or couplings, including `anisotropy`, `B` and `D4` for `SP2KSZ`, or adding
 `Sz_imp` or `Qzz_imp` to `[param] ops`. For `SP2KSU2`, set `ops=S_imp Q_imp`
@@ -78,6 +78,9 @@ in `[extra]`. Regenerate `data` after changing their values or order.
 For a [spin-mixing impurity](howto-multichannel.md#rhombic-anisotropy-and-transverse-fields)
 set `symtype=SP2K` or select a conserved $\pi$ rotation. Regenerate `data`
 after changing the rotation axis, `E`, `Bx`, `By` or `spinmatrix`.
+For an [impurity in the symplectic fundamental](sp2k-impurities.md#fundamental-symplectic-kondo-impurity),
+use `instantiate --sp2k-fundamental-kondo` with `SP2KSU2`. Regenerate
+`data` after changing `[extra] channels`, `jsp`, the chain or `ops`.
 For a [reduced impurity model](sp2k-impurities.md), use `instantiate --sp2k-impurity FILE`.
 The file supplies the channel count, Hamiltonian blocks, reduced tensors
 and optional [coupled observables](sp2k-impurities.md#coupled-observables).

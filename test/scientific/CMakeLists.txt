@@ -189,6 +189,11 @@ if(SYM_MORE)
       --nrg $<TARGET_FILE:nrg> --instantiate $<TARGET_FILE:instantiate>)
   set_tests_properties(scientific_sp2k_anderson_hund PROPERTIES
     LABELS scientific TIMEOUT 180 PROCESSORS 1 ENVIRONMENT "${SCIENTIFIC_TEST_ENV}")
+  add_test(NAME scientific_sp2k_fundamental
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/validate_sp2k_fundamental.py"
+      --nrg $<TARGET_FILE:nrg> --instantiate $<TARGET_FILE:instantiate>)
+  set_tests_properties(scientific_sp2k_fundamental PROPERTIES
+    LABELS scientific TIMEOUT 180 PROCESSORS 1 ENVIRONMENT "${SCIENTIFIC_TEST_ENV}")
   add_test(NAME scientific_spin1_kondo_operators
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/validate_spin1_kondo_operators.py"
       --nrg $<TARGET_FILE:nrg> --instantiate $<TARGET_FILE:instantiate>)

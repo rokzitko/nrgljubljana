@@ -447,6 +447,14 @@ Here $d_{\rm bra}$ includes both spin and symplectic degeneracy. For
 `specd` are `corr`, `spin` and `spec`, respectively. The `spin` prefix
 also covers purely symplectic responses.
 
+For the [fundamental Kondo moment](sp2k-impurities.md#fundamental-symplectic-kondo-impurity),
+`spin_FTmats_dens_G_imp-G_imp.dat` and `spin_FTmats_dens_C_imp-C_imp.dat`
+give the generator and complementary responses per component, normalized
+to $\operatorname{tr}(O^\dagger O)=1/2$ on the $2k$ impurity states.
+The first sector label `SS` means $2I+1$ for charge isospin here;
+`<Sz^2>` and `Tchi_z` in `td` correspond to $\langle I_z^2\rangle$.
+`spec_FTmats_dens_T_imp-T_imp.dat` includes the square of the exchange `jsp`.
+
 For the [Anderson–Hund impurity](sp2k-impurities.md#multiorbital-andersonhund-impurity),
 `S2_imp` is the dimensionless mean of the squared total impurity spin in
 `custom`. `spec_FTmats_dens_d-d.dat` is per spin and orbital;
