@@ -18,6 +18,7 @@ diagonalization in separate blocks omits intersector matrix elements.
 | Arbitrary spin terms (transverse fields, spin-orbit coupling without $J$ conservation) | `U1` | `P` (or `NONE`) |
 | Particle-hole symmetric problems | `ISO`, `ISO2` (with spin SU(2)), `ISOSZ` (with $S_z$), `SU2` (isospin only) | |
 | Kondo model with equivalent half-filled channels | `SP2KSU2` (isotropic), `SP2KSZ` (axial) | |
+| Same bath, [rhombic anisotropy or transverse field](howto-multichannel.md#rhombic-anisotropy-and-transverse-fields) | `SP2KX4`, `SP2KY4`, `SP2KZ4` (one conserved $\pi$ rotation) | `SP2K` for unrestricted spin |
 | Kondo model with [group-dependent exchange](howto-multichannel.md#groups-of-equivalent-channels) | `SP2KGSU2` (isotropic), `SP2KGSZ` (axial) | |
 | Two channels with left-right mirror symmetry | `QSLR`, `QSZLR`, `ISOLR`, `ISO2LR`, `ISOSZLR` | `SPSU2LR`, `SPU1LR` |
 | Two channels with separately conserved charges or isospins | `DBLQSZ`, `DBLSU2`, `DBLISOSZ` | `PP` (fermion parity of each channel) |
@@ -46,6 +47,8 @@ and initial-cluster choices can generate a seed for each symmetry.
 | `SP2KGSU2` | `SS`, Dynkin labels by group | 1–6 |  |  |  |  | `SYM_MORE` |
 | `SP2KGSZ` | `SSZ`, Dynkin labels by group | 1–6 |  |  |  | spin-up component | `SYM_MORE` |
 | `SP2KSZ` | `SSZ`, `a1`, …, `ak` | 1–6 |  |  |  |  | `SYM_MORE` |
+| `SP2K` | `a1`, …, `ak` | 1–6 |  |  |  |  | `SYM_MORE` |
+| `SP2KX4`, `SP2KY4`, `SP2KZ4` | `R4`, `a1`, …, `ak` | 1–6 |  |  |  |  | `SYM_MORE` |
 | `SPSU2` | `SS` | ≥1 | yes |  | yes |  | `SYM_MORE` |
 | `SPU1` | `SSZ` | ≥1 | yes | yes | yes | yes | `SYM_MORE` |
 | `DBLQSZ` | `Q1`, `Q2`, `SSZ` | 2 |  |  |  | yes | `SYM_ALL` |

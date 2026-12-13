@@ -81,6 +81,8 @@ test("SP2K: spin label and Dynkin labels from flow.json", () => {
   assert.deepEqual(r.qn.map((q) => q.name), ["SS", "a1", "a2", "a3"]);
   assert.equal(r.sectorMap.get("1 1 0 0").label, "S=0, a1=1, a2=0, a3=0");
   assert.deepEqual(FV.symtypeQN("SP2KSZ", 2), ["SSZ", "a1", "a2"]);
+  assert.deepEqual(FV.symtypeQN("SP2K", 2), ["a1", "a2"]);
+  assert.deepEqual(FV.symtypeQN("SP2KX4", 2), ["R4", "a1", "a2"]);
 });
 
 test("filter expression, hidden sectors, per-sector limit, parity", () => {

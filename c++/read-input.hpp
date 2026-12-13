@@ -173,8 +173,11 @@ void validate_symplectic_chain(const Coef<S> &coef, const Params &P, const size_
 
 inline void validate_symplectic_options(const Params &P) {
   if (!is_symplectic(P.symtype.value())) return;
-  if (is_grouped_symplectic(P.symtype.value()) && P.matrix_chain_requested())
+  const bool spin_mixed = is_spin_mixed_symplectic(P.symtype.value());
+  if ((is_grouped_symplectic(P.symtype.value()) || spin_mixed) && P.matrix_chain_requested())
     throw std::invalid_argument(P.symtype.value() + " requires a scalar Wilson chain");
+  if (spin_mixed && (!P.spect.value().empty() || !P.specd.value().empty() || P.transport_requested()))
+    throw std::invalid_argument(P.symtype.value() + " supports specs for symmetry-preserving impurity operators");
   if (P.symtype == "SP2KGSZ" && !P.spect.value().empty())
     throw std::invalid_argument("Use specs for the longitudinal SP2KGSZ spin operators");
   if (P.Ninit.value() != 0 || P.substeps ||
@@ -251,9 +254,10 @@ private:
     const bool grouped = is_grouped_symplectic(P.symtype.value());
     const auto offset = grouped ? std::accumulate(P.sp_groups.begin(),P.sp_groups.begin()+group,size_t{}) : 0;
     const size_t rank = grouped ? P.sp_groups.at(group) : P.channels;
-    const auto weight = [offset,rank](const Invar &sector) {
+    const auto first = offset + (P.symtype == "SP2K" ? 0 : 1);
+    const auto weight = [first,rank](const Invar &sector) {
       Symplectic::Weight labels{};
-      for (const auto i : range0(rank)) labels[i] = sector.getqn(offset+i+1);
+      for (const auto i : range0(rank)) labels[i] = sector.getqn(first+i);
       return Symplectic::from_dynkin(labels,int(rank));
     };
     for (const auto &[pair,matrix] : blocks) {
@@ -264,7 +268,11 @@ private:
             throw std::invalid_argument("Symplectic fermion changes a spectator group: " + name);
       const int a = bra.getqn(0), b = ket.getqn(0);
       const bool axial = P.symtype == "SP2KSZ" || P.symtype == "SP2KGSZ";
-      const bool allowed = axial ? int64_t(a)-b == spin : su2_triangle_inequality(a,b,spin+1) && (int64_t(a)-b+spin)%2 == 0;
+      const auto transfer = int64_t(a)-b;
+      bool allowed = true;
+      if (axial) allowed = transfer == spin;
+      else if (is_sp_rotation(P.symtype.value())) allowed = (transfer-spin)%4 == 0;
+      else if (P.symtype != "SP2K") allowed = su2_triangle_inequality(a,b,spin+1) && (transfer+spin)%2 == 0;
       const auto w = weight(bra), v = weight(ket);
       if (mu[0] > w[0]+v[0]) throw std::invalid_argument("Forbidden symplectic tensor block: " + name);
       const auto product = coefficients.fuse(v,mu);
@@ -306,6 +314,7 @@ private:
       case 'e': GS_energy = read_one<double>(fdata); break;
       case 'r': {
         if (!sp && !grouped) throw std::invalid_argument("Reduced tensor block requires symplectic symmetry");
+        if (is_spin_mixed_symplectic(P.symtype.value())) throw std::invalid_argument("Expected a symmetry-preserving scalar operator: " + opname);
         const int spin = read_one<int>(fdata), parity = read_one<int>(fdata);
         Symplectic::Weight labels{};
         for (const auto i : range0(P.channels)) labels[i] = read_one<int>(fdata);

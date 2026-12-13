@@ -8,6 +8,7 @@ namespace NRG {
 
 // Internal seed construction in sp2k-seed.cc, after validation below.
 void write_grouped_kondo_seed(std::ostream &out, Params &P, size_t nmax, const SP2KKondo &model);
+void write_spin_mixed_kondo_seed(std::ostream &out, Params &P, size_t nmax, const SP2KKondo &model);
 
 void write_sp2k_kondo_seed(std::ostream &out, Params &P, const size_t nmax, const SP2KKondo &model) {
   const auto name = P.symtype.value();
@@ -15,12 +16,19 @@ void write_sp2k_kondo_seed(std::ostream &out, Params &P, const size_t nmax, cons
   const int tS = model.bath_only ? 0 : model.twice_spin;
   if (tS < 0 || tS > std::numeric_limits<int>::max()/4) throw std::invalid_argument("Impurity spin outside the supported label range");
   if (!std::isfinite(model.jz) || !std::isfinite(model.jperp) || !std::isfinite(model.anisotropy) ||
-      !std::isfinite(model.field) || !std::isfinite(model.quartic))
+      !std::isfinite(model.field) || !std::isfinite(model.quartic) || !std::isfinite(model.rhombic) ||
+      !std::isfinite(model.bx) || !std::isfinite(model.by))
     throw std::invalid_argument("The Kondo couplings must be finite");
   if (model.bath_only && (!P.ops.value().empty() || !P.specs.value().empty() || !P.spect.value().empty() ||
                           !P.specd.value().empty() || !P.specgt.value().empty()))
     throw std::invalid_argument("--bath-only has no impurity spin operators or local fermion responses");
 
+  if (is_spin_mixed_symplectic(name)) {
+    if (!model.exchange.empty()) throw std::invalid_argument("Group exchanges require grouped symplectic symmetry");
+    return write_spin_mixed_kondo_seed(out,P,nmax,model);
+  }
+  if (model.rhombic || model.bx || model.by || !model.spin_matrix.empty())
+    throw std::invalid_argument("E, Bx, By and spinmatrix require SP2K or a symplectic pi-rotation symmetry");
   if (is_grouped_symplectic(name)) {
     if (model.jz || model.jperp) throw std::invalid_argument("Grouped symplectic models use exchange instead of jz and jperp");
     if (name == "SP2KGSU2" && (model.anisotropy || model.field || model.quartic))

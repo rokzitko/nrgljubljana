@@ -10,6 +10,8 @@
 
 namespace NRG {
 
+enum class SpSpin { su2, axial, none, rotation };
+
 template<scalar SC>
 class SymmetrySP2K : public Symmetry<SC> {
  public:
@@ -21,16 +23,21 @@ class SymmetrySP2K : public Symmetry<SC> {
   [[nodiscard]] const Local &site(const size_t i) const { return sites.at(i); }
   [[nodiscard]] const Symplectic::Coefficients &sp_coefficients() const { return coefficients; }
   [[nodiscard]] double seed_creation(const size_t out, const size_t in) const { return local_creation(out,in,1); }
-  [[nodiscard]] static int spin(const Invar &sector) { return sector.getqn(0)-1; }
+  [[nodiscard]] int spin(const Invar &sector) const {
+    if (mode == SpSpin::none) return 0;
+    return mode == SpSpin::rotation ? sector.getqn(0) : sector.getqn(0)-1;
+  }
 
   [[nodiscard]] Invar sector(const int spin_label, const Symplectic::Weight &weight) const {
-    InvType labels{spin_label+1};
+    InvType labels;
+    if (mode == SpSpin::rotation) labels.push_back((spin_label % 4 + 4) % 4);
+    else if (mode != SpSpin::none) labels.push_back(spin_label+1);
     for (int i = 0; i < rank; ++i)
       labels.push_back(weight[i] - (i+1 < rank ? weight[i+1] : 0));
     return Invar(labels);
   }
 
-  [[nodiscard]] bool isfield() const override { return axial; }
+  [[nodiscard]] bool isfield() const override { return mode == SpSpin::axial; }
   [[nodiscard]] bool uses_explicit_fusion() const override { return true; }
   void report_coefficients() const override {
     const auto info = coefficients.statistics();
@@ -38,15 +45,16 @@ class SymmetrySP2K : public Symmetry<SC> {
                info.recoupling_seconds,info.hopping_factors,info.end_factors,info.largest_irrep);
   }
   [[nodiscard]] bool Invar_allowed(const Invar &I) const override {
-    if (!axial && spin(I) < 0) return false;
+    if (mode == SpSpin::su2 && spin(I) < 0) return false;
+    if (mode == SpSpin::rotation && (spin(I) < 0 || spin(I) >= 4)) return false;
     for (int i = 0; i < rank; ++i)
-      if (I.getqn(i+1) < 0) return false;
+      if (I.getqn(i+bath_offset()) < 0) return false;
     return true;
   }
 
   [[nodiscard]] size_t mult(const Invar &I) const override {
     const auto dim = coefficients.dimension(weight(I));
-    const size_t spin_dim = axial ? 1 : I.getqn(0);
+    const size_t spin_dim = mode == SpSpin::su2 ? I.getqn(0) : 1;
     if (dim > std::numeric_limits<size_t>::max() / spin_dim)
       throw std::overflow_error("Combined spin and symplectic degeneracy exceeds the state count range");
     return dim * spin_dim;
@@ -55,7 +63,7 @@ class SymmetrySP2K : public Symmetry<SC> {
   void load() override {
     for (int a = 0; a <= rank; ++a) {
       const int j = local_spin(a);
-      if (axial)
+      if (mode != SpSpin::su2)
         for (int m = -j; m <= j; m += 2) sites.push_back({a,m});
       else
         sites.push_back({a,j});
@@ -74,7 +82,7 @@ class SymmetrySP2K : public Symmetry<SC> {
         products = coefficients.fuse(parent, a);
         previous = a;
       }
-      const int lower = axial ? j+local : std::abs(j-local);
+      const int lower = mode != SpSpin::su2 ? j+local : std::abs(j-local);
       const int upper = j+local;
       for (const auto &[child, count] : products)
         for (int spin_label = lower; spin_label <= upper; spin_label += 2) {
@@ -89,7 +97,7 @@ class SymmetrySP2K : public Symmetry<SC> {
                    const InvarVec &ancestors, const Opch<SC> &opch, const Coef<SC> &coef) const override {
     const auto n = step.getnn();
     const auto hopping = coef.matrix_chain ? MatrixChain::value_as<SC>(std::conj(coef.matrix_chain->hopping[n](0, 0))) : coef.xi(n, 0);
-    if (coef.matrix_chain && axial) {
+    if (coef.matrix_chain && isfield()) {
       const auto field = coef.matrix_chain->onsite[n+1](0, 0).real();
       if (field != 0)
         for (const auto i : range0(layout.combs()))
@@ -188,7 +196,9 @@ class SymmetrySP2K : public Symmetry<SC> {
       // All Sp irreps are self-dual: the reverse fusion has the same
       // multiplicity. Project onto the forward embeddings (ket x mu -> bra).
       const auto partners = singlet ? Symplectic::Product{{w,1}} : coefficients.fuse(w,mu);
-      for (const auto &[v,count] : partners) for (int K = axial ? J-k : std::abs(J-k); K <= (axial ? J-k : J+k); K += 2) {
+      const int first_spin = mode == SpSpin::su2 ? std::abs(J-k) : J-k;
+      const int last_spin = mode == SpSpin::su2 ? J+k : J-k;
+      for (const auto &[v,count] : partners) for (int K = first_spin; K <= last_spin; K += 2) {
         const auto ket = sector(K,v);
         if (!diag.size_subspace(ket)) continue;
         const auto &right = structure.at(ket);
@@ -205,7 +215,7 @@ class SymmetrySP2K : public Symmetry<SC> {
               if (out.local != in.local || (singlet && out.copy != in.copy)) continue;
               const auto a = spin(out.ancestor), b = spin(parent), l = site(out.local).spin;
               const auto [factor, fresh] = spin_factors.try_emplace({J,K,a,b,l}, 0.);
-              if (fresh) factor->second = axial ? 1. : SP2K::tensor_factor(k,J,K,a,b,l);
+              if (fresh) factor->second = mode == SpSpin::su2 ? SP2K::tensor_factor(k,J,K,a,b,l) : 1.;
               if (factor->second == 0.) continue;
               const double spin_factor = string && site(in.local).irrep%2 ? -factor->second : factor->second;
               for (int c = 0; c < count; ++c) {
@@ -240,7 +250,7 @@ class SymmetrySP2K : public Symmetry<SC> {
       const auto &ket_layout = structure.at(ket);
       for (const auto &product : coefficients.fuse(ket_weight, 1)) {
         const auto &bra_weight = product.first;
-        for (int b = axial ? j+1 : std::abs(j-1); b <= j+1; b += 2) {
+        for (int b = mode == SpSpin::su2 ? std::abs(j-1) : j+1; b <= j+1; b += 2) {
           const auto bra = sector(b,bra_weight);
           if (!diag.size_subspace(bra)) continue;
           const auto &bra_layout = structure.at(bra);
@@ -269,43 +279,50 @@ class SymmetrySP2K : public Symmetry<SC> {
     return result;
   }
 
+  explicit SymmetrySP2K(const Params &P) : SymmetrySP2K(P,SpSpin::none) {}
  protected:
-  SymmetrySP2K(const Params &P, const bool axial) : SymmetrySP2K(P, axial, make_labels(P,axial)) {}
+  SymmetrySP2K(const Params &P, SpSpin mode) : SymmetrySP2K(P, mode, make_labels(P,mode)) {}
 
  private:
   using Matrix = typename Symmetry<SC>::Matrix;
   const int rank;
-  const bool axial;
+  const SpSpin mode;
+  [[nodiscard]] int bath_offset() const { return mode == SpSpin::none ? 0 : 1; }
   const Symplectic::Coefficients coefficients;
   std::vector<Local> sites;
 
   struct OperatorLabels { Invar singlet, fermion; };
 
-  static OperatorLabels make_labels(const Params &P, const bool axial) {
+  static OperatorLabels make_labels(const Params &P, const SpSpin mode) {
     static_assert(1 + Symplectic::max_rank <= Invar::MAX_INVDIM);
     if (P.channels == 0 || P.channels > size_t(Symplectic::max_rank))
       throw std::invalid_argument("Symplectic rank must be between 1 and " + std::to_string(Symplectic::max_rank));
-    std::vector<InvarStructure> structure{{axial ? "SSZ" : "SS", additive}};
+    std::vector<InvarStructure> structure;
+    if (mode == SpSpin::rotation) structure.push_back({"R4", mod4});
+    else if (mode != SpSpin::none) structure.push_back({mode == SpSpin::axial ? "SSZ" : "SS", additive});
     for (const auto a : range1(P.channels)) structure.push_back({"a"+std::to_string(a), highest_weight});
     initInvar(structure);
     InvType labels(structure.size(),0);
-    labels[0] = 1;
+    if (mode == SpSpin::su2 || mode == SpSpin::axial) labels[0] = 1;
     const Invar singlet(labels);
-    labels[0] = 2;
-    labels[1] = 1;
+    if (mode != SpSpin::none) ++labels[0];
+    labels[mode == SpSpin::none ? 0 : 1] = 1;
     return {singlet,Invar(labels)};
   }
 
-  SymmetrySP2K(const Params &P, const bool axial, const OperatorLabels &labels)
-    : Symmetry<SC>(P, axial ? std::vector<TDTrace>{td::sz("<Sz>"),td::sz_square("<Sz^2>"), {"Tchi_z", [](const Invar &I) {
-                                                          return spin(I)/2.; }, true}}
-                           : std::vector<TDTrace>{td::su2_z_square("<Sz^2>","SS"),td::su2_z_square("Tchi_z","SS")},
-                   labels.singlet,labels.fermion), rank(int(P.channels)), axial(axial), coefficients(rank) {}
+  static std::vector<TDTrace> traces(const SpSpin mode) {
+    if (mode == SpSpin::axial) return {td::sz("<Sz>"),td::sz_square("<Sz^2>"),{"Tchi_z", [](const Invar &I) { return SZ(I.getqn(0)); }, true}};
+    if (mode == SpSpin::su2) return {td::su2_z_square("<Sz^2>","SS"),td::su2_z_square("Tchi_z","SS")};
+    return {};
+  }
+
+  SymmetrySP2K(const Params &P, const SpSpin mode, const OperatorLabels &labels)
+    : Symmetry<SC>(P,traces(mode),labels.singlet,labels.fermion), rank(int(P.channels)), mode(mode), coefficients(rank) {}
 
  public:
   [[nodiscard]] Symplectic::Weight weight(const Invar &I) const {
     Symplectic::Weight labels{};
-    for (int i = 0; i < rank; ++i) labels[i] = I.getqn(i+1);
+    for (int i = 0; i < rank; ++i) labels[i] = I.getqn(i+bath_offset());
     return Symplectic::from_dynkin(labels,rank);
   }
 
@@ -328,19 +345,20 @@ class SymmetrySP2K : public Symmetry<SC> {
     using SU2Shell::clebsch_gordan;
     const auto [a,A] = site(out.local);
     const auto [b,B] = site(in.local);
-    const int old_a = spin(out.ancestor), old_b = spin(in.ancestor);
-    if (axial) {
-      if (old_a != old_b+1 || B != A+1) return 0.;
+    if (mode != SpSpin::su2) {
+      // The old edge already selects its sectors. In a merged spin
+      // sector only the local projection still has a definite increment.
+      if (B != A+1) return 0.;
       return clebsch_gordan(local_spin(a),A,1,1,local_spin(b),B);
     }
-    return SP2K::hopping_spin(J,A,B,old_a,old_b);
+    return SP2K::hopping_spin(J,A,B,spin(out.ancestor),spin(in.ancestor));
   }
 
   [[nodiscard]] double end_spin(const int J, const int K, const CouplingRow &out, const CouplingRow &in) const {
     using SU2Shell::clebsch_gordan;
     const auto [a,A] = site(out.local);
     const auto [b,B] = site(in.local);
-    if (axial) return clebsch_gordan(local_spin(b),B,1,1,local_spin(a),A);
+    if (mode != SpSpin::su2) return clebsch_gordan(local_spin(b),B,1,1,local_spin(a),A);
     const int j = spin(out.ancestor);
     double result = 0.;
     for (int m = -B; m <= B; m += 2)
@@ -368,14 +386,24 @@ class SymmetrySP2K : public Symmetry<SC> {
 template<scalar SC>
 class SymmetrySP2KSU2 : public SymmetrySP2K<SC> {
  public:
-  explicit SymmetrySP2KSU2(const Params &P) : SymmetrySP2K<SC>(P,false) {}
+  explicit SymmetrySP2KSU2(const Params &P) : SymmetrySP2K<SC>(P,SpSpin::su2) {}
 };
 
 template<scalar SC>
 class SymmetrySP2KSZ : public SymmetrySP2K<SC> {
  public:
-  explicit SymmetrySP2KSZ(const Params &P) : SymmetrySP2K<SC>(P,true) {}
+  explicit SymmetrySP2KSZ(const Params &P) : SymmetrySP2K<SC>(P,SpSpin::axial) {}
 };
+
+template<scalar SC>
+class SymmetrySP2KZ4 : public SymmetrySP2K<SC> {
+ public:
+  explicit SymmetrySP2KZ4(const Params &P) : SymmetrySP2K<SC>(P,SpSpin::rotation) {}
+};
+
+// Spin coordinates at every Wilson site are quantized along the selected axis.
+template<scalar SC> using SymmetrySP2KX4 = SymmetrySP2KZ4<SC>;
+template<scalar SC> using SymmetrySP2KY4 = SymmetrySP2KZ4<SC>;
 
 } // namespace NRG
 #endif

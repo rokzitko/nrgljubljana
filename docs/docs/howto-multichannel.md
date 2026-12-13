@@ -102,6 +102,45 @@ For an overscreened impurity, complementary spins $S$ and $k/2-S$ have equal
 [residual entropies](https://github.com/rokzitko/nrgljubljana/blob/master/test/scientific/SP2K_ENTROPY.md)
 but opposite single-electron scattering amplitudes.
 
+### Rhombic anisotropy and transverse fields
+
+For general spin dynamics, keep the full $\mathrm{Sp}(2k)$ bath symmetry
+and set `symtype=SP2K`. Each sector is labeled only by the bath irrep;
+all impurity spin projections can mix. Use the same `param` and
+`instantiate --sp2k-kondo` command as above. For example, take `spin=1`,
+`anisotropy=0.01`, `E=0.003`, `Bx=0.002` and `B=0.001` to add
+$D S_z^2+E(S_x^2-S_y^2)+B_x S_x+B S_z$. With `By` nonzero in this
+basis, set `options=COMPLEX` in `[param]`.
+
+If a rotation $R_\alpha=\exp(-i\pi S_\alpha^{\rm tot})$ is conserved,
+select `SP2KX4`, `SP2KY4` or `SP2KZ4` to diagonalize its sectors
+separately. For example, remove `B` in the preceding example and select
+`SP2KX4`: the surviving rotation inverts $S_z$ and $S_y$ and preserves
+$B_x S_x$. Conversely `SP2KZ4` allows `B` and the rhombic term, which
+changes $M_z$ by two. With no field all three choices are available.
+One generator is used at a time: perpendicular $\pi$ rotations anticommute
+in half-integer spin representations. The first label is
+$r=2M_\alpha\bmod 4$, with eigenvalue $\exp(-i\pi r/2)$; it is not a
+magnetization. `SP2K` and all three rotation modes use identical,
+particle–hole-symmetric scalar Wilson chains.
+
+An arbitrary additional local term can be supplied as `spinmatrix`. For
+$S=1$, `spinmatrix=0 0 0.003 0 0 0 0.003 0 0` in `SP2K` or `SP2KZ4`
+is equivalent to `E=0.003` by itself. Use one or the other to avoid
+counting the term twice. Matrix rows and columns are ordered from $-S$
+to $S$ in the working frame. Its axes $(x',y',z')$ are $(x,y,z)$ for
+`SP2K` and `SP2KZ4`, $(-z,y,x)$ for `SP2KX4` and $(z,x,y)$ for
+`SP2KY4`. Named couplings always stay in laboratory coordinates. The
+initializer rejects a Hamiltonian that connects different rotation sectors.
+
+Use `ops=Sx_imp Sy_imp Sz_imp Qzz_imp Rhombic_imp` to select from the
+Cartesian spin components, $S_z^2-S(S+1)/3$ and $S_x^2-S_y^2$. Request
+only operators invariant under the selected rotation, and use complex
+data for imaginary matrix elements. Their means appear in `custom`;
+`specs` with `finite` or `finitemats` computes their correlators.
+Use `td` for entropy and heat capacity; the rotation label does not
+supply a conserved-spin susceptibility.
+
 ### Groups of equivalent channels
 
 Use `SP2KGSU2` for a spin with isotropic exchange $J_g$ to each channel

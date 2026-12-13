@@ -287,7 +287,7 @@ The number of channels supported by the solver depends on the symmetry type:
 | --- | --- |
 | any | `NONE`, `P`, `U1`, `QSZ`, `SPU1`, `QSZ4`, `SPZ4`, `QS`, `SPSU2`, `ISO`, `ISOSZ`, `SU2`, `SL` (coefficient tables generated at run time; `nrginit` provides up to five channels; without `substeps`, each step adds 4^K states, for `SL` 2^K) |
 | 1–2 | `ISO2`, `SPU1LR` |
-| 1–6 | `SP2KSU2`, `SP2KSZ`, `SP2KGSU2`, `SP2KGSZ` (native Kondo initializer) |
+| 1–6 | `SP2K`, `SP2KX4`, `SP2KY4`, `SP2KZ4`, `SP2KSU2`, `SP2KSZ`, `SP2KGSU2`, `SP2KGSZ` (native Kondo initializer) |
 | 2 | `PP`, `DBLQSZ`, `DBLSU2`, `DBLISOSZ`, `ISOLR`, `ISO2LR`, `ISOSZLR`, `QSLR`, `QSZLR`, `SPSU2LR` |
 | 3 | `QST`, `QSTZ`, `QSZTZ`, `QJ`, `SL3` |
 
@@ -296,7 +296,7 @@ Custom models select the number of channels with `def1ch[n]` ... `def5ch[n]`
 pairing can be set for all channels with `bcsgap`, or per coefficient channel with
 a complete set `bcsgap1`, ..., `bcsgapK`.
 
-`instantiate --sp2k-kondo` (alias `--spin1-kondo`) generates `data` for the four symplectic Kondo symmetries.
+`instantiate --sp2k-kondo` (alias `--spin1-kondo`) generates `data` for the symplectic Kondo symmetries.
 Set `Nmax` to the number of sites beyond site zero and supply the model settings in
 `[extra]`. Regenerate `data` after changing them.
 
@@ -311,6 +311,13 @@ Set `Nmax` to the number of sites beyond site zero and supply the model settings
 | `anisotropy` | number | `0` | Impurity anisotropy $D$ multiplying $S_z^2$. |
 | `B` | number | `0` | Local Zeeman energy multiplying $+S_z$ on the impurity. |
 | `D4` | number | `0` | Quartic impurity anisotropy $D_4$ multiplying $S_z^4$ in the same energy units. |
+| `E` | number | `0` | Rhombic anisotropy multiplying $S_x^2-S_y^2$. |
+| `Bx`, `By` | numbers | `0` | Local Zeeman energies multiplying $+S_x$ and $+S_y$; `B` is the $z$ component. |
+| `spinmatrix` | matrix entries | absent | Additional Hermitian impurity Hamiltonian in the energy units of `jz`. Supply $(2S+1)^2$ whitespace-separated real or `(real,imag)` entries in row-major order. |
+
+Use the last three rows with `SP2K` or a [single conserved pi rotation](howto-multichannel.md#rhombic-anisotropy-and-transverse-fields).
+The basis of `spinmatrix` is in ascending $m$ along $z$ for `SP2K` and along the selected axis for a rotation symmetry.
+`E`, `Bx`, `By`, `B`, `anisotropy`, `D4` and exchange always refer to the physical $x,y,z$ axes.
 
 The flat bath uses the half-width `bandrescale`. The native initializer accepts
 `discretization=Y, z=1` for the analytic Yoshida chain or `discretization=Z`

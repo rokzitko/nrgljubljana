@@ -56,7 +56,8 @@ Each symmetry type labels its invariant subspaces with the quantum numbers decla
 | `Q1`, `Q2`, `Q3` | charge of one channel | as `Q` | DBLQSZ, SL3 |
 | `SS` | total spin $S$ | multiplicity $2S+1$ | QS, QSLR, QST, QSTZ, SPSU2, SPSU2LR, ISO, ISO2, ISOLR, ISO2LR, SP2KSU2, SP2KGSU2 |
 | `SSZ` | spin projection $S_z$ | $2S_z+1$; for QSZ4 and SPZ4 $(2S_z+1) \bmod 4$ | QSZ, QSZLR, QSZTZ, QSZ4, SPU1, SPU1LR, SPZ4, ISOSZ, ISOSZLR, DBLQSZ, DBLISOSZ, SP2KSZ, SP2KGSZ |
-| `a1`, …, `ak` | compact symplectic irrep | nonnegative Dynkin labels of type $C_k$ | SP2KSU2, SP2KSZ |
+| `a1`, …, `ak` | compact symplectic irrep | nonnegative Dynkin labels of type $C_k$ | SP2KSU2, SP2KSZ, SP2K, SP2KX4, SP2KY4, SP2KZ4 |
+| `R4` | total-spin $\pi$ rotation about the selected axis | $2M_\alpha\bmod 4$ | SP2KX4, SP2KY4, SP2KZ4 |
 | `a0_1`, `a0_2`, …, `a1_1`, … | product of compact symplectic irreps | Dynkin labels within each group, in `groups` order | SP2KGSU2, SP2KGSZ |
 | `II`, `II1`, `II2` | isospin $I$ (`II1`, `II2`: of one channel) | multiplicity $2I+1$ | ISO, ISO2, ISOLR, ISO2LR, ISOSZ, ISOSZLR, SU2; DBLSU2, DBLISOSZ |
 | `JJ` | total angular momentum $J$ | multiplicity $2J+1$ | QJ |
@@ -100,6 +101,13 @@ the symmetry:
   $4^k$ physical states to the FDM environment.
   See [Weichselbaum's construction](https://arxiv.org/html/1202.5664v2#A1.SS10.SSS3)
   and the [X-symbol contractions](https://arxiv.org/html/1910.13736#S3).
+- `SP2K` retains every shell spin projection as a separate basis state
+  inside the fused bath irrep. `SP2KX4`, `SP2KY4` and `SP2KZ4` use the
+  same construction in the chosen spin frame and add the doubled
+  projections modulo four. In all four cases the sector multiplicity
+  is just the dimension of the bath irrep. The chain end still carries
+  a single symplectic fundamental; its spin Clebsch–Gordan coefficient
+  is evaluated using the actual local projections before sectors are merged.
 - `SP2KGSU2` uses one such shell per group, coupling the group spins
   from left to right and then coupling the complete shell to the ancestor.
   The local index distinguishes intermediate spin paths. Independent

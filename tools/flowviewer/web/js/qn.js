@@ -19,8 +19,8 @@ if (typeof module !== "undefined") module.exports = FV;
   };
   FV.MOD4_SSZ = { QSZ4: true, SPZ4: true };
   FV.symtypeQN = function (symtype, channels) {
-    if (symtype === "SP2KSU2" || symtype === "SP2KSZ") {
-      const names = [symtype === "SP2KSU2" ? "SS" : "SSZ"];
+    if (/^SP2K(SU2|SZ|[XYZ]4)?$/.test(symtype)) {
+      const names = symtype === "SP2K" ? [] : [symtype === "SP2KSU2" ? "SS" : symtype === "SP2KSZ" ? "SSZ" : "R4"];
       for (let a = 1; a <= (channels || 1); a++) names.push("a" + a);
       return names;
     }

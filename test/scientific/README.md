@@ -50,6 +50,11 @@ retained levels, thermodynamics, scattering amplitudes and computational cost.
 At equal exchange the [single-ion benchmark](SP2K_SINGLE_ION.md) measures
 the odd-shell triplet splitting and impurity entropy for both signs of $D$.
 
+[`scientific_sp2k_rotations`](validate_sp2k_rotations.py) checks `SP2K` and
+the three $\pi$ rotations against Fock-space spectra, spin means and
+Matsubara correlators, and compares a truncated five-channel axial flow
+in the unrestricted, rotation and fixed-projection bases.
+
 The [`scientific_spin1_kondo`](validate_spin1_kondo.py) test requires `SYM_MORE`.
 It compares `SP2KSU2` and `SP2KSZ` with independently constructed Fock-space
 Hamiltonians for $S=1$ through six channels and all 15 overscreened combinations

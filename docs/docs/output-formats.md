@@ -131,6 +131,7 @@ Symmetry fields are inserted immediately after `T` in this order:
 | `ISOSZ`, `ISOSZLR` | `<Sz^2>`, `<Sz>`, `<Q^2>` |
 | `SP2KSU2`, `SP2KGSU2` | `<Sz^2>`, `Tchi_z` |
 | `SP2KSZ`, `SP2KGSZ` | `<Sz>`, `<Sz^2>`, `Tchi_z` |
+| `SP2K`, `SP2KX4`, `SP2KY4`, `SP2KZ4` | No additional spin columns. `R4`, when present in a sector label, is $2M_\alpha\bmod 4$. |
 | `DBLSU2` | `<Q1^2>`, `<Q2^2>` |
 | `DBLISOSZ` | `<Sz^2>`, `<Sz>`, `<Q1^2>`, `<Q2^2>` |
 | `DBLQSZ` | `<Sz^2>`, `<Sz>`, `<Q1>`, `<Q1^2>`, `<Q2>`, `<Q2^2>` |
@@ -1047,6 +1048,9 @@ The `z` block contains the identical hopping table and a zero onsite table for e
 the bath tensors in `rChannel_imp` and `rPotential_0`, and the local fermions
 in `df0` and `dT_imp`;
 `SP2KSZ` stores the longitudinal operators in `sSz_imp` and `sQzz_imp`.
+`SP2K` and the three symplectic rotation modes write the requested
+symmetry-preserving spin components, `Qzz_imp` and `Rhombic_imp` as `s` blocks.
+They have one Nambu chain-end block `f 0 0`, quantized along the working spin axis.
 User-defined tensors can use the same tags with their own names. A general
 `rNAME` block contains the doubled spin rank or axial component, fermion
 parity, the $k$ Dynkin labels and the number of copies, followed by one

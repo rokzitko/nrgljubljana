@@ -75,7 +75,7 @@ void usage(std::ostream &out = std::cout) {
   out << "Usage: instantiate [options]\n"
       << "  --wilson-only          generate Wilson-chain files only\n"
       << "  --diag-seed-only       generate and diagonalize the seed only\n"
-      << "  --sp2k-kondo           generate SP2KSU2, SP2KSZ, SP2KGSU2 or SP2KGSZ data ([extra] spin=1 by default)\n"
+      << "  --sp2k-kondo           generate symplectic Kondo data (SU(2), axial, pi rotation or unrestricted spin)\n"
       << "  --spin1-kondo          alias for --sp2k-kondo\n"
       << "  --sp2k-impurity FILE   generate data from reduced SP2K multiplets and tensors\n"
       << "  --bath-only            generate the matching bath for --sp2k-kondo\n"
@@ -1432,7 +1432,7 @@ void run_sp2k(const Options &options) {
     channels = model.channels;
     if (extra.contains("channels") && NRG::Tools::parse_parameter_int(extra.at("channels"),"channels") != int(channels))
       throw std::invalid_argument("SP2K impurity channel count disagrees with [extra] channels");
-    for (const auto key : {"spin","jz","jperp","anisotropy","B","D4"})
+    for (const auto key : {"spin","jz","jperp","anisotropy","B","D4","E","Bx","By","spinmatrix"})
       if (extra.contains(key)) throw std::invalid_argument(std::string("Specify the impurity in the model file; remove [extra] ") + key);
     NRG::SP2K::SP2KSeedBuilder(model).write(data,*params,config.Nmax,complex);
   } else {
@@ -1443,6 +1443,14 @@ void run_sp2k(const Options &options) {
     const int twice_spin = extra.contains("spin") ? parse_twice_spin(extra.at("spin")) : 2;
     NRG::SP2KKondo model{channels,jz,get_coupling("jperp",jz),get_coupling("anisotropy",0.),options.bath_only,complex,
                          get_coupling("B",0.),twice_spin,get_coupling("D4",0.)};
+    model.rhombic = get_coupling("E",0.);
+    model.bx = get_coupling("Bx",0.);
+    model.by = get_coupling("By",0.);
+    if (extra.contains("spinmatrix")) {
+      for (const auto &entry : fields(extra.at("spinmatrix")))
+        model.spin_matrix.push_back(parse_complex_value(entry,"spinmatrix"));
+      if (model.spin_matrix.empty()) throw std::invalid_argument("Empty spinmatrix");
+    }
     if (grouped) {
       if (!extra.contains("groups") || extra.contains("jz") || extra.contains("jperp"))
         throw std::invalid_argument("Grouped symplectic symmetry requires groups and uses exchange instead of jz and jperp");

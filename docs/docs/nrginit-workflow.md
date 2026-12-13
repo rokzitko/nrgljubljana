@@ -75,6 +75,9 @@ The [fixed-point analysis](howto-multichannel.md#boundary-perturbations-at-isotr
 also requests `X_imp`, `Channel_imp` and `Potential_0` before generation.
 For `SP2KGSU2` and `SP2KGSZ` supply [group sizes and exchanges](howto-multichannel.md#groups-of-equivalent-channels)
 in `[extra]`. Regenerate `data` after changing their values or order.
+For a [spin-mixing impurity](howto-multichannel.md#rhombic-anisotropy-and-transverse-fields)
+set `symtype=SP2K` or select a conserved $\pi$ rotation. Regenerate `data`
+after changing the rotation axis, `E`, `Bx`, `By` or `spinmatrix`.
 For a [reduced impurity model](sp2k-impurities.md), use `instantiate --sp2k-impurity FILE`.
 The file supplies the channel count, Hamiltonian blocks, reduced tensors
 and optional [coupled observables](sp2k-impurities.md#coupled-observables).

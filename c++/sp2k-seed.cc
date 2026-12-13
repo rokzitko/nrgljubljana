@@ -313,6 +313,116 @@ MatrixElements<S> scattering_vertex(const DiagInfo<S> &seed, MatrixElements<S> v
   return vertex;
 }
 
+// Physical x,y,z operators, expressed in the basis of the chosen rotation
+// axis. The same proper rotation must be used for the impurity and bath.
+std::array<Matrix,3> spin_components(const int twice_spin, const std::string &name) {
+  const int dim = twice_spin+1;
+  Matrix raise = Matrix::Zero(dim,dim), z = Matrix::Zero(dim,dim);
+  for (int i = 0; i < dim; ++i) {
+    z(i,i) = i-twice_spin/2.;
+    if (i < twice_spin) raise(i+1,i) = std::sqrt(double(i+1)*(twice_spin-i));
+  }
+  Matrix x = (raise+raise.adjoint())/2., y = std::complex<double>(0,-0.5)*(raise-raise.adjoint());
+  if (name == "SP2KX4") return {z,y,-x};
+  if (name == "SP2KY4") return {y,z,x};
+  return {x,y,z};
+}
+
+template<scalar S>
+void spin_mixed(std::ostream &out, Params &P, size_t nmax, const SP2KKondo &model) {
+  const auto name = P.symtype.value();
+  const auto base = set_symmetry<S>(P,name,model.channels);
+  const auto &sym = dynamic_cast<const SymmetrySP2K<S> &>(*base);
+  const int t = model.bath_only ? 0 : model.twice_spin;
+  const auto spin = spin_components(t,name);
+  const Matrix zz = spin[2]*spin[2], rhombic = spin[0]*spin[0]-spin[1]*spin[1];
+  Matrix local = model.field*spin[2] + model.bx*spin[0] + model.by*spin[1] + model.anisotropy*zz + model.quartic*(zz*zz) + model.rhombic*rhombic;
+  if (!model.bath_only && !model.spin_matrix.empty()) {
+    if (model.spin_matrix.size() != size_t(t+1)*size_t(t+1)) throw std::invalid_argument("spinmatrix requires (2S+1)^2 row-major entries");
+    for (int i = 0; i <= t; ++i)
+      for (int j = 0; j <= t; ++j) {
+        const auto v = model.spin_matrix[size_t(i)*(t+1)+j];
+        if (v != std::conj(model.spin_matrix[size_t(j)*(t+1)+i])) throw std::invalid_argument("spinmatrix must be Hermitian");
+        local(i,j) += v;
+      }
+  }
+  const auto validate_local = [&](const Matrix &m, const std::string &what) {
+    if (!m.allFinite()) throw std::invalid_argument("Nonfinite " + what);
+    if constexpr (!is_complex<S>::value)
+      if (!m.imag().isZero(0.)) throw std::invalid_argument(what + " requires options=COMPLEX in this spin basis");
+    if (is_sp_rotation(name))
+      for (int i = 0; i <= t; ++i)
+        for (int j = 0; j <= t; ++j)
+          if ((i-j)%2 && m(i,j) != std::complex<double>{})
+            throw std::invalid_argument(what + " breaks the selected pi rotation: " + name);
+  };
+  validate_local(local,"local spin Hamiltonian");
+  std::map<std::string,Matrix> probes;
+  std::istringstream names(P.ops.value());
+  for (std::string op; names >> op;) {
+    if (op == "Sx_imp") probes[op] = spin[0];
+    else if (op == "Sy_imp") probes[op] = spin[1];
+    else if (op == "Sz_imp") probes[op] = spin[2];
+    else if (op == "Qzz_imp") probes[op] = zz-(spin_casimir(t)/3.)*Matrix::Identity(t+1,t+1);
+    else if (op == "Rhombic_imp") probes[op] = rhombic;
+    else throw std::invalid_argument("Unknown " + name + " operator: " + op);
+    validate_local(probes.at(op),op);
+  }
+
+  P.Nmax = nmax;
+  Step step(P);
+  step.set(-1);
+  DiagInfo<S> impurity, seed;
+  std::map<Invar,std::vector<int>> indices;
+  for (int i = 0; i <= t; ++i) indices[sym.sector(2*i-t,{})].push_back(i);
+  std::map<std::string,MatrixElements<S>> bare;
+  for (const auto &[label, rows] : indices) {
+    impurity.emplace(label,Eigen<S>(std::vector<double>(rows.size()),1.));
+    for (const auto &[op,m] : probes) {
+      auto block = zero_matrix<S>(rows.size());
+      for (const auto i : range0(rows.size()))
+        for (const auto j : range0(rows.size())) block(i,j) = MatrixChain::value_as<S>(m(rows[i],rows[j]));
+      bare[op][{label,label}] = std::move(block);
+    }
+  }
+  const SubspaceStructure structure(impurity,sym);
+  DiagParams dp(P,1.);
+  dp.diag = "default";
+  for (const auto &[sector,layout] : structure) {
+    // The impurity is an Sp singlet: all rows in a seed sector have the
+    // same bath irrep and local spin j=(k-a)/2, with explicit projections.
+    const int two_j = int(model.channels)-sym.site(layout.row(0).local).irrep;
+    const auto bath = spin_components(two_j,name);
+    auto h = zero_matrix<S>(layout.total());
+    for (const auto i : range0(layout.combs())) {
+      const auto a = layout.row(i);
+      const int u = (sym.site(a.local).spin+two_j)/2;
+      const auto &bra = indices.at(a.ancestor);
+      for (const auto j : range0(layout.combs())) {
+        const auto b = layout.row(j);
+        const int v = (sym.site(b.local).spin+two_j)/2;
+        const auto &ket = indices.at(b.ancestor);
+        for (const auto p : range0(bra.size()))
+          for (const auto q : range0(ket.size())) {
+            const int m = bra[p], n = ket[q];
+            const auto exchange = model.jz*spin[2](m,n)*bath[2](u,v)
+                + model.jperp*(spin[0](m,n)*bath[0](u,v)+spin[1](m,n)*bath[1](u,v));
+            h(layout.offset(i)+p,layout.offset(j)+q) = MatrixChain::value_as<S>(exchange + (u == v ? local(m,n) : 0.));
+          }
+      }
+    }
+    if (!h.allFinite()) throw std::invalid_argument("Nonfinite spin Hamiltonian");
+    h.template triangularView<::Eigen::StrictlyLower>().setZero();
+    auto raw = diagonalise(h,dp,-1);
+    Spawn::canonicalize_seed_eigenvectors(raw.vec);
+    seed.emplace(sector,Eigen<S>(std::move(raw),step));
+  }
+  split_in_blocks(seed,structure);
+  const auto ground = write_seed(out,P,step,seed,sym.chain_end(1,seed,structure));
+  for (const auto &[op,blocks] : bare) write_blocks(out,"s"+op,sym.recalc_singlet(seed,structure,blocks,1));
+  out << "e\n" << ground << '\n';
+}
+
 template<scalar S>
 void grouped(std::ostream &out, Params &P, const size_t nmax, const SP2KKondo &model) {
   const auto base = set_symmetry<S>(P,P.symtype.value(),model.channels);
@@ -525,6 +635,12 @@ void SP2KSeedBuilder::write(std::ostream &out, Params &P, const size_t nmax, con
 } // namespace NRG::SP2K
 
 namespace NRG {
+
+void write_spin_mixed_kondo_seed(std::ostream &out, Params &P, const size_t nmax, const SP2KKondo &model) {
+  validate_symplectic_options(P);
+  if (model.complex_data) SP2K::spin_mixed<std::complex<double>>(out,P,nmax,model);
+  else SP2K::spin_mixed<double>(out,P,nmax,model);
+}
 
 void write_grouped_kondo_seed(std::ostream &out, Params &P, const size_t nmax, const SP2KKondo &model) {
   validate_symplectic_options(P);
