@@ -5,6 +5,14 @@ single-impurity Anderson model (SIAM) calculations with a separately
 constructed exact-diagonalization (ED) reference. The saved-output regression
 comparisons are described in [`test/README.md`](../README.md).
 
+The [AutoSym model regressions](AUTOSYM.md) run both initialization and
+the solver against occupation-space ED for 18 local models, including
+correlated hopping, a two-channel Hund impurity and two Andreev qubits.
+The [longer Wilson chains](AUTOSYM.md#longer-wilson-chains) check a finite
+interacting chain, symmetry equivalence after truncation, FDM shell weights
+and resonant-level convergence against the exact chain and continuum.
+The `nrginit-cpp` cases need neither AutoSym nor Mathematica at test time.
+
 The separate [asymmetric finite-star qualification](STAR.md) exercises scalar
 chain frontends, a nontrivial seed, and a nonflat noninteracting Green function.
 It does not change the flat-SIAM fixtures, provenance, or reference assumptions

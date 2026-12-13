@@ -195,7 +195,18 @@ temperature and energy-mode checks against the same oracle using fresh
 candidates. The QST and QJ tensor tests also have independently regenerated
 variants when Mathematica is available.
 
+The [AutoSym regressions](https://github.com/rokzitko/nrgljubljana/blob/master/test/scientific/AUTOSYM.md)
+start from local model sources and check both the seed and the first complete
+shell against independent occupation-space spectra, thermodynamics and
+response functions. The `autosym-chain` group extends the Anderson models
+to test repeated truncation, FDM shell weights and the noninteracting
+Green function against the exact finite chain and flat-band continuum.
+The native tests use the inputs shipped with this repository.
+
 ```sh
+# Local models with nrginit++ and each enabled chain algorithm:
+ctest --test-dir build -L '^autosym$' -L '^nrginit-cpp$' \
+  --output-on-failure --no-tests=error
 # License-free scientific coverage, even if regeneration tests are registered:
 ctest --test-dir build -L '^scientific$' -LE '^chain-generation$' \
   --output-on-failure --no-tests=error

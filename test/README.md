@@ -426,6 +426,8 @@ coverage beyond these paired fixture cases.
 | Fixed-seed runtime reconstruction | 17 | `chain-fixed-seed`; runtime backend selected independently, committed seed unchanged; symmetry gates apply. This is not matched-backend seed generation. |
 | Fresh preparation workflows | 9 | `chain-preparation`; Mathematica required. `base_prepare_legacy` and `base_prepare_rkpw` regenerate `data` before the solver runs: 18 registrations when both backends are enabled. |
 | Scientific fixture regeneration | 3 | `scientific` and `chain-generation`; `TEST_SCIENTIFIC`, Python/NumPy, Mathematica, and `SYM_ALL` required: six registrations with both backends enabled. |
+| [AutoSym model regressions](scientific/AUTOSYM.md) | 18 | `TEST_SCIENTIFIC`; native initialization for each enabled symmetry, plus Mathematica initialization with `SYM_ALL` and a detected kernel. |
+| [AutoSym longer Wilson chains](scientific/AUTOSYM.md#longer-wilson-chains) | 3 | Same initializer gates; basic symmetries suffice, `SYM_MORE` adds `ISO` to the truncated symmetry comparison. |
 
 Use `ctest -N` for the actual enabled coverage. For example, the dedicated RKPW
 pipeline is now `nrginit_pipeline_rkpw`, not `nrginit_rkpw_pipeline`; paired

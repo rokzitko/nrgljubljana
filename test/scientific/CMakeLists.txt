@@ -116,6 +116,51 @@ foreach(fixture IN ITEMS siam_qsz siam_qs siam_u0_qsz)
   endforeach()
 endforeach()
 
+# AutoSym source models, grouped by the solver build sets in symmetries.def.
+set(autosym_fixtures symmetric symmetric_qsz asymmetric longitudinal assisted parallel hund)
+if(SYM_MORE)
+  list(APPEND autosym_fixtures symmetric_iso isospin_z opposite_signs paired split spin_qubit)
+endif()
+if(SYM_ALL)
+  list(APPEND autosym_fixtures transverse isospin rhombic rhombic_paired pair_qubit)
+endif()
+set(autosym_complex_gaps paired split pair_qubit)
+set(autosym_chains chain_ed chain_symmetry chain_resonant)
+foreach(backend IN LISTS CHAIN_TEST_BACKENDS)
+  foreach(fixture IN LISTS autosym_fixtures autosym_chains)
+    set(autosym_labels "scientific;autosym;chain-generation;chain-${backend}")
+    set(autosym_command "${Python3_EXECUTABLE}" -B)
+    if(fixture IN_LIST autosym_chains)
+      list(APPEND autosym_labels autosym-chain)
+      list(APPEND autosym_command "${CMAKE_CURRENT_SOURCE_DIR}/validate_autosym_chain.py" --case ${fixture})
+      if(SYM_MORE AND fixture STREQUAL "chain_symmetry")
+        list(APPEND autosym_command --iso)
+      endif()
+    else()
+      list(APPEND autosym_command "${CMAKE_CURRENT_SOURCE_DIR}/validate_autosym.py"
+        --fixture "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/autosym/${fixture}")
+    endif()
+    list(APPEND autosym_command --nrg $<TARGET_FILE:nrg> --backend ${backend} --perl "${PERL_EXECUTABLE}")
+    set(test_name "nrginit_cpp_scientific_autosym_${fixture}_${backend}")
+    add_test(NAME ${test_name} COMMAND ${autosym_command} --initializer $<TARGET_FILE:nrginit++>
+      --work-root "${CMAKE_CURRENT_BINARY_DIR}/runs/$<CONFIG>/${test_name}")
+    set_tests_properties(${test_name} PROPERTIES
+      LABELS "${autosym_labels};nrginit-cpp" TIMEOUT 180 PROCESSORS 1 ENVIRONMENT "${SCIENTIFIC_TEST_ENV}")
+    if(Mathematica_FOUND AND SYM_ALL)
+      set(test_name "scientific_autosym_${fixture}_${backend}")
+      # Only Mathematica's RKPW path requires real prescribed bath gaps.
+      if(backend STREQUAL "rkpw" AND fixture IN_LIST autosym_complex_gaps)
+        set(test_name "scientific_autosym_reject_complex_gap_${fixture}_${backend}")
+        list(APPEND autosym_command --expect-complex-gap-rejection)
+      endif()
+      add_test(NAME ${test_name} COMMAND ${autosym_command} --kernel "${Mathematica_KERNEL_EXECUTABLE}"
+        --work-root "${CMAKE_CURRENT_BINARY_DIR}/runs/$<CONFIG>/${test_name}")
+      set_tests_properties(${test_name} PROPERTIES
+        LABELS "${autosym_labels}" TIMEOUT 900 PROCESSORS 1 RESOURCE_LOCK mathematica ENVIRONMENT "${SCIENTIFIC_TEST_ENV}")
+    endif()
+  endforeach()
+endforeach()
+
 # Prepared QSTZ triplet regression: no Mathematica or chain-generation dependency.
 if(SYM_ALL)
   foreach(temperature IN ITEMS 0.2 0.7)
