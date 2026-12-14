@@ -10,7 +10,7 @@ Runs nrginit++ and nrg for a small symmetric SIAM (U=0.2, Gamma=0.01, Lambda=2, 
   - independence of the symmetry type (QS and QSZ give the same eps_n);
   - monotonic decrease of eps_D with keepenergy;
   - weak dependence on n0, and the rank-deficiency warning for too small n0;
-  - identical results with fdm=true (unitaries stored by the DM machinery, DM sweep run afterwards);
+  - agreement with fdm=true (unitaries stored by the DM machinery, DM sweep run afterwards);
   - eps_D = 0 without truncation, the message for a chain shorter than n0, and the validation of
     discarded_weight_chi and discarded_weight_n0;
   - the entanglement spectra (entanglement_flow>0, here without discarded_weight): entanglement/flow.json(l) in the flow
@@ -206,8 +206,9 @@ def main():
     fdm, log = run(nrg, init, work, "qs_ek6_fdm", {"fdm": "true", "T": "1e-6"})
     if "[DM]" not in log and "FDM" not in log:
         fail("qs_ek6_fdm: no DM sweep")
-    same_rows("fdm=true", base[1], fdm[1], rel=1e-12, floor=0.0)
-    print("ok identical with fdm=true")
+    # Roundoff in the smallest density-matrix eigenvalues is absolute, not relative to the discarded weight.
+    same_rows("fdm=true", base[1], fdm[1], rel=1e-12, floor=1e-18)
+    print("ok agreement with fdm=true")
 
     # Nmax=5 with keep above the 4^6 states of the last shell: nothing is truncated.
     full, log = run(nrg, init, work, "untruncated", {"Nmax": "5", "keep": "100000", "keepenergy": "-1",

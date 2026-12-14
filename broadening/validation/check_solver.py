@@ -182,14 +182,20 @@ def reader_compatibility(args, base):
     assert not list(ordinary.glob("*_dens_*.h5"))
     for adaptive_file in base.glob("*_dens_*.h5"):
         native = ordinary / adaptive_file.with_suffix(".bin").name
-        assert native.read_bytes() == array(adaptive_file, "/bins").tobytes(), native
+        # Independent diagonalizations can perturb weights, but never the bin grid or record layout.
+        expected = np.frombuffer(native.read_bytes(), dtype=np.float64).reshape(-1, 3)
+        actual = array(adaptive_file, "/bins").reshape(-1, 3)
+        np.testing.assert_array_equal(actual[:, 0], expected[:, 0], err_msg=str(native))
+        np.testing.assert_allclose(actual[:, 1:], expected[:, 1:], atol=1e-13, rtol=1e-12, equal_nan=False, err_msg=str(native))
 
     path = base / SPECTRUM
+    # Give both readers identical weights so the fixed-width results must still match byte for byte.
+    records = array(path, "/bins").reshape(-1, 3)
+    records.tofile(ordinary / "from-h5.bin")
     run(base, args.broaden, "--fixed-width", "-o", "-2", path.name, 1, 0.3, 0.09)
-    run(ordinary, args.broaden, "-o", "-2", path.with_suffix(".bin").name, 1, 0.3, 0.09)
+    run(ordinary, args.broaden, "-o", "-2", "from-h5.bin", 1, 0.3, 0.09)
     assert (base / "spec.dat").read_bytes() == (ordinary / "spec.dat").read_bytes()
     run(base, args.binavg, "-2", "-o", path.name, 1)
-    records = array(path, "/bins").reshape(-1, 3)
     np.testing.assert_array_equal(np.fromfile(base / "spec.bin").reshape(-1, 2), records[records[:, 0].argsort(), :2])
     run(base, args.mats, "-2", "-o", path.name, 1, 0.09, 3)
     run(base, args.specmoments, "-o", path.name, 1)

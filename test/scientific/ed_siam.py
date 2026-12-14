@@ -460,17 +460,32 @@ def dense_impurity_operators(bath_sites: int) -> dict[str, np.ndarray]:
             "SXd": 0.5 * (up_down + up_down.T), "SYd": (up_down - up_down.T) / 2j}
 
 
-def dense_quench(H_i: np.ndarray, H_f: np.ndarray, T: float, operator: np.ndarray, times) -> np.ndarray:
-    """O(t) = Tr[rho_i exp(i H_f t) O exp(-i H_f t)] with the grand-canonical rho_i of H_i at temperature T."""
+@dataclass
+class DenseQuench:
+    """Complex Fock-space quench shared by all observables and time grids."""
+
+    frequencies: np.ndarray
+    weights: dict[str, np.ndarray]
+
+    def expectation(self, observable: str, times) -> np.ndarray:
+        """O(t) = Tr[rho_i exp(i H_f t) O exp(-i H_f t)]."""
+        weights = self.weights[observable]
+        return np.array([np.real(np.sum(weights * np.exp(1j * self.frequencies * t))) for t in np.atleast_1d(times)])
+
+
+def dense_quench(H_i: np.ndarray, H_f: np.ndarray, T: float, operators: dict[str, np.ndarray]) -> DenseQuench:
+    """Diagonalize once and prepare rho_sr O_rs for each observable."""
     E_i, V_i = np.linalg.eigh(H_i)
     p = np.exp(-(E_i - E_i.min()) / T)
     rho = (V_i * (p / p.sum())) @ V_i.conj().T
     E_f, V_f = np.linalg.eigh(H_f)
     rho_f = V_f.conj().T @ rho @ V_f
-    O_f = V_f.conj().T @ operator @ V_f
-    weights = (O_f * rho_f.T).ravel()  # O_rs rho_sr
+    weights = {}
+    for name, operator in operators.items():
+        O_f = V_f.conj().T @ operator @ V_f
+        weights[name] = (O_f * rho_f.T).ravel()
     omega = (E_f[:, None] - E_f[None, :]).ravel()
-    return np.array([np.real(np.sum(weights * np.exp(1j * omega * t))) for t in np.atleast_1d(times)])
+    return DenseQuench(omega, weights)
 
 
 def dense_quench_spectral(H_i: np.ndarray, H_f: np.ndarray, T: float, d: np.ndarray, times, omega, eta: float,

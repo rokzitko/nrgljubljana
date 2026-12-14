@@ -101,7 +101,11 @@ def main():
         check(sorted(map(tuple, (x[1] for x in b))) == sorted(tuple(l[1]) for l in r["levels"]), "sectors (N=%d)" % r["N"])
     # flow.jsonl does not depend on the annotated.dat reporting options
     _, recs2, _ = run(nrg, case, work / "b", "dumpflow=12\ndumpannotated=12\ndumpscaled=false\ndumpEscale=3.0\n")
-    check(json.dumps(recs) == json.dumps(recs2), "flow.jsonl depends on dumpscaled/dumpEscale")
+    check(len(recs) == len(recs2), "flow.jsonl record count depends on dumpscaled/dumpEscale")
+    for a, b in zip(recs, recs2):
+        # E0 is written at full precision, unlike the 12-digit level energies.
+        check(math.isclose(a["E0"], b["E0"], rel_tol=1e-14, abs_tol=1e-14), f"E0 differs at N={a['N']}: {a['E0']} vs {b['E0']}")
+        check(a == {**b, "E0": a["E0"]}, f"flow.jsonl depends on dumpscaled/dumpEscale at N={a['N']}")
     if errors:
         print("\n".join("FAIL: " + e for e in errors))
         return 1

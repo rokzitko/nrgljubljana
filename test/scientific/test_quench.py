@@ -2,7 +2,6 @@
 
 from dataclasses import replace
 from math import atan2, cos, sin, sqrt
-import os
 import unittest
 
 import numpy as np
@@ -94,28 +93,11 @@ class QuenchReferenceTests(unittest.TestCase):
             + 2 * a * b * lower[0] * upper[0] * np.cos(splitting * self.times)
         np.testing.assert_allclose(occupation(h_i, h_f, T, self.times), expected, rtol=0, atol=1e-12)
 
-    # Two dense diagonalizations of order 4000 per bandwidth: run once, not again in the discovery children of test_star.
-    @unittest.skipIf(os.environ.get("NRG_TEST_DISCOVERY_CHILD") == "1", "isolated discovery child")
     def test_wide_band_resonant_level(self):
         G, e0, e1 = 0.01, 0.0, -0.02
         equilibrium = lambda e: 0.5 - np.arctan(e / G) / np.pi
         np.testing.assert_allclose(rlm_wide_band(e0, e1, G, 0.0, [0.0, 1e6]),
                                    [equilibrium(e0), equilibrium(e1)], rtol=0, atol=2e-6)
-        # A star of N levels on the flat band [-D, D] at the same T. The difference is the finite-band
-        # correction, O(Gamma/D): it must be small and halve when D is doubled.
-        times = np.array([0.5, 1.0, 2.0, 5.0, 10.0]) / G
-        exact = rlm_wide_band(e0, e1, G, 1e-4, times)
-        deviation = {}
-        for D in (2.0, 4.0):
-            e = np.linspace(-D, D, 4000)
-            v = np.sqrt(G * (e[1] - e[0]) / np.pi)
-            def star(ed):
-                h = np.diag(np.concatenate(([ed], e)))
-                h[0, 1:] = h[1:, 0] = v
-                return h
-            deviation[D] = np.max(np.abs(occupation(star(e0), star(e1), 1e-4, times) - exact))
-        self.assertLess(deviation[2.0], 2e-3)
-        self.assertLess(deviation[4.0], 0.6 * deviation[2.0])
         with self.assertRaises(ValueError):
             rlm_wide_band(e0, e1, 0.0, 0.0, [0.0])
 

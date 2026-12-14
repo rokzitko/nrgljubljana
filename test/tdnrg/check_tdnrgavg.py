@@ -29,12 +29,12 @@ except ImportError:
 
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tdnrg", "tdnrgavg.py")
 RUNS = {"z1": [(0.0, 0.1), (0.5, 0.2), (2.0, 0.3)], "z2": [(0.0, 0.2), (0.7, -0.1), (3e-3, 0.05)]}
+integrate = getattr(np, "trapezoid", None) or np.trapz
 
 
 def direct(terms, t, b=0.0, f=np.cos):
     if b == 0:
         return sum(w * f(om * t) for om, w in terms)
-    integrate = getattr(np, "trapezoid", None) or np.trapz
     total = 0.0
     for om, w in terms:
         if om == 0:
@@ -176,7 +176,7 @@ def main():
             d = wv - om
             with np.errstate(all="ignore"):
                 q = np.where(d == 0, 0.0, (k - kw) / d)
-            total += bi * (np.trapezoid(q, om) + kw * np.log(abs((wv - lo) / (wv - hi)))) / np.pi
+            total += bi * (integrate(q, om) + kw * np.log(abs((wv - lo) / (wv - hi)))) / np.pi
         return total
 
     test = np.array([-0.05, -0.02, 1e-3, 0.01, 0.1, 0.5])

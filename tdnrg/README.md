@@ -430,6 +430,8 @@ through per-run chain tables satisfy the exact identities.
 `templates_qsz` checks QSZ templates, with and without the local field,
 against direct generation by `nrginit++`.
 
-`test/scientific/test_quench.py` checks the exact references themselves,
-including the wide-band resonant-level solution against a large discretized
-band.
+`scientific_unit` runs the exact-reference checks in
+`test/scientific/test_quench.py`. A separate CTest,
+`scientific_quench_wide_band`, compares the wide-band resonant-level
+solution with two discretized bands of 4000 levels each. It can take
+several minutes when NumPy uses reference BLAS and LAPACK.

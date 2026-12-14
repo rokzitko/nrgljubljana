@@ -6,6 +6,7 @@ use strict;
 use warnings;
 use File::Spec;
 use File::Temp qw(tempdir);
+use FindBin qw($Bin);
 use Test::More;
 
 my ($initializer) = File::Spec->rel2abs($ARGV[0]);
@@ -69,15 +70,22 @@ sub seed {
     write_text('modeloperators.m', operators($one, $two));
     unlink 'data';
     is(run_init(), 0, "the model with $one, $two" . ($basis ? " and impuritybasis $basis" : '')) or diag read_text('init.log');
-    return -e 'data' ? read_text('data') : '';
 }
 
-my $declared = seed('d[]', 'a[]');
-ok(length $declared, 'the declared orbitals give a seed');
-is(seed('d[1]', 'd[2]', '{d[1], d[2]}'), $declared, 'indexed orbitals in impuritybasis give the same seed');
-is(seed('d[2]', 'd[1]', '{d[2], d[1]}'), $declared, 'impuritybasis sets the order of the impurity orbitals');
-is(seed('d[7]', 'd[-3]', '{d[7], d[-3]}'), $declared, 'any integer labels');
-is(seed('d[]', 'a[]', '{d[], a[]}'), $declared, 'the declared orbitals listed in impuritybasis');
+sub same_seed {
+    my ($one, $two, $basis, $name) = @_;
+    seed($one, $two, $basis);
+    # Preserve signs, labels and sector order; allow roundoff in the diagonalization.
+    is(system($^X, "$Bin/../mycomp.pl", '--check-comments', '--atol', '1e-13', '--rtol', '0', 'declared.data', 'data'), 0, $name);
+}
+
+seed('d[]', 'a[]');
+ok(-s 'data', 'the declared orbitals give a seed');
+rename 'data', 'declared.data' or die "rename data: $!";
+same_seed('d[1]', 'd[2]', '{d[1], d[2]}', 'indexed orbitals in impuritybasis give the same seed');
+same_seed('d[2]', 'd[1]', '{d[2], d[1]}', 'impuritybasis sets the order of the impurity orbitals');
+same_seed('d[7]', 'd[-3]', '{d[7], d[-3]}', 'any integer labels');
+same_seed('d[]', 'a[]', '{d[], a[]}', 'the declared orbitals listed in impuritybasis');
 
 sub refused {
     my ($basis, $model, $pattern, $name) = @_;

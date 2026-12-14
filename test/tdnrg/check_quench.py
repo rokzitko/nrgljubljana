@@ -334,9 +334,11 @@ def main():
     m = flat_band_model(dict(base, epsilon_d=-0.3, U=0.7, Gamma=0.08))
     H_i, H_f = dense_hamiltonian(m, (0.3, 0, 0)), dense_hamiltonian(m, (0, 0.4, 0.1))
     ops = dense_impurity_operators(base["bath_sites"])
+    # Cutting the longer chain beyond f_3 leaves the same impurity dynamics on a different time grid.
+    reference = dense_quench(H_i, H_f, exact["T"], {name: ops[name] for name in spin_ops})
     for name in spin_ops:
         data, static, trace = read_tdnrg(root, name)
-        ed = dense_quench(H_i, H_f, exact["T"], ops[name], data[:, 0])
+        ed = reference.expectation(name, data[:, 0])
         deviation = np.max(np.abs(data[:, 1] - ed))
         check(abs(trace - 1) < 1e-12 and deviation < 1e-8, f"complex {name}: max |O(t) - ED| = {deviation:.2e}, O changes by {np.ptp(ed):.3f}")
     sine = np.loadtxt(os.path.join(root, "f", "tdnrg_SZd.bin"), ndmin=2)[:, 3]
@@ -349,7 +351,7 @@ def main():
           f"complex cut: no truncation before the cut, {sum('ratio=1' not in l for l in kept)} truncated shells after it")
     for name in spin_ops:
         data, static, trace = read_tdnrg(root, name)
-        deviation = np.max(np.abs(data[:, 1] - dense_quench(H_i, H_f, exact["T"], ops[name], data[:, 0])))
+        deviation = np.max(np.abs(data[:, 1] - reference.expectation(name, data[:, 0])))
         check(abs(trace - 1) < 1e-10 and deviation < 1e-8, f"complex cut {name}: max |O(t) - ED| = {deviation:.2e}")
     common = COMMON.format(**dict(settings, **truncated)) + "options=COMPLEX\n"
     root = direct_case(tools, work, "complex_truncated", common, field_i, field_f)
