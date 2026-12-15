@@ -288,9 +288,6 @@ jobs:
     - name: Test NRG Ljubljana
       run: |
         ctest_args=()
-        if [ -n "${{ matrix.ctest_regex }}" ]; then
-          ctest_args=(-R "${{ matrix.ctest_regex }}")
-        fi
         if [ "${{ matrix.scientific }}" = "true" ]; then
           ctest_args+=(-E '^scientific_')
         fi
@@ -358,7 +355,6 @@ jobs:
         clang-15
         g++-12
         hdf5-tools
-        libblas-dev
         libboost-dev
         libboost-mpi-dev
         libboost-serialization-dev
@@ -369,7 +365,7 @@ jobs:
         libgmp-dev
         libgsl-dev
         libhdf5-dev
-        liblapack-dev
+        libopenblas-dev
         libopenmpi-dev
         openmpi-bin
         openmpi-common
@@ -384,12 +380,14 @@ jobs:
         CC: clang-15
         CXX: clang++-15
       run: |
-        cmake -S . -B build -DCMAKE_INSTALL_PREFIX=$HOME/install -DASAN=ON -DUBSAN=ON -DCMAKE_BUILD_TYPE=Debug
+        cmake -S . -B build -DCMAKE_INSTALL_PREFIX=$HOME/install -DASAN=ON -DUBSAN=ON -DCMAKE_BUILD_TYPE=Debug -DBLA_VENDOR=OpenBLAS
         cmake --build build --parallel 2
 
     - name: Test with sanitizers
       env:
         OPENBLAS_NUM_THREADS: "1"
+        # Match the Ubuntu 22.04 OpenBLAS jobs: avoid incorrect CooperLake DGEMM results.
+        OPENBLAS_CORETYPE: HASWELL
         # Small memory leaks expected from third-party dependencies
         ASAN_OPTIONS: "detect_leaks=0"
       run: |
