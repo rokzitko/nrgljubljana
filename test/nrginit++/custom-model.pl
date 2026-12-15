@@ -140,10 +140,15 @@ like(read_text('init.log'), qr/Declare the channel and impurity counts before us
 is(read_text('data'), $cluster_data, 'late declaration preserves the seed');
 
 write_text('param', "$params\nNinit=1\n");
-write_text('custom.m', "def2ch[2];\nH = H0 + H1 + Ha + Hc;\n");
-isnt(run_init(), 0, 'a seed with more than four orbitals fails');
-like(read_text('init.log'), qr/Seeds support up to four orbitals/, 'reports the seed size limit');
+write_text('custom.m', "def3ch[3];\nH = H0 + H1 + Ha + Hb + Hc;\n");
+isnt(run_init(), 0, 'a seed with more than six orbitals fails');
+like(read_text('init.log'), qr/Seeds support up to six orbitals/, 'reports the seed size limit');
 is(read_text('data'), $cluster_data, 'oversized seed leaves previous data available');
+
+write_text('param', $params);
+write_text('custom.m', "def1ch[4];\nH = H0;\n");
+isnt(run_init(), 0, 'four impurity orbitals fail');
+like(read_text('init.log'), qr/Expected zero to three impurity orbitals/, 'reports the impurity count limit');
 
 my $qsz_params = $params =~ s/^symtype=QS$/symtype=QSZ/mr;
 write_text('param', $qsz_params);

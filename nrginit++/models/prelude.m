@@ -281,7 +281,8 @@ defNormalBand[channels_Integer, dots_Integer] := (
   ];
   H1 = If[NRDOTS > 0, andersonDot[d[]], 0];
   If[SEEDMATRIX, Hc := seedHybridization, Hc = If[NRDOTS > 0, Sum[hybridizationTerm[ch], {ch, CHANNELS}], 0]];
-  If[NRDOTS == 2, Ha = andersonDot[a[]]];
+  If[NRDOTS >= 2, Ha = andersonDot[a[]]];
+  If[NRDOTS == 3, Hb = andersonDot[b[]]];
 );
 
 def1ch[] := def1ch[1];
