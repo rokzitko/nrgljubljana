@@ -406,10 +406,10 @@ std::string initialize() {
   if (params.substeps) params.set_channels_and_combs(static_cast<int>(model.layout.channels));
   const auto scale = SIAM::seed_scale(params);
   const auto staged = directory / "data";
-  // With tdnrg set, also write seed.vec, the seed eigenvectors for the TDNRG overlaps (docs/docs/tdnrg.md).
+  // Only a two-Hamiltonian quench needs seed eigenvectors for the TDNRG overlaps (docs/docs/tdnrg.md).
   std::optional<SeedVectorsOutput> seed_vectors;
   // The variant is not part of the basis fingerprint: a quench may change it (e.g. switch on a field).
-  if (!params.tdnrg.value().empty()) seed_vectors.emplace().model = SIAM::setting(settings, "model", "SIAM");
+  if (params.tdnrg_initial_run() || params.tdnrg_final_run()) seed_vectors.emplace().model = SIAM::setting(settings, "model", "SIAM");
   const auto write_seed_vectors = [&] {
     if (!seed_vectors) return;
     std::ostringstream out;

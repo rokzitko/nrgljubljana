@@ -297,6 +297,10 @@ If[NRDOTS > 0,
     mtSingletOp["SZd", spinz[d[]]];
     mtSingletOp["SZ2d", pow[spinz[d[]], 2]];
   ];
+  If[SYMTYPE == "QSZ" || SYMTYPE == "SPU1",
+    mtTripletOp["SPd", {spinplus[d[]], 0, 0}];
+    mtTripletOp["SMd", {0, 0, spinminus[d[]]}];
+  ];
   If[FERMIONBLOCKS > 1,
     mtSingletOp["SXd", spinx[d[]]];
     mtSingletOp["SYd", spiny[d[]]];

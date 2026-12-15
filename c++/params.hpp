@@ -97,6 +97,7 @@ struct ForeignCheckpoint {
 enum class RUNTYPE { NRG, DMNRG }; // First or second sweep? Used in class Step.
 
 inline const auto fn_rho {"rho"s};
+inline const auto fn_rhoGS {"rhogs"s}; // unperturbed ground-state density matrix for a local TDNRG preparation
 inline const auto fn_rhoFDM {"rhofdm"s};
 inline const auto fn_rhoDD {"rhodd"s}; // discarded-state weights of the full density matrix, written by tdnrg=initial
 #ifdef NDEBUG
@@ -373,8 +374,11 @@ class Params {
   // Time-dependent NRG for a quench H_i -> H_f (docs/docs/tdnrg.md). The run with H_i (tdnrg=initial) keeps its
   // unitaries and full density matrices in its checkpoint directory; the run with H_f (tdnrg=final) reads them from
   // tdnrg_initial and computes O(t) for the singlet operators.
-  param<std::string> tdnrg{"tdnrg", "Role in a TDNRG quench calculation: initial or final", "", all}; // N
+  // With tdnrg=local one calculation prepares A rho A^dagger and evolves with the same Hamiltonian.
+  param<std::string> tdnrg{"tdnrg", "Role in a TDNRG quench calculation: initial, final or local", "", all}; // N
   param<std::string> tdnrg_initial{"tdnrg_initial", "Checkpoint directory of the tdnrg=initial run", "", all}; // N
+  param<std::string> tdnrg_state{"tdnrg_state", "State before a local TDNRG quench: ground or thermal", "ground", all}; // N
+  param<std::string> tdnrg_apply{"tdnrg_apply", "Local operator applied at t=0 in a tdnrg=local run", "", all}; // N
   param<double> tdnrg_tmin{"tdnrg_tmin", "Shortest time of the TDNRG output mesh", "0.1", all}; // N
   param<double> tdnrg_tmax{"tdnrg_tmax", "Longest time of the TDNRG output mesh (0: 100 over the last energy scale)", "0", all}; // N
   param<size_t> tdnrg_ppd{"tdnrg_ppd", "TDNRG output times per decade", "20", all}; // N
@@ -717,9 +721,12 @@ class Params {
   bool dm_flags() const noexcept { return cfs_flags() || fdm_flags() || dmnrg_flags(); }
   bool keep_all_states_in_last_step() const noexcept { return lastall || ((cfs_or_fdm_flags() || !tdnrg.value().empty()) && !lastalloverride); }
   bool need_rho() const noexcept { return cfs_flags() || dmnrg_flags(); }
-  bool need_rhoFDM() const noexcept { return fdm_flags() || tdnrg_initial_run(); }
+  bool need_rhoFDM() const noexcept { return fdm_flags() || tdnrg_initial_run() || tdnrg_local_thermal(); }
   [[nodiscard]] bool tdnrg_initial_run() const noexcept { return tdnrg.value() == "initial"; }
   [[nodiscard]] bool tdnrg_final_run() const noexcept { return tdnrg.value() == "final"; }
+  [[nodiscard]] bool tdnrg_local_run() const noexcept { return tdnrg.value() == "local"; }
+  [[nodiscard]] bool tdnrg_local_thermal() const noexcept { return tdnrg_local_run() && tdnrg_state == "thermal"; }
+  [[nodiscard]] bool tdnrg_measure() const noexcept { return tdnrg_final_run() || tdnrg_local_run(); }
   // Unitary checkpoints are written for the DM-NRG sweep, for resumable runs and for the discarded weight.
   bool store_unitaries() const noexcept { return dm || resume || discarded_weight_sweep(); }
   // The backward sweep of the discarded weight also provides the entanglement spectra.
@@ -733,7 +740,7 @@ class Params {
   // Threads for parallel_tasks(); the CUDA recalculation backend is used from one thread
   [[nodiscard]] size_t task_threads() const noexcept { return mult_backend() == MultBackend::cuda ? 1 : std::max<size_t>(1, taskth); }
   bool do_recalc_kept(const RUNTYPE &runtype) const noexcept {   // kept: Recalculate using vectors kept after truncation
-    return strategy == "kept" && !((cfs_or_fdm_flags() || tdnrg_final_run()) && runtype == RUNTYPE::DMNRG);
+    return strategy == "kept" && !((cfs_or_fdm_flags() || tdnrg_measure()) && runtype == RUNTYPE::DMNRG);
   }
   bool do_recalc_all(const RUNTYPE &runtype) const noexcept {    // all: Recalculate using all vectors
     return !do_recalc_kept(runtype);
@@ -867,11 +874,21 @@ class Params {
     if (keepenergy > 0.0) my_assert(keepmin <= keep);
     if (dm_flags() || !tdnrg.value().empty()) dm = true;
     if (tdnrg_work && tdnrg.value().empty()) throw std::invalid_argument("tdnrg_work requires a TDNRG calculation (tdnrg=final).");
+    if (!tdnrg_local_run() && (tdnrg_apply.supplied() || tdnrg_state.supplied()))
+      throw std::invalid_argument("tdnrg_apply and tdnrg_state require tdnrg=local.");
     if (!tdnrg.value().empty()) {
-      if (!tdnrg_initial_run() && !tdnrg_final_run())
-        throw std::invalid_argument("tdnrg must be initial or final.");
+      if (!tdnrg_initial_run() && !tdnrg_measure())
+        throw std::invalid_argument("tdnrg must be initial, final or local.");
       if (tdnrg_final_run() && tdnrg_initial.value().empty())
         throw std::invalid_argument("tdnrg=final requires tdnrg_initial, the checkpoint directory of the initial run.");
+      if (tdnrg_local_run()) {
+        if (tdnrg_apply.value().empty()) throw std::invalid_argument("tdnrg=local requires tdnrg_apply.");
+        if (tdnrg_state != "ground" && tdnrg_state != "thermal") throw std::invalid_argument("tdnrg_state must be ground or thermal.");
+        if (tdnrg_state == "ground" && (!std::isfinite(grouptol.value()) || grouptol < 0))
+          throw std::invalid_argument("tdnrg_state=ground requires finite non-negative grouptol.");
+        if (!tdnrg_initial.value().empty() || tdnrg_work)
+          throw std::invalid_argument("tdnrg=local cannot use tdnrg_initial or tdnrg_work.");
+      }
       if (lastalloverride) throw std::invalid_argument("tdnrg requires all states at the last shell (lastalloverride=false).");
       if (project != "" || floquet || substeps)
         throw std::invalid_argument("tdnrg does not support project, floquet or substeps.");

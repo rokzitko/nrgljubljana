@@ -144,6 +144,16 @@ private:
     calc_densitymatrix(rho, store_all, *Sym, mt, P);
   }
 
+  // Trace the unperturbed ground space back to every shell. Applying A here, at the end of
+  // the chain, would lose the components of A|GS> discarded in earlier iterations.
+  void prepare_ground_state(const DiagInfo<S> &diag) {
+    size_t degeneracy = 0;
+    auto rho = ground_state_projector<S>(diag, Sym->multfnc(), P.grouptol, &degeneracy);
+    fmt::print("tdnrg ground-state degeneracy: {}\n", degeneracy);
+    rho.save(P.Nmax - 1, P, fn_rhoGS);
+    calc_densitymatrix(rho, store_all, *Sym, mt, P, fn_rhoGS);
+  }
+
   void prepare_rhoFDM() {
     Step step{P, RUNTYPE::NRG};
     step.set_last();
@@ -193,7 +203,8 @@ private:
       }
     }
     auto output = Output<S>(runtype, operators, stats, P);
-    if (runtype == RUNTYPE::DMNRG && P.tdnrg_final_run()) output.tdnrg = std::make_unique<TDNRG<S>>(P, *Sym, operators);
+    if (runtype == RUNTYPE::DMNRG && P.tdnrg_measure())
+      output.tdnrg = std::make_unique<TDNRG<S>>(P, *Sym, operators, oprecalc.local, store, stats);
     if (runtype == RUNTYPE::NRG) output.flow.header(*Sym, coef); // "flow.json"
     if (P.h5raw && P.h5all) {
       diag.h5save(*output.h5raw, std::to_string(P.first_iteration()) + "/eigen/");
@@ -239,7 +250,7 @@ public:
     preflight_resume_checkpoints();
     if (P.tdnrg_initial_run() && !P.workdir->persistent())
       throw std::invalid_argument("tdnrg=initial requires a persistent checkpoint directory (nrg --checkpoint-dir DIR).");
-    if (!P.tdnrg.value().empty()) check_tdnrg_seed_vectors(); // fail before the NRG sweep
+    if (P.tdnrg_initial_run() || P.tdnrg_final_run()) check_tdnrg_seed_vectors(); // fail before the NRG sweep
     auto operators_seed = std::move(input.operators);
     auto diag_seed = std::move(input.diag);
     auto coef_seed = std::move(input.coef);
@@ -254,6 +265,7 @@ public:
     if (P.discarded_weight_sweep()) calc_discarded_weight<S>(store_all, *Sym, mt, P);
     if (P.dm) {
       if (P.need_rho()) prepare_rho(diag);
+      if (P.tdnrg_local_run() && P.tdnrg_state == "ground") prepare_ground_state(diag);
       if (P.need_rhoFDM()) prepare_rhoFDM();
       run_dm_phase(operators_seed, coef_seed, diag_seed);
     }

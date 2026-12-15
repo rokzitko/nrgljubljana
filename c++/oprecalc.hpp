@@ -6,6 +6,7 @@
 #include <string>
 #include <set>
 #include <memory>
+#include <optional>
 #include <ostream>
 #include <utility>
 #include <stdexcept>
@@ -13,6 +14,7 @@
 #include <vector>
 #include <range/v3/view/map.hpp>
 #include "spectrum_names.hpp"
+#include "tdnrg_local.hpp"
 #include "tasks.hpp"
 #include "time_mem.hpp"
 #include "operators.hpp"
@@ -46,7 +48,7 @@ class Oprecalc {
         if (P_.floquet && name == "m") return true;                            // needed for Floquet truncation in both sweeps
         if (step.nrg()) return true;                                          // for computing <O>
        if (step.dmnrg() && P_.fdmexpv && step.N() <= P_.fdmexpvn) return true; // for computing <O> using FDM algorithm
-       if (step.dmnrg() && P_.tdnrg_final_run()) return true;                 // for O(t) after a quench (TDNRG)
+       if (step.dmnrg() && P_.tdnrg_measure()) return true;                   // for O(t) after a quench (TDNRG)
        return this->count({"s", name});
      }
      [[nodiscard]] bool do_g(const std::string &name, const Params &P_, const Step &step) {
@@ -56,6 +58,7 @@ class Oprecalc {
      }
    };
    Ops ops;
+   std::optional<TDNRGLocalOp> local;
 
    // Spectral densities
     struct SL : public speclist<S> {
@@ -292,8 +295,13 @@ class Oprecalc {
     string_token sti2t(P.speci2t);
     for (int SPIN = varmin; SPIN <= varmax; SPIN += 2)
       loopover(a.opd, a.opd, sti2t, Sym->SpecdensFactorFnc(), Sym->SpecdensCheckSpinFnc(), "i2t", "d", "d", gf_type::fermionic, SPIN);
-    // Spectral functions after a quench (TDNRG final run): the doublet operators are recalculated for TDNRG.
-    if (runtype == RUNTYPE::DMNRG && P.tdnrg_final_run()) {
+    // Validate the preparation before the first sweep. Only the DM sweep needs its all-state matrices.
+    if (P.tdnrg_local_run()) {
+      local.emplace(P, a);
+      if (runtype == RUNTYPE::DMNRG && !local->family.empty()) ops.emplace(local->family, local->name);
+    }
+    // Spectral functions after a quench: the doublet operators are recalculated for TDNRG.
+    if (runtype == RUNTYPE::DMNRG && P.tdnrg_measure()) {
       require_spin_suffix("tdnrg_spec", P.tdnrg_spec);
       string_token sttd(P.tdnrg_spec);
       for (int SPIN = varmin; SPIN <= varmax; SPIN += 2)

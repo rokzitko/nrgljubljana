@@ -4,7 +4,7 @@
 Usage:
   tdnrgavg.py [options] DIR1 [DIR2 ...]
 
-Each DIR is the directory of a tdnrg=final run (one twist z) containing tdnrg_<op>.bin. The
+Each DIR is the directory of a tdnrg=final or tdnrg=local run (one twist z) containing tdnrg_<op>.bin. The
 z-averaged result is
 
   O(t) = (1/N_z) sum_z sum_bins [W cos(omega t) + V sin(omega t)],
@@ -343,7 +343,7 @@ def work_main(args, times):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("dirs", nargs="+", help="tdnrg=final run directories, one per z")
+    p.add_argument("dirs", nargs="+", help="tdnrg=final or tdnrg=local run directories, one per z")
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--op", default="n_d", help="operator name (tdnrg_<op>.bin); default n_d")
     mode.add_argument("--spec", default=None, help="spectral function tdnrg_spec_<name>.bin instead of O(t)")

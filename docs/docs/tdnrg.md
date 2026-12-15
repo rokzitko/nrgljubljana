@@ -1,7 +1,8 @@
 # Time-Dependent NRG: Formalism and Conventions
 
-This page fixes the equations that the time-dependent NRG (TDNRG) implementation
-follows. It describes a sudden quench: the system is in equilibrium with an
+Time-dependent NRG (TDNRG) computes the evolution of local observables after
+a sudden change of Hamiltonian or a [local operator quench](#local-operator-quenches).
+For a Hamiltonian quench the system is in equilibrium with an
 initial Hamiltonian $H^i$ for $t<0$, and it evolves with a final Hamiltonian
 $H^f$ for $t>0$. The quantity computed is
 
@@ -17,6 +18,86 @@ The construction for $O(t)$ follows F. B. Anders and
 A. Schiller, Phys. Rev. Lett. 95, 196801 (2005) and Phys. Rev. B 74, 245113
 (2006), with the full-density-matrix initial state of H. T. M. Nghiem and
 T. A. Costi, Phys. Rev. B 89, 075118 (2014) and 90, 035129 (2014).
+
+## Local Operator Quenches
+
+To inject a spin-up electron at the impurity, add these settings to the
+`[param]` section of an Anderson model and run `nrginit++` followed by
+`nrg` in the same directory:
+
+```ini
+symtype=QSZ
+ops=A_d n_d_up n_d_down n_d_ud SZd
+tdnrg=local
+tdnrg_state=ground
+tdnrg_apply=A_d-u
+```
+
+The Hamiltonian stays fixed. At $t=0$ the solver applies $A=d^\dagger_\uparrow$
+to the equilibrium state $\rho$ and normalizes the result:
+
+$$
+p_A=\mathrm{Tr}(\rho A^\dagger A),\qquad
+\rho_A=\frac{A\rho A^\dagger}{p_A},\qquad
+O(t)=\mathrm{Tr}\left[\rho_A\thinspace e^{iHt}Oe^{-iHt}\right].
+$$
+
+Here $p_A=1-\langle n_{d\uparrow}\rangle$ is the probability that the
+spin-up orbital was empty. The first row of `tdnrg_n_d_up.dat` should give
+one. `tdnrg_shells.dat` reports `p_A` and the contributions to the normalized
+trace. The same [output files and time mesh](output-formats.md#tdnrg_opdat)
+and optional `tdnrg_spec` apply as for a Hamiltonian quench.
+
+For a projection onto single occupancy, use instead:
+
+```ini
+ops=P1 n_d n_d_ud
+tdnrg=local
+tdnrg_apply=P1
+```
+
+This works with `QS` or `QSZ`. The probability of this outcome is
+$p_A=\langle P_1\rangle$. At $t=0$ the occupation is one and double
+occupation is zero. The following preparations use the native impurity
+operators; include the name in the middle column in `ops`.
+
+| `tdnrg_apply` | Seed operator | Preparation |
+|---|---|---|
+| `P0`, `P1`, `P2` | same name | Project onto zero, one or two impurity electrons. |
+| `Pu`, `Pd` | same name | Project onto just the up or down singly occupied state (`QSZ`). |
+| `A_d-u`, `A_d-d` | `A_d` | Inject an up or down electron (`QSZ`). |
+| `adjoint:A_d-u`, `adjoint:A_d-d` | `A_d` | Remove an up or down electron (`QSZ`). |
+| `SPd`, `SMd` | same name | Raise or lower the impurity spin (`QSZ`). |
+| `1` | none | Leave the equilibrium state unchanged as a check. |
+
+`tdnrg_state=ground` (default) mixes the last shell's degenerate ground
+states equally, including multiplet multiplicities. `grouptol` sets the
+energy window above the lowest level in the shell's eigenspectrum units.
+Keep `T` positive; it does not set the ground-state weights. Use
+`tdnrg_state=thermal` for the full density matrix at `T`. In either case
+the solver conditions the entire mixture once. For a general operator
+$p_A$ is a squared norm and can exceed one. The solver rejects zero weight,
+including amplitudes at roundoff level relative to the first-shell norm of
+$A$. Rescaling $A$ changes $p_A$ but leaves the normalized state unchanged.
+
+Custom local singlets may be non-Hermitian; `adjoint:` takes the adjoint
+of the selected operator or component. A non-scalar preparation must have
+a single Abelian quantum-number transfer so that $\rho_A$ is block diagonal.
+`QSZ` and `SPU1` support spin-resolved doublets and single-component
+triplets. Use fixed-component doublet names directly for `U1`, `P`,
+`NONE` or `SL`. For example, with `U1` use `A_d_u` in both `ops` and
+`tdnrg_apply` for spin-up injection. A reduced `QS` doublet does not
+specify a spin component.
+
+One diagonalization suffices. The backward sweep traces the **unperturbed**
+state over the environment. During the forward DM sweep the solver
+recalculates $A(m)$ on all states and substitutes it for $S(m)$ in the
+[projected density matrix](#the-projected-initial-density-matrix), including
+the $X(m)$ term for thermal states. The ground-state case has $F(m)=0$.
+Applying $A$ only on the last shell would miss excitations discarded earlier.
+The full trace at the first shell gives $p_A$ before any states are dropped.
+After division by this common weight, the discarded-shell traces must sum
+to one and $O(0)=\langle A^\dagger O A\rangle/p_A$ for any truncation.
 
 ## Two Wilson Chains on One Basis
 
@@ -104,7 +185,7 @@ where the columns of $V^{i,f}$ are the eigenvectors of the two seed
 Hamiltonians in a common seed basis. For real calculations the adjoints are
 transposes. The eigenvectors are stored (one per row, i.e. as
 $V^\dagger$) in `seed.vec`, written by `nrginit++` when
-`tdnrg` is set in `[param]`, or by `instantiate --seed-vectors` when both runs
+`tdnrg=initial` or `tdnrg=final`, or by `instantiate --seed-vectors` when both runs
 are instantiated from one template, with different `[extra]` values. Environment states are shared, so
 ${}^f_m\langle r e|l e'\rangle^i_m=S_{rl}(m)\thinspace\delta_{ee'}$.
 
@@ -191,7 +272,7 @@ so they test the implementation, not the NRG approximation.
 - **Initial value.** $O(0)=\mathrm{Tr}[\rho^iO]$, the full-density-matrix
   expectation value of the initial run (`fdmexpv` evaluated at the seed
   shell).
-- **No quench.** For $H^i=H^f$, $S(m)$ is the identity, $X(m)$ and
+- **No quench.** For $H^i=H^f$ without an operator insertion, $S(m)$ is the identity, $X(m)$ and
   $F(m)$ vanish, and $\rho^{i\to f}(m)$ outside the $KK$ block is the
   diagonal $P^i(m)$. Only $r=s$ terms remain, so $O(t)$ is constant and
   equal to the equilibrium value.
@@ -327,7 +408,7 @@ the deviation is a direct measure of the error of the method.
 
 **Output.** With `tdnrg_spec` set to a list of correlators of doublet operators,
 named as in `specd` (for example `A_d-A_d`, or `A_d-A_d-u A_d-A_d-d` for
-symmetry types that resolve the spin), the final run writes
+symmetry types that resolve the spin), the final or local run writes
 `tdnrg_spec_<name>.bin` ([format](output-formats.md#tdnrg_spec_namebin)).
 It holds the weights binned in $x$ and $|\Omega|$, with
 `tdnrg_spec_bins` bins per decade on both axes. The cost per shell is
@@ -452,6 +533,7 @@ Crooks and Jarzynski relations on a truncated chain.
 | $U(m)$, $K(m)$, $D(m)$ | `DiagInfo<S>(m, P)`, `Eigen::Krange()`, `Eigen::Drange()` |
 | $R^i(m)$ (full density matrix) | `rhoFDM` of shell $m$, from `calc_fulldensitymatrix` |
 | $R^i(m)$ (single shell) | `rho` of shell $m$, from `calc_densitymatrix` |
+| $A(m)$, $\rho_A$ | `TDNRGLocalOp::for_each_block`, `TDNRG::projected_density` with `rhogs` or `rhofdm` |
 | $P^i(m)$ | `init_rho_FDM_diagonal(m, ...)`, normalized so that $\sum_I\mathrm{mult}(I)\thinspace\mathrm{tr}\thinspace P^i_I(m)=w_m$ |
 | $d$ | the dimension of the site space; $d^{N-m}$ enters `wnfactor` |
 | $O_{rs}(m)$ | singlet operators (`ops`) recalculated with all states (`do_recalc_all`) |
@@ -460,8 +542,11 @@ Crooks and Jarzynski relations on a truncated chain.
 
 ## Running a Quench
 
-Prepare the two runs directly with `nrginit++`, which writes `seed.vec` beside
-`data` when `tdnrg` is set in `[param]`:
+For a [local operator quench](#local-operator-quenches), run `nrginit++`
+and `nrg` once with `tdnrg=local` and `tdnrg_apply` in `param`.
+
+For a Hamiltonian quench, prepare the two runs directly with `nrginit++`,
+which writes `seed.vec` beside `data` for `tdnrg=initial` and `tdnrg=final`:
 
 ```sh
 (cd initial && nrginit++ && nrg --checkpoint-dir ckpt)
@@ -520,7 +605,7 @@ $$
 O(t)=\frac{1}{N_z}\sum_z\sum_{\rm bins} W\cos\omega t
 $$
 
-from the binned weights `tdnrg_<op>.bin` of the final runs for $N_z$ values of
+from the binned weights `tdnrg_<op>.bin` of the final or local runs for $N_z$ values of
 $z$. With `--broaden b`, each frequency is in addition replaced by the
 normalized log-Gaussian distribution of NRG spectral functions,
 

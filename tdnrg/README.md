@@ -1,8 +1,9 @@
 # Time-dependent NRG
 
-TDNRG computes the time evolution of impurity observables after a sudden
-quench $H_i\to H_f$ at $t=0$, starting from thermal equilibrium of $H_i$
-at temperature $T$:
+TDNRG computes the time evolution of impurity observables after a
+[local operator quench](../docs/docs/tdnrg.md#local-operator-quenches)
+or a sudden change of Hamiltonian. For $H_i\to H_f$ at $t=0$, starting
+from thermal equilibrium of $H_i$ at temperature $T$:
 
 $$O(t)=\mathrm{Tr}\left[\rho_i\thinspace e^{iH_ft}\thinspace O\thinspace e^{-iH_ft}\right].$$
 
@@ -10,11 +11,14 @@ The implementation follows Anders and Schiller (PRL 95, 196801 (2005); PRB 74,
 245113 (2006)) with the full-density-matrix initial state of Nghiem and Costi
 (PRB 89, 075118 (2014)). The equations, conventions and workflow are in
 [`docs/docs/tdnrg.md`](../docs/docs/tdnrg.md). The parameters (`tdnrg`,
-`tdnrg_initial`, `tdnrg_tmin`, `tdnrg_tmax`, `tdnrg_ppd`, `tdnrg_bins`) are
+`tdnrg_initial`, `tdnrg_state`, `tdnrg_apply`, `tdnrg_tmin`, `tdnrg_tmax`,
+`tdnrg_ppd`, `tdnrg_bins`) are
 in the [parameter reference](../docs/docs/parameter-reference.md), and the
 output files in [output formats](../docs/docs/output-formats.md#tdnrg_opdat).
 
 Scope:
+- a single run with `tdnrg=local` applies `tdnrg_apply` to the ground
+  state or thermal state (`tdnrg_state`) and evolves with the same Hamiltonian;
 - two runs prepared by `nrginit++` (any symmetry type, real or complex), or
   from one `nrginit++` template instantiated
   with `--seed-vectors`;
@@ -55,7 +59,7 @@ tdnrgavg.py --op n_d --alpha 1 run/z*/f            # damping exp(-alpha omega_m 
 ```
 
 The z-average is computed from the binned weights `tdnrg_<op>.bin` of the
-final runs. `--broaden b` replaces each frequency by a normalized
+final or local runs. `--broaden b` replaces each frequency by a normalized
 log-Gaussian of width $b$, as for NRG spectral functions: oscillations at
 times $t\gtrsim1/(b\omega)$ are damped, $O(0)$ and the $t\to\infty$ limit are
 unchanged, and the dynamics on the scale $1/\omega$ is distorted at the level
@@ -88,7 +92,7 @@ tdnrgavg.py --spec A_d-A_d --times 0 10 1000 inf --broaden 0.3 run/z*/f   # writ
 tdnrgavg.py --spec A_d-A_d --times inf --broaden 0.03 --lorentz run/z*/f  # Lorentzians of width 0.03|x|
 ```
 
-With `tdnrg_spec=A_d-A_d` the final run writes the weights of $A(\omega,t)$,
+With `tdnrg_spec=A_d-A_d` the final or local run writes the weights of $A(\omega,t)$,
 binned in the excitation energy $x$ and in the frequency $\Omega$ of their
 time dependence, to `tdnrg_spec_A_d-A_d.bin`. `--spec` evaluates
 $A(\omega,t)$ at the times `--times` (`inf` for the long-time limit) on a
@@ -404,6 +408,9 @@ height of about 0.7
   [`docs/docs/tdnrg-spectral-tests.md`](../docs/docs/tdnrg-spectral-tests.md));
 - `tdnrg_seed_vectors`: `instantiate --seed-vectors`, with orthonormality,
   consistency with `data`, and a common basis for two parameter sets;
+- `tdnrg_local`: projection, injection, removal, spin flip and a complex
+  phase change against exact diagonalization, including thermal preparation
+  on a cut chain, and normalization identities with truncation;
 - `tdnrg_quench`, end to end:
   - an untruncated chain against exact diagonalization to $10^{-10}$;
   - with truncation, the exact identities (trace of the projected density

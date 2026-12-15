@@ -987,14 +987,16 @@ constructed:
 See [Output formats](output-formats.md) for how these methods differ in
 what they write to `td`/`tdfdm` and the `spec_*`/`corr_*` families.
 
-**Time-dependent NRG (quench).** Two runs compute $O(t)$ after a sudden
-change of the seed Hamiltonian, $H_i\to H_f$, for every singlet operator
-in `ops`. See [Time-dependent NRG](tdnrg.md) for the formalism and workflow.
+**Time-dependent NRG (quench).** Compute $O(t)$ for each singlet in `ops`
+after a change of Hamiltonian (two runs) or a
+[local operator quench](tdnrg.md#local-operator-quenches) (one run).
 
 | Parameter | Type | Default | Meaning |
 |---|---|---|---|
-| `tdnrg` | string | empty | `initial` for the run with $H_i$, `final` for the run with $H_f$. Both need `seed.vec`, written by `nrginit++` when `tdnrg` is set or by `instantiate --seed-vectors` from one template. Enables the DM sweep and keeps all states at the last shell. |
+| `tdnrg` | string | empty | `initial` for the run with $H_i$, `final` for the run with $H_f$. Both need `seed.vec` from `nrginit++` or `instantiate --seed-vectors`. `local` applies an operator at $t=0$ and evolves with the same Hamiltonian. All three modes enable the DM sweep and keep all states at the last shell. |
 | `tdnrg_initial` | string | empty | `tdnrg=final`: the checkpoint directory of the initial run. |
+| `tdnrg_state` | string | `ground` | `tdnrg=local` only. `ground` mixes the final shell's ground states equally within `grouptol`; `thermal` uses the full density matrix at `T`. |
+| `tdnrg_apply` | string | empty | Required for `tdnrg=local` only. Local operator $A$ in $A\rho A^\dagger/\langle A^\dagger A\rangle$, e.g. `P1`, `A_d-u` or `adjoint:A_d-d` (`QSZ`). Include the seed name (`P1` or `A_d`) in `ops`. `1` selects the identity. |
 | `tdnrg_tmin`, `tdnrg_tmax` | double | `0.1`, `0` | Time range of `tdnrg_*.dat`, in units of $\hbar/\text{energy unit}$. `tdnrg_tmax=0` means $100/\omega_{N}$ of the last shell. |
 | `tdnrg_ppd` | integer | `20` | Output times per decade. |
 | `tdnrg_bins` | integer | `1000` | Bins per decade (at least 10) for singlet frequencies and for the distance of signed work from the nearer of zero and $\Delta E_0$. The phase error of a frequency displaced by $\delta\omega$ is $t\thinspace\delta\omega$. |
@@ -1003,9 +1005,10 @@ in `ops`. See [Time-dependent NRG](tdnrg.md) for the formalism and workflow.
 | `tdnrg_spec` | string | empty | Spectral functions $A(\omega,t)$ after the quench, for $t>0$: correlators of doublet operators, named as in `specd` (e.g. `A_d-A_d`; per spin, e.g. `A_d-A_d-u`, for symmetry types with a field). Written to `tdnrg_spec_<name>.bin` ([formalism](tdnrg.md#spectral-function-after-the-quench)). |
 | `tdnrg_spec_bins` | integer | `100` | Bins per decade of `tdnrg_spec_<name>.bin`, both in the excitation energy and in the frequency of the time dependence (10 to $10^6$). The phase error of a cell grows as $t\thinspace\lvert\Omega\rvert$ times the relative bin width. |
 
-The initial run needs `nrg --checkpoint-dir DIR` with `resume=true`; it
+The `tdnrg=initial` run needs `nrg --checkpoint-dir DIR` with `resume=true`; it
 computes the full density matrix at `T` and leaves its unitaries and density
-matrices in `DIR`. Real and complex calculations are supported, but not
+matrices in `DIR`. A local preparation needs no `seed.vec` or second run
+and excludes `tdnrg_initial` and `tdnrg_work`. Real and complex calculations are supported, but not
 `project`, `floquet`, `substeps` or partial diagonalization.
 
 ### Broadening And Execution Control
@@ -1074,7 +1077,7 @@ above.
 | `dumpprecision` | non-negative integer | `8` | Significant digits in `annotated.dat`. |
 | `dumpgroups` | boolean | `true` | Group degenerate entries in `annotated.dat`. |
 | `dumpflow` | non-negative integer | `0` | Write at least this many low-energy levels per iteration to `flow.jsonl` (and the metadata to `flow.json`) for the RG flow viewer; `0` disables the output. |
-| `grouptol` | number | `1e-6` | Degeneracy tolerance in current eigenspectrum units used by diagnostic grouping. |
+| `grouptol` | number | `1e-6` | Degeneracy tolerance in current eigenspectrum units for diagnostic grouping and ground-state selection with `tdnrg=local`. |
 | `dumpdiagonal` | non-negative integer | `0` | Print diagonal singlet matrix elements to standard output. |
 | `reportdiagonal` | non-negative integer | `0` | Emit this many states per sector to `report.nrg`. |
 | `reportdiagonallast` | boolean | `true` | Limit `report.nrg` to the final iteration. |

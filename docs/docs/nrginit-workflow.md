@@ -6,8 +6,10 @@ requested operators and Wilson-chain data for `nrg`. Built-in models and
 local `.m` models using the supported Wolfram Language and SNEG subset run
 without an external kernel. Start with the
 [first end-to-end calculation](getting-started.md#first-end-to-end-calculation).
-With `tdnrg` set in `[param]`, `nrginit++` also writes `seed.vec`, the seed
-eigenvectors for [time-dependent NRG](tdnrg.md#running-a-quench).
+With `tdnrg=initial` or `tdnrg=final` in `[param]`, `nrginit++` also writes
+`seed.vec`, the seed eigenvectors for a [Hamiltonian quench](tdnrg.md#running-a-quench).
+For a [local operator quench](tdnrg.md#local-operator-quenches), put the
+preparation operator and observables in `ops`; `tdnrg=local` uses `data` alone.
 
 For models that need arbitrary Wolfram code, custom band scripts, or
 legacy basis and chain hooks beyond the native subset, use the
@@ -1005,6 +1007,8 @@ spectra by appending `-u` or `-d` to the operator pair in `specd`.
 For U1, NONE, P, SU2, and DBLSU2 use the spin-specific operator names. The
 transverse operators `SXd`, `SPd`, and `SMd` use `s` blocks for
 U1, NONE, P, SU2, and DBLSU2 and `t` blocks for QSZ4 and SPZ4.
+In QSZ and SPU1, `SPd` and `SMd` are separate `t` blocks for raising
+and lowering the impurity spin.
 `SZtot` starts with the spin projection summed over the retained
 Wilson and impurity orbitals. The solver adds each new Wilson site.
 

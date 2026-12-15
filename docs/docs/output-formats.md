@@ -60,7 +60,7 @@ use a fresh directory to keep results from different probes separate.
 | `discarded_weight.dat` | `discarded_weight=true` | Truncation-error estimate per shell (discarded weight). |
 | `entanglement/flow.json`, `entanglement/flow.jsonl` | `entanglement_flow>0` | Entanglement spectra of the reduced density matrices of the discarded-weight sweep, in the flow format. |
 | `td_truncation.dat` | `td_truncation=true` | Truncation-error estimate for the shell thermodynamics `td`. |
-| `tdnrg_<op>.dat`, `tdnrg_<op>.bin`, `tdnrg_shells.dat` | `tdnrg=final` | Time evolution of singlet operators after a quench. |
+| `tdnrg_<op>.dat`, `tdnrg_<op>.bin`, `tdnrg_shells.dat` | `tdnrg=final` or `tdnrg=local` | Time evolution of singlet operators after a quench. |
 | `tdnrg_work.bin`, `tdnrg_echo.dat` | `tdnrg=final` and `tdnrg_work=true` | Work probabilities, complex Loschmidt amplitude and echo. |
 | `energies.nrg` | `dumpenergies=true` | Eigenspectrum diagnostic. |
 | `states.nrg` | `dumpstates=true` | Energy/vector diagnostic. |
@@ -70,7 +70,7 @@ use a fresh directory to keep results from different probes separate.
 | `raw.h5` | `h5raw=true` during the NRG phase | Implementation-dependent HDF5 state. |
 | `raw-dm.h5` | `h5raw=true` during a second phase | Implementation-dependent HDF5 DM/FDM state. |
 | `DONE` | `done=true` and requested phases return | Empty completion marker for the latest successful invocation. |
-| `unitaryN`, `rhoN`, `rhofdmN` | Required by selected multiphase or resumable workflows | Native Boost archives inside the temporary or exact checkpoint workdir. |
+| `unitaryN`, `rhoN`, `rhofdmN`, `rhogsN` | Required by selected multiphase or resumable workflows | Native Boost archives inside the temporary or exact checkpoint workdir. |
 
 C++ and Mathematica extension modules can create additional model-specific
 files that are outside this inventory.
@@ -851,12 +851,12 @@ meaningful. Examples are in
 
 ### `tdnrg_<op>.dat`
 
-With `tdnrg=final`, `nrg` evaluates, for each singlet operator in `ops`,
+With `tdnrg=final` or `tdnrg=local`, `nrg` evaluates, for each singlet operator in `ops`,
 
 $$O(t)=\sum_m\sum_{(r,s)\notin KK} \mathrm{Re}\left[w_{rs}(m)\thinspace e^{i[E_r(m)-E_s(m)]t}\right]$$
 
-after a quench from the Hamiltonian of the `tdnrg=initial` run
-([formalism](tdnrg.md)).
+after a [Hamiltonian quench](tdnrg.md) or a
+[local operator quench](tdnrg.md#local-operator-quenches).
 
 ```text
 # TDNRG O(t) after the quench, docs/docs/tdnrg.md. Static part 7.6177957452228e-01, damping alpha 0, trace of rho 9.999999999999990e-01
@@ -865,8 +865,11 @@ after a quench from the Hamiltonian of the `tdnrg=initial` run
 1.0000000000e-01 8.9330141006329034e-01 3.0995873219071862e-01 5.8334267787257172e-01
 ```
 
-The first row is $t=0$. It equals the full-density-matrix expectation
-value in the initial state, for any truncation. The header gives the static
+The first row is $t=0$. It equals the expectation value in the prepared
+state for any truncation. For `tdnrg=local` this is
+$\langle A^\dagger O A\rangle/p_A$; the header includes
+`p_A=` followed by the preparation weight $\langle A^\dagger A\rangle$
+before `, trace of rho`. The header gives the static
 part, the $t\to\infty$ average, and the trace of the projected initial
 density matrix, which must be 1. The third and fourth columns split $O(t)$
 into the terms with one kept and one discarded state ($KD$ and $DK$) and the
@@ -885,7 +888,8 @@ apply the damping $e^{-\alpha\omega_m t}$. The first row, $\omega=0$, is the
 static part of all shells (with $\omega_m=0$). $O(t)$ at other times is
 $\sum[\text{weight}\cos(\omega t)+\text{sine weight}\sin(\omega t)]\thinspace e^{-\alpha\omega_m t}$.
 `tdnrg_shells.dat` lists, per shell, the energy scale and the contribution to
-the trace.
+the normalized trace. For `tdnrg=local` a second comment line records
+`tdnrg_state`, `tdnrg_apply` and `p_A` even if no singlet was requested.
 
 ### `tdnrg_work.bin` and `tdnrg_echo.dat`
 
@@ -915,7 +919,7 @@ for the conventions and the `tdnrgavg.py --work` and `--echo` commands.
 
 ### `tdnrg_spec_<name>.bin`
 
-With `tdnrg=final` and `tdnrg_spec`, the weights of the spectral function after
+With `tdnrg_spec` in `tdnrg=final` or `tdnrg=local`, the weights of the spectral function after
 the quench ([formalism](tdnrg.md#spectral-function-after-the-quench)), one
 cell per row:
 
@@ -1360,14 +1364,16 @@ not machine parsing.
 
 ## Workdir Files
 
-Multiphase calculations can store `unitaryN`, `rhoN`, and `rhofdmN` in the
-workdir for use between sweeps. For `resume=true`, each archive requires a
+Multiphase calculations can store `unitaryN`, `rhoN`, `rhofdmN` and `rhogsN` in the
+workdir for use between sweeps. `rhogsN` holds the unperturbed ground-state
+density matrix for `tdnrg=local` with `tdnrg_state=ground`.
+For `resume=true`, each archive requires a
 versioned header with shell and configuration metadata and separate 64-bit
 hashes of `param` and `data`:
 
 - `unitaryN` (v3): a non-nil generation UUID and the preceding shell's UUID.
   Only the root at `Ninit` has a nil predecessor.
-- `rhoN` and `rhofdmN` (v4): the generation UUID of the final unitary in the
+- `rhoN`, `rhofdmN` and `rhogsN` (v4): the generation UUID of the final unitary in the
   complete chain, not the UUID of shell `N`.
 
 Matrices are stored as their dimensions followed by the row-major elements in

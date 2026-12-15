@@ -1,4 +1,4 @@
-// tdnrg.hpp - Time-dependent NRG for a sudden quench H_i -> H_f (docs/docs/tdnrg.md)
+// tdnrg.hpp - Time-dependent NRG for a sudden Hamiltonian or local operator quench (docs/docs/tdnrg.md)
 //
 // F. B. Anders and A. Schiller, PRL 95, 196801 (2005), PRB 74, 245113 (2006); full-density-matrix initial state:
 // H. T. M. Nghiem and T. A. Costi, PRB 89, 075118 (2014). The run with the final Hamiltonian (tdnrg=final) evaluates
@@ -12,6 +12,7 @@
 // shells. For complex calculations the weights are complex and the sine terms are kept as well. With tdnrg_spec, the
 // same sweep accumulates the spectral weights of A(omega, t) (TDNRGSpectral). With tdnrg_work, use the overlaps
 // before tracing over initial energies to compute the work distribution and Loschmidt echo (TDNRGWork).
+// In a single tdnrg=local run the all-state matrix of A replaces S in both terms of the projected density matrix.
 
 #ifndef _tdnrg_hpp_
 #define _tdnrg_hpp_
@@ -23,6 +24,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
+#include <limits>
 #include <map>
 #include <optional>
 #include <sstream>
@@ -45,6 +47,8 @@
 #include "basicio.hpp"
 #include "misc.hpp"
 #include "spectrum_names.hpp"
+#include "dmnrg.hpp"
+#include "tdnrg_local.hpp"
 #include "tdnrg_work.hpp"
 
 namespace NRG {
@@ -79,7 +83,7 @@ inline void check_tdnrg_scales(const std::string &filename, const Params &P) {
   if (count != P.Nmax + 1) throw std::runtime_error(fmt::format("{} does not list all shells of the final run", filename));
 }
 
-// Seed eigenvectors written by instantiate --seed-vectors or by nrginit++ (with tdnrg set): one eigenvector per row, in
+// Seed eigenvectors written by instantiate --seed-vectors or by nrginit++ (tdnrg=initial or final): one eigenvector per row, in
 // the order of the data file, in the basis states of the subspace. A line "values complex" after the subspace count
 // marks complex entries, written as real and imaginary parts.
 template<scalar S = double>
@@ -356,6 +360,10 @@ class TDNRG {
    using Matrix = Matrix_traits<S>;
    const Params &P;
    const Symmetry<S> &Sym;
+   const std::optional<TDNRGLocalOp> local;
+   const ThermoStore<S> &store;
+   const Stats<S> &stats;
+   double preparation_weight = 1.0; // p_A = <A^dagger A>, one normalization for the entire chain
    ForeignCheckpoint initial;
    OverlapBlocks<S> overlap;  // kept-kept overlap of the previous shell (at the start: the seed overlap)
    MatrixElements<S> forward; // F^{KK}(m-1) + X(m-1) on the kept final states of the previous shell
@@ -373,8 +381,7 @@ class TDNRG {
 
    static Matrix seed_overlap(const Matrix &Vf, const Matrix &Vi) { return Vf * Vi.adjoint(); }
 
- public:
-   TDNRG(const Params &P_, const Symmetry<S> &Sym_, const Operators<S> &operators) : P(P_), Sym(Sym_) {
+   void initialize_overlap() {
      initial.dir = P.tdnrg_initial;
      check_tdnrg_scales(initial.dir + "/" + fn_tdnrg_scales, P);
      const auto own = read_seed_vectors<S>("seed.vec");
@@ -392,6 +399,115 @@ class TDNRG {
      }
      if (own.vectors.size() != other.vectors.size())
        throw std::runtime_error("The initial and final runs have different seed subspaces");
+     if (P.tdnrg_work) {
+       if (spectra.contains("work") || spectra.contains("echo"))
+         throw std::invalid_argument("tdnrg_work: operator name 'work' or 'echo' conflicts with a TDNRG output file");
+       work.emplace(P, Sym, initial);
+       if (other.data != initial.data_fingerprint)
+         throw std::runtime_error("Initial seed.vec does not belong to the initial TDNRG checkpoint");
+     }
+   }
+
+   // Earlier discarded shells: propagate F^KK + X and keep F^KK for the next step.
+   DensMatElements<S> propagate_forward(const DiagInfo<S> &diag, const SubspaceStructure &substruct) {
+     DensMatElements<S> rho;
+     if (forward.empty()) return rho;
+     auto F = Sym.recalc_singlet(diag, substruct, forward, 1);
+     forward.clear();
+     for (auto &[pair, m] : F) {
+       m /= double(Sym.nr_combs());
+       const auto k = diag.at(pair.first).Krange().size();
+       if (k) forward[pair] = m.topLeftCorner(k, k);
+       rho.emplace(pair.first, std::move(m));
+     }
+     return rho;
+   }
+
+   void normalize_local(const Step &step, DensMatElements<S> &rho, const double operator_norm_sq) {
+     if (step.first()) {
+       // Before any truncation the full shell trace includes every final discard shell.
+       // The sum of the normalized DD traces is an independent completeness check.
+       preparation_weight = rho.trace(Sym.multfnc());
+       // An exactly forbidden transition can acquire roundoff-sized amplitudes on diagonalization.
+       // Compare squared norms so that rescaling A does not change the test.
+       constexpr double eps = std::numeric_limits<double>::epsilon();
+       if (!(preparation_weight > eps * eps * operator_norm_sq) || !std::isfinite(preparation_weight))
+         throw std::runtime_error(fmt::format("tdnrg_apply={}: zero or invalid preparation weight p_A={}", P.tdnrg_apply.value(), preparation_weight));
+       const auto info = fmt::format("tdnrg_state={} tdnrg_apply={} p_A={:.16e}", P.tdnrg_state.value(), P.tdnrg_apply.value(), preparation_weight);
+       fmt::print("tdnrg local: {}\n", info);
+       shells << "# " << info << '\n';
+     }
+     // Keep forward unnormalized; only the matrix entering the observables is divided by p_A.
+     for (auto &m : rho | ranges::views::values) m /= preparation_weight;
+   }
+
+   DensMatElements<S> projected_density(const Step &step, const DiagInfo<S> &diag, const SubspaceStructure &substruct,
+                                        const Operators<S> &operators, const DensMatElements<S> &rhoFDM) {
+     const auto N = step.ndx();
+     auto rho = propagate_forward(diag, substruct);
+     const bool thermal = P.tdnrg_local_thermal();
+     DensMatElements<S> source;
+     if (!local) source.load_foreign(N, P, fn_rhoFDM, initial);
+     else if (!thermal) source.load(N, P, fn_rhoGS, P.remove_consumed_files());
+     const auto &R = thermal ? rhoFDM : source;
+     DensMatDiagonal Pd;
+     double operator_norm_sq = 0;
+     // M has all outgoing rows and incoming columns. For an overlap J == I; for an insertion
+     // J and I can differ. At the final shell R includes all the weight, also for a compact
+     // ground-state projector which contains only the lowest columns in each occupied sector.
+     const auto project = [&](const Invar &J, const Invar &I, const Matrix &M) {
+       if (local && step.first()) operator_norm_sq += Sym.mult(J) * M.squaredNorm();
+       const auto r = R.find(I);
+       const long nr = r == R.end() ? 0 : r->second.rows();
+       const auto p = Pd.find(I);
+       if (!nr && p == Pd.end()) return;
+       auto &block = rho[J];
+       if (!block.size()) block = Matrix::Zero(M.rows(), M.rows());
+       if (nr) block.noalias() += M.leftCols(nr) * r->second * M.leftCols(nr).adjoint();
+       if (p != Pd.end() && M.cols() > nr) {
+         const auto nd = M.cols() - nr;
+         const auto MD = M.rightCols(nd);
+         Matrix weighted = MD;
+         for (long c = 0; c < nd; c++) weighted.col(c) *= p->second[nr + c];
+         block.noalias() += weighted * MD.adjoint();
+         // Only the discarded source, not M R M^dagger, feeds later shells.
+         if (const auto k = diag.at(J).Krange().size()) {
+           auto &next = forward[{J, J}];
+           if (!next.size()) next = Matrix::Zero(k, k);
+           next.noalias() += weighted.topRows(k) * MD.topRows(k).adjoint();
+         }
+       }
+     };
+
+     if (local) {
+       if (thermal && !step.last()) Pd = init_rho_FDM_diagonal(N, store, stats, Sym.multfnc(), P.T, P.checkrho);
+       local->for_each_block(diag, operators, Sym, project);
+       normalize_local(step, rho, operator_norm_sq);
+     } else {
+       DiagInfo<S> diag_i;
+       diag_i.load_foreign(N, P, initial);
+       const auto S_m = propagate_overlap(overlap, diag, diag_i, Sym.nr_combs(), [this](const Invar &I, const size_t i) { return Sym.ancestor(I, i); });
+       DensMatElements<S> discarded;
+       if (!step.last()) {
+         discarded.load_foreign(N, P, fn_rhoDD, initial);
+         for (const auto &[I, m] : discarded) {
+           auto &weights = Pd[I];
+           for (long i = 0; i < m.rows(); i++) weights.push_back(std::real(m(i, i)));
+         }
+       }
+       if (work) work->measure(N, diag, diag_i, S_m, step.last() ? R : discarded);
+       overlap.clear();
+       for (const auto &[I, M] : S_m) {
+         project(I, I, M);
+         if (!step.last()) overlap.emplace(I, M.topLeftCorner(diag.at(I).getnrkept(), diag_i.at(I).getnrkept()));
+       }
+     }
+     return rho;
+   }
+
+ public:
+   TDNRG(const Params &P_, const Symmetry<S> &Sym_, const Operators<S> &operators, const std::optional<TDNRGLocalOp> &local_,
+         const ThermoStore<S> &store_, const Stats<S> &stats_) : P(P_), Sym(Sym_), local(local_), store(store_), stats(stats_) {
      for (const auto &name : operators.ops | ranges::views::keys) {
        spectra.emplace(name, TDNRGShellSpectra(P.tdnrg_bins));
        spectra_kd.emplace(name, TDNRGShellSpectra(P.tdnrg_bins));
@@ -407,74 +523,23 @@ class TDNRG {
      for (std::string name; requested >> name;)
        if (std::none_of(spectral.begin(), spectral.end(), [&name](const auto &r) { return r.name == name; }))
          throw std::invalid_argument(fmt::format("tdnrg_spec: {} is not a correlator of the doublet operators", name));
-     if (P.tdnrg_work) {
-       if (spectra.contains("work") || spectra.contains("echo"))
-         throw std::invalid_argument("tdnrg_work: operator name 'work' or 'echo' conflicts with a TDNRG output file");
-       work.emplace(P, Sym, initial);
-       if (other.data != initial.data_fingerprint)
-         throw std::runtime_error("Initial seed.vec does not belong to the initial TDNRG checkpoint");
-     }
+     if (!local) initialize_overlap();
      shells.open("tdnrg_shells.dat");
      shells << "# N omega_N trace_contribution\n";
    }
 
    // Called in the DM-NRG sweep after the operators of shell step.ndx() are recalculated with all states.
-   void measure(const Step &step, const DiagInfo<S> &diag, const SubspaceStructure &substruct, const Operators<S> &operators) {
+   void measure(const Step &step, const DiagInfo<S> &diag, const SubspaceStructure &substruct, const Operators<S> &operators,
+                const DensMatElements<S> &rhoFDM) {
      {
        const auto N = step.ndx();
-       const double d = Sym.nr_combs();
-       DiagInfo<S> diag_i;
-       diag_i.load_foreign(N, P, initial);
-       auto S_m = propagate_overlap(overlap, diag, diag_i, Sym.nr_combs(), [this](const Invar &I, const size_t i) { return Sym.ancestor(I, i); });
-       DensMatElements<S> R, Pd;
-       R.load_foreign(N, P, fn_rhoFDM, initial);
-       if (!step.last()) Pd.load_foreign(N, P, fn_rhoDD, initial);
-       if (work) work->measure(N, diag, diag_i, S_m, step.last() ? R : Pd);
-       MatrixElements<S> F;
-       if (!forward.empty()) F = Sym.recalc_singlet(diag, substruct, forward, 1);
-       OverlapBlocks<S> next_overlap;
-       MatrixElements<S> next_forward;
+       const auto rho_all = projected_density(step, diag, substruct, operators, rhoFDM);
        double shell_trace = 0;
-       std::map<Invar, Matrix> rho_all; // rho^{i->f}(m) on all final states, for the spectral functions
-       for (const auto &[I, eig] : diag) {
+       for (const auto &[I, rho] : rho_all) {
+         const auto &eig = diag.at(I);
          const auto n_f = eig.getnrstored();
          if (n_f == 0) continue;
          const auto boundary = static_cast<long>(eig.Krange().size()); // kept states excluded from the sum (none at the last shell)
-         const auto kept_f = static_cast<long>(eig.getnrkept());
-         Matrix rho = Matrix::Zero(n_f, n_f);
-         if (const auto f = F.find(Twoinvar(I, I)); f != F.end()) rho += f->second / d;
-         const auto s_it = S_m.find(I);
-         if (s_it != S_m.end()) {
-           const auto &Smat = s_it->second;
-           const auto n_i = Smat.cols();
-           const auto r_it = R.find(I);
-           const long kept_i = r_it == R.end() ? 0 : r_it->second.rows();
-           if (kept_i > 0) rho.noalias() += Smat.leftCols(kept_i) * r_it->second * Smat.leftCols(kept_i).adjoint();
-           if (const auto p_it = Pd.find(I); p_it != Pd.end() && n_i > kept_i) {
-             const auto &p = p_it->second;
-             const auto nd = n_i - kept_i;
-             const Matrix SD = Smat.rightCols(nd);
-             Matrix weighted = SD;
-             for (long c = 0; c < nd; c++) weighted.col(c) *= p(kept_i + c, kept_i + c);
-             rho.noalias() += weighted * SD.adjoint();
-             if (!step.last()) { // X(m) on the kept final states, for the forward recursion
-               Matrix X = weighted.topRows(kept_f) * SD.topRows(kept_f).adjoint();
-               next_forward[Twoinvar(I, I)] = X;
-             }
-           }
-           if (!step.last()) {
-             const auto kept_i_next = static_cast<long>(diag_i.at(I).getnrkept());
-             next_overlap.emplace(I, Smat.topLeftCorner(kept_f, kept_i_next));
-           }
-         }
-         if (!step.last()) {
-           if (const auto f = F.find(Twoinvar(I, I)); f != F.end()) {
-             const Matrix FK = f->second.topLeftCorner(kept_f, kept_f) / d;
-             auto &nf = next_forward[Twoinvar(I, I)];
-             if (nf.size() == 0) nf = FK; else nf += FK;
-           }
-         }
-         if (!spectral.empty()) rho_all.emplace(I, rho);
          const double mult = Sym.mult(I);
          for (long r = boundary; r < static_cast<long>(n_f); r++) shell_trace += mult * std::real(rho(r, r));
          const auto zero_tol = 1e-10 * step.scale();
@@ -502,8 +567,6 @@ class TDNRG {
        for (auto &req : spectral) accumulate_spectral(req, step, diag, operators, rho_all);
        trace += shell_trace;
        shells << fmt::format("{} {:.10e} {:.16e}\n", N, step.scale(), shell_trace);
-       overlap = std::move(next_overlap);
-       forward = std::move(next_forward);
        if (step.last()) write();
      }
    }
@@ -574,6 +637,8 @@ class TDNRG {
    }
 
    void write() const {
+     if (local && (!std::isfinite(trace) || std::abs(trace - 1.0) > 1e-8))
+       throw std::runtime_error(fmt::format("TDNRG: normalized local state has trace {} (p_A={})", trace, preparation_weight));
      const auto tmax = P.tdnrg_tmax > 0.0 ? P.tdnrg_tmax.value() : 100.0 / P.SCALE(P.Nmax);
      const auto decades = std::log10(tmax / P.tdnrg_tmin);
      const auto n = static_cast<size_t>(std::ceil(std::max(decades, 0.0) * double(P.tdnrg_ppd))) + 1;
@@ -585,7 +650,8 @@ class TDNRG {
        const auto &kd = spectra_kd.at(name);
        std::ofstream F("tdnrg_" + name + ".dat");
        F << "# TDNRG O(t) after the quench, docs/docs/tdnrg.md. Static part " << fmt::format("{:.16e}", spec.static_part())
-         << ", damping alpha " << P.tdnrg_alpha.value() << ", trace of rho " << fmt::format("{:.16e}", trace)
+         << ", damping alpha " << P.tdnrg_alpha.value() << (local ? fmt::format(", p_A={:.16e}", preparation_weight) : "")
+         << ", trace of rho " << fmt::format("{:.16e}", trace)
          << "\n# t O(t) O_KD(t) O_DD(t)\n";
        auto row = [&](const double t, const double total, const double part) {
          F << fmt::format("{:.10e} {:.16e} {:.16e} {:.16e}\n", t, total, part, total - part);

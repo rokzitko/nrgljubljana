@@ -207,6 +207,32 @@ TEST(params, flags_dmnrg) {
   check_recalc(P);
 }
 
+TEST(params, local_quench) {
+  Params P;
+  P.tdnrg_apply.set_str("P1");
+  EXPECT_THROW(P.validate(), std::invalid_argument);
+  P.tdnrg = "local";
+  P.validate();
+  EXPECT_TRUE(P.dm);
+  EXPECT_TRUE(P.keep_all_states_in_last_step());
+  EXPECT_TRUE(P.do_recalc_all(RUNTYPE::DMNRG));
+  EXPECT_FALSE(P.need_rhoFDM());
+  P.tdnrg_state = "thermal";
+  P.validate();
+  EXPECT_TRUE(P.need_rhoFDM());
+  P.tdnrg_initial = "ckpt";
+  EXPECT_THROW(P.validate(), std::invalid_argument);
+  P.tdnrg_initial = "";
+  P.tdnrg_work = true;
+  EXPECT_THROW(P.validate(), std::invalid_argument);
+  P.tdnrg_work = false;
+  P.tdnrg_state = "unknown";
+  EXPECT_THROW(P.validate(), std::invalid_argument);
+  P.tdnrg_state = "ground";
+  P.tdnrg_apply = "";
+  EXPECT_THROW(P.validate(), std::invalid_argument);
+}
+
 TEST(params, scale) {
   Params P;
   EXPECT_EQ(P.Lambda, 2.0);

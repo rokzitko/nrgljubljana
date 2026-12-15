@@ -213,7 +213,7 @@ void calculate_spectral_and_expv_impl(const Step &step,
                                       const DiagInfo<S> &diag, // projected!
                                       const Operators<S> &operators,
                                       const BackiterStore &store_all, MemTime &mt,
-                                      const Symmetry<S> &Sym, const Params &P) {
+                                      const Symmetry<S> &Sym, const Params &P, const SubspaceStructure &substruct) {
   // Load the density matrices
   DensMatElements<S> rho, rhoFDM;
   if (step.dmnrg()) {
@@ -223,6 +223,8 @@ void calculate_spectral_and_expv_impl(const Step &step,
     }
     if (P.need_rhoFDM())
       rhoFDM.load(step.ndx(), P, fn_rhoFDM, P.remove_consumed_files());
+    // Thermal local preparations and equilibrium measurements share the unperturbed FDM.
+    if (output.tdnrg) output.tdnrg->measure(step, diag, substruct, operators, rhoFDM);
   }
   // Calculate all spectral functions
   calc_Z(step, stats, diag, Sym.multfnc(), P); // required for FT and CFS approaches
@@ -247,12 +249,12 @@ template<scalar S>
 void calculate_spectral_and_expv(const Step &step, Stats<S> &stats, Output<S> &output, Oprecalc<S> &oprecalc,
                                  const DiagInfo<S> &diag_in, const Operators<S> &operators,
                                  const BackiterStore &store_all,
-                                 MemTime &mt, const Symmetry<S> &Sym, const Params &P) {
+                                 MemTime &mt, const Symmetry<S> &Sym, const Params &P, const SubspaceStructure &substruct = {}) {
   if (P.project == ""s) {
-     calculate_spectral_and_expv_impl(step, stats, output, oprecalc, diag_in, operators, store_all, mt, Sym, P);
+     calculate_spectral_and_expv_impl(step, stats, output, oprecalc, diag_in, operators, store_all, mt, Sym, P, substruct);
    } else {
      auto diag = Sym.project(diag_in, P.project);
-     calculate_spectral_and_expv_impl(step, stats, output, oprecalc, diag, operators, store_all, mt, Sym, P);
+     calculate_spectral_and_expv_impl(step, stats, output, oprecalc, diag, operators, store_all, mt, Sym, P, substruct);
    }
 }
 
