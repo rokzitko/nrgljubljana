@@ -52,12 +52,17 @@ of symmetry, bath, and model, and for adapting an existing definition.
   [Adaptive spectral broadening](adaptive-broadening.md)
 - The [spinless examples](https://github.com/rokzitko/nrgljubljana/tree/master/discretization/SL)
   compare scalar and matrix Wilson chains with exact resonant-level results.
+- With a shifted accumulation point (`broaden -a a`), peaks beyond $a$ no
+  longer add weight inside the gap $[-a,a]$. Earlier versions applied the
+  unshifted log-Gaussian there, which was visible only on a custom mesh
+  (`-L`). Output on the generated mesh is unchanged.
+  [Accumulation point](https://github.com/rokzitko/nrgljubljana/blob/master/tools/broaden/README.md#accumulation-point)
 
 ## Symmetries, performance, and library workflows
 
-- Symplectic `SP2KSU2` and `SP2KSZ` symmetries support a spin-1 Kondo impurity
-  coupled to up to five equivalent channels. Prepare the calculation with
-  `instantiate --spin1-kondo`. [Spin-1 Kondo example](howto-multichannel.md#spin-1-kondo-model-with-symplectic-symmetry)
+- Symplectic `SP2KSU2` and `SP2KSZ` symmetries support an integer or half-integer
+  Kondo spin coupled to up to six equivalent channels. Prepare the calculation with
+  `instantiate --sp2k-kondo`. [Kondo example](howto-multichannel.md#kondo-model-with-symplectic-symmetry)
 - The solver generates coefficients for Abelian, SU(2), orbital, and
   reflection symmetries at run time. Interleaved NRG supports additional
   symmetry types and spin-polarized chains. `QSTZ` and `QSZTZ` support

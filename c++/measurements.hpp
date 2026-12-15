@@ -90,7 +90,7 @@ void calc_ZnD(const ThermoStore<S> &store, Stats<S> &stats, const Symmetry<S> &S
     my_mpf a;
     mpf_set(a, stats.ZnDG[N]);
     my_mpf b;
-    mpf_set_d(b, Sym.nr_combs());
+    mpf_set_ui(b, P.combs); // physical site dimension, including all irrep partners
     mpf_pow_ui(b, b, store.Nend - N - 1);
     my_mpf c;
     mpf_mul(c, a, b);
@@ -99,7 +99,7 @@ void calc_ZnD(const ThermoStore<S> &store, Stats<S> &stats, const Symmetry<S> &S
   stats.ZZG = mpf_get_d(ZZG);
   nrglog('Z', "ZZG=" << HIGHPREC(stats.ZZG));
   for (const auto N : store.Nall()) {
-    const double w  = std::pow(Sym.nr_combs(), store.Nend - N - 1) / stats.ZZG; // ZZZ
+    const double w  = std::pow(P.combs, store.Nend - N - 1) / stats.ZZG; // ZZZ
     stats.wnfactor[N] = w; // These ratios enter the terms for the spectral function.
     stats.wn[N] = w * mpf_get_d(stats.ZnDG[N]); // This is w_n defined after Eq. (8) in the WvD paper.
   }
@@ -213,7 +213,7 @@ void calculate_spectral_and_expv_impl(const Step &step,
                                       const DiagInfo<S> &diag, // projected!
                                       const Operators<S> &operators,
                                       const BackiterStore &store_all, MemTime &mt,
-                                      const Symmetry<S> &Sym, const Params &P) {
+                                      const Symmetry<S> &Sym, const Params &P, const SubspaceStructure &substruct) {
   // Load the density matrices
   DensMatElements<S> rho, rhoFDM;
   if (step.dmnrg()) {
@@ -223,6 +223,8 @@ void calculate_spectral_and_expv_impl(const Step &step,
     }
     if (P.need_rhoFDM())
       rhoFDM.load(step.ndx(), P, fn_rhoFDM, P.remove_consumed_files());
+    // Thermal local preparations and equilibrium measurements share the unperturbed FDM.
+    if (output.tdnrg) output.tdnrg->measure(step, diag, substruct, operators, rhoFDM);
   }
   // Calculate all spectral functions
   calc_Z(step, stats, diag, Sym.multfnc(), P); // required for FT and CFS approaches
@@ -247,12 +249,12 @@ template<scalar S>
 void calculate_spectral_and_expv(const Step &step, Stats<S> &stats, Output<S> &output, Oprecalc<S> &oprecalc,
                                  const DiagInfo<S> &diag_in, const Operators<S> &operators,
                                  const BackiterStore &store_all,
-                                 MemTime &mt, const Symmetry<S> &Sym, const Params &P) {
+                                 MemTime &mt, const Symmetry<S> &Sym, const Params &P, const SubspaceStructure &substruct = {}) {
   if (P.project == ""s) {
-     calculate_spectral_and_expv_impl(step, stats, output, oprecalc, diag_in, operators, store_all, mt, Sym, P);
+     calculate_spectral_and_expv_impl(step, stats, output, oprecalc, diag_in, operators, store_all, mt, Sym, P, substruct);
    } else {
      auto diag = Sym.project(diag_in, P.project);
-     calculate_spectral_and_expv_impl(step, stats, output, oprecalc, diag, operators, store_all, mt, Sym, P);
+     calculate_spectral_and_expv_impl(step, stats, output, oprecalc, diag, operators, store_all, mt, Sym, P, substruct);
    }
 }
 
@@ -270,7 +272,9 @@ void perform_basic_measurements_impl(const Step &step,
   output.dump_energies(step.ndx(), diag, rescaled_by);      // "energies.nrg"
   output.dump_states(step.ndx(), diag, rescaled_by);        // "states.nrg"
   output.annotated.dump(step, diag, stats, Sym.multfnc()); // "annotated.dat"
+  output.flow.dump(step, diag, stats, Sym.multfnc());      // "flow.jsonl"
   calculate_TD(step, td_diag, stats, Sym, P);               // "td"
+  output.tdtrunc.measure(step, diag, td_diag, Sym.multfnc()); // "td_truncation.dat"
 }
 
 // The thermodynamics (td) are computed from all_values if given (all eigenvalues of the step, with partial

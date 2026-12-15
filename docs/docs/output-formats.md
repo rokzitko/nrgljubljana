@@ -34,6 +34,11 @@ Use the program's exit status as the primary success signal. With `done=true`,
 `nrg` removes a previous `DONE` marker at startup and creates an empty one only
 after the requested phases return.
 
+With `nrg --hook FILE`, the probe chooses its own output files and must finish
+successfully before `DONE` is written. The installed examples and their table
+formats are documented in `share/ljubljana/hooks/README.md`; their run scripts
+use a fresh directory to keep results from different probes separate.
+
 ## Artifact Summary
 
 | Artifact | Created when | Current role |
@@ -44,6 +49,7 @@ after the requested phases return.
 | `dhdz.in` | Adaptive inputs are generated | Seed and Wilson chain derivative input matched to `data` and the chain parameters. See [derivative input records](nrginit-workflow.md#prepare-adaptive-spectra). |
 | `td` | Normal NRG measurements produce rows | Shell thermodynamics text table. |
 | `custom` | Main NRG phase starts | Shell expectation-value text table. |
+| `impurity_entanglement.dat` | `impurity_entanglement=true` | [Final bare impurity entropy](#bare-impurity-entropy), physical ground-state degeneracy and density-matrix spectrum. |
 | `tdfdm` | An FDM workflow computes `rhoFDM` | Fixed-temperature FDM thermodynamics. |
 | `customfdm` | `fdmexpv=true` | FDM expectation values. |
 | `*_dens_*.dat` | A requested spectrum or response is saved | Real-frequency, Matsubara, or temperature-dependent text table. |
@@ -51,6 +57,12 @@ after the requested phases return.
 | `*_dens_*.h5` | `savebins=true` for a real-frequency spectrum with z sensitivities | Versioned HDF5 spectral weights and z sensitivities. |
 | `dhdz-states.dat` | `adaptive_broadening=true` | Physical energy slopes for the seed and each iteration. Columns are iteration index, quoted sector, zero-based state index, and slope. The seed index is `Ninit` for full shells or `Ninit*channels` for matrix interleaving. |
 | `annotated.dat` | `dumpannotated>0` | RG-flow diagnostic. |
+| `flow.json`, `flow.jsonl` | `dumpflow>0` | Machine-readable RG flow for the flow viewer. |
+| `discarded_weight.dat` | `discarded_weight=true` | Truncation-error estimate per shell (discarded weight). |
+| `entanglement/flow.json`, `entanglement/flow.jsonl` | `entanglement_flow>0` | Entanglement spectra of the reduced density matrices of the discarded-weight sweep, in the flow format. |
+| `td_truncation.dat` | `td_truncation=true` | Truncation-error estimate for the shell thermodynamics `td`. |
+| `tdnrg_<op>.dat`, `tdnrg_<op>.bin`, `tdnrg_shells.dat` | `tdnrg=final` or `tdnrg=local` | Time evolution of singlet operators after a quench. |
+| `tdnrg_work.bin`, `tdnrg_echo.dat` | `tdnrg=final` and `tdnrg_work=true` | Work probabilities, complex Loschmidt amplitude and echo. |
 | `energies.nrg` | `dumpenergies=true` | Eigenspectrum diagnostic. |
 | `states.nrg` | `dumpstates=true` | Energy/vector diagnostic. |
 | `report.nrg` | `reportdiagonal>0` | Per-sector diagonal-observable report. |
@@ -59,7 +71,7 @@ after the requested phases return.
 | `raw.h5` | `h5raw=true` during the NRG phase | Implementation-dependent HDF5 state. |
 | `raw-dm.h5` | `h5raw=true` during a second phase | Implementation-dependent HDF5 DM/FDM state. |
 | `DONE` | `done=true` and requested phases return | Empty completion marker for the latest successful invocation. |
-| `unitaryN`, `rhoN`, `rhofdmN` | Required by selected multiphase or resumable workflows | Native Boost archives inside the temporary or exact checkpoint workdir. |
+| `unitaryN`, `rhoN`, `rhofdmN`, `rhogsN` | Required by selected multiphase or resumable workflows | Native Boost archives inside the temporary or exact checkpoint workdir. |
 
 C++ and Mathematica extension modules can create additional model-specific
 files that are outside this inventory.
@@ -118,8 +130,9 @@ Symmetry fields are inserted immediately after `T` in this order:
 | `SPZ4` | none |
 | `ISO`, `ISO2`, `ISOLR`, `ISO2LR` | `<Sz^2>`, `<Q^2>` |
 | `ISOSZ`, `ISOSZLR` | `<Sz^2>`, `<Sz>`, `<Q^2>` |
-| `SP2KSU2` | `<Sz^2>`, `Tchi_z` |
-| `SP2KSZ` | `<Sz>`, `<Sz^2>`, `Tchi_z` |
+| `SP2KSU2`, `SP2KGSU2` | `<Sz^2>`, `Tchi_z` |
+| `SP2KSZ`, `SP2KGSZ` | `<Sz>`, `<Sz^2>`, `Tchi_z` |
+| `SP2K`, `SP2KX4`, `SP2KY4`, `SP2KZ4` | No additional spin columns. `R4`, when present in a sector label, is $2M_\alpha\bmod 4$. |
 | `DBLSU2` | `<Q1^2>`, `<Q2^2>` |
 | `DBLISOSZ` | `<Sz^2>`, `<Sz>`, `<Q1^2>`, `<Q2^2>` |
 | `DBLQSZ` | `<Sz^2>`, `<Sz>`, `<Q1>`, `<Q1^2>`, `<Q2>`, `<Q2^2>` |
@@ -154,6 +167,44 @@ number alone.
 `width_td` is a minimum display width and `prec_td` is the number of
 general-format significant digits. Values can exceed the requested width.
 
+### Averaged Thermodynamics: `td-avg.dat` And `td-avg.json`
+
+`tdavg -c -j` writes the $z$-averaged table `td-avg.dat`, with the reference
+subtracted if one is given (see [`tdavg`](tools.md#tdavg)). It has the
+columns of `td`, under the copied header, with one row per temperature of the
+merged mesh. `td-avg.json` records how the table was made:
+
+```json
+{
+  "format": "nrgljubljana-tdavg",
+  "format_version": 1,
+  "program": "tdavg",
+  "version": "2026.12",
+  "output": {"file": "td-avg.dat", "sha256": "…", "rows": 124, "header": true},
+  "input": {"file": "td.dat", "sha256": "…", "size": 39518, "columns": ["T", "<Sz^2>", "…"],
+            "blocks": [{"rows": 61, "Tmin": 9.5e-10, "Tmax": 1.02}, "…"]},
+  "reference": {"file": "td-ref.dat", "…": "as input"},
+  "method": {"average": "arithmetic mean over the input blocks", "reference_mode": "subtract block by block",
+             "mesh": "union of the block temperatures", "mesh_relative_merge_tolerance": 1e-06,
+             "interpolation": "linear in T", "extrapolation": "constant-endpoint"}
+}
+```
+
+`reference` is `null` without a reference, and `columns` is `null` when the
+input has no header matching its column count. `sha256` is the SHA-256 hash of
+the file named in `file`. A modified `td-avg.dat` no longer matches
+`output.sha256`.
+
+With `tdavg -e`, `td-avg-std.dat` and `td-avg-split.dat` have the layout of
+`td-avg.dat` and hold the standard deviation over the blocks and half the
+difference between the averages over the odd and the even blocks. The
+provenance record then has an additional key:
+
+```json
+  "errors": {"std": {"file": "td-avg-std.dat", "definition": "standard deviation over the blocks (Nz-1 normalization)"},
+             "split": {"file": "td-avg-split.dat", "definition": "|mean over blocks 1,3,5,... - mean over blocks 2,4,6,...|/2"}}
+```
+
 ## Expectation Values: `custom`
 
 `custom` has two `#` header rows. The first numbers the columns; the second
@@ -176,6 +227,56 @@ significant digits.
 
 `custom` is opened for the main phase even when no scalar operators are
 available. In that case it contains the header and temperature column only.
+
+## Bare impurity entropy
+
+With `impurity_entanglement=true`, `nrg` writes `impurity_entanglement.dat`
+once at the end of the forward sweep. Regenerate `data` with
+[`nrginit++`](nrginit-workflow.md#bare-impurity-operators) when enabling it.
+The subsystem is the impurity alone. All bath sites, including sites zero
+through `Ninit` in the seed, are traced out. `entanglement_flow` uses a
+different cut between Wilson shells.
+
+The solver takes the equal mixture of all final states within `grouptol`
+of the lowest corrected energy, including all spin multiplet partners.
+It retains this full group at the last step even if it exceeds `keep`.
+The tolerance uses shell-rescaled energies by default and physical energies
+with `absolute=true`. The measurement uses neither thermal weights at `T`
+nor a separate density-matrix sweep.
+
+For example, a spin-$1/2$ impurity in a unique singlet gives:
+
+```text
+# Impurity entanglement entropy (nats); spin 1; grouptol=0
+# N g mixed trace S_vN lambda_0 lambda_1
+4 1 0 1 0.69314718055994529 0.5 0.5
+```
+
+The first comment identifies the subsystem (`orbital` or `spin` followed
+by $2S$) and the tolerance. The second names the columns of the single
+data row. Floating-point values use up to 17 significant digits.
+
+| Column | Meaning |
+| --- | --- |
+| `N` | Final iteration number as printed in the log, counting each substep if enabled. |
+| `g` | Number of physical ground states, including symmetry multiplicities. |
+| `mixed` | `0` for a pure global state; `1` for an equal mixture of `g` states. |
+| `trace` | Trace of the impurity density matrix before roundoff correction. |
+| `S_vN` | Von Neumann entropy $-\sum_i \lambda_i \ln \lambda_i$ in nats, with zero terms omitted. |
+| `lambda_0`, … | All normalized eigenvalues in descending order, including zeros: four for an orbital or $2S+1$ for a spin. |
+
+For `g=1`, `S_vN` measures impurity–bath entanglement. For `g>1`, it is
+the entropy of the **reduced mixture**, which can also reflect classical
+uncertainty. A free spin doublet and the screened singlet above both give
+$\ln 2$, but the doublet has `g=2` and `mixed=1`.
+
+For an Anderson orbital, the singly occupied weights are equal in spin
+SU(2) and measured separately with axial spin symmetry. The empty and
+doubly occupied states form a two-dimensional block. In `SPSU2` and `SPU1`
+the solver diagonalizes this block using the full complex expectation
+of `pair_d`, including the imaginary part absent from `custom`. For a
+single Kondo spin, spin SU(2) gives $2S+1$ equal eigenvalues; axial symmetry
+allows different probabilities for each spin projection.
 
 ## FDM Tables
 
@@ -271,7 +372,7 @@ The `CFSls` and `FDMls` files already include the factor $-s$. Use the sum of
 the same-method greater and signed lesser weights to combine the two parts.
 Separate trimming of the outputs can affect the sum.
 
-The operator family selects the bracket. Singlet, spin-triplet, and
+The operator family selects the bracket. Singlet, spin-triplet, spin-quintet, and
 orbital-triplet requests use the commutator. Doublet and quadruplet requests
 use the anticommutator. For example, the legacy `sA_d_u` and `sA_d_d` entries
 are annihilation operators registered as singlets. Use the doublet family
@@ -281,7 +382,7 @@ The retarded Green function uses $-i\theta(t)$ times the expectation value
 of that bracket. Its spectral representation is
 
 $$
-G_{AB}(z)=\int \frac{\rho_{AB}(\epsilon)}{z-\epsilon}\,d\epsilon.
+G_{AB}(z)=\int \frac{\rho_{AB}(\epsilon)}{z-\epsilon}\thinspace d\epsilon.
 $$
 
 For real $\rho_{AB}$ this gives
@@ -289,6 +390,162 @@ $\rho_{AB}(\omega)=-\operatorname{Im}G^R_{AB}(\omega)/\pi$.
 A mixed pair can have complex $\rho_{AB}$. The third real-frequency column
 then gives $\operatorname{Im}\rho_{AB}$, and both parts of $\rho_{AB}$
 enter $G^R_{AB}$ through the transform. [Spectral postprocessing tools](tools.md#spectral-conventions)
+
+### SP2KSZ longitudinal response
+
+`corr_FT_dens_Sz_imp-Sz_imp.bin` and `corr_FT_dens_Qzz_imp-Qzz_imp.bin` contain
+the unbroadened, shell-patched **commutator** weights for the impurity spin and
+quadrupole $Q_{zz}=S_z^2-S(S+1)/3$. An equal-energy transition carries zero commutator weight. To
+check an equal-time sum rule on a complete shell, use its operator matrices:
+sum $p_i|\langle j|O|i\rangle|^2$ over **all** $i,j$, including equal-energy
+pairs, multiplying each reduced block by its bath irrep dimension. Here $p_i$
+is the probability per physical state. At spin isotropy and zero field, write
+$c=S(S+1)$. The sums are $c/3$ for $S_z$ and $c(4c-3)/45$ for $Q_{zz}$,
+even for a decoupled spin whose dissipative response vanishes. For $S=1$
+these weights are $2/3$ and $2/9$.
+
+`fdm=true` writes `corr_FDM_dens_<pair>.bin` with the same commutator sign.
+With `fdmgt=true`, the bin sum of `corr_FDMgt_dens_<pair>.bin` includes
+elastic weight (zero frequency enters the lowest bin on the default log
+mesh). For either autocorrelator it gives the full equal-time weight when
+all states are retained and no bins are discarded. `fdmmats=true` writes
+`corr_FDMmats_dens_<pair>.dat`; the zero-frequency value includes the
+equal-energy term.
+
+### SP2KSU2 spin tensors
+
+`spin_FT_dens_S_imp-S_imp.bin` and `spin_FT_dens_Q_imp-Q_imp.bin` have the
+normalization of **one** spin component, $S_z$ and $Q_{zz}$, respectively.
+For $S=1/2$ the quadrupole spectrum is zero and there are no `Q_imp` matrix blocks.
+The exchange anisotropy `X_imp` uses the same rank-2 convention as `Q_imp`.
+For a tensor of rank $k$, the matrices $R_{JK}$ under `t/S_imp`,
+`quint/Q_imp` or `quint/X_imp` in each shell of `raw.h5` use
+
+$$
+\langle J M|T_q^{(k)}|K M'\rangle
+=\langle K M'; k q|J M\rangle R_{JK}.
+$$
+
+The bath irrep is unchanged. For fixed $q$, summing the squared physical
+matrix elements over both spin projections gives
+$(2J+1)|R_{JK}|^2/(2k+1)$ per bath partner. Multiply by the bath irrep
+dimension for a physical transition strength, and sum over all states in
+each degenerate energy level when comparing different symmetry bases.
+
+### SP2KSU2 fermions
+
+`f0` creates an electron at site zero. `T_imp` is the [exchange
+vertex](howto-multichannel.md#single-particle-scattering) including $J/2$.
+For each operator pair, `spec_FT_dens_<pair>.bin` holds binned weights per
+spin and channel; `spec_FTmats_dens_<pair>.dat` holds the forward sum over
+shells at fermionic Matsubara frequencies. The first operator is adjointed.
+For `T_imp-T_imp` the density is $A_F=-\operatorname{Im}\mathcal T^R/\pi$,
+in energy units. The `f0-f0` density has units of inverse energy.
+`gt_GT_dens_<pair>.dat` gives the corresponding kept-state integral against
+the negative derivative of the Fermi function at each transport temperature.
+
+The reduced matrices under `d/f0` and `d/T_imp` in `raw.h5` multiply the
+spin-doublet and bath-fundamental Clebsch–Gordan coefficients. The trace
+factor for one component is the full bra multiplet dimension divided by
+$4k$, the product of the spin and Nambu tensor dimensions.
+
+### SP2KGSU2 group-resolved operators
+
+`params/sp_groups` in `raw.h5` stores the ordered group sizes. After the
+spin multiplicity, split the sector labels into Dynkin tuples of these
+lengths. The physical degeneracy is $d=(2J+1)\prod_g\dim R_g$.
+`E_A`, `E_B`, … are dimensionless exchange derivatives and `Channel_imp`
+is the [normalized channel imbalance](howto-multichannel.md#groups-of-equivalent-channels).
+They use `custom`, `s` and the `corr` spectral prefix. `S_imp` and `Q_imp`
+use the spin conventions above.
+
+The fermions `f0_A`, `T_imp_A`, … use `tensor/<name>/0/<bra>/<ket>/matrix`.
+Their `labels` contain `1 -1`, then the fundamental weight in the active
+group and zeros elsewhere, padded to six coordinates. The trace factor
+is $d_{\rm bra}/(4k_g)$ for a group of $k_g$ channels. The vertex includes
+$J_g/2$. For example, `gt_GT_dens_T_imp_B-T_imp_B.dat` gives the thermal
+integral for one spin and one channel of group B. `specd` uses the
+same filenames and units as for `SP2KSU2`, with the group suffix on
+each operator. `dump_f=true` prints one chain end per group in input
+order (`i=0`, `i=1`, …, `j=0`).
+
+`SP2KGSZ` uses the same group order. Its first sector label is $2S_z+1$
+and its multiplicity is $\prod_g\dim R_g$. `Sz_imp` and `Qzz_imp` are
+scalars under the axial symmetry (`s`, `corr`). Each group fermion and
+chain end has $2\Delta S_z=+1$; `specd` and `specgt` give the spin-up
+electron or vertex per channel, with the same filenames as above.
+The component trace factor is $d_{\rm bra}/(2k_g)$. With $B=0$ the two spin
+responses agree by spin reversal.
+
+### General symplectic tensors
+
+For [reduced impurity models](sp2k-impurities.md), `ops` selects named
+tensors. Hermitian scalars use `s` and contribute to `custom`. Hermitian
+spin vectors and quadrupoles with trivial symplectic irrep use `t` and
+`quint` in `SP2KSU2`; odd spin doublets in the fundamental use `d`.
+For `SP2KSZ` the spin label is the chosen component, so an even Hermitian
+longitudinal tensor with trivial symplectic irrep uses `s`.
+
+Other operators use `tensor/<name>` in each shell of `raw.h5` with
+`h5raw=true`, `h5all=true`, `h5ops=true`. `labels` stores $2L$ (or $2q$
+for `SP2KSZ`), parity and the six orthogonal highest-weight coordinates
+with trailing zeros. The matrices at `<copy>/<bra>/<ket>/matrix` use
+zero-based outer copies. For one physical component, multiply each
+reduced product $A_\rho^* B_\rho$ by
+$d_{\rm bra}/[(2L+1)\dim R_\mu]$ and sum over $\rho$.
+Here $d_{\rm bra}$ includes both spin and symplectic degeneracy. For
+`SP2KSZ` omit the factor $2L+1$. The prefixes for `specs`, `spect` and
+`specd` are `corr`, `spin` and `spec`, respectively. The `spin` prefix
+also covers purely symplectic responses.
+
+For the [fundamental Kondo moment](sp2k-impurities.md#fundamental-symplectic-kondo-impurity),
+`spin_FTmats_dens_G_imp-G_imp.dat` and `spin_FTmats_dens_C_imp-C_imp.dat`
+give the generator and complementary responses per component, normalized
+to $\operatorname{tr}(O^\dagger O)=1/2$ on the $2k$ impurity states.
+The first sector label `SS` means $2I+1$ for charge isospin here;
+`<Sz^2>` and `Tchi_z` in `td` correspond to $\langle I_z^2\rangle$.
+`spec_FTmats_dens_T_imp-T_imp.dat` includes the square of the exchange `jsp`.
+
+For the [Anderson–Hund impurity](sp2k-impurities.md#multiorbital-andersonhund-impurity),
+`S2_imp` is the dimensionless mean of the squared total impurity spin in
+`custom`. `spec_FTmats_dens_d-d.dat` is per spin and orbital;
+`spin_FTmats_dens_Orb_imp-Orb_imp.dat` uses $(n_{d1}-n_{d2})/2$
+without summing over orbital generators.
+
+For the [isotropic Kondo probes](howto-multichannel.md#boundary-perturbations-at-isotropy),
+`tensor/Channel_imp` and `tensor/Potential_0` have spin rank zero and bath
+dimensions $(k-1)(2k+1)$ and $k(2k+1)$, respectively. Their `spect`
+responses are per component, including the neutral channel difference
+or equivalently one normalized charged pair for `Channel_imp`.
+
+The [boundary analysis](https://github.com/rokzitko/nrgljubljana/blob/master/test/scientific/sp2k_boundary.py)
+reads shells 1 through `Nmax` after the seed. It divides `absenergy_zero`
+by `stats/<N>/energyscale` and groups adjacent levels within $10^{-9}$
+in shell units inside each invariant. The selected energy window must
+lie within the retained subspace. Complex blocks include `matrix-imag`.
+The script writes four tab-separated files to `--out`:
+
+- `transitions.tsv`: shell, operator, bra and ket projectors, their
+  excitation energies in shell units and the summed squared matrix
+  element per component, including the trace factor above. A projector
+  `invariant:i-j` spans zero-based rows $i$ through $j-1$.
+- `flow.tsv`: physical shell scale, number of physical states selected,
+  rms matrix element and local exponent from the preceding same-parity
+  shell. The squared rms is the sum of all transition weights divided by
+  the state count. An undefined slope is `nan`.
+- `mixing.tsv`: for each pair with matching labels and parity, the real
+  and imaginary parts of the projected trace $G_{AB}$ per state,
+  $G_{AB}/\sqrt{G_{AA}G_{BB}}$ and $G_{AB}/G_{AA}$. The first operator
+  is adjointed. Ratios with vanishing denominator are `nan`.
+- `fits.tsv`: separate even and odd log-log fits to the rms and to the
+  square roots of individual weights contributing over 1% of the total
+  on every fitted shell. Columns include the exponent, amplitude at unit
+  energy, maximum absolute log residual and maximum level drift relative
+  to the last shell of that parity.
+
+The projected trace includes elastic matrix elements. For a scalar with
+an identity contribution the rms can therefore approach a constant. Use
+inelastic transitions to study the fluctuating part in that case.
 
 ### QSZTZ transverse spin
 
@@ -388,12 +645,19 @@ multiplicity `2*T_orb+1`, matching the partition function. This applies to
 both triplet CHIT and dynamical spin spectra; no extra orbital factor should
 be applied in postprocessing.
 
+For an isospin-singlet spin operator, both triplet `specchit` and `spect`
+include all $2I+1$ isospin projections. In `ISO` and `ISO2` the trace
+factor for one Cartesian component is $(2I+1)(2S_{\rm bra}+1)/3$.
+In `ISOSZ` the spin projections are explicit, so the factor is $2I+1$.
+The same factors apply in `ISOLR`, `ISO2LR` and `ISOSZLR`, respectively;
+mirror parity carries no multiplicity.
+
 The three transport files report $L_n$ for $n=0,1,2$, respectively. Their
 kept-state sum, with $Z=\sum_i e^{-\beta E_i}$, is
 
 $$
 L_n(T)=\sum_{ij} W_{ij}
-\frac{\beta\,(E_j-E_i)^n}{Z\,[e^{\beta E_i}+e^{\beta E_j}]}.
+\frac{\beta\thinspace(E_j-E_i)^n}{Z\thinspace[e^{\beta E_i}+e^{\beta E_j}]}.
 $$
 
 The energies in the moment are in bandwidth units, so an isolated line below
@@ -401,7 +665,7 @@ zero contributes a negative first moment for positive $W_{ij}$. The solver
 uses the operator normalization from `data`, with the appropriate symmetry
 factor. **To convert `gt` to conductance, supply the physical prefactor for
 your model and spin normalization.** For the flat-band, symmetric single-level
-case with a per-spin density, Eq. (8) uses $(2e^2/h)\,\pi\Gamma_w\,L_0$
+case with a per-spin density, Eq. (8) uses $(2e^2/h)\thinspace\pi\Gamma_w\thinspace L_0$
 with the hybridization width $\Gamma_w$ in that equation.
 [Yoshida, Seridonio & Oliveira, Eq. (8)](https://arxiv.org/pdf/0906.4289)
 
@@ -486,6 +750,249 @@ Entries are sorted by energy. At least `dumpannotated` entries are retained,
 and a degeneracy group crossing the cutoff is completed. `dumpscaled`,
 `dumpabs`, `dumpEscale`, `dumpprecision`, and `grouptol` control energy units
 and presentation.
+
+### `flow.json` And `flow.jsonl`
+
+With `dumpflow>0` the NRG phase writes two files for the RG flow viewer
+(`tools/flowviewer`, command `nrgflow`). They contain the information that
+`annotated.dat` leaves implicit: the iteration number, the energy scale, the
+quantum-number structure, and the multiplicities.
+
+`flow.json` is written once, at the start of the NRG phase. It is a JSON
+object with these keys:
+
+| Key | Meaning |
+| --- | --- |
+| `format`, `format_version` | `"nrgljubljana-flow"`, `1` |
+| `version` | Solver version. |
+| `records` | Name of the record file, `"flow.jsonl"`. |
+| `symtype`, `channels`, `coeffactor`, `substeps`, `Ninit`, `Nmax` | As in the solver parameters. |
+| `Lambda`, `z`, `discretization`, `bandrescale`, `betabar` | Discretization and temperature parameters. |
+| `quantum_numbers` | Stored quantum numbers in order, `[{"name": "Q", "type": "additive"}, ...]`; `type` is `additive`, `multiplicative`, or `modN`. |
+| `invar_singlet`, `invar_f` | Stored quantum numbers of a singlet operator and of the conduction-band operator $f$. |
+| `chain` | Wilson-chain coefficient tables `xi`, `zeta` (and `xiR`, `zetaR`, `delta`, `kappa` when present), in units of `bandrescale`. Each is a list of tables (channels, then spin blocks) indexed by the site $n$. Complex coefficients are written as `[re, im]`. |
+| `matrix_chain` | `true` for a matrix Wilson chain (`chain_file`); the scalar tables are then absent. |
+| `params` | Every solver parameter, `{"value": "...", "supplied": true/false}`. |
+| `param_file` | Verbatim copy of `param`, including the model parameters read by the initializer. |
+
+`flow.jsonl` has one JSON object per line and per iteration, appended and
+flushed as the calculation proceeds:
+
+```text
+{"N": 2, "ndx": 1, "last": false, "omega": 0.51007, "T": 0.51007, "E0": -1.4579, "nlevels": 126,
+ "nkept": 100, "nkept_states": 208, "Ecut": 4.7407, "Edisc": 5.1130,
+ "levels": [[0, [0,1], 1, 1], [0.18993, [-1,2], 2, 1], ...]}
+```
+
+`N` is the iteration number printed in the log, `Iteration N/Nmax`. With
+`calc0=true` the first record, `N=Ninit`, is the initial Hamiltonian
+("Before NRG iteration"). The blocks of `annotated.dat` correspond one to one
+to these records. `omega` is the energy scale $\omega_N$ = `SCALE(N)` and
+`T` = $\omega_N/\bar\beta$. `E0` is the accumulated ground-state energy of
+the shell in absolute units. Each level is
+`[E/omega_N, stored quantum numbers, multiplicity, kept]`, where $E$ is
+measured from the ground state of the shell and `kept` is 1 for retained
+multiplets. The lowest `dumpflow` levels are written, extended to complete a
+degeneracy group within `grouptol`. Levels are multiplets: a sector of
+multiplicity $d$ contributes one entry per eigenvalue, counted $d$ times in
+`nkept_states`. `nlevels` and `nkept` count all multiplets of the shell. `Ecut`
+is the highest kept and `Edisc` the lowest discarded energy, in units of
+$\omega_N$ (`null` if absent). Energies have 12 significant digits. They do
+not depend on `dumpscaled`, `dumpabs`, `dumpEscale`, or `dumpprecision`.
+
+### `discarded_weight.dat`
+
+With `discarded_weight=true`, `nrg` estimates the truncation error after the NRG
+sweep, following A. Weichselbaum, Phys. Rev. B **84**, 125130 (2011). For every
+shell $n$ it traces the fully mixed ground-state space of shell $n+n_0$ back
+over the $n_0$ later shells ($n_0$ = `discarded_weight_n0`). The resulting
+reduced density matrix $\hat\rho^{[n;n_0]}$ is defined in the kept space of
+shell $n$. Its eigenvalues $\rho_r$ are the weights of the kept states for the
+low-energy physics of the later shells. The weight carried by the highest kept
+states estimates the weight lost to truncation. Worked convergence examples are
+in [`diagnostics/discarded_weight`](https://github.com/rokzitko/nrgljubljana/tree/master/diagnostics/discarded_weight).
+
+```text
+# Discarded weight, A. Weichselbaum, Phys. Rev. B 84, 125130 (2011)
+# n0=6 chi=0.05 grouptol=1e-06
+# eps_D(chi)=1.7949867098e-12 at N=21
+# eps_D(min)=3.6617564570e-13 at N=25
+# N ndx omega_N truncated kept total trace Emax window eps_chi eps_min rank_bound
+3 2 3.6067376022e-01 1 602 1024 1.000000000000000 5.9470934129e+00 30 3.2544892338e-13 3.9043649261e-16 4096
+```
+
+There is one row per shell, `ndx` = `Ninit` ... `Nmax-1-n0`. `N` = `ndx+1` is
+the iteration number of the log and of `flow.jsonl`, and `omega_N` =
+`SCALE(N)`.
+
+| Column | Meaning |
+| --- | --- |
+| `truncated` | 1 if truncation discarded states at this shell. |
+| `kept`, `total` | Kept and all states of the shell, multiplicity included. |
+| `trace` | $\operatorname{Tr}\hat\rho^{[n;n_0]}$, 1 up to round-off. |
+| `Emax` | Largest $E_r = \langle r\vert H_n\vert r\rangle$ of the eigenvectors of $\hat\rho^{[n;n_0]}$, in units of $\omega_N$ above the shell ground state. |
+| `window` | Number of states with $E_r \ge (1-\chi) E_\mathrm{max}$, $\chi$ = `discarded_weight_chi`. |
+| `eps_chi` | Average $\rho_r$ over the window, $\varepsilon^{K}_{\chi}$ (Eq. 19a). |
+| `eps_min` | Smallest $\rho_r$, $\varepsilon^{K}$ (Eq. 19b). |
+| `rank_bound` | $g d^{n_0}$, an upper bound on the rank of $\hat\rho^{[n;n_0]}$ ($g$ ground states of shell $n+n_0$, $d$ states per site). |
+
+Each eigenvalue of a symmetry block stands for all states of the multiplet, so
+the averages and counts include the multiplicity, and the values do not depend
+on the symmetry type. The header gives the discarded weight of the run,
+$\varepsilon_D = \max_n \varepsilon_n$ (Eq. 21), over the shells with
+truncation, and the iteration where the maximum occurs. Shells without
+truncation have $\varepsilon_n = 0$ (Eq. 20). When a truncated shell keeps more
+states than `rank_bound`, $\hat\rho^{[n;n_0]}$ has exact zero eigenvalues and
+`eps_chi` can be arbitrarily small. A `# WARNING` header line and a warning on
+standard output then ask for a larger `discarded_weight_n0`. Eigenvalues are
+clipped at zero, and values below about $10^{-16}$ are round-off.
+
+### `entanglement/flow.json` And `entanglement/flow.jsonl`
+
+With `entanglement_flow>0`, the same sweep writes the entanglement spectra of
+$\hat\rho^{[n;n_0]}$ (Weichselbaum 2011, Sec. III) in the format of
+`flow.json`/`flow.jsonl`, so that the RG flow viewer shows them as a run
+`…/entanglement`. The header has `"quantity": "entanglement"`, `"n0"`, an
+empty `chain`, and the run metadata of `flow.json`. A record per evaluated shell
+`ndx` (`N` = `ndx+1`, `omega` = `SCALE(N)`) lists the lowest
+`entanglement_flow` levels (complete degeneracy groups) as
+`[xi_r - xi0, I, mult, 1]`. Here $\xi_r=-\ln\rho_r$ for the eigenvalue
+$\rho_r$ of the block `I` (one value per multiplet), and
+$\xi_0=-\ln\max_r\rho_r$ is given as `xi0`. `E0`, `Ecut`, and `Edisc` are
+`null`. Eigenvalues below $10^{-15}\max_r\rho_r$, at the round-off level of
+the eigensolver, are omitted; `nlevels` counts the remaining multiplets and
+`nkept_states` their states.
+
+### `td_truncation.dat`
+
+With `td_truncation=true`, `nrg` estimates the truncation error of the shell
+thermodynamics in `td`. The spectrum of $H_N$ is built from the states kept at
+shell $N-1$. The states built from the discarded ones are missing from
+$Z_N$. Each discarded multiplet of shell $N-1$ (energy $E$ in units of
+$\omega_{N-1}$, multiplicity $m$) is restored as $d\thinspace m$ states at
+$E\thinspace\omega_{N-1}/\omega_N$, with $d$ the dimension of the added site. The
+coupling to the new site, which shifts and splits these states, is neglected.
+The partition function, entropy, and heat capacity at $T_N$ are then evaluated
+with and without these states, using the Boltzmann factors of `td`
+($\bar\beta$ = `betabar`).
+
+```text
+# Truncation-error estimate for td: missing states of shell N rebuilt from the multiplets discarded at shell N-1
+# d=4 betabar=1
+# N ndx T truncated w dS dC
+4 3 2.5503486165e-01 1 2.415153e-03 1.999819e-02 1.223982e-01
+```
+
+There is one row per row of `td`, at the same temperature `T`. `truncated` is 1
+if shell $N-1$ was truncated, and the estimates are zero otherwise.
+
+| Column | Meaning |
+| --- | --- |
+| `w` | Boltzmann weight of the restored states in the completed partition function, $Z_{\rm miss}/(Z+Z_{\rm miss})$. |
+| `dS` | $(S_{\rm completed}-S_{\rm computed})/k_B$. |
+| `dC` | $(C_{\rm completed}-C_{\rm computed})/k_B$. |
+
+A summary line on standard output gives the largest values and their
+temperatures. In the tested SIAM runs, `dS` and `dC` exceed the actual
+single-shell errors by a factor of 1.5 to 2. The estimate does not cover the
+symmetry-specific columns of `td` (susceptibilities, charge fluctuations). With
+`project`, the projected-out states are not restored, and the estimate is not
+meaningful. Examples are in
+[`diagnostics/td_truncation`](https://github.com/rokzitko/nrgljubljana/tree/master/diagnostics/td_truncation).
+
+### `tdnrg_<op>.dat`
+
+With `tdnrg=final` or `tdnrg=local`, `nrg` evaluates, for each singlet operator in `ops`,
+
+$$O(t)=\sum_m\sum_{(r,s)\notin KK} \mathrm{Re}\left[w_{rs}(m)\thinspace e^{i[E_r(m)-E_s(m)]t}\right]$$
+
+after a [Hamiltonian quench](tdnrg.md) or a
+[local operator quench](tdnrg.md#local-operator-quenches).
+
+```text
+# TDNRG O(t) after the quench, docs/docs/tdnrg.md. Static part 7.6177957452228e-01, damping alpha 0, trace of rho 9.999999999999990e-01
+# t O(t) O_KD(t) O_DD(t)
+0.0000000000e+00 8.9383997227714822e-01 3.1052409622339406e-01 5.8331587605375416e-01
+1.0000000000e-01 8.9330141006329034e-01 3.0995873219071862e-01 5.8334267787257172e-01
+```
+
+The first row is $t=0$. It equals the expectation value in the prepared
+state for any truncation. For `tdnrg=local` this is
+$\langle A^\dagger O A\rangle/p_A$; the header includes
+`p_A=` followed by the preparation weight $\langle A^\dagger A\rangle$
+before `, trace of rho`. The header gives the static
+part, the $t\to\infty$ average, and the trace of the projected initial
+density matrix, which must be 1. The third and fourth columns split $O(t)$
+into the terms with one kept and one discarded state ($KD$ and $DK$) and the
+terms with two discarded states ($DD$), as in Nghiem and Costi, PRB 89,
+075118 (2014), Fig. 2. Without a quench $O_{KD}=0$. The $DD$ terms give the
+whole static part in the absence of degeneracies between kept and discarded
+states. `tdnrg_<op>.bin` lists, per logarithmic frequency bin (`tdnrg_bins` per
+decade), the mean $|\omega|$, the cosine weight, the energy scale $\omega_m$ of
+the shell, and the sine weight, in four columns. A pair with
+$\omega=E_r-E_s$ contributes $\mathrm{Re}\thinspace w$ to the cosine weight and
+$-\mathrm{sign}(\omega)\thinspace\mathrm{Im}\thinspace w$ to the sine weight, which is
+therefore zero in real calculations; the mean $|\omega|$ is weighted by the
+moduli of both. The bins are kept
+separately for each shell, so that `tdnrg_alpha` or `tdnrgavg.py --alpha` can
+apply the damping $e^{-\alpha\omega_m t}$. The first row, $\omega=0$, is the
+static part of all shells (with $\omega_m=0$). $O(t)$ at other times is
+$\sum[\text{weight}\cos(\omega t)+\text{sine weight}\sin(\omega t)]\thinspace e^{-\alpha\omega_m t}$.
+`tdnrg_shells.dat` lists, per shell, the energy scale and the contribution to
+the normalized trace. For `tdnrg=local` a second comment line records
+`tdnrg_state`, `tdnrg_apply` and `p_A` even if no singlet was requested.
+
+### `tdnrg_work.bin` and `tdnrg_echo.dat`
+
+With `tdnrg=final` and `tdnrg_work=true` both files are **text** tables with
+`#` headers and 17 significant digits. They are independent of `savebins`,
+`broaden` and `tdnrg_alpha`. The singlet names `work` and `echo` are reserved
+when this option is enabled.
+
+- `tdnrg_work.bin`: signed work $W=E_f-E_i$ in physical energy units and
+  probability **mass** $p$, sorted by $W$. The distribution is
+  $P(W)=\sum_j p_j\delta(W-W_j)$. The header gives the ground-state
+  energy difference $\Delta E_0=E_0^f-E_0^i$, total probability and mean work.
+  The solver bins each line logarithmically in its distance from the nearer
+  of $0$ and $\Delta E_0$, separately on either side (`tdnrg_bins` per
+  decade). Lines exactly at either reference have separate bins. The bin
+  position is the probability-weighted mean work.
+- `tdnrg_echo.dat`: $t,\mathrm{Re}\thinspace G(t),\mathrm{Im}\thinspace G(t),L(t)$, with
+  $G(t)=\sum_j p_j e^{-iW_jt}$ and $L(t)=|G(t)|^2$. The first row is
+  $t=0$, followed by the same logarithmic times as for singlets, in
+  $\hbar/\text{energy unit}$. Increase `tdnrg_bins` to check convergence
+  at long times: the phase error of a line displaced by $\delta W$ is
+  $t\thinspace\delta W$. The energy differences also inherit the double-precision
+  resolution of the two absolute energies, even with arbitrarily fine bins.
+
+See [work distribution and Loschmidt echo](tdnrg.md#work-distribution-and-loschmidt-echo)
+for the conventions and the `tdnrgavg.py --work` and `--echo` commands.
+
+### `tdnrg_spec_<name>.bin`
+
+With `tdnrg_spec` in `tdnrg=final` or `tdnrg=local`, the weights of the spectral function after
+the quench ([formalism](tdnrg.md#spectral-function-after-the-quench)), one
+cell per row:
+
+```text
+# x Omega ac as bs bc
+```
+
+A term $W e^{-i\Omega t}/(\omega-x+i\eta)$ of $G(\omega,t)$ adds
+$\mathrm{Re}\thinspace W$ to `ac`, $\sigma\thinspace\mathrm{Im}\thinspace W$ to `as`,
+$\sigma\thinspace\mathrm{Re}\thinspace W$ to `bs` and $-\mathrm{Im}\thinspace W$ to `bc`, with
+$\sigma=\mathrm{sign}\thinspace\Omega$, in the cell of $x$ (both signs) and
+$|\Omega|$, logarithmic with `tdnrg_spec_bins` per decade. `x` and `Omega`
+are the means over the cell weighted by $|W|$. A row with `x` or `Omega`
+equal to 0 collects the energies below $10^{-10}\omega_m$. The spectral
+function is
+
+$$A(\omega,t)=\sum_{\rm cells}\left[a(t)\thinspace\delta(\omega-x)+b(t)\thinspace\frac{\mathcal{P}}{\pi(\omega-x)}\right],$$
+
+with $a(t)=\texttt{ac}\cos\Omega t+\texttt{as}\sin\Omega t$ and
+$b(t)=\texttt{bs}\sin\Omega t+\texttt{bc}\cos\Omega t$. The header
+gives $\int A(\omega,0)\thinspace d\omega$, which is 1. `tdnrg/tdnrgavg.py --spec`
+evaluates broadened spectra from these files.
 
 ### `energies.nrg` And `states.nrg`
 
@@ -609,8 +1116,21 @@ operator, and coefficient blocks. Complex files encode values textually as
 `(real,imag)` and identify themselves in the comment header.
 
 The symplectic initializer writes a `# sp_convention` header and one
-`f 0 0` block for the reduced Nambu tensor of the whole shell. The `z` block
-contains the identical hopping table and a zero onsite table for each channel.
+`f 0 0` block for equivalent channels. For grouped symplectic symmetry it writes the
+ordered ranks in `# sp_groups`, one reduced Nambu block `f g 0` per
+zero-based group index `g`, and `r` blocks for requested local fermions.
+The `z` block contains the identical hopping table and a zero onsite table for each channel.
+`SP2KSU2` stores the optional spin tensors in `tS_imp`, `5Q_imp` and `5X_imp`,
+the bath tensors in `rChannel_imp` and `rPotential_0`, and the local fermions
+in `df0` and `dT_imp`;
+`SP2KSZ` stores the longitudinal operators in `sSz_imp` and `sQzz_imp`.
+`SP2K` and the three symplectic rotation modes write the requested
+symmetry-preserving spin components, `Qzz_imp` and `Rhombic_imp` as `s` blocks.
+They have one Nambu chain-end block `f 0 0`, quantized along the working spin axis.
+User-defined tensors can use the same tags with their own names. A general
+`rNAME` block contains the doubled spin rank or axial component, fermion
+parity, the $k$ Dynkin labels and the number of copies, followed by one
+ordinary reduced matrix list per copy in increasing order.
 
 The format is coupled to the runtime reader and contains inferred dimensions
 and symmetry-specific blocks. Treat it as a same-release hand-off: do not edit
@@ -628,7 +1148,10 @@ bitwise agreement between numerical backends. It does not change Mathematica's
 eigenvectors or the iterative solver's eigenvectors.
 
 The native `nrginit++` workflow writes the version-9 seed
-and scalar coefficient blocks. It uses the same real eigenvector sign
+and scalar coefficient blocks. With `impurity_entanglement=true` it adds
+the header comment `# impurity_entanglement orbital` or
+`# impurity_entanglement spin 2S` (where `2S` is an integer) and encodes
+the required local operators as singlet `s` blocks. It uses the same real eigenvector sign
 convention as `instantiate`. The unshifted flat band's contribution to
 each onsite coefficient is exactly zero. With a bulk field, the spin blocks have equal
 hoppings and opposite onsite energies. For each zero-based channel
@@ -860,7 +1383,17 @@ with a leading `# nrginit++ QS SIAM` marker. The `DIAG` lines reference
 `U`, `delta` (or `eps` for `variant=EPS`), and the hybridization amplitude derived from `Gamma`,
 `bandrescale`, and the discretization correction. They also use `zeta0`
 for the scaled bath onsite energy at site zero when the template has the
-`# nrginit++ symbolic bath onsite` marker. The inline `f`, `s`,
+`# nrginit++ symbolic bath onsite` marker and a band other than the flat one
+(whose onsite energies vanish). Templates of several channels write one `f`
+block per channel, use `pairing0ch1`, `pairing0ch2`, ... for the
+per-channel gaps (one `pairing0` with mirror symmetry), and `gammaPolch1` to
+`gammaPolch3` for the legacy per-channel hybridizations.
+A complex template has a `# COMPLEX` header line. Its recipes write complex
+numbers as `Complex[re, im]` and split each term with a symbolic coefficient
+`f` that can be complex into `Re[f]` and `Im[f]` parts with Hermitian
+matrices; its inline operator matrices use `(re,im)` entries, as in `data`.
+With `--seed-vectors`, `seed.vec` then has a `values complex` line and lists
+the real and imaginary part of each component. The inline `f`, `s`,
 `d`, and `t` blocks use the basis before diagonalization. Each `op.NAME`
 companion lists the observable's matrices with the relevant sector labels.
 For a doublet or triplet the label is the ordered pair of bra and ket sectors.
@@ -887,14 +1420,16 @@ not machine parsing.
 
 ## Workdir Files
 
-Multiphase calculations can store `unitaryN`, `rhoN`, and `rhofdmN` in the
-workdir for use between sweeps. For `resume=true`, each archive requires a
+Multiphase calculations can store `unitaryN`, `rhoN`, `rhofdmN` and `rhogsN` in the
+workdir for use between sweeps. `rhogsN` holds the unperturbed ground-state
+density matrix for `tdnrg=local` with `tdnrg_state=ground`.
+For `resume=true`, each archive requires a
 versioned header with shell and configuration metadata and separate 64-bit
 hashes of `param` and `data`:
 
 - `unitaryN` (v3): a non-nil generation UUID and the preceding shell's UUID.
   Only the root at `Ninit` has a nil predecessor.
-- `rhoN` and `rhofdmN` (v4): the generation UUID of the final unitary in the
+- `rhoN`, `rhofdmN` and `rhogsN` (v4): the generation UUID of the final unitary in the
   complete chain, not the UUID of shell `N`.
 
 Matrices are stored as their dimensions followed by the row-major elements in

@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <complex>
 #include <functional>
@@ -666,6 +667,117 @@ TEST(MixChainChain, a_star_accumulating_at_a_gap_edge_does_not_determine_its_lat
   // The nambu gauge of the options is not applied: the measurement is made in the polar gauge.
   options.gauge = ChainGauge::nambu;
   EXPECT_NO_THROW(star_sensitivity(star, options));
+}
+
+// THE CHAIN IN SPIN MODES
+
+namespace spin_modes {
+
+using C = std::complex<double>;
+using Operator = Eigen::Matrix<C, -1, -1>;
+
+// The annihilation operator of mode k of m, with the Jordan-Wigner string of the modes before it.
+Operator annihilator(const int k, const int m) {
+  const auto dimension = 1 << m;
+  Operator result = Operator::Zero(dimension, dimension);
+  for (int state = 0; state < dimension; state++) {
+    if (!(state & (1 << k))) continue;
+    int sign = 1;
+    for (int before = 0; before < k; before++)
+      if (state & (1 << before)) sign = -sign;
+    result(state ^ (1 << k), state) = sign;
+  }
+  return result;
+}
+
+// A Nambu chain of one block, sites 0 and 1, with every element of E, T and of the normal part of V independent.
+Chain<C> nambu_chain() {
+  const auto hermitian = [](const C a, const C b, const C d) {
+    Matrix<C> m(2, 2);
+    m << a, b, std::conj(b), d;
+    return m;
+  };
+  Chain<C> chain;
+  chain.channels = 2;
+  chain.Nmax = 1;
+  chain.blocks = {{0, 1}};
+  chain.gauge = ChainGauge::nambu;
+  chain.V = Matrix<C>::Zero(2, 2);
+  chain.V(0, 0) = C(0.31, 0.02);
+  chain.V(1, 1) = C(-0.29, 0.05);
+  chain.E = {hermitian(0.07, C(0.03, -0.01), -0.05), hermitian(-0.02, C(0.015, 0.004), 0.04)};
+  Matrix<C> t0(2, 2), t1(2, 2);
+  t0 << C(0.48, 0.01), C(0.02, 0.03), C(-0.04, 0.01), C(-0.45, 0.02);
+  t1 << C(0.33, -0.02), C(0.01, 0.0), C(0.02, -0.01), C(-0.36, 0.01);
+  chain.T = {t0, t1};
+  return chain;
+}
+
+} // namespace spin_modes
+
+// The Nambu chain and its spin-mode form are the same Hamiltonian of the impurity and two spinful sites, up to the
+// constant trace of the hole blocks of E. Built in the Fock space of the six modes d_up, d_down, f_0up, ..., f_1down.
+TEST(MixChainSpinModes, are_the_hamiltonian_of_the_nambu_chain) { // NOLINT
+  using namespace spin_modes;
+  const auto chain = nambu_chain();
+  const auto spin = to_spin_modes(chain, 1e-12);
+  ASSERT_EQ(spin.modes, 2);
+  ASSERT_EQ(spin.E.size(), 2U);
+  EXPECT_EQ(spin.anomalous_coupling, 0.0);
+
+  std::vector<Operator> a;
+  for (int k = 0; k < 6; k++) a.push_back(annihilator(k, 6));
+  const auto dagger = [](const Operator &x) { return Operator(x.adjoint()); };
+  const auto up = [](const int site) { return 2 + 2 * site; };
+  // The Nambu components of the impurity and of site n: (c_up, c_down^dag).
+  const auto nambu = [&](const int first) { return std::array<Operator, 2>{a[first], dagger(a[first + 1])}; };
+  const Operator zero = Operator::Zero(64, 64);
+
+  Operator nambu_hamiltonian = zero, hopping = zero;
+  for (int n = 0; n <= 1; n++) {
+    const auto psi = nambu(up(n));
+    for (int i = 0; i < 2; i++)
+      for (int j = 0; j < 2; j++) nambu_hamiltonian += chain.E[n](i, j) * dagger(psi[i]) * psi[j];
+  }
+  const auto psi0 = nambu(up(0)), psi1 = nambu(up(1)), impurity = nambu(0);
+  for (int i = 0; i < 2; i++)
+    for (int j = 0; j < 2; j++)
+      hopping += chain.T[0](i, j) * dagger(psi1[i]) * psi0[j] + chain.V(i, j) * dagger(impurity[i]) * psi0[j];
+  nambu_hamiltonian += hopping + dagger(hopping);
+
+  Operator spin_hamiltonian = zero, offdiagonal = zero;
+  const auto mode = [&](const int site, const int index) { return a[up(site) + index]; };
+  for (int n = 0; n <= 1; n++)
+    for (int i = 0; i < 2; i++)
+      for (int j = 0; j < 2; j++) {
+        spin_hamiltonian += spin.E[n](i, j) * dagger(mode(n, i)) * mode(n, j);
+        offdiagonal += 0.5 * spin.D[n](i, j) * dagger(mode(n, i)) * dagger(mode(n, j));
+      }
+  for (int i = 0; i < 2; i++)
+    for (int j = 0; j < 2; j++)
+      offdiagonal += spin.T[0](i, j) * dagger(mode(1, i)) * mode(0, j) + spin.A[0](i, j) * dagger(mode(1, i)) * dagger(mode(0, j))
+                     + spin.V(i, j) * dagger(a[i]) * mode(0, j);
+  spin_hamiltonian += offdiagonal + dagger(offdiagonal);
+
+  const C constant = chain.E[0](1, 1) + chain.E[1](1, 1);
+  const Operator difference = nambu_hamiltonian - spin_hamiltonian - constant * Operator::Identity(64, 64);
+  EXPECT_LT(difference.cwiseAbs().maxCoeff(), 1e-14);
+}
+
+TEST(MixChainSpinModes, refuse_what_they_cannot_hold) { // NOLINT
+  using namespace spin_modes;
+  auto polar = nambu_chain();
+  polar.gauge = ChainGauge::polar;
+  EXPECT_THROW(to_spin_modes(polar, 1e-8), std::invalid_argument);
+
+  // An anomalous hybridization is refused above the tolerance; below it, it is left out and its size recorded.
+  auto anomalous = nambu_chain();
+  anomalous.V(0, 1) = 1e-6;
+  EXPECT_THROW(to_spin_modes(anomalous, 1e-8), std::runtime_error);
+  anomalous.V(0, 1) = 1e-10;
+  const auto spin = to_spin_modes(anomalous, 1e-8);
+  EXPECT_NEAR(spin.anomalous_coupling, 1e-10 / std::abs(anomalous.V(0, 0)), 1e-20);
+  EXPECT_EQ(spin.V(0, 1), C(0.0));
 }
 
 int main(int argc, char **argv) {

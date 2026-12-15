@@ -79,12 +79,14 @@ The main branches are:
 
 ## Measurement And Recalculation Boundary
 
-The helper `recalculate_and_measure(...)` in `core.hpp` is a useful conceptual boundary. It does exactly two things:
-
-1. `Oprecalc::recalculate_operators(...)`
-2. `calculate_spectral_and_expv(...)`
-
-That means operator recalculation and measurement are treated as a paired operation in the main loop.
+`recalculate_and_measure(...)` in `core.hpp` calls
+`Oprecalc::recalculate_operators(...)`, then `calculate_spectral_and_expv(...)`.
+With `nrg --hook FILE`, `operators_recalculated` runs between those calls and
+receives the matching all-computed or kept-state basis. The other shell hook,
+`spectrum_ready`, runs in the forward sweep after energy metadata and kept
+counts are available and before truncation reduces the transformation blocks.
+See the [C++ hook manual](https://github.com/rokzitko/nrgljubljana/blob/master/hooks/README.md)
+or the installed `share/ljubljana/hooks/README.md` for the callback contracts.
 
 ## `docalc0(...)`
 

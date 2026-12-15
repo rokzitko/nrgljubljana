@@ -3,7 +3,7 @@
 `hilb` evaluates energy-weighted Hilbert transforms of a density of states,
 
 $$
-H_n(z)=\int_{-B}^{B}\frac{E^n\rho(E)}{z-E}\,dE,
+H_n(z)=\int_{-B}^{B}\frac{E^n\rho(E)}{z-E}\thinspace dE,
 \qquad z=x+iy.
 $$
 
@@ -119,8 +119,8 @@ The frequency labels in corresponding rows must agree within the tolerance set
 by `-f`, whose default is $10^{-6}$. The imaginary self-energy is capped as
 
 $$
-\mathrm{Im}\,\Sigma\leftarrow
-\min(\mathrm{Im}\,\Sigma,-c),
+\mathrm{Im}\thinspace\Sigma\leftarrow
+\min(\mathrm{Im}\thinspace\Sigma,-c),
 $$
 
 where the positive clipping magnitude $c$ is set by `-c`. Define the smallest
@@ -143,15 +143,15 @@ nonzero `double`. Values of `-c` below $c_{\min}$ are rejected. The transform
 is evaluated at
 
 $$
-z=\omega-\mathrm{Re}\,\Sigma(\omega)
-  +i[-\mathrm{Im}\,\Sigma(\omega)],
+z=\omega-\mathrm{Re}\thinspace\Sigma(\omega)
+  +i[-\mathrm{Im}\thinspace\Sigma(\omega)],
 $$
 
 followed by any shifts requested with `-x` and `-y`. If one or more input
 values are changed by the cap, `hilb` writes one summary to standard error with
 the number changed, the cap, and the first affected frequency and value. Since
 the shifts are applied after clipping, a shift that makes the final
-$|\mathrm{Im}\,z|$ smaller than the safe minimum is rejected.
+$|\mathrm{Im}\thinspace z|$ smaller than the safe minimum is rejected.
 
 Without `-G`, both real and imaginary results are divided by $-\pi$ before
 being written to `reaw.dat` and `imaw.dat`. With `-G`, the raw real and
@@ -202,7 +202,7 @@ standard output and does not enable a timing report.
 | `-o FILE` | Write results to `FILE` in the single-point and argument-file modes. |
 | `-x DX` | Add `DX` to the real part of every transform argument. |
 | `-y DY` | Add `DY` to the imaginary part of every transform argument. |
-| `-c C` | Set the positive clipping magnitude for $\mathrm{Im}\,\Sigma$ in DMFT mode. Default: $c_{\min}\simeq1.4917\times10^{-154}$. |
+| `-c C` | Set the positive clipping magnitude for $\mathrm{Im}\thinspace\Sigma$ in DMFT mode. Default: $c_{\min}\simeq1.4917\times10^{-154}$. |
 | `-t T` | Set the QAG direct/singularity-subtracted threshold. Default: $10^{-3}$. |
 | `-a A`, `--epsabs A` | Set the absolute QAG tolerance. Default: $10^{-14}$. |
 | `-r R`, `--epsrel R` | Set the relative QAG tolerance. Default: $10^{-10}$. |
@@ -329,7 +329,7 @@ With `--algorithm analytic -d FILE`, and in the tabulated C++ interfaces, the
 selected GSL interpolant is represented as a polynomial on every input
 interval. The transform of each weighted polynomial is evaluated analytically
 using polynomial division and complex logarithms. A global subtraction of the
-interpolant at $\mathrm{Re}\,z$ stabilizes arguments close to the real axis;
+interpolant at $\mathrm{Re}\thinspace z$ stabilizes arguments close to the real axis;
 compensated summation combines the intervals, and a moment expansion avoids
 loss of precision far from the tabulated support. Ambiguous cancellation in
 the moments is resolved with wider or exact arithmetic before the result is
@@ -364,11 +364,11 @@ For the built-in semicircular density, a tabulated density under the default
 QAG algorithm, and arbitrary callable C++ interfaces, the real and imaginary
 parts of the transform are integrated separately. The algorithm switches
 between direct adaptive quadrature and a singularity-subtracted form according
-to the magnitude of $y=\mathrm{Im}\,z$.
+to the magnitude of $y=\mathrm{Im}\thinspace z$.
 
 A tabulated QAG calculation treats every polynomial interval as a separate
 local-coordinate partition. For small $|y|$, the weighted polynomial value
-nearest $\mathrm{Re}\,z$ is subtracted on each interval and its constant
+nearest $\mathrm{Re}\thinspace z$ is subtracted on each interval and its constant
 transform is restored with complex logarithms. This removes the narrow pole
 before quadrature without converting close knots through a global coordinate.
 Component error estimates are rescaled, summed across all intervals, and
@@ -383,12 +383,12 @@ extremely far arguments outside the band when ordered logarithmic transformed
 limits cannot be represented. With $z=x+iy$, the two real integrands are
 
 $$
-\mathrm{Re}\,\frac{g(E)}{z-E}
+\mathrm{Re}\thinspace\frac{g(E)}{z-E}
 =\frac{g_r(E)(x-E)+g_i(E)y}{(x-E)^2+y^2},
 $$
 
 $$
-\mathrm{Im}\,\frac{g(E)}{z-E}
+\mathrm{Im}\thinspace\frac{g(E)}{z-E}
 =\frac{-g_r(E)y+g_i(E)(x-E)}{(x-E)^2+y^2}.
 $$
 
@@ -405,7 +405,7 @@ the complete weighted numerator at that point:
 
 $$
 H_n(z)=
-\int_{-B}^{B}\frac{g(E)-g(x)}{z-E}\,dE+g(x)Q(z),
+\int_{-B}^{B}\frac{g(E)-g(x)}{z-E}\thinspace dE+g(x)Q(z),
 $$
 
 where the constant part is integrated analytically,
@@ -439,7 +439,7 @@ $$
 split into its positive and negative parts, and transformed again with
 
 $$
-W=\pm e^r,\qquad dE=|y|e^r\,dr.
+W=\pm e^r,\qquad dE=|y|e^r\thinspace dr.
 $$
 
 This logarithmic coordinate supplies more integration points near the narrow
@@ -458,7 +458,7 @@ The executable uses these defaults for both built-in and tabulated QAG:
 | Absolute tolerance (`-a`, `--epsabs`) | $10^{-14}$ |
 | Relative tolerance (`-r`, `--epsrel`) | $10^{-10}$ |
 | GSL error policy (`--gsl-error-policy`) | `warn` |
-| Direct/subtracted threshold (`-t`) | $\lvert\mathrm{Im}\,z\rvert=10^{-3}$ |
+| Direct/subtracted threshold (`-t`) | $\lvert\mathrm{Im}\thinspace z\rvert=10^{-3}$ |
 
 The rule can be `15`, `21`, `31`, `41`, `51`, or `61`; its number is the number
 of Kronrod points used on each adaptive subinterval. Higher-order rules can be
@@ -546,7 +546,7 @@ writes do not report timing.
 If
 
 $$
-\mu_k=\int_{-B}^{B}E^k\rho(E)\,dE,
+\mu_k=\int_{-B}^{B}E^k\rho(E)\thinspace dE,
 $$
 
 then the weighted transforms satisfy the useful recurrence
@@ -559,7 +559,7 @@ This also shows why $H_n$ is not simply $z^nH_0$.
 
 Numerical limitations include:
 
-- Values with $|\mathrm{Im}\,z|<c_{\min}$ are conservatively rejected by the
+- Values with $|\mathrm{Im}\thinspace z|<c_{\min}$ are conservatively rejected by the
   public API. `hilb` does not expose a real-axis principal-value mode.
 - Large powers can overflow or underflow in $E^n$ and can amplify cancellation
   in the integral.

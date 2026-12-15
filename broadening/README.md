@@ -13,7 +13,7 @@ bash /path/to/nrgljubljana/broadening/run.sh siam quick 0.001
 bash /path/to/nrgljubljana/broadening/run.sh siam converged 0.001 1e-4
 ```
 
-Each output directory contains the numbered z runs, a common plotting mesh, and `adaptive-u.dat`, `adaptive-d.dat`, `fixed-u.dat`, and `fixed-d.dat`. The quick preset uses \(\Lambda=2.5\), four twists, and 256 kept states. The converged preset uses \(\Lambda=2\), 16 twists, and 768 kept states. To explore convergence, change one of `LAMBDA`, `NZ`, `KEEP`, `ALPHA`, or `GAMMA_T` at a time and choose a fresh `WORK` directory.
+Each output directory contains the numbered z runs, a common plotting mesh, and `adaptive-u.dat`, `adaptive-d.dat`, `fixed-u.dat`, and `fixed-d.dat`. The quick preset uses $\Lambda=2.5$, four twists, and 256 kept states. The converged preset uses $\Lambda=2$, 16 twists, and 768 kept states. To explore convergence, change one of `LAMBDA`, `NZ`, `KEEP`, `ALPHA`, or `GAMMA_T` at a time and choose a fresh `WORK` directory.
 
 The SIAM parameters are in half-bandwidth units. At zero field, the calibration uses the low-temperature plateau of the total-spin susceptibility with the susceptibility of the matched `CLEAN` bath subtracted. See the [manual](../docs/docs/adaptive-broadening.md) for the calibration and broadening conventions.
 

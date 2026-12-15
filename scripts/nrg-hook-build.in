@@ -1,0 +1,28 @@
+#!/usr/bin/env python3
+"""Compile a file (or - for stdin) against the solver installation on PATH."""
+import argparse
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+p = argparse.ArgumentParser(description=__doc__)
+p.add_argument("source")
+p.add_argument("-o", required=True, type=Path)
+a = p.parse_args()
+nrg = shutil.which("nrg")
+if not nrg:
+    p.error("nrg is not on PATH")
+sdk = Path(nrg).resolve().parent / "@hook_tools_from_bin@"
+if not (sdk / "CMakeLists.txt").is_file():
+    p.error(f"no hook SDK for {nrg}")
+with tempfile.TemporaryDirectory(prefix="nrg-hook-") as tmp:
+    build = Path(tmp)
+    source = Path(a.source).resolve()
+    if a.source == "-":
+        source = build / "probe.cc"
+        source.write_bytes(sys.stdin.buffer.read())
+    subprocess.run(["cmake", "-G", "Unix Makefiles", "-S", str(sdk), "-B", tmp, f"-DPROBE={source}"], check=True)
+    subprocess.run(["cmake", "--build", tmp], check=True)
+    shutil.copyfile(build / "module.so", a.o)

@@ -33,10 +33,16 @@ the solver and require Mathematica.
 ### Solver Coverage And Limits
 
 With both symmetry build sets enabled, 30 symmetry types have prepared
-solver regressions. The two symplectic types (`SP2KSU2` and `SP2KSZ`) add
+solver regressions. `SP2KSU2` and `SP2KSZ` add
 end-to-end runs in the opt-in scientific suite, including cross-symmetry
-comparisons for ranks 1 through 5. These runs check the energy flow and
-shell thermodynamics supported by those types.
+comparisons with `QS` and `QSZ` for ranks 1 through 5. Independent Fock-space
+checks cover both symplectic types through rank 6, including every overscreened
+spin $0<2S<k$ for $k=2,\ldots,6$.
+`SP2KGSU2` adds grouped exchange tests for the five-channel partitions
+`5`, `4 1`, `3 2`, `3 1 1` and `2 2 1`, and independent checks of spin,
+exchange and fermion responses on short chains.
+For `SP2KGSZ`, tests resolve the spectra in individual spin projections,
+including nonzero single-ion anisotropy in the `3 2` partition.
 
 | Area | What the tests check |
 | --- | --- |
@@ -71,7 +77,9 @@ cmake --build build --parallel 2
 ctest --test-dir build -L '^nrginit-cpp$' --output-on-failure --no-tests=error
 ```
 
-## Legacy Mathematica suites { #mathematica-dependent-suites }
+<a id="mathematica-dependent-suites"></a>
+
+## Legacy Mathematica suites
 
 Several suites depend on Mathematica being available during configuration:
 
@@ -191,7 +199,18 @@ temperature and energy-mode checks against the same oracle using fresh
 candidates. The QST and QJ tensor tests also have independently regenerated
 variants when Mathematica is available.
 
+The [AutoSym regressions](https://github.com/rokzitko/nrgljubljana/blob/master/test/scientific/AUTOSYM.md)
+start from local model sources and check both the seed and the first complete
+shell against independent occupation-space spectra, thermodynamics and
+response functions. The `autosym-chain` group extends the Anderson models
+to test repeated truncation, FDM shell weights and the noninteracting
+Green function against the exact finite chain and flat-band continuum.
+The native tests use the inputs shipped with this repository.
+
 ```sh
+# Local models with nrginit++ and each enabled chain algorithm:
+ctest --test-dir build -L '^autosym$' -L '^nrginit-cpp$' \
+  --output-on-failure --no-tests=error
 # License-free scientific coverage, even if regeneration tests are registered:
 ctest --test-dir build -L '^scientific$' -LE '^chain-generation$' \
   --output-on-failure --no-tests=error

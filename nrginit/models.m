@@ -909,6 +909,8 @@ If[ MODEL == "ONE" && VARIANT == "SDS",
   (* For phi=0, Delta=0, we recover a single-channel problem with the usual hybridisation strength. *)
   Hc = gammaPol hop[f[0], d[]] Cos[phi/4] +
        gammaPol hop[f[1], d[]] Sin[phi/4];
+  (* The Josephson current in units of e/hbar is twice the phase derivative (operator jc2, as in nrginit++). *)
+  jc2 = (gammaPol hop[f[1], d[]] Cos[phi/4] - gammaPol hop[f[0], d[]] Sin[phi/4])/2;
   
   H = H0 + H1 + Hc;
 ];
@@ -928,7 +930,7 @@ If[ MODEL == "ONE" && VARIANT == "FLUX",
 ];
 
 If[ MODEL == "ONE" && VARIANT == "SDSCORRECT",
-  MyError["ONE/SDSCORRECT reversed the bath Hamiltonian inside the initial cluster, but not on sites added by the solver. ",
+  MyError["ONE/SDSCORRECT is inconsistent: -H0 reverses the bath Hamiltonian inside the initial cluster, but not on sites added by the solver. ",
     "Use ONE/SDS with opposite real bcsgap1 and bcsgap2, or ONE/COMPLEXSDS for physical leads."];
 ];
 

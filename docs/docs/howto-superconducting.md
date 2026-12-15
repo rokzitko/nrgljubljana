@@ -4,7 +4,7 @@ A superconducting (BCS) bath adds on-site pairing to every site of the Wilson ch
 
 $$
 H_{\text{pair}} = \sum_{n,\alpha} \left( \Delta_{n\alpha} f^\dagger_{n\alpha\uparrow} f^\dagger_{n\alpha\downarrow}
-+ \Delta^*_{n\alpha} f_{n\alpha\downarrow} f_{n\alpha\uparrow} \right),
++\Delta_{n\alpha}^* f_{n\alpha\downarrow} f_{n\alpha\uparrow} \right),
 $$
 
 where $n$ is the site and $\alpha$ the channel. Charge is no longer conserved, so the calculation needs one of the
@@ -27,7 +27,10 @@ for the phase convention.
 For the standard flat-band models, `bcsgap` sets a constant pairing amplitude $\Delta$ on all sites, in units of the half-bandwidth.
 Different channels can have different gaps through a complete set `bcsgap1`, ..., `bcsgapK`, one for each
 **physical channel**. An onsite singlet pairs the two spins on the same site. Even with `polarized=true`, a
-one-channel bath takes just `bcsgap1` (or `bcsgap`); nonzero `bcsgap2` is an error. Example: Anderson impurity
+one-channel bath takes just `bcsgap1` (or `bcsgap`); nonzero `bcsgap2` is an error. Both initializers reject
+mixed scalar and numbered gaps or an incomplete set, and take zero pairing if neither is given.
+The gap of a channel has the same sign on every site, site 0 included, in `nrginit++`, `nrginit`, and the solver
+(`test/pairing/check_pairing.py` compares untruncated NRG with exact diagonalization of the finite chain). Example: Anderson impurity
 in a superconductor with a field on the impurity, as in `test/c++sym_conventions/conv_spinresolved_sc_1ch_SPU1`:
 
 ```ini
@@ -81,43 +84,46 @@ H = Expand[H0 + Himp + Hc];
 with `symtype=SPSU2` (or `SPU1`, `P` with a field). `test/c++sym_conventions/conv_pairing_2ch_*` checks complex,
 channel-dependent gaps for `SPSU2`, `SPU1`, `SPZ4`, `P`, `NONE`, and `PP` against each other.
 
-## Symmetric SDS Junction
+## SDS Junction In Even And Odd Channels
 
-For two identical superconducting leads coupled equally to the dot, `ONE/SDS`
-puts the phase difference in **real** impurity hoppings proportional to
-$\cos(\varphi/4)$ and $\sin(\varphi/4)$. Its two Wilson chains are the even
-and rephased odd combinations of the physical leads. The odd-channel rephasing
-changes the sign of a pair of creation operators. Supply opposite real gaps
-**on every site, including site zero**:
+`model=ONE` with `variant=SDS` describes a dot between two superconductors with gaps $\Delta e^{\pm i\varphi/2}$
+and equal hybridization, in the even/odd construction of M.-S. Choi et al. (2004). A gauge transformation moves the
+phases into the hybridizations, $V e^{\mp i\varphi/4}$, and the even and odd lead combinations couple to the dot with
+$\sqrt{2}V\cos(\varphi/4)$ and $-i\sqrt{2}V\sin(\varphi/4)$. Making the odd coupling real
+($f_{\text{odd}}\to i f_{\text{odd}}$) reverses the odd channel's gap on every site. The model is therefore the
+junction only with opposite real gaps on every site, including site zero:
 
 ```ini
+[extra]
+phi=!0.5 Pi
+
 [param]
 symtype=SPSU2
 model=ONE
 variant=SDS
 band=flat
-bcsgap1=0.05
-bcsgap2=-0.05
+bcsgap1=0.0008877
+bcsgap2=-0.0008877
 Nmax=4
 ops=jc2
-
-[extra]
-phi=!Pi/2
 ```
 
-Do not also set `bcsgap`. Equal nonzero gaps would make the two chains identical,
-so rotating their real hopping amplitudes could remove the phase altogether.
-For the normal limit, set both gaps to zero. This opposite-sign rule does **not**
-apply to a model written in the physical left/right basis above or to Mathematica's
-`ONE/COMPLEXSDS` with complex tunneling.
+Both initializers refuse `variant=SDS` (and, in `nrginit`, `SDSMAGFIELD`) with a superconducting symmetry unless
+`bcsgap2=-bcsgap1`: with equal nonzero gaps the dot couples to one combination of the channels and $\varphi$ drops out.
+For the normal limit, set both gaps to zero. `variant=COMPLEXSDS` (`nrginit`) keeps the lead basis, with a common `bcsgap` and the phase in one
+hybridization; for equal couplings its spectrum equals that of `SDS` with opposite gaps.
+`ops=jc2` requests the operator $2\partial H/\partial\varphi$. With physical energy units restored, multiplying its
+expectation value by $e/\hbar$ gives the current.
 
-`nrginit++` exports `jc2` for `ONE/SDS`. With Mathematica, or with a local
-`model.m`, use the [tested model and operator definitions](https://github.com/rokzitko/nrgljubljana/tree/master/test/test_long/supercurrent_SDS_physical).
-The model calls `sdsgapcheck[]` after `def2ch[1]`. The physical current is
-$(e/\hbar)\langle \texttt{jc2}\rangle$, where `jc2` is $2\partial H/\partial\varphi$.
+For a local `model.m`, see the [tested model and operator definitions](https://github.com/rokzitko/nrgljubljana/tree/master/test/test_long/supercurrent_SDS_physical).
+The model calls `sdsgapcheck[]` after `def2ch[1]`.
 See [Karrasch, Oguri and Meden, Appendix A, Eqs. (42), (44), (46) and (48)](https://arxiv.org/html/0711.0671v2#A1)
 for the transformation, gap signs, hopping and current, and
 [Choi et al., Eqs. (5) and (6)](https://doi.org/10.1103/PhysRevB.70.020502) for the Wilson chain and its initial site.
+
+The `supercurrent_SDS_0.3Pi` and `supercurrent_SDS_0.5Pi` tests ($U=0$, $\Gamma=0.03847$, $\Lambda=8$) give
+$j_c/\Delta=0.4251$ and $0.6702$, against $0.4161$ and $0.6556$ for the continuum flat band. At $\varphi=\pi/2$ and
+$\Lambda=4$, $j_c/\Delta=0.6552$; the remaining differences are discretization and truncation errors.
 
 ## Energy-Dependent Pairing
 
@@ -133,7 +139,7 @@ For a real coefficient $\kappa_{n\alpha}$ the link term on channel $\alpha$ is
 $$
 \kappa_{n\alpha}
 \left(f^\dagger_{n\alpha\uparrow} f^\dagger_{n+1,\alpha\downarrow}
-- f^\dagger_{n\alpha\downarrow} f^\dagger_{n+1,\alpha\uparrow}\right)
+-f^\dagger_{n\alpha\downarrow} f^\dagger_{n+1,\alpha\uparrow}\right)
 +\text{H.c.}
 $$
 

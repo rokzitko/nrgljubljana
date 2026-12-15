@@ -1,17 +1,25 @@
 // The SIAM through the SIAM/QS template, from the same Gamma by both routes, through the workflow library only:
 //   nrgchain: discretize (both branches), nrgchain_coefficients, instantiate, solve, in N1/ and N2/
 //   mixchain: discretize_hybridization for both twists, then diagonal_coefficients, instantiate, solve, in M1/ and M2/
+//   chain_file: the same chains, write_chain_file, generate_seed with chain_file=chain.dat, solve, in C1/ and C2/
 // For z = 1/2 and 1, which lie on the FSOL grid, the chains agree to rounding (solver_workflow_vs_nrgchain), so the
-// coefficients must agree to 1e-12, measured as there, and the solver's outputs to 1e-8 relative. The floor of 1e-10 is the magnitude
+// coefficients must agree to 1e-12, measured as there, and the solver's outputs to 1e-8 relative. The chain_file route
+// solves the same Hamiltonian from the same chain as the mixchain route, and is held to the same 1e-8, except for tdfdm
+// (see tdfdm_agrees in compare.hpp: here the absolute energies are about 3 against E_fdm - F_fdm of about 5e-3 at
+// T = 1e-3, and the rounding reaches 1e-7 in S_fdm and 1e-6 in C_fdm). Its custom and customfdm are compared by column
+// name, since the template's data has more operators, which custom lists as well. The floor of 1e-10 is the magnitude
 // below which two values count as equal: quantities that vanish by symmetry are rounding on one side and exact zeros
 // on the other. No numbers are stored.
 //
 // Usage: workflow_routes <work directory>, prepared by routes_test: N1, N2, M1, M2 with template/ and param (with its
-// z), N1 and N2 with Delta.dat, and Gamma_11-re.dat (the same Gamma) in the work directory.
+// z), N1 and N2 with Delta.dat, C1 and C2 with param and model.m, and Gamma_11-re.dat (the same Gamma) in the work
+// directory.
 
 #include <nrgljubljana/solver_chain.hpp>
 #include <nrgljubljana/solver_preparation.hpp>
 #include <nrgljubljana/solver_workflow.hpp>
+
+#include "compare.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -28,38 +36,7 @@ namespace {
 
 namespace fs = std::filesystem;
 using namespace NRG::Workflow;
-
-void check(bool condition, const std::string &message) {
-  if (!condition) throw std::runtime_error(message);
-}
-
-std::string read(const fs::path &file) {
-  std::ifstream in(file);
-  check(bool(in), "Cannot read " + file.string());
-  std::ostringstream text;
-  text << in.rdbuf();
-  return text.str();
-}
-
-// The largest relative difference |a-b|/max(|a|,|b|) between the numbers of two texts, values below floor on both
-// sides counting as equal; the other tokens must be equal
-double difference(const std::string &a, const std::string &b, const double floor, const std::string &what) {
-  std::istringstream sa(a), sb(b);
-  std::string ta, tb;
-  double worst = 0;
-  while (sa >> ta) {
-    check(bool(sb >> tb), what + ": fewer tokens in the mixchain route");
-    char *ea = nullptr, *eb = nullptr;
-    const double x = std::strtod(ta.c_str(), &ea), y = std::strtod(tb.c_str(), &eb);
-    if (ea != ta.c_str() && *ea == '\0' && eb != tb.c_str() && *eb == '\0') {
-      if (std::abs(x) < floor && std::abs(y) < floor) continue;
-      worst = std::max(worst, std::abs(x - y) / std::max(std::abs(x), std::abs(y)));
-    } else
-      check(ta == tb, what + ": '" + ta + "' differs from '" + tb + "'");
-  }
-  check(!(sb >> tb), what + ": more tokens in the mixchain route");
-  return worst;
-}
+using namespace workflow_test;
 
 // The largest difference of the coefficients, as solver_workflow_vs_nrgchain measures it: theta and xi relatively,
 // zeta relative to the scale of its site, max(|zeta|, xi), since zeta vanishes at particle-hole symmetry
@@ -93,7 +70,8 @@ void run(const fs::path &work) {
 
   bool passed = true;
   for (std::size_t i = 0; i < twists.size(); i++) {
-    const auto n = work / ("N" + std::to_string(i + 1)), m = work / ("M" + std::to_string(i + 1));
+    const auto n = work / ("N" + std::to_string(i + 1)), m = work / ("M" + std::to_string(i + 1)),
+               c = work / ("C" + std::to_string(i + 1));
 
     discretize({n.string(), "param", Branch::positive}, "discretize-P.log");
     discretize({n.string(), "param", Branch::negative}, "discretize-N.log");
@@ -105,15 +83,32 @@ void run(const fs::path &work) {
     instantiate({m.string(), "param", "template", nmax}, from_mixchain, "instantiate.log");
     solve(m.string(), scratch, "solve.log");
 
+    write_chain_file(chains[i], (c / "chain.dat").string());
+    generate_seed({c.string()}, "seed.log");
+    solve(c.string(), scratch, "solve.log");
+
     const auto where = "z=" + std::to_string(twists[i]);
+    double onsite    = 0;
+    for (unsigned site = 1; site <= nmax; site++) onsite += chains[i].E.at(site).real.at(0);
     const auto chain = coefficient_difference(from_nrgchain.channels.at(0), from_mixchain.channels.at(0));
     std::cout << where << ": coefficients " << chain << (chain <= 1e-12 ? "" : " FAILED") << '\n';
     passed = passed && chain <= 1e-12;
     for (const auto *file : {"td", "custom", "tdfdm", "customfdm", "spec_FDM_dens_A_d-A_d.dat"}) {
-      check(fs::exists(n / "DONE") && fs::exists(m / "DONE"), where + ": no DONE");
+      check(fs::exists(n / "DONE") && fs::exists(m / "DONE") && fs::exists(c / "DONE"), where + ": no DONE");
       const auto d = difference(read(n / file), read(m / file), 1e-10, where + " " + file);
       std::cout << where << ": " << file << ' ' << d << (d <= 1e-8 ? "" : " FAILED") << '\n';
       passed = passed && d <= 1e-8;
+      const std::string name = file;
+      const auto from_chain_file = read(c / file), from_mixchain = read(m / file);
+      if (name == "tdfdm") {
+        passed = tdfdm_agrees(from_chain_file, from_mixchain, onsite, where + " chain_file tdfdm") && passed;
+        continue;
+      }
+      const auto e = name == "custom" || name == "customfdm"
+                       ? custom_difference(from_chain_file, from_mixchain, where + " chain_file " + name)
+                       : difference(from_chain_file, from_mixchain, 1e-10, where + " chain_file " + name);
+      std::cout << where << ": chain_file " << file << ' ' << e << (e <= 1e-8 ? "" : " FAILED") << '\n';
+      passed = passed && e <= 1e-8;
     }
   }
   check(passed, "the routes differ beyond tolerance");
@@ -125,7 +120,7 @@ int main(int argc, char **argv) {
   try {
     check(argc == 2, "Usage: workflow_routes <work directory>");
     run(fs::absolute(argv[1]));
-    std::cout << "Both routes agree.\n";
+    std::cout << "The routes agree.\n";
     return 0;
   } catch (const std::exception &error) {
     std::cerr << "Routes: " << error.what() << '\n';

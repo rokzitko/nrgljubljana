@@ -77,7 +77,12 @@ def check_examples(args, root):
             for twist in ("1", "2"):
                 ordinary = directory / "quick" / twist / raw_spectrum(i, j)
                 h5 = run / twist / raw_spectrum(i, j, True)
-                np.testing.assert_array_equal(np.fromfile(ordinary), read_dataset(h5, "/bins"))
+                fixed_bins = np.fromfile(ordinary).reshape(-1, 3)
+                adaptive_bins = read_dataset(h5, "/bins").reshape(-1, 3)
+                np.testing.assert_array_equal(adaptive_bins[:, 0], fixed_bins[:, 0], err_msg=str(h5))
+                # Roundoff in transition energies can redistribute weight between adjacent bins.
+                np.testing.assert_allclose(adaptive_bins[:, 1:], fixed_bins[:, 1:], rtol=1e-9, atol=2e-12,
+                                           equal_nan=False, err_msg=str(h5))
             freq, _ = pair(directory, settings, "exact", i, j)
             for suffix in ("quick", "refined", "refined_adaptive"):
                 other, _ = pair(directory, settings, suffix, i, j)

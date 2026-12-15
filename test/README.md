@@ -195,9 +195,15 @@ the default layout and both external-matrix options.
 The Mathematica seed checks for `LRSPIN`, `hook_basis`, and `band=manual_V`
 verify exchange parity and singlet–triplet splitting, the sector dimensions
 after adding a spin, and the scalar and spin-mixing hybridization spectra.
-On both chain backends, the `COMPLEXSDS` test compares the ground-state
+On both chain backends, the `COMPLEXSDS` and `SDS` (opposite gaps) tests compare the ground-state
 energy and the excitation spectrum at each nonnegative spin projection with
 those of an independent finite-cluster Hamiltonian.
+`pairing_uniform_gaps` (`test/pairing`) runs untruncated NRG from both initializers
+and compares the last-shell spectrum with exact diagonalization of a chain with the
+same gap on every site: one-channel `bcsgap` and `bcsgap1`, two channels with gaps
+of opposite sign, complex gaps, and `ONE/SDS` with `bcsgap2=-bcsgap1` against the
+junction in the lead basis. It also checks the refusals (no `data`): `SDS` with
+equal nonzero gaps, `bcsgap` with `bcsgap1`, ..., an incomplete set, and `SDSCORRECT`.
 The `legacy_qsz2` pair regenerates the two-orbital `SU4` seed and
 checks both spin-resolved impurity spectra and the spin and occupation
 correlations. The `su4_polarized` checks give the two dots four distinct
@@ -220,7 +226,13 @@ a local model with nonzero anomalous hopping.
 The ISO, ISO2, and ISOSZ seed cases compare energies and reduced matrix
 magnitudes by sector. Their solver cases check the staggered two-channel
 phases, the `B_d` self-energy correlator, and spin-resolved spectra in a
-local field. The model convention cases run the original `.m` inputs,
+local field. `nrginit_cpp_iso_spin_*` compares the response of the sum
+of the two site-zero spins along $z$ in QS, QSZ, ISO, ISO2 and ISOSZ,
+adding ISOLR, ISO2LR and ISOSZLR with `SYM_ALL`. Two independent,
+identical channels admit both isospin sign conventions. A single
+untruncated step gives two free dimers, with analytic signed FDM weights,
+Matsubara Green functions and shell `T*chi` values.
+The model convention cases run the original `.m` inputs,
 including an explicit impurity `nnop` in the coupled two-orbital ISO2
 model. The two long Yoshida SIAM fixtures use `preccpp=4096` for their
 Lanczos chain tails.
@@ -326,9 +338,13 @@ full-chain backend they check the signed `jc2`, all 64 seed states, and
 all 1,024 states after one solver step against an independent noninteracting
 left/right-lead calculation. The `SDS_gap_inputs` cases separately check the
 normal limit and reject inconsistent gaps. Native cases need no Wolfram kernel.
-The two `TEST_LONG` cases `supercurrent_SDS_0.3Pi` and `supercurrent_SDS_0.5Pi`
-run the solver on historical `data` with equal gaps at site zero. They are
-not references for freshly generated physical junctions.
+With `TEST_LONG=ON`, the `supercurrent_SDS_0.3Pi` and
+`supercurrent_SDS_0.5Pi` pairs compare the phase-dependent seeds,
+pairing tables (opposite gaps on every site), and signed Josephson
+currents on both backends. The custom-model test checks `jc2` against the
+ground-energy derivative.
+The Mathematica `supercurrent_SDS_0.5Pi_prepare` pair also checks both
+backends and that the generated tables hold opposite gaps on every site.
 The `legacy_dblsu2_2` and `legacy_dblisosz2` pairs exercise `KONDO2CH`
 with separate channel isospins. A separate check verifies unequal
 exchange in the two channels. With `TEST_LONG=ON`, the native suite also
@@ -427,6 +443,8 @@ coverage beyond these paired fixture cases.
 | Fixed-seed runtime reconstruction | 17 | `chain-fixed-seed`; runtime backend selected independently, committed seed unchanged; symmetry gates apply. This is not matched-backend seed generation. |
 | Fresh preparation workflows | 9 | `chain-preparation`; Mathematica required. `base_prepare_legacy` and `base_prepare_rkpw` regenerate `data` before the solver runs: 18 registrations when both backends are enabled. |
 | Scientific fixture regeneration | 3 | `scientific` and `chain-generation`; `TEST_SCIENTIFIC`, Python/NumPy, Mathematica, and `SYM_ALL` required: six registrations with both backends enabled. |
+| [AutoSym model regressions](scientific/AUTOSYM.md) | 18 | `TEST_SCIENTIFIC`; native initialization for each enabled symmetry, plus Mathematica initialization with `SYM_ALL` and a detected kernel. |
+| [AutoSym longer Wilson chains](scientific/AUTOSYM.md#longer-wilson-chains) | 3 | Same initializer gates; basic symmetries suffice, `SYM_MORE` adds `ISO` to the truncated symmetry comparison. |
 
 Use `ctest -N` for the actual enabled coverage. For example, the dedicated RKPW
 pipeline is now `nrginit_pipeline_rkpw`, not `nrginit_rkpw_pipeline`; paired
@@ -845,6 +863,8 @@ states.nrg
 subspaces.dat
 td
 tdfdm
+tdnrg_echo.dat
+tdnrg_work.bin
 ```
 
 It also recognizes case-sensitive spectral basenames with one of these
@@ -898,6 +918,7 @@ not compare its numerical values against a reference dataset.
 | --- | --- | --- |
 | `binary-real` | Spectral `.bin` | Nonempty native records of two `double` values; complete records and finite values. |
 | `binary-complex` | Spectral `.bin` | Nonempty native records of three `double` values; complete records and finite values. |
+| `tdnrg-work` | `tdnrg_work.bin` | Two finite text columns, nondecreasing signed work and nonnegative probabilities summing to one within `1e-8`. |
 | `hdf5` | `.h5` | `h5dump` can decode the file, at least one dataset exists, and the dump contains no NaN or infinity tokens. |
 | `subspaces` | `subspaces.dat` | Iteration grammar, increasing iterations, row counts, invariant arity and uniqueness, and `kept <= total`. |
 | `states` | `states.nrg` | Iteration and subspace grammar, finite energies and vectors, dimensions, vector counts, coefficient kind, and orthonormality. |

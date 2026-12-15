@@ -1,0 +1,12 @@
+# Band-only reference for 01: the conduction band alone, with the same discretization and truncation (run.sh applies
+# each run's keepenergy). The impurity contributions are S_imp = S - S_ref and T chi_imp = <Sz^2> - <Sz^2>_ref.
+[param]
+symtype=QS
+model=CLEAN
+Lambda=2.0
+Nmax=60
+discretization=Z
+z=1.0
+keepenergy=6
+keep=20000
+prec_td=16

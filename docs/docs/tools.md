@@ -3,6 +3,8 @@
 The `tools/` directory is the repository's standalone utility layer. These executables are separate from the main `nrg` runtime, but they are part of the same workflow ecosystem: some prepare discretization-related inputs, some transform intermediate files, and many postprocess spectral or tabulated output.
 
 This page documents the tools as a subsystem rather than as a flat command list.
+The standalone Python companion [`nrg-bcft`](kondo-bcft.md) analyzes
+symmetry-resolved spin Kondo spectra and is installed separately from the C++ tools.
 
 ## Design Pattern
 
@@ -63,6 +65,45 @@ Many tools also reuse common code from `c++/`, especially:
 The practical consequence is that changes to low-level parsing or I/O helpers can affect both the main runtime and multiple standalone tools.
 
 ## Tool Families
+
+### `autotune`: observable convergence
+
+`autotune expectation n_d --vary keep --keep-max 384 --tol 0.001 --max-runs 6`
+reads `param` in the current directory and tests the FDM impurity occupation
+at the physical temperature `T`. The verdict requires two consecutive
+refinements within the absolute tolerance and applies only to the tested
+parameter (`keep`, `keepenergy`, `Lambda`, `Nmax`, or `Nz`). `--vary Lambda` regenerates
+the seed and chain at decreasing $\Lambda$, matching the terminal energy
+scale and shell parity while respecting `Tmin` or `T*Tmin_ratio` when active.
+`--vary Nmax` extends the chain by two Wilson sites; `--vary Nz` compares means
+on nested twist grids anchored to the input `z` (`--jobs` limits concurrent runs).
+
+`--vary auto` first measures one refinement in each available direction. It
+resolves truncation before expanding twist grids, then tests `Nz`, chain
+length, and $\Lambda$ at the refined truncation. Large twist grids advance
+by at most `--jobs` samples per turn. From $\Lambda=2$ the default auto
+sequence decreases by 0.1 down to 1.2, stopping after two consecutive
+passes. `--values Lambda=...` sets an explicit range. Smaller
+$\Lambda$ weakens scale separation and can increase truncation error. Auto
+therefore rechecks truncation on the finest complete twist grid at fixed
+$\Lambda$ and chain lengths. Stability requires two passes on each axis, on
+this fixed grid, and under the joint refinements, all within the same budget.
+
+For a superconducting `SPSU2` calculation,
+`autotune splitting --from 1:0 --to 2:0 --vary Nmax --tol 0.001 --max-runs 5`
+tests the signed physical energy difference between the lowest doublet and
+the lowest singlet. A pass also requires agreement with the preceding
+complete Wilson site within the same tolerance. Trial inputs, outputs, and the
+convergence report are stored under `.autotune/`.
+
+`autotune entropy --temperature-range LOW HIGH` compares the `td` entropy
+curve over a closed interval. Add `--bath DIR` to subtract a matched bath-only
+run at each twist. The test uses the largest pointwise change, including
+interior shell temperatures. `autotune spectral-weight FILE.bin --omega LOW HIGH`
+sums signed unbroadened weights inside the closed frequency window; omit
+`--omega` for the whole spectrum. Both targets use the same refinement and
+budget options as `expectation`.
+[Spinless example and driver options](https://github.com/rokzitko/nrgljubljana/tree/master/tools/autotune)
 
 ## Input And Chain Preparation
 
@@ -130,14 +171,15 @@ These tools operate on tabulated spectral or response data after the main `nrg` 
   Double-check the record width before trusting the result. The default
   crossover matches the solver. Use `-n` for the unshifted, area-preserving
   peak-frequency crossover.
-- `kk` returns $K[S](\omega)=\pi^{-1}\operatorname{PV}\int
-  S(\epsilon)/(\epsilon-\omega)\,d\epsilon$ on the input grid. **To recover
+- `kk` returns
+  $K[S] (\omega)=\pi^{-1}\operatorname{PV}\int S(\epsilon)/(\epsilon-\omega)\thinspace d\epsilon$
+  on the input grid. **To recover
   $\operatorname{Re}G^R$ from a real NRG density $\rho=-\operatorname{Im}G^R/\pi$,
   use $S=-\pi\rho$ as the second input column.** Equivalently, multiply
   the output of `kk` on $\rho$ by $-\pi$. In either case supply two columns
   on a symmetric frequency grid.
 - `hilb -G -d DOSFILE` evaluates
-  $H_n(z)=\int \epsilon^n\rho(\epsilon)/(z-\epsilon)\,d\epsilon$ and returns
+  $H_n(z)=\int \epsilon^n\rho(\epsilon)/(z-\epsilon)\thinspace d\epsilon$ and returns
   both components. The default `n=0` is the Green function transform. Use
   $\operatorname{Im}z>0$ for a retarded Green function. In the DMFT
   self-energy file mode without `-G`, **both** components written to the
@@ -240,6 +282,36 @@ The installed `integrate`, `integrateab`, `integratepos`, `integrateneg`,
 `integrateabs`, `integratenegabs`, and `integrateeps` commands are
 linear-interpolation front ends to `integ`. `integrateab` defaults to
 `[-1,1]`.
+
+### `tdavg`
+
+`tdavg [-c] [-j] [-e] [input] [reference]` averages thermodynamics over the twist
+parameter $z$. The input (default `td.dat`) holds one `td` block per $z$, for
+example `cat z*/td > td.dat`. A new block starts at a `#` line that follows
+data. The reference (default `td-ref.dat`, if present) holds the
+conduction-band calculation with the same $z$ values in the same block order
+and is subtracted block by block, which gives the impurity contribution. All
+blocks are interpolated linearly in $T$ on the union of their temperatures
+(values closer than a relative $10^{-6}$ are merged) and are held constant
+beyond their ends.
+
+The output is `td-avg.dat`, or `<input>.avg.dat`. `-c` copies the column
+header of the input. `-j` also writes the provenance record `td-avg.json` (or
+`<input>.avg.json`) described in
+[the output formats](output-formats.md#averaged-thermodynamics-td-avgdat-and-td-avgjson).
+The RG flow viewer reads both files, and it can also do the same averaging
+itself from the individual `td` files.
+
+`-e` also writes the spread over the blocks, with the reference subtracted,
+in the same layout: `td-avg-std.dat` holds the standard deviation over $z$
+(normalization $N_z-1$). This is the amplitude of the discretization
+oscillations, i.e. the error for a single value of $z$. `td-avg-split.dat` holds
+$|\bar f_{\rm odd}-\bar f_{\rm even}|/2$, half the difference between the
+averages over the odd blocks ($z=1/N_z,3/N_z,\dots$) and the even blocks. It
+estimates the error of the $N_z$-point average and is usually larger by a
+factor of 2 to 5. `-e` needs an even number of blocks in the order
+$z=1/N_z,2/N_z,\dots,1$. See
+[`diagnostics/z_spread`](https://github.com/rokzitko/nrgljubljana/tree/master/diagnostics/z_spread).
 
 ### Common Characteristics
 

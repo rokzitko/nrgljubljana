@@ -91,6 +91,10 @@ class SymmetryISOSZLR : public SymFieldLR<SC> {
       QN[i] = shells[0]->qn(i);
     }
   }
+  double dynamicsusceptibility_factor(const Invar &Ip, const Invar &I1) const override {
+    check_diff(Ip, I1, "II", 0);
+    return Ip.get("II");
+  }
   double specdens_factor(const Invar &Ip, const Invar &I1) const override {
     check_abs_diff(Ip, I1, "SSZ", 1);
     return su2_doublet_factor(Ip.get("II"), I1.get("II"));

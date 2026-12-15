@@ -118,7 +118,7 @@ This is a bounded, finite-extent contract, not support for arbitrarily large
 Let
 
 $$
-W(\omega)=\int_0^\omega \rho(u)\,du
+W(\omega)=\int_0^\omega \rho(u)\thinspace du
 $$
 
 be the cumulative hybridization weight on one frequency branch, and let
@@ -152,7 +152,7 @@ The default path retains linear density interpolation and the historical ODE cal
 The representative energy is also given directly:
 
 $$
-E(x)=W^{-1}\left[\int_x^{x+1}W(\epsilon(x'))\,dx'\right].
+E(x)=W^{-1}\left[\int_x^{x+1}W(\epsilon(x'))\thinspace dx'\right].
 $$
 
 This follows from $\rho(E)dE/dx=dW(E)/dx=-w(x)$ and
@@ -243,7 +243,7 @@ For a flat band, $\rho(\omega)=\rho_0$, the cumulative weight is $W(\omega)=\rho
 
 $$
 E_{\rm exact}(x)
-= W^{-1}\left[\int_x^{x+1}W(\epsilon(x'))\,dx'\right]
+= W^{-1}\left[\int_x^{x+1}W(\epsilon(x'))\thinspace dx'\right]
 = \frac{1-\Lambda^{-1}}{\ln\Lambda}\Lambda^{2-x}.
 $$
 
@@ -256,7 +256,7 @@ $$
 
 The benchmark used `adapt --flat 1 P` for ODE and `adapt --flat 1 --integral P` for the integral method, with `outputstep=1/64`, `xfine=5`, `dx_fine=1e-5`, `dx_fast=1e-4`, and `allowed_error=1e-10`. Energies are in units of the half-bandwidth $D$. The final column is normalized to the exact result.
 
-| $x$ | Mesh scale $\epsilon(x)/D=2^{2-x}$ | Exact $E(x)/D$ | ODE $E(x)/D$ | Integral $E(x)/D$ | $|E_{\rm ODE}-E_{\rm integral}|/E_{\rm exact}$ |
+| $x$ | Mesh scale $\epsilon(x)/D=2^{2-x}$ | Exact $E(x)/D$ | ODE $E(x)/D$ | Integral $E(x)/D$ | $\lvert E_{\rm ODE}-E_{\rm integral}\rvert/E_{\rm exact}$ |
 | ---: | ---: | ---: | ---: | ---: | ---: |
 | $10$ | $3.906250000000\times10^{-3}$ | $2.817763751736\times10^{-3}$ | $2.817763751453\times10^{-3}$ | $2.817763751736\times10^{-3}$ | $1.00567\times10^{-10}$ |
 | $20$ | $3.814697265625\times10^{-6}$ | $2.751722413805\times10^{-6}$ | $2.751722130434\times10^{-6}$ | $2.751722413805\times10^{-6}$ | $1.02979\times10^{-7}$ |

@@ -60,6 +60,13 @@ std::vector<WilsonChain> discretize_hybridization(const HybridizationFunction &g
                                                   const std::vector<double> &twists, unsigned nmax,
                                                   const std::string &diagnostic_file = {});
 
+// Writes chain to path as the chain_file of nrg, as mixchain writes chain.dat. A chain in the polar gauge is written
+// as version 1. A chain in the nambu gauge is written as version 2, in spin modes, each of its blocks read as the
+// particle and hole channels of one spin-up and one spin-down mode; a particle-hole element of V above
+// nambu_tolerance relative to the largest element of V is refused, below it is left out and recorded as
+// anomalous_coupling. An existing file is overwritten. Throws on an inconsistent chain.
+void write_chain_file(const WilsonChain &chain, const std::string &path, double nambu_tolerance = 1e-8);
+
 // The coefficients of one channel, as nrgchain computes them and the initializer reads them (gammaPolCh = sqrt(theta/pi),
 // coefxi, coefzeta): theta, and xi and zeta for the sites 0..nmax, in the units of the input.
 struct CoefficientChannel {

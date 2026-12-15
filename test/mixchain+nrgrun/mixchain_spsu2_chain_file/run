@@ -1,0 +1,71 @@
+#!/bin/bash
+set -euo pipefail
+# $1 = PROJECT_SOURCE_DIR, $2 = PROJECT_BINARY_DIR, $3 = this directory
+#
+# The superconducting SIAM of mixchain_spsu2 three times: through the SPSU2 template with the coefficient tables
+# staged from the Nambu blocks; with the same seed and the chain read from chain.dat, which mixchain writes in spin
+# modes (chain_version=2); and with the seed from nrginit++, which takes V 0, E 0 and D 0 from chain.dat, for the
+# built-in SIAM at the template's U and particle-hole symmetric level. All are the same Hamiltonian up to a constant,
+# so the observables agree to the accuracy of the solver, <pair_d> with its sign; mixchain_spsu2_nrginit ties that
+# sign to the flat band with a constant gap.
+#
+# make_input.sh writes Gamma as the density rho0 (...), and the template takes V as the coupling. nrginit++ takes
+# Gamma = pi rho |v|^2, the coupling being V/sqrt(pi), so the third route discretizes pi rho0 instead: the same E and
+# T, and V larger by sqrt(pi).
+source_dir=$1
+build_dir=$2
+test_dir=$3
+shared_dir=$(cd "$(dirname "$test_dir")" && pwd)
+
+export PATH="$build_dir/tools:$build_dir/c++:$PATH"
+initializer=$build_dir/nrginit++/nrginit++
+
+rm -rf tables chain_file seed
+mkdir tables
+cd tables
+cp -r "$shared_dir/templates/SPSU2/." .
+cp "$test_dir/param" "$test_dir/param-mixchain" .
+sh "$shared_dir/mixchain_spsu2/make_input.sh"
+mixchain param-mixchain
+sed -n 2p chain.dat | grep -q '^# version=2 channels=2 ' || { echo "chain.dat is not version 2"; exit 1; }
+if sed -n 2p chain.dat | grep -q gauge; then echo "chain.dat version 2 has a gauge"; exit 1; fi
+perl "$shared_dir/stage_SPSU2.pl"
+./instantiate
+cd ..
+cp -r tables chain_file
+printf '\nchain_file=chain.dat\n' >> chain_file/param
+mkdir seed
+cp "$test_dir/param-mixchain" seed/
+(cd seed && RHO0=$(perl -e 'printf "%.17g", 3.14159265358979323846 * 0.1') sh "$shared_dir/mixchain_spsu2/make_input.sh" \
+   && mixchain param-mixchain > mixchain.log 2>&1) || { echo "seed: mixchain failed"; exit 1; }
+cat > seed/param <<'PARAM'
+[param]
+symtype=SPSU2
+model=SIAM
+U=0.1
+delta=0
+tri=none
+chain_file=chain.dat
+discretization=Z
+Lambda=2.0
+z=1.0
+Nmax=24
+keep=1000
+keepenergy=8
+T=1e-5
+ops=n_d n_d^2 pair_d
+PARAM
+(cd seed && "$initializer" > init.log 2>&1) || { cat seed/init.log; echo "seed: nrginit++ failed"; exit 1; }
+
+for route in tables chain_file seed; do
+  cd "$route"
+  if ! "$build_dir/c++/nrg" 2>&1 | tee log; then echo "$route: abnormal termination"; exit 1; fi
+  [ -f DONE ] || { echo "$route: no DONE"; exit 1; }
+  cd ..
+done
+for route in chain_file seed; do
+  grep -q "Reading Wilson coefficients from chain.dat" $route/log || { echo "$route: chain.dat not read"; exit 1; }
+done
+
+echo "=== comparison"
+perl "$shared_dir/compare_observables.pl" --tol=1e-6 --ops=pair_d,n_d,n_d^2 tables chain_file seed

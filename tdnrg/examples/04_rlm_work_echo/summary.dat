@@ -1,0 +1,8 @@
+# RLM eps=-0.02 -> 0.02 Gamma=0.02 T=0.002 Lambda=2 z=1 Nmax=24 keep=240
+# mean_W: TDNRG 0.0651383993 exact 0.0600329932 Delta_eps*<n_d>_FDM 0.0600522406
+# 4000 bins/decade: upper bound on binning error in G for Gamma*t <= 6: 2.0261e-05
+# Gaussian sigma=0.003: max Gamma*|P-P_exact| on plotted grid 0.081702
+# Gamma*t_min Gamma*t_max max|G-G_exact| max|L-L_exact|
+0 1 0.0826009 0.114618
+1 2 0.080942 0.101101
+2 6 0.0568697 0.0221651

@@ -1,0 +1,1 @@
+{"run": ".", "view": {"an": {"fp": true, "qp": true, "panels": [{"expr": "delta", "min": 0, "max": 0.6}, {"expr": "R", "log": true, "hlines": "2"}]}}, "style": {"legend": {"show": true, "loc": "outside right", "ncol": 1}}, "figure": {"width_cm": 10, "height_cm": 11}}

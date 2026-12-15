@@ -1,0 +1,16 @@
+# SIAM at particle-hole symmetry, U=0.01 D, U/(pi Gamma)=4: thermodynamics averaged over four values of z.
+# The impurity contributions T chi_imp and S_imp show the free-orbital (1/8, ln 4), local-moment (1/4, ln 2), and
+# strong-coupling (0, 0) fixed points. Run with ../run.sh 12_siam_thermo (also computes ref/ and td-avg.dat).
+[param]
+symtype=QS
+model=SIAM
+U=0.01
+Gamma=0.0008
+delta=0
+Lambda=2.0
+Nmax=60
+discretization=Z
+z=1.0
+keepenergy=10
+keep=3000
+dumpflow=400

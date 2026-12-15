@@ -1,4 +1,6 @@
 #include "model.hpp"
+
+#include <fmt/format.h>
 #include "models.hpp"
 #include "spin-ket.hpp"
 
@@ -22,6 +24,7 @@
 #include <string_view>
 #include <type_traits>
 #include <utility>
+#include <variant>
 
 namespace NRG::Initializer {
 std::string read_text(const std::filesystem::path &path) {
@@ -114,6 +117,35 @@ double real_model_parameter(const std::string &value, const std::string &name) {
   return Tools::parse_parameter_double(value, name);
 }
 
+std::vector<WL::Complex> pairing_coefficients(const ParameterSection &settings, const std::size_t count, const bool complex_data) {
+  const auto read_gap = [complex_data](const auto &setting) {
+    WL::Complex gap;
+    if (setting.second.starts_with('!')) {
+      gap = WL::complex(evaluate_parameter_expression(setting.first, setting.second), {});
+    } else {
+      gap = Tools::parse_parameter_double(setting.second, setting.first);
+    }
+    if (!complex_data && gap.imag() != 0.0)
+      throw std::invalid_argument("param: " + setting.first + " requires options=COMPLEX for a complex gap");
+    return gap;
+  };
+  std::vector<WL::Complex> result(count);
+  std::size_t supplied = 0;
+  for (const auto channel : range0(count))
+    if (const auto gap = settings.find("bcsgap" + std::to_string(channel + 1)); gap != settings.end()) {
+      result[channel] = read_gap(*gap);
+      ++supplied;
+    }
+  if (const auto gap = settings.find("bcsgap"); gap != settings.end()) {
+    if (supplied != 0) throw std::invalid_argument("param: specify either bcsgap or bcsgap1, bcsgap2, ..., not both");
+    return std::vector<WL::Complex>(count, read_gap(*gap));
+  }
+  if (supplied != 0 && supplied != count)
+    throw std::invalid_argument("param: specify bcsgap or one numbered gap for every physical channel (bcsgap1 through bcsgap" +
+                                std::to_string(count) + ")");
+  return result;
+}
+
 struct ModelOrbitals {
   SeedLayout layout;
   bool used = false;
@@ -128,16 +160,16 @@ struct ModelOrbitals {
   }
 
   std::size_t seed_orbital(const std::size_t site, const WL::Location &location) const {
-    const auto count = layout.orbital_count();
     const auto wilson_count = layout.wilson_orbital_count();
-    if (site < wilson_count || (!layout.impurity_index && site < count)) return site;
-    if (layout.impurity_index && site >= count && indexed_impurities.at(site - count) == *layout.impurity_index) return wilson_count;
+    if (site < wilson_count || (layout.impurity_basis.empty() && site < layout.orbital_count())) return site;
+    if (const auto entry = std::ranges::find(layout.impurity_basis, site); entry != layout.impurity_basis.end())
+      return wilson_count + static_cast<std::size_t>(std::distance(layout.impurity_basis.begin(), entry));
     location.fail("The expression uses an orbital outside impuritybasis");
   }
 
   AbelianShell::Operator to_seed_operator(const WL::Value &value, const WL::Location &location) const {
     auto op = WL::as_operator(value, location);
-    if (layout.impurity_index || !indexed_impurities.empty()) {
+    if (!layout.impurity_basis.empty() || !indexed_impurities.empty()) {
       std::erase_if(op, [](const auto &term) { return term.coef == WL::Complex{}; });
       for (auto &term : op)
         for (auto &fermion : term.ops) fermion.mode = 2 * seed_orbital(fermion.mode / 2, location) + fermion.mode % 2;
@@ -736,21 +768,30 @@ void resolve_orbital_channels(WL::Evaluator &evaluator, SeedLayout &layout, cons
       if (channels[layout.wilson_orbital(channel, site)] != channel) location.fail("lrchain must keep each Wilson site in its channel");
 }
 
+// impuritybasis lists one orbital per declared impurity orbital, declared (d[], a[]) or indexed (d[i]); entry k
+// becomes impurity orbital k of the seed.
+void resolve_impurity_basis(WL::Evaluator &evaluator, ModelOrbitals &orbitals, const WL::Location &location) {
+  auto &layout = orbitals.layout;
+  const auto basis = evaluator.lookup("impuritybasis");
+  if (!basis) return;
+  const auto *list = std::get_if<WL::CallPtr>(&*basis);
+  if (!list || (*list)->head != "List" || (*list)->arguments.size() != layout.impurities)
+    location.fail("impuritybasis must contain the declared impurity orbitals");
+  std::vector<std::size_t> sites;
+  for (const auto &entry : (*list)->arguments) {
+    const auto site = orbital(entry, location);
+    if (site < layout.wilson_orbital_count()) location.fail("impuritybasis must contain only impurity orbitals");
+    if (std::ranges::find(sites, site) != sites.end()) location.fail("impuritybasis must not repeat an orbital");
+    sites.push_back(site);
+  }
+  layout.impurity_basis = std::move(sites);
+}
+
 void resolve_orbital_charges(WL::Evaluator &evaluator, ModelOrbitals &orbitals, const std::string_view symtype, const WL::Location &location) {
   auto &layout = orbitals.layout;
   const auto name = symtype == "QSTZ" ? "qstzImpurityCharges" : "qsztzImpurityCharges";
   const auto count = layout.orbital_count();
   const auto wilson_count = layout.wilson_orbital_count();
-  if (const auto basis = evaluator.lookup("impuritybasis")) {
-    const auto *list = std::get_if<WL::CallPtr>(&*basis);
-    if (!list || (*list)->head != "List" || (*list)->arguments.size() != layout.impurities)
-      location.fail("impuritybasis must contain the declared impurity orbitals");
-    for (const auto &entry : (*list)->arguments) {
-      const auto site = orbital(entry, location);
-      if (site < wilson_count) location.fail("impuritybasis must contain only impurity orbitals");
-      if (site >= count) layout.impurity_index = orbitals.indexed_impurities.at(site - count);
-    }
-  }
   const auto value = evaluator.lookup(name);
   const auto *rules = value ? std::get_if<WL::CallPtr>(&*value) : nullptr;
   const auto error = std::string(name) + " must give one integer charge per impurity orbital";
@@ -814,7 +855,9 @@ void resolve_basis_rule(WL::Evaluator &evaluator, ModelOrbitals &orbitals, const
       projector = evaluator.evaluate_call("projector1", rule_location, {std::move(target)});
     } else projector = evaluator.evaluate(rule);
   }
-  projector = evaluator.evaluate_call("ReplaceAll", rule_location, {std::move(projector), *evaluator.lookup("params")});
+  // Templates bind no parameters: their basis rule must not depend on them.
+  if (const auto values = evaluator.lookup("params"))
+    projector = evaluator.evaluate_call("ReplaceAll", rule_location, {std::move(projector), *values});
   if (std::holds_alternative<WL::TensorOperator>(projector)) rule_location.fail("BASISRULE expects a fermion projector");
   layout.basis_projection = BasisProjection{orbitals.to_seed_operator(projector, rule_location)};
 }
@@ -856,6 +899,24 @@ void bind_extra(WL::Evaluator &evaluator, const ParameterSection &extra) {
   evaluator.bind("params", WL::make_call("List", {}, std::move(rules)));
 }
 
+// The declared impurity orbitals d[], a[], b[], in the order of the seed.
+constexpr std::array impurity_names{"d", "a", "b"};
+
+// The impurity orbitals in the order of the seed, as written in the model: "d[]", "a[]", or "d[1]" for an indexed one.
+std::vector<std::string> impurity_labels(const ModelOrbitals &orbitals) {
+  const auto &layout = orbitals.layout;
+  const auto wilson_count = layout.wilson_orbital_count();
+  std::vector<std::size_t> sites = layout.impurity_basis;
+  if (sites.empty())
+    for (const auto index : range0(layout.impurities)) sites.push_back(wilson_count + index);
+  std::vector<std::string> labels;
+  for (const auto site : sites) {
+    if (site < layout.orbital_count()) labels.push_back(std::string(impurity_names.at(site - wilson_count)) + "[]");
+    else labels.push_back(fmt::format("d[{}]", orbitals.indexed_impurities.at(site - layout.orbital_count())));
+  }
+  return labels;
+}
+
 WL::Evaluator make_model_evaluator(ModelOrbitals &orbitals, const std::string_view symtype, const ParameterSection &settings) {
   using namespace AbelianShell;
   const auto &traits = *find_symmetry_traits(symtype);
@@ -875,6 +936,7 @@ WL::Evaluator make_model_evaluator(ModelOrbitals &orbitals, const std::string_vi
   evaluator.bind("SPINCOMPONENTS", traits.field || traits.perchannel > 1);
   evaluator.bind("SPINMODULOFOUR", SIAM::has_spin_modulo_four(symtype));
   evaluator.bind("SPINLESS", spinless);
+  evaluator.bind("SEEDMATRIX", false);
   evaluator.bind("GLOBALSPINZ",
                  symtype == "U1" || symtype == "QSZ" || symtype == "QSZ4" || symtype == "SU2" || SIAM::has_channel_symmetries(symtype));
   evaluator.bind("UP", WL::Exact(1));
@@ -894,8 +956,7 @@ WL::Evaluator make_model_evaluator(ModelOrbitals &orbitals, const std::string_vi
     if (angular_momentum && orbitals.layout.impurities != 0) location.fail("QST and QJ require zero fermionic impurity orbitals");
     return {};
   });
-  constexpr std::array impurity_names{"d", "a", "b"};
-  evaluator.set_fermion_arguments([&orbitals, orbital_labels, impurity_names](const AbelianShell::Fermion &factor,
+  evaluator.set_fermion_arguments([&orbitals, orbital_labels](const AbelianShell::Fermion &factor,
                                                               const std::string_view head, const std::size_t arity)
                                     -> std::optional<std::vector<WL::Value>> {
     const auto &layout = orbitals.layout;
@@ -919,13 +980,13 @@ WL::Evaluator make_model_evaluator(ModelOrbitals &orbitals, const std::string_vi
   });
   for (const auto index : range0(spinless ? impurity_names.size() : 2u)) {
     const auto name = impurity_names[index];
-    evaluator.add_builtin(name, [&orbitals, index, name, orbital_projection](const WL::Location &location, const WL::Arguments args) -> WL::Value {
+    evaluator.add_builtin(name, [&orbitals, index, name](const WL::Location &location, const WL::Arguments args) -> WL::Value {
       if (index >= orbitals.layout.impurities) location.fail(std::string(name) + "[] is unavailable for this model");
       orbitals.used = true;
-      const bool fermion = args.size() == 2 || (orbital_projection && args.size() > 2);
+      const bool fermion = args.size() == 2 || args.size() == 3;
       const auto labels = fermion ? args.subspan(1, args.size() - 2) : args;
       auto site = orbitals.layout.wilson_orbital_count() + index;
-      if (labels.size() == 1 && orbital_projection && index == 0 && orbitals.layout.impurities == 1) {
+      if (labels.size() == 1 && index == 0 && orbitals.layout.impurities >= 1) {
         const auto label = checked_integer(labels[0], std::numeric_limits<int>::min(), std::numeric_limits<int>::max(), location,
                                            "Expected an integer impurity index");
         site = orbitals.indexed_impurity(label);
@@ -1084,9 +1145,12 @@ WL::Evaluator make_model_evaluator(ModelOrbitals &orbitals, const std::string_vi
     if (args.size() != 1) location.fail("Expand expects one scalar or operator expression");
     // Arithmetic and nc already expand the native operator expression.
     if (std::holds_alternative<Operator>(args[0]) || std::holds_alternative<WL::TensorOperator>(args[0])) return args[0];
+    // A template keeps the model parameters symbolic: a sum or product with symbolic coefficients stays as it is.
+    if (std::holds_alternative<WL::Symbol>(args[0])) return args[0];
+    if (const auto *call = std::get_if<WL::CallPtr>(&args[0]); call && ((*call)->head == "Plus" || (*call)->head == "Times")) return args[0];
     static_cast<void>(WL::complex(args[0], location));
     return args[0];
-  });
+  }, WL::Evaluator::BuiltinArguments::symbolic);
   // Model parameters are resolved as numerical values.
   evaluator.add_builtin("snegrealconstants", [](const WL::Location &, const WL::Arguments) -> WL::Value { return {}; });
   evaluator.add_builtin("VMV", [&orbitals](const WL::Location &location, const WL::Arguments args) {
@@ -1231,7 +1295,19 @@ ObservableComponents tensor_components(const TensorRank rank, const WL::Value &v
 }
 
 std::vector<Observable> prepare_observables(const std::string &requested, ModelOrbitals &orbitals, std::string_view symtype,
-                                             WL::Evaluator &evaluator);
+                                             WL::Evaluator &evaluator, const std::optional<ImpuritySubsystem> &impurity = {});
+
+ImpuritySubsystem impurity_subsystem(const SeedLayout &layout) {
+  if (!layout.has_neutral_factors() && !layout.basis_projection && !layout.spin_up_only) {
+    if (layout.impurities == 1 && !layout.has_spin_kets()) {
+      if (layout.singly_occupied_orbital) return {1};
+      return {};
+    }
+    if (!layout.impurities && layout.local_spin[0] && !layout.local_spin[1] && !layout.spectator_spin)
+      return {layout.local_spin[0]};
+  }
+  throw std::invalid_argument("impurity_entanglement requires one spinful impurity orbital or one localized spin.");
+}
 
 void export_legacy_operator(WL::Evaluator &evaluator, const std::string &name, const WL::Call &table, const std::string_view symtype) {
   const auto &location = table.location;
@@ -1280,10 +1356,12 @@ void export_legacy_operator(WL::Evaluator &evaluator, const std::string &name, c
   evaluator.evaluate_call("mtDoubletOp", location, {name, std::move(components)});
 }
 
-} // namespace
+// What the evaluation of a model returns: the seed's Hamiltonian, a template's symbolic one, or the description.
+enum class Purpose { seed, template_hamiltonian, description };
 
-Model evaluate_model(const ParameterSection &settings, const ParameterSection &extra, const Params &params,
-                     const PrepareChain &chain_for, const bool complex_data, const std::optional<int> floquet_cutoff) {
+std::variant<Model, ModelDescription> evaluate(const ParameterSection &settings, const ParameterSection &extra, const Params &params,
+                                               const PrepareChain &chain_for, const bool complex_data,
+                                               const std::optional<int> floquet_cutoff, const Purpose purpose) {
   const auto model = SIAM::setting(settings, "model", "SIAM");
   const auto variant = SIAM::setting(settings, "variant");
   const auto band = SIAM::setting(settings, "band", "flat");
@@ -1337,7 +1415,7 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
     return evaluate_parameter_expression("ToExpression", "!" + std::get<std::string>(args[0]));
   });
   double gamma = 0.0;
-  const bool local_qs_template = !chain_for && symtype == "QS" && model.ends_with(".m");
+  const bool local_qs_template = purpose == Purpose::template_hamiltonian && symtype == "QS" && model.ends_with(".m") && SIAM::setting(settings, "options").find("GENERATE_TEMPLATE_ALL") != std::string::npos;
   if (local_qs_template || chain_for) {
     const auto numbers = SIAM::model_parameters(settings, extra, real_model_parameter);
     gamma = numbers.Gamma;
@@ -1366,8 +1444,73 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
       SIAM::require_setting(Tools::parse_parameter_double(SIAM::setting(extra, "tpp", "0"), "tpp") == 0.0, "model=SL3", "tpp=0");
     bind_extra(evaluator, extra);
   }
+  if (!chain_for) {
+    // In a template the legacy symbols stay symbolic. instantiate evaluates them as in direct generation: from Gamma1,
+    // Gamma2 or Gamma3 in [extra] with a flat band, otherwise as gammaPolCh.
+    for (const auto i : range1(3)) {
+      const auto name = std::string(SIAM::channel_hybridization_symbol) + std::to_string(i);
+      evaluator.bind(name, WL::Symbol{name, {}});
+    }
+  }
+  const bool supplied_chain = params.matrix_chain_requested();
+  const bool seed_matrices = supplied_chain && static_cast<bool>(chain_for);
+  const auto matrices = [&]() -> const SeedMatrices & { return chain_for(layout.channels).matrices.value(); };
+  // The per-channel symbols hold the diagonal of the site-zero blocks; for any other chain they are refused.
+  const auto require_diagonal = [&](const WL::Location &location, const std::string_view symbol) {
+    if (seed_matrices && !matrices().diagonal)
+      location.fail(std::string(symbol) + " needs diagonal V 0 and E 0 with equal spins in chain_file; "
+                    "the Hc and H0 of the band declarations carry the full blocks");
+  };
+  evaluator.bind("SEEDMATRIX", seed_matrices);
+  if (seed_matrices) {
+    const auto mode = [&](const WL::Value &value, const WL::Location &location) {
+      return checked_index(value, 1, matrices().modes, location, "Expected a chain_file mode index in [1, modes]") - 1;
+    };
+    evaluator.add_builtin("seedModes", [&](const WL::Location &location, const WL::Arguments args) -> WL::Value {
+      if (!args.empty()) location.fail("seedModes expects no arguments");
+      return WL::Exact(matrices().modes);
+    });
+    evaluator.add_builtin("seedModeChannel", [&, mode](const WL::Location &location, const WL::Arguments args) -> WL::Value {
+      if (args.size() != 1) location.fail("seedModeChannel expects a mode index");
+      return WL::Exact(mode(args[0], location) / matrices().spins);
+    });
+    evaluator.add_builtin("seedSingleOrbital", [&](const WL::Location &location, const WL::Arguments args) -> WL::Value {
+      if (!args.empty()) location.fail("seedSingleOrbital expects no arguments");
+      const auto &m = matrices();
+      double scale = 0, largest = 0;
+      std::size_t row = 0, col = 0;
+      for (const auto i : range0(m.modes))
+        for (const auto j : range0(m.modes)) {
+          const auto value = std::abs(m.coupling[i * m.modes + j]);
+          scale = std::max(scale, value);
+          if (i / m.spins != j / m.spins && value > largest) {
+            largest = value;
+            row = i;
+            col = j;
+          }
+        }
+      if (largest > 1e-12 * scale)
+        location.fail(fmt::format("V 0 entry ({},{}) couples channels {} and {}, but one impurity orbital serves every channel; "
+                                  "give impuritybasis with one orbital per channel",
+                                  row + 1, col + 1, row / m.spins + 1, col / m.spins + 1));
+      return {};
+    });
+    evaluator.add_builtin("seedModeSpin", [&, mode](const WL::Location &location, const WL::Arguments args) -> WL::Value {
+      if (args.size() != 1) location.fail("seedModeSpin expects a mode index");
+      const auto down = matrices().spins == 2 && mode(args[0], location) % 2 == 1;
+      return WL::Exact(down ? 0 : 1);
+    });
+    for (const auto &[name, block] : std::array{std::pair{"hybV", &SeedMatrices::coupling}, std::pair{"E0", &SeedMatrices::onsite},
+                                                std::pair{"D0", &SeedMatrices::pairing}}) {
+      evaluator.add_builtin(name, [&, mode, name = name, block = block](const WL::Location &location, const WL::Arguments args) -> WL::Value {
+        if (args.size() != 2) location.fail(std::string(name) + " expects two mode indices [i, j]");
+        const auto &m = matrices();
+        return WL::machine_number((m.*block).at(mode(args[0], location) * m.modes + mode(args[1], location)), location);
+      });
+    }
+  }
   if (chain_for) {
-    if (band == "flat") {
+    if (band == "flat" && !supplied_chain) {
       // These legacy symbols use Gamma1, Gamma2 or Gamma3 directly with the flat-band weight.
       for (const auto i : range1(3)) {
         const auto channel = std::to_string(i);
@@ -1385,7 +1528,11 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
   evaluator.bind("gammaA", SIAM::discretization(params) == Tools::NrgChain::FlatBandDiscretization::Y ? WL::Value(correction) : WL::Exact(1));
   evaluator.add_builtin("coefzeta", [&](const WL::Location &location, const WL::Arguments args) -> WL::Value {
     const auto [channel, site] = coefficient_index(args, layout, spin_blocks, location);
-    if (!chain_for) return WL::Symbol{std::string(SIAM::bath_onsite_symbol), location};
+    // With isospin symmetry the band is particle-hole symmetric and the onsite energies vanish (an onsite term would
+    // break the symmetry in a template, where each symbolic term is checked separately). The flat band is symmetric too.
+    if (!chain_for)
+      return SIAM::has_isospin(symtype) || band == "flat" ? WL::Value(WL::Exact(0)) : WL::Value(WL::Symbol{std::string(SIAM::bath_onsite_symbol), location});
+    require_diagonal(location, "coefzeta");
     return WL::machine_number(chain_for(layout.channels).coefficients.at(channel).zeta.at(site), location);
   });
   if (params.rungs) {
@@ -1403,7 +1550,16 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
     if (pairing.delta.size() == count) return;
     const auto nmax = chain_for ? chain_for(layout.channels).nmax : layout.ninit;
     pairing = {};
+    if (supplied_chain) {
+      for (const auto gap : chain_for(layout.channels).pairing) {
+        pairing.delta.push_back({gap});
+        pairing.kappa.push_back({WL::Complex{}});
+      }
+      return;
+    }
     if (params.tri.value() == "manual_nambu_new") {
+      if (std::ranges::any_of(settings, [](const auto &entry) { return entry.first.starts_with("bcsgap"); }))
+        throw std::invalid_argument("param: the bcsgap parameters conflict with the pairing tables of tri=manual_nambu_new");
       for (const auto channel : range1(count)) {
         const auto suffix = count == 1 ? std::string(".dat") : std::to_string(channel) + ".dat";
         const auto load = [&](const std::string &name) {
@@ -1420,44 +1576,40 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
       }
       return;
     }
-    channel_gaps.assign(layout.channels, WL::Complex{});
-    std::size_t supplied = 0;
-    for (const auto ch : range0(layout.channels)) {
-      const auto gap = SIAM::constant_gap_setting(settings, ch + 1);
-      if (gap == settings.end()) continue;
-      channel_gaps[ch] = gap->second.starts_with('!') ? WL::complex(evaluate_parameter_expression(gap->first, gap->second), {})
-                                                      : Tools::parse_parameter_double(gap->second, gap->first);
-      if (!complex_data && channel_gaps[ch].imag() != 0.0)
-        throw std::invalid_argument("param: " + gap->first + " requires options=COMPLEX for a complex gap");
-      ++supplied;
-    }
-    if (supplied != 0 && supplied != layout.channels)
-      throw std::invalid_argument("param: specify bcsgap or one numbered gap for every physical channel (bcsgap1 through bcsgap" +
-                                  std::to_string(layout.channels) + ")");
+    SIAM::validate_gap_indices(settings, layout.channels);
+    channel_gaps = pairing_coefficients(settings, layout.channels, complex_data);
     auto scaled = channel_gaps;
     SIAM::scale_wilson_table(scaled, params.bandrescale, "bcsgap");
-    // Coefficient sets are ordered by spin block, then physical channel.
+    // The two spin blocks of a polarized bath share each physical channel's singlet gap.
     for (const auto set : range0(count)) pairing.delta.emplace_back(nmax + 1, scaled[set % layout.channels]);
     pairing.kappa.assign(count, std::vector<WL::Complex>(nmax + 1));
   };
+  // ONE/SDS combines the two leads into even and odd channels with the real couplings Cos[phi/4] and Sin[phi/4]; making
+  // the odd coupling real reverses the odd channel's gap on every site. It is the S-D-S junction only for
+  // bcsgap2 = -bcsgap1: with equal gaps the dot couples to one combination of the channels and phi drops out.
   bool require_sds_gaps = false;
   evaluator.add_builtin("sdsgapcheck", [&](const WL::Location &location, const WL::Arguments args) -> WL::Value {
     if (!args.empty()) location.fail("sdsgapcheck[] expects no arguments");
+    if (purpose == Purpose::description) return {};
     // tri=none leaves later sites to an external writer; imported tables need not agree with the constants.
     const auto &tri = params.tri.value();
     if (!chain_for || (tri != "old" && tri != "rkpw" && tri != "cpp"))
       location.fail("sdsgapcheck[] requires generated constant bcsgap1 and bcsgap2 (tri=old, rkpw or cpp), not a template or manual coefficients");
     if (layout.channels != 2 || !superconducting || params.polarized || band != "flat")
       location.fail("sdsgapcheck[] requires two unpolarized physical channels with a flat band and a pairing symmetry; call it after def2ch[1]");
-    if (settings.contains("bcsgap") && (settings.contains("bcsgap1") || settings.contains("bcsgap2")))
-      location.fail("ONE/SDS: remove bcsgap when specifying bcsgap1 and bcsgap2; the indexed gaps must be real and opposite");
     require_sds_gaps = true;
     return {};
   }, WL::Evaluator::BuiltinArguments::symbolic);
   if (superconducting) {
     evaluator.add_builtin("coefdelta", [&](const WL::Location &location, const WL::Arguments args) -> WL::Value {
       const auto [channel, site] = coefficient_index(args, layout, spin_blocks, location);
-      if (!chain_for) return WL::Symbol{std::string(SIAM::bath_pairing_symbol), location};
+      if (!chain_for) {
+        // One symbol per channel (instantiate resolves it from bcsgap, or bcsgap1, bcsgap2, ...). Mirror symmetry
+        // requires equal gaps: there the channels share one symbol, since each channel's term alone breaks the symmetry.
+        if (base != symtype || layout.channels * spin_blocks == 1) return WL::Symbol{std::string(SIAM::bath_pairing_symbol), location};
+        return WL::Symbol{SIAM::channel_pairing_symbol(channel), location};
+      }
+      require_diagonal(location, "coefdelta");
       prepare_pairing();
       return WL::machine_number(pairing.delta.at(channel).at(site), location);
     });
@@ -1468,11 +1620,12 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
       return WL::machine_number(pairing.kappa.at(channel).at(site), location);
     });
   }
-  const bool integrated_weight = band == "asymode" || band == "dmft" || band == "cosine" || band == "manual";
+  const bool integrated_weight = supplied_chain || band == "asymode" || band == "dmft" || band == "cosine" || band == "manual";
   evaluator.add_builtin("thetaCh", [&](const WL::Location &location, const WL::Arguments args) -> WL::Value {
     const auto channel = channel_argument(args, layout.channels * spin_blocks, location);
     if (integrated_weight) {
       if (!chain_for) location.fail("An integrated bath weight is available when generating the Wilson chain");
+      require_diagonal(location, "thetaCh");
       return chain_for(layout.channels).coefficients.at(channel).theta;
     }
     return WL::Exact(2); // Total weight of an unshifted or shifted flat band.
@@ -1480,14 +1633,19 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
   evaluator.add_builtin("gammaPolCh", [&](const WL::Location &location, const WL::Arguments args) -> WL::Value {
     const auto channel = channel_argument(args, layout.channels * spin_blocks, location);
     if (!chain_for) return WL::Symbol{std::string(SIAM::hybridization_symbol), location};
+    if (supplied_chain) {
+      require_diagonal(location, "gammaPolCh");
+      return WL::machine_number(chain_for(layout.channels).coupling.at(channel), location);
+    }
     const auto weight = integrated_weight ? chain_for(layout.channels).coefficients.at(channel).theta : 2.0;
     if (band == "asymode") return SIAM::asymode_hybridization(weight);
     return SIAM::hybridization(gamma, params.bandrescale, correction, weight);
   });
   const auto script = load_model(model);
   evaluator.evaluate(script);
+  resolve_impurity_basis(evaluator, orbitals, script.location);
   orbitals.layout.floquet_cutoff = floquet_cutoff;
-  if (!evaluator.has_value("H")) script.location.fail("Model must assign the Hamiltonian to H");
+  if (purpose != Purpose::description && !evaluator.has_value("H")) script.location.fail("Model must assign the Hamiltonian to H");
   const auto basis_hook = SIAM::setting(settings, "hook_basis");
   if (!basis_hook.empty()) {
     if (floquet_cutoff) evaluate_unit_basis_hook(basis_hook);
@@ -1495,67 +1653,64 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
   }
   resolve_spin_kets(evaluator, orbitals.layout, symtype, script.location);
   orbitals.spin_kets_resolved = true;
+  // The channel structure of the symmetries with several channels (it does not depend on the model parameters).
+  const auto resolve_channel_layout = [&] {
+    if (base != symtype) {
+      SIAM::require_setting(traits.supports_channels(layout.channels), "symtype=" + symtype, "two conduction channels");
+      resolve_mirror_positions(evaluator, orbitals.layout, script.location);
+    }
+    if (SIAM::has_channel_symmetries(symtype)) {
+      SIAM::require_setting(traits.supports_channels(layout.channels), "symtype=" + symtype, "two conduction channels");
+      resolve_orbital_channels(evaluator, orbitals.layout, script.location);
+    }
+    if (symtype == "SL3") {
+      SIAM::require_setting(traits.supports_channels(layout.channels), "symtype=SL3", "three conduction channels");
+      resolve_orbital_channels(evaluator, orbitals.layout, script.location);
+    }
+    if (SIAM::has_orbital_projection(symtype)) {
+      SIAM::require_setting(traits.supports_channels(layout.channels), "symtype=" + symtype, "three conduction channels");
+      resolve_orbital_charges(evaluator, orbitals, symtype, script.location);
+    }
+    if (SIAM::has_orbital_angular_momentum(symtype)) {
+      SIAM::require_setting(traits.supports_channels(layout.channels), "symtype=" + symtype, "three conduction channels");
+      SIAM::require_setting(layout.impurities == 0, "symtype=" + symtype, "zero fermionic impurity orbitals");
+      if (symtype == "QJ") {
+        if (const auto triplets = evaluator.lookup("qjImpurityTriplets")) {
+          const auto *list = std::get_if<WL::CallPtr>(&*triplets);
+          if (!list || (*list)->head != "List" || !(*list)->arguments.empty())
+            script.location.fail("A bath-only QJ model requires empty qjImpurityTriplets");
+        }
+      }
+    }
+  };
+  if (purpose == Purpose::description) return ModelDescription{layout.channels, impurity_labels(orbitals)};
+  if (!chain_for || !superconducting) SIAM::validate_gap_indices(settings, layout.channels);
   if (!chain_for) {
     auto symbolic = local_qs_template ? evaluator.evaluate(WL::parse("<model parameters>", "H /. params")) : *evaluator.lookup("H");
     if (local_qs_template && (!layout.local_spin[0] || layout.local_spin[1] || layout.has_phonons()))
       script.location.fail("A local QS template requires one localized spin");
-    if (local_qs_template) {
-      resolve_basis_rule(evaluator, orbitals, symtype, script.location);
-      if (layout.singly_occupied_orbital || layout.basis_projection || layout.charge_cutoff)
-        script.location.fail("A local QS template requires an unprojected spin and fermion basis");
-    }
-    if (symtype == "SPSU2") {
-      resolve_basis_rule(evaluator, orbitals, symtype, script.location);
-      if (layout.singly_occupied_orbital || layout.basis_projection) script.location.fail("SPSU2 templates require an unprojected fermion basis");
-      const auto modes = evaluator.lookup("MAKEPHONON");
-      if (!modes || !layout.phonon_cutoffs[0] || layout.phonon_cutoffs[1])
-        script.location.fail("SPSU2 templates require a local phonon basis with one mode");
-      static_cast<void>(checked_integer(*modes, 1, 1, script.location, "SPSU2 templates require MAKEPHONON=1"));
-    }
-    return {layout, std::move(symbolic), {}, prepare_observables(params.ops, orbitals, symtype, evaluator)};
+    resolve_channel_layout();
+    // BASISRULE (e.g. the singly occupied orbital of a projected Kondo model) restricts the template's seed basis.
+    resolve_basis_rule(evaluator, orbitals, symtype, script.location);
+    if (local_qs_template && (layout.singly_occupied_orbital || layout.basis_projection || layout.charge_cutoff))
+      script.location.fail("A local QS template requires an unprojected spin and fermion basis");
+    // The isospin signs of the orbitals do not depend on the parameters; templates need them for the seed basis.
+    if (SIAM::has_isospin(symtype)) resolve_isospin_signs(evaluator, orbitals.layout, symtype, script.location);
+    return Model{layout, std::move(symbolic), {}, prepare_observables(params.ops, orbitals, symtype, evaluator)};
   }
   auto resolved = evaluator.evaluate(WL::parse("<model parameters>", "H /. params"));
-  SIAM::validate_gap_indices(settings, layout.channels);
   if (SIAM::has_isospin(symtype)) resolve_isospin_signs(evaluator, orbitals.layout, symtype, script.location);
-  if (superconducting) {
-    prepare_pairing();
-    if (require_sds_gaps) {
-      if (evaluator.has_value("coefdelta") || evaluator.has_value("coefkappa"))
-        script.location.fail("sdsgapcheck[] requires generated bcsgap1 and bcsgap2, not custom pairing coefficients");
-      if (channel_gaps.at(0).imag() != 0.0 || channel_gaps.at(0) != -channel_gaps.at(1))
-        script.location.fail("ONE/SDS requires opposite real gaps: set both (e.g. bcsgap1=0.1 and bcsgap2=-0.1), "
-                             "or set bcsgap=0 for the normal limit. Use a physical-lead model for independent gaps.");
-    }
+  if (superconducting) prepare_pairing();
+  if (require_sds_gaps) {
+    if (evaluator.has_value("coefdelta") || evaluator.has_value("coefkappa"))
+      script.location.fail("sdsgapcheck[] requires generated bcsgap1 and bcsgap2, not custom pairing coefficients");
+    if (channel_gaps.at(0).imag() != 0.0 || channel_gaps.at(0) != -channel_gaps.at(1))
+      script.location.fail("ONE/SDS requires real, opposite gaps: set both (e.g. bcsgap1=0.1 and bcsgap2=-0.1), "
+                           "or set bcsgap=0 for the normal limit. Use a physical-lead model for independent gaps.");
   }
-  if (base != symtype) {
-    SIAM::require_setting(traits.supports_channels(layout.channels), "symtype=" + symtype, "two conduction channels");
-    resolve_mirror_positions(evaluator, orbitals.layout, script.location);
-    if (pairing.delta.size() == 2 && pairing.delta[0] != pairing.delta[1])
-      script.location.fail("Mirror symmetry requires equal pairing in both channels");
-  }
-  if (SIAM::has_channel_symmetries(symtype)) {
-    SIAM::require_setting(traits.supports_channels(layout.channels), "symtype=" + symtype, "two conduction channels");
-    resolve_orbital_channels(evaluator, orbitals.layout, script.location);
-  }
-  if (symtype == "SL3") {
-    SIAM::require_setting(traits.supports_channels(layout.channels), "symtype=SL3", "three conduction channels");
-    resolve_orbital_channels(evaluator, orbitals.layout, script.location);
-  }
-  if (SIAM::has_orbital_projection(symtype)) {
-    SIAM::require_setting(traits.supports_channels(layout.channels), "symtype=" + symtype, "three conduction channels");
-    resolve_orbital_charges(evaluator, orbitals, symtype, script.location);
-  }
-  if (SIAM::has_orbital_angular_momentum(symtype)) {
-    SIAM::require_setting(traits.supports_channels(layout.channels), "symtype=" + symtype, "three conduction channels");
-    SIAM::require_setting(layout.impurities == 0, "symtype=" + symtype, "zero fermionic impurity orbitals");
-    if (symtype == "QJ") {
-      if (const auto triplets = evaluator.lookup("qjImpurityTriplets")) {
-        const auto *list = std::get_if<WL::CallPtr>(&*triplets);
-        if (!list || (*list)->head != "List" || !(*list)->arguments.empty())
-          script.location.fail("A bath-only QJ model requires empty qjImpurityTriplets");
-      }
-    }
-  }
+  resolve_channel_layout();
+  if (base != symtype && pairing.delta.size() == 2 && pairing.delta[0] != pairing.delta[1])
+    script.location.fail("Mirror symmetry requires equal pairing in both channels");
   resolve_basis_rule(evaluator, orbitals, symtype, script.location);
   orbitals.layout.spin_up_only = symtype == "QS" && parse_bool(SIAM::setting(settings, "spinless", "false"));
   if (layout.spin_up_only && layout.has_spin_kets()) script.location.fail("A spin-up-only QS seed cannot include local spin kets");
@@ -1605,21 +1760,50 @@ Model evaluate_model(const ParameterSection &settings, const ParameterSection &e
     script.location.fail("Unsupported combination of local factors, basis projections or mirror parity");
   auto seed_hamiltonian = std::holds_alternative<WL::TensorOperator>(resolved) ? std::move(resolved)
       : WL::Value(orbitals.to_seed_operator(resolved, script.location));
-  auto observables = prepare_observables(params.ops, orbitals, symtype, evaluator);
-  return {layout, std::move(seed_hamiltonian), std::move(pairing), std::move(observables)};
+  std::optional<ImpuritySubsystem> impurity;
+  if (params.impurity_entanglement) impurity = impurity_subsystem(layout);
+  auto observables = prepare_observables(params.ops, orbitals, symtype, evaluator, impurity);
+  return Model{layout, std::move(seed_hamiltonian), std::move(pairing), std::move(observables), impurity};
+}
+
+} // namespace
+
+Model evaluate_model(const ParameterSection &settings, const ParameterSection &extra, const Params &params,
+                     const PrepareChain &chain_for, const bool complex_data, const std::optional<int> floquet_cutoff) {
+  const auto purpose = chain_for ? Purpose::seed : Purpose::template_hamiltonian;
+  return std::get<Model>(evaluate(settings, extra, params, chain_for, complex_data, floquet_cutoff, purpose));
+}
+
+ModelDescription describe_model(const ParameterSection &settings, const ParameterSection &extra, const Params &params) {
+  return std::get<ModelDescription>(evaluate(settings, extra, params, {}, false, {}, Purpose::description));
 }
 
 namespace {
 
 std::vector<Observable> prepare_observables(const std::string &requested, ModelOrbitals &orbitals, const std::string_view symtype,
-                                             WL::Evaluator &evaluator) {
+                                             WL::Evaluator &evaluator, const std::optional<ImpuritySubsystem> &impurity) {
   std::istringstream input(requested);
   std::set<std::string> names;
   for (std::string name; input >> name;) names.insert(std::move(name));
-  if (names.empty()) return {};
-
   std::vector<Observable> observables;
   const auto &layout = orbitals.layout;
+  if (impurity) {
+    const auto required = impurity->singlets(*find_symmetry_traits(symtype));
+    if (layout.has_spin_kets()) {
+      // Scalar |m><m| in a spin-projection symmetry. SU(2) needs no operators.
+      for (const auto i : range0(required.size())) {
+        WL::TensorTerm projector{AbelianShell::unity(), {}};
+        projector.local[0] = ::Eigen::MatrixXcd::Zero(required.size(), required.size());
+        projector.local[0](i, i) = 1.0;
+        projector.spaces[0] = WL::LocalSpace::spin;
+        observables.push_back({required[i], TensorRank::singlet, std::vector<WL::TensorOperator>{{std::move(projector)}}});
+        names.erase(required[i]);
+      }
+    } else {
+      names.insert(required.begin(), required.end()); // use the ordinary orbital definitions in observables.m
+    }
+  }
+  if (names.empty()) return observables;
   const auto base = SIAM::without_mirror(symtype);
   evaluator.bind("CHANNELS", WL::Exact(layout.channels));
   evaluator.bind("NRDOTS", WL::Exact(layout.impurities));

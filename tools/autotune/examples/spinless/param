@@ -1,0 +1,16 @@
+# Spinless resonant level. Away from particle-hole symmetry, n_d is not pinned to 1/2.
+[param]
+symtype=SL
+model=SIAM
+U=0
+delta=0.03
+Gamma=0.02
+Lambda=2
+discretization=Z
+z=1
+Nmax=16
+keep=12
+T=0.03
+ops=n_d
+fdm=true
+fdmexpv=true

@@ -1,0 +1,16 @@
+# Anderson impurity model, sweep of the level energy eps_d = delta - U/2 through the Kondo regime
+# (-U < eps_d < 0, i.e. |delta| < U/2) into the empty-orbital (delta > U/2) and doubly-occupied (delta < -U/2) regimes.
+# U/(pi Gamma) = 4. The values of delta are in the file 'sweep'.
+[param]
+symtype=QS
+model=SIAM
+U=0.01
+Gamma=0.0008
+delta=0
+Lambda=2.0
+Nmax=60
+discretization=Z
+z=1.0
+keepenergy=9
+keep=1500
+dumpflow=200

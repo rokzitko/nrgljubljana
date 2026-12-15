@@ -16,6 +16,7 @@
 #include <memory>
 #include <optional>
 #include <regex>
+#include <sstream>
 #include <ostream>
 #include <utility>
 #include <list>
@@ -73,10 +74,32 @@ inline std::uint64_t checkpoint_file_fingerprint(const std::string &filename) {
   return fingerprint;
 }
 
+// Checkpoint directory written by another calculation, read by TDNRG (the run with the initial Hamiltonian). Its files
+// are not tied to the fingerprints of the current run; instead all files must come from one calculation, identified
+// by the fingerprints of the first file read.
+struct ForeignCheckpoint {
+  std::string dir;
+  std::uint64_t param_fingerprint = 0;
+  std::uint64_t data_fingerprint = 0;
+  bool identified = false;
+  void identify(const std::uint64_t param_fp, const std::uint64_t data_fp, const std::string &filename) {
+    if (!identified) {
+      param_fingerprint = param_fp;
+      data_fingerprint = data_fp;
+      identified = true;
+    } else if (param_fp != param_fingerprint || data_fp != data_fingerprint) {
+      throw std::runtime_error(fmt::format("Checkpoint {} belongs to a different calculation than the other files in {}", filename, dir));
+    }
+  }
+  [[nodiscard]] std::string filename(const std::string &prefix, const size_t N) const { return dir + "/" + prefix + std::to_string(N); }
+};
+
 enum class RUNTYPE { NRG, DMNRG }; // First or second sweep? Used in class Step.
 
 inline const auto fn_rho {"rho"s};
+inline const auto fn_rhoGS {"rhogs"s}; // unperturbed ground-state density matrix for a local TDNRG preparation
 inline const auto fn_rhoFDM {"rhofdm"s};
+inline const auto fn_rhoDD {"rhodd"s}; // discarded-state weights of the full density matrix, written by tdnrg=initial
 #ifdef NDEBUG
 inline const auto default_checkrho {"false"s};
 #else
@@ -95,6 +118,8 @@ class parambase {
    virtual void set_str(const std::string &new_value) = 0;
    virtual void dump(std::ostream &F = std::cout) = 0;
    virtual void h5save(H5Easy::File &file, std::string path) = 0;
+   [[nodiscard]] virtual std::string value_str() const = 0; // current value, with full precision for doubles
+   [[nodiscard]] virtual bool is_supplied() const noexcept = 0;
    [[nodiscard]] auto getkeyword() const noexcept { return keyword; }
    [[nodiscard]] auto getdesc() const noexcept { return desc; }
 };
@@ -122,6 +147,12 @@ class param : public parambase {
    void h5save(H5Easy::File &file, std::string path) override {
      h5_dump_scalar(file, path + "/" + keyword, data);
    }
+   [[nodiscard]] std::string value_str() const override {
+     std::ostringstream s;
+     s << std::boolalpha << std::setprecision(std::numeric_limits<double>::max_digits10) << data;
+     return s.str();
+   }
+   [[nodiscard]] bool is_supplied() const noexcept override { return !is_default; }
    // This line enables to access parameters using an object as a rvalue
    [[nodiscard]] inline operator const T &() const noexcept { return data; }
    [[nodiscard]] inline T value() const noexcept { return data; }
@@ -208,6 +239,9 @@ class Params {
 
   param<std::string> diag{"diag", "Eigensolver routine (dsyev|dsyevd|dsyevr|zheev|zheevd|zheevr|cuda|cuda_dsyevd|cuda_zheevd|default)", "default", all}; // N
   param<bool> saveram{"saveram", "Use minimal documented LAPACK workspace sizes", "false", all}; // N
+  // If dsyevd or zheevd fail to converge (LAPACK INFO > 0), the block is diagonalised again with dsyev or zheev. This
+  // requires a copy of each block during its diagonalisation; diag_fallback=false avoids the copy.
+  param<bool> diag_fallback{"diag_fallback", "Retry with dsyev/zheev if dsyevd/zheevd fail to converge", "true", all}; // N
   // With diag=cuda, blocks of dimension below cuda_min_dim are diagonalised on the CPU (dsyevd, zheevd).
   param<size_t> cuda_min_dim{"cuda_min_dim", "Smallest block dimension diagonalised on the GPU", "512", all}; // N
   param<std::string> mult{"mult", "Matrix multiply backend (blas|cuda)", "blas", all}; // N
@@ -264,7 +298,7 @@ class Params {
   // Dynamical quantities of interest
   param<std::string> specs{"specs", "Spectral functions (singlet ops) to compute", "", all};           // S
   param<std::string> specd{"specd", "Spectral functions (doublet ops) to compute", "", all};           // S
-  param<std::string> spect{"spect", "Spectral functions (triplet ops) to compute", "", all};           // S
+  param<std::string> spect{"spect", "Spin tensor response pairs to compute", "", all};                 // S
   param<std::string> specq{"specq", "Spectral functions (quadruplet ops) to compute", "", all};        // S
   param<std::string> specot{"specot", "Spectral functions (orbital triplet ops) to compute", "", all}; // S
 
@@ -327,6 +361,41 @@ class Params {
   // If dm is set to true, density matrices are computed.
   // Automatically enabled when needed (DMNRG, CFS, FDM).
   param<bool> dm{"dm", "Compute density matrixes?", "false", all}; // N
+
+  // Discarded-weight estimate of the truncation error, A. Weichselbaum, Phys. Rev. B 84, 125130 (2011).
+  // Stores the unitary checkpoints but does not by itself start the DM-NRG sweep.
+  param<bool> discarded_weight{"discarded_weight", "Compute the discarded weight (truncation-error estimate)", "false", all}; // N
+  param<size_t> discarded_weight_n0{"discarded_weight_n0", "Number of later shells traced out for the discarded weight", "6", all}; // N
+  param<double> discarded_weight_chi{"discarded_weight_chi", "Fraction of the kept-energy range averaged for the discarded weight", "0.05", all}; // N
+  // Entanglement spectra -ln(rho_r) of the reduced density matrices of the discarded-weight sweep, written to
+  // entanglement/flow.json(l) in the flow format (lowest entanglement_flow levels per shell; 0 disables).
+  param<size_t> entanglement_flow{"entanglement_flow", "Number of entanglement levels per shell written to entanglement/flow.jsonl", "0", all}; // N
+  param<bool> impurity_entanglement{"impurity_entanglement", "Ground-state entropy of the bare impurity", "false", all}; // N
+
+  // Time-dependent NRG for a quench H_i -> H_f (docs/docs/tdnrg.md). The run with H_i (tdnrg=initial) keeps its
+  // unitaries and full density matrices in its checkpoint directory; the run with H_f (tdnrg=final) reads them from
+  // tdnrg_initial and computes O(t) for the singlet operators.
+  // With tdnrg=local one calculation prepares A rho A^dagger and evolves with the same Hamiltonian.
+  param<std::string> tdnrg{"tdnrg", "Role in a TDNRG quench calculation: initial, final or local", "", all}; // N
+  param<std::string> tdnrg_initial{"tdnrg_initial", "Checkpoint directory of the tdnrg=initial run", "", all}; // N
+  param<std::string> tdnrg_state{"tdnrg_state", "State before a local TDNRG quench: ground or thermal", "ground", all}; // N
+  param<std::string> tdnrg_apply{"tdnrg_apply", "Local operator applied at t=0 in a tdnrg=local run", "", all}; // N
+  param<double> tdnrg_tmin{"tdnrg_tmin", "Shortest time of the TDNRG output mesh", "0.1", all}; // N
+  param<double> tdnrg_tmax{"tdnrg_tmax", "Longest time of the TDNRG output mesh (0: 100 over the last energy scale)", "0", all}; // N
+  param<size_t> tdnrg_ppd{"tdnrg_ppd", "TDNRG output times per decade", "20", all}; // N
+  param<size_t> tdnrg_bins{"tdnrg_bins", "TDNRG frequency bins per decade", "1000", all}; // N
+  param<bool> tdnrg_work{"tdnrg_work", "Quench work distribution and Loschmidt echo in the final TDNRG run", "false", all}; // N
+  // Anders and Schiller, PRB 74, 245113 (2006), Eq. (42): the oscillating terms of shell m are damped by
+  // exp(-tdnrg_alpha * omega_m * t), with omega_m the energy scale of the shell. 0: no damping.
+  param<double> tdnrg_alpha{"tdnrg_alpha", "TDNRG damping exp(-alpha omega_m t) of the terms of shell m", "0", all}; // N
+  // Spectral functions A(omega, t) after the quench, for the correlators of doublet operators listed as in specd
+  // (e.g. A_d-A_d), at the reference time t = t2 > 0. Weights binned in omega and in the frequency of the time
+  // dependence, tdnrg_spec_bins per decade on both axes; written to tdnrg_spec_<name>.bin.
+  param<std::string> tdnrg_spec{"tdnrg_spec", "TDNRG spectral functions after the quench (correlators of doublet operators)", "", all}; // N
+  param<size_t> tdnrg_spec_bins{"tdnrg_spec_bins", "TDNRG spectral-function bins per decade", "100", all}; // N
+
+  // Estimate of the truncation error of the shell thermodynamics, written to td_truncation.dat.
+  param<bool> td_truncation{"td_truncation", "Estimate the truncation error of the thermodynamics (td)", "false", all}; // N
 
   // Check density-matrix trace normalization. Enabled by default in debug builds, disabled in release builds.
   param<bool> checkrho{"checkrho", "Check density-matrix trace normalization", default_checkrho, all}; // N
@@ -401,6 +470,10 @@ class Params {
   param<size_t> dumpprecision{"dumpprecision", "Dump with # digits of precision", "8", all};                    // N
   param<bool> dumpgroups{"dumpgroups", "Dump by grouping degenerate states", "true", all};                      // N
   param<double> grouptol{"grouptol", "Energy tolerance for considering two states as degenerate", "1e-6", all}; // N
+
+  // Number of lowest levels (multiplets) per iteration to save in the machine-readable RG-flow files "flow.json"
+  // (metadata) and "flow.jsonl" (one record per iteration), read by the flowviewer tool. 0 disables the output.
+  param<size_t> dumpflow{"dumpflow", "Number of levels to dump to flow.jsonl", "0", all}; // N
 
   // Dump diagonal matrix elements of singlet operators. This is
   // particularly useful in the presence of the gap, where the matrix
@@ -604,6 +677,7 @@ class Params {
   bool pretty_out;         // If true, produce color output using the {fmt} library.
   bool embedded;           // If true, the code is being called as a library from some application, not stand-alone.
   size_t channels = 0;     // Number of channels
+  std::vector<int> sp_groups; // Ordered ranks from the grouped symplectic seed
   size_t coeffactor = 0;   // coefchannels = coeffactor * channels (typically coeffactor=1)
   size_t coefchannels = 0; // Number of coefficient sets (typically coefchannels=channels)
   size_t perchannel = 0;   // f-matrices per channel (typically 1)
@@ -646,9 +720,18 @@ class Params {
   bool dmnrg_flags() const noexcept { return dmnrg || dmnrgmats; }
   bool cfs_or_fdm_flags() const noexcept { return cfs_flags() || fdm_flags(); }
   bool dm_flags() const noexcept { return cfs_flags() || fdm_flags() || dmnrg_flags(); }
-  bool keep_all_states_in_last_step() const noexcept { return lastall || (cfs_or_fdm_flags() && !lastalloverride); }
+  bool keep_all_states_in_last_step() const noexcept { return lastall || ((cfs_or_fdm_flags() || !tdnrg.value().empty()) && !lastalloverride); }
   bool need_rho() const noexcept { return cfs_flags() || dmnrg_flags(); }
-  bool need_rhoFDM() const noexcept { return fdm_flags(); }
+  bool need_rhoFDM() const noexcept { return fdm_flags() || tdnrg_initial_run() || tdnrg_local_thermal(); }
+  [[nodiscard]] bool tdnrg_initial_run() const noexcept { return tdnrg.value() == "initial"; }
+  [[nodiscard]] bool tdnrg_final_run() const noexcept { return tdnrg.value() == "final"; }
+  [[nodiscard]] bool tdnrg_local_run() const noexcept { return tdnrg.value() == "local"; }
+  [[nodiscard]] bool tdnrg_local_thermal() const noexcept { return tdnrg_local_run() && tdnrg_state == "thermal"; }
+  [[nodiscard]] bool tdnrg_measure() const noexcept { return tdnrg_final_run() || tdnrg_local_run(); }
+  // Unitary checkpoints are written for the DM-NRG sweep, for resumable runs and for the discarded weight.
+  bool store_unitaries() const noexcept { return dm || resume || discarded_weight_sweep(); }
+  // The backward sweep of the discarded weight also provides the entanglement spectra.
+  bool discarded_weight_sweep() const noexcept { return discarded_weight || entanglement_flow > 0; }
   [[nodiscard]] bool transport_requested() const noexcept {
     return specgt != "" || speci1t != "" || speci2t != "";
   }
@@ -658,7 +741,7 @@ class Params {
   // Threads for parallel_tasks(); the CUDA recalculation backend is used from one thread
   [[nodiscard]] size_t task_threads() const noexcept { return mult_backend() == MultBackend::cuda ? 1 : std::max<size_t>(1, taskth); }
   bool do_recalc_kept(const RUNTYPE &runtype) const noexcept {   // kept: Recalculate using vectors kept after truncation
-    return strategy == "kept" && !(cfs_or_fdm_flags() && runtype == RUNTYPE::DMNRG); 
+    return strategy == "kept" && !((cfs_or_fdm_flags() || tdnrg_measure()) && runtype == RUNTYPE::DMNRG);
   }
   bool do_recalc_all(const RUNTYPE &runtype) const noexcept {    // all: Recalculate using all vectors
     return !do_recalc_kept(runtype);
@@ -748,7 +831,7 @@ class Params {
     return id;
   }
 
-  [[nodiscard]] bool remove_consumed_files() const noexcept { return removefiles && !resume; }
+  [[nodiscard]] bool remove_consumed_files() const noexcept { return removefiles && !resume && !tdnrg_initial_run(); }
 
   void validate() {
     if (adaptive_broadening) {
@@ -790,7 +873,44 @@ class Params {
       throw std::invalid_argument("clip_tol_imag must be finite and non-negative.");
     my_assert(keep > 1);
     if (keepenergy > 0.0) my_assert(keepmin <= keep);
-    if (dm_flags()) dm = true;
+    if (dm_flags() || !tdnrg.value().empty()) dm = true;
+    if (tdnrg_work && tdnrg.value().empty()) throw std::invalid_argument("tdnrg_work requires a TDNRG calculation (tdnrg=final).");
+    if (!tdnrg_local_run() && (tdnrg_apply.supplied() || tdnrg_state.supplied()))
+      throw std::invalid_argument("tdnrg_apply and tdnrg_state require tdnrg=local.");
+    if (!tdnrg.value().empty()) {
+      if (!tdnrg_initial_run() && !tdnrg_measure())
+        throw std::invalid_argument("tdnrg must be initial, final or local.");
+      if (tdnrg_final_run() && tdnrg_initial.value().empty())
+        throw std::invalid_argument("tdnrg=final requires tdnrg_initial, the checkpoint directory of the initial run.");
+      if (tdnrg_local_run()) {
+        if (tdnrg_apply.value().empty()) throw std::invalid_argument("tdnrg=local requires tdnrg_apply.");
+        if (tdnrg_state != "ground" && tdnrg_state != "thermal") throw std::invalid_argument("tdnrg_state must be ground or thermal.");
+        if (tdnrg_state == "ground" && (!std::isfinite(grouptol.value()) || grouptol < 0))
+          throw std::invalid_argument("tdnrg_state=ground requires finite non-negative grouptol.");
+        if (!tdnrg_initial.value().empty() || tdnrg_work)
+          throw std::invalid_argument("tdnrg=local cannot use tdnrg_initial or tdnrg_work.");
+      }
+      if (lastalloverride) throw std::invalid_argument("tdnrg requires all states at the last shell (lastalloverride=false).");
+      if (project != "" || floquet || substeps)
+        throw std::invalid_argument("tdnrg does not support project, floquet or substeps.");
+      if (diag == "dsyevr"s || diag == "zheevr"s)
+        throw std::invalid_argument("tdnrg requires complete diagonalization (not dsyevr or zheevr).");
+      if (!(std::isfinite(tdnrg_tmin.value()) && tdnrg_tmin > 0.0) || !(std::isfinite(tdnrg_tmax.value()) && tdnrg_tmax >= 0.0) ||
+          tdnrg_ppd < 1 || tdnrg_bins < 10 || tdnrg_spec_bins < 10 || tdnrg_spec_bins > 1000000 || !(std::isfinite(tdnrg_alpha.value()) && tdnrg_alpha >= 0.0))
+        throw std::invalid_argument("tdnrg_tmin must be positive, tdnrg_tmax non-negative, tdnrg_ppd >= 1, tdnrg_bins >= 10, "
+                                    "10 <= tdnrg_spec_bins <= 1e6, tdnrg_alpha non-negative.");
+    }
+    if (discarded_weight_sweep() && discarded_weight_n0 < 1)
+      throw std::invalid_argument("discarded_weight_n0 must be at least 1.");
+    if (discarded_weight_sweep() && !(discarded_weight_chi > 0.0 && discarded_weight_chi < 1.0))
+      throw std::invalid_argument("discarded_weight_chi must lie in (0, 1).");
+    if (impurity_entanglement) {
+      if (symtype != "QS" && symtype != "QSZ" && symtype != "SPSU2" && symtype != "SPU1")
+        throw std::invalid_argument("impurity_entanglement requires QS, QSZ, SPSU2 or SPU1.");
+      if (floquet || project != "") throw std::invalid_argument("impurity_entanglement does not support floquet or project.");
+      if (!std::isfinite(grouptol.value()) || grouptol < 0)
+        throw std::invalid_argument("impurity_entanglement requires finite non-negative grouptol.");
+    }
     if (!std::isfinite(Lambda.value()) || Lambda <= 1.0)
       throw std::invalid_argument("Lambda must be finite and greater than 1.");
     if (tridiag_method != "lanczos"s && tridiag_method != "rkpw"s)
@@ -818,6 +938,13 @@ class Params {
     if (Nmax <= first_iteration()) throw std::invalid_argument("Nmax must be greater than Ninit.");
   }
 
+  // Call f(keyword, value, supplied) for every user-configurable parameter, in keyword order.
+  template <typename F> void for_each_param(F &&f) const {
+    std::vector<const parambase *> v(all.begin(), all.end());
+    std::sort(v.begin(), v.end(), [](auto a, auto b) { return a->getkeyword() < b->getkeyword(); });
+    for (const auto *i : v) f(i->getkeyword(), i->value_str(), i->is_supplied());
+  }
+
   void dump(std::ostream &F = std::cout) {
     all.sort([](auto a, auto b) { return a->getkeyword() < b->getkeyword(); });
     F << std::setprecision(std::numeric_limits<double>::max_digits10); // ensure no precision is lost
@@ -828,6 +955,7 @@ class Params {
      for (const auto &i : all) i->h5save(file, "params");
      h5_dump_scalar(file, "params/Nmax", Nmax);
      h5_dump_scalar(file, "params/channels", channels);
+     if (is_grouped_symplectic(symtype.value())) H5Easy::dump(file, "params/sp_groups", sp_groups);
      h5_dump_scalar(file, "params/coeffactor", coeffactor);
      h5_dump_scalar(file, "params/coefchannels", coefchannels);
      h5_dump_scalar(file, "params/perchannel", perchannel);
@@ -956,6 +1084,7 @@ class DiagParams {
    std::string diag{};
    double diagratio{};
    bool saveram{};
+   bool diag_fallback{true};
    bool logall{};
    std::string logstr{};
    bool values_only{};
@@ -965,7 +1094,7 @@ class DiagParams {
    DiagParams() {}
    explicit DiagParams(const Params &P, const double diagratio_ = -1) :
      diag(P.diag), diagratio(diagratio_ > 0 ? diagratio_ : P.diagratio),
-     saveram(P.saveram), logall(P.logall), logstr(P.logstr), cuda_min_dim(P.cuda_min_dim) {}
+     saveram(P.saveram), diag_fallback(P.diag_fallback), logall(P.logall), logstr(P.logstr), cuda_min_dim(P.cuda_min_dim) {}
    bool logletter(char c) const { return logall ? true : logstr.find(c) != std::string::npos; }
    [[nodiscard]] bool partial() const { return (diag == "dsyevr" || diag == "zheevr") && diagratio < 1.0; }
    [[nodiscard]] size_t minimum(const Invar &I) const {
@@ -979,6 +1108,7 @@ class DiagParams {
       ar &diag;
       ar &diagratio;
       ar &saveram;
+      ar &diag_fallback;
       ar &logall;
       ar &logstr;
       ar &values_only;

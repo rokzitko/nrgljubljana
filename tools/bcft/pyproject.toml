@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nrg-bcft"
+version = "0.1.0"
+description = "Boundary conformal spectra of the metallic multichannel spin Kondo model"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.26", "scipy>=1.10", "matplotlib>=3.7"]
+
+[project.scripts]
+nrg-bcft = "nrg_bcft.__main__:main"
+
+[tool.setuptools]
+packages = ["nrg_bcft"]

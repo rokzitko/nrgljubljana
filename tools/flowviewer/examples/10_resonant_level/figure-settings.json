@@ -1,0 +1,1 @@
+{"run": ".", "view": {"an": {"fp": true, "qp": true, "panels": [{"expr": "delta", "hlines": "0.25"}, {"expr": "eps/Delta", "label": "$\\tilde\\epsilon_d/\\tilde\\Delta$"}]}}, "style": {"legend": {"show": true, "loc": "outside right", "ncol": 1}}, "figure": {"width_cm": 10, "height_cm": 11}}

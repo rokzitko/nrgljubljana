@@ -21,7 +21,9 @@ refreshed reference would otherwise absorb unnoticed.
 | `mixchain_u1` | ref | `diag(1/2, 1/4)`, field along z, U1 with `pol2x2` | `SYM_ALL` |
 | `mixchain_u1_rotated` | ref | two bands of different shape, turned by pi/3, field tilted with them | `SYM_ALL` |
 | `mixchain_u1_rotation` | pair | those two runs against each other, through the rotation identity | `SYM_ALL` |
+| `mixchain_u1_chain_file` | pair | the rotated case through its template and with the seed from `nrginit++` and the chain from `chain.dat`, V 0 mixing the spins | `SYM_ALL` |
 | `mixchain_spsu2` | ref | an s-wave BCS bath in Nambu form, `chain_gauge=nambu`, SPSU2 | `SYM_MORE` |
+| `mixchain_spsu2_chain_file` | pair | the same bath three ways: the template tables, `chain.dat` in spin modes (`chain_version=2`), and the seed from `nrginit++` | `SYM_MORE` |
 | `mixchain_spsu2_nrginit_legacy`, `mixchain_spsu2_nrginit_rkpw` | pair | the same physics through `nrginit` with `bcsgap` | selected chain backends, `SYM_MORE` and Mathematica |
 
 `TEST_CHAIN_LEGACY` and `TEST_CHAIN_RKPW` select the suffixed registrations (both default ON). Each has its own

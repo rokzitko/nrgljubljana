@@ -58,7 +58,7 @@ def write_chain(directory, lam, last, blocks, *, complex_values=True):
     with (directory / "chain.dat").open("w") as out:
         print("# mixchain Wilson chain", file=out)
         print(f"# channels={dim} Nmax={last} z=1 Lambda={lam} bandrescale=1 "
-              f"complex={int(complex_values)} version=2 gauge=physical", file=out)
+              f"complex={int(complex_values)} version=2", file=out)
         for (kind, site), block in blocks.items():
             for i, j in product(range(dim), repeat=2):
                 value = block[i, j]

@@ -6,6 +6,7 @@
 #include <string>
 #include <set>
 #include <memory>
+#include <optional>
 #include <ostream>
 #include <utility>
 #include <stdexcept>
@@ -13,6 +14,7 @@
 #include <vector>
 #include <range/v3/view/map.hpp>
 #include "spectrum_names.hpp"
+#include "tdnrg_local.hpp"
 #include "tasks.hpp"
 #include "time_mem.hpp"
 #include "operators.hpp"
@@ -46,6 +48,7 @@ class Oprecalc {
         if (P_.floquet && name == "m") return true;                            // needed for Floquet truncation in both sweeps
         if (step.nrg()) return true;                                          // for computing <O>
        if (step.dmnrg() && P_.fdmexpv && step.N() <= P_.fdmexpvn) return true; // for computing <O> using FDM algorithm
+       if (step.dmnrg() && P_.tdnrg_measure()) return true;                   // for O(t) after a quench (TDNRG)
        return this->count({"s", name});
      }
      [[nodiscard]] bool do_g(const std::string &name, const Params &P_, const Step &step) {
@@ -55,6 +58,7 @@ class Oprecalc {
      }
    };
    Ops ops;
+   std::optional<TDNRGLocalOp> local;
 
    // Spectral densities
     struct SL : public speclist<S> {
@@ -109,6 +113,8 @@ class Oprecalc {
       };
        for (auto &[name, m] : a.ops)
          add(ops.do_s(name, P_, step), m, name, [this](const auto &... pr) { return Sym->recalc_singlet(pr..., 1);  }, "s");
+       for (auto &[name, m] : a.impurity)
+         add(true, m, name, [this](const auto &... pr) { return Sym->recalc_singlet(pr..., 1); }, "s");
        for (auto &[name, m] : a.opsp)
          add(ops.count({"p", name}), m, name, [this](const auto &... pr) { return Sym->recalc_singlet(pr..., -1); }, "p");
        for (auto &[name, m] : a.opsg)
@@ -121,6 +127,10 @@ class Oprecalc {
        }
        for (auto &[name, m] : a.opt)
          add(ops.count({"t", name}), m, name, [this](const auto &... pr) { return Sym->recalc_triplet(pr...);     }, "t");
+       for (auto &[name, m] : a.opquint)
+         add(ops.count({"quint", name}), m, name, [this](const auto &... pr) { return Sym->recalc_quintet(pr...); }, "quint");
+       for (auto &tensor : a.tensors | ranges::views::values)
+         tasks.emplace_back([this, &tensor, &diag, &substruct] { tensor = Sym->recalc_sp_tensor(diag,substruct,tensor); });
        for (auto &[name, m] : a.opot)
          add(ops.count({"ot", name}), m, name, [this](const auto &... pr) { return Sym->recalc_orb_triplet(pr...); }, "ot");
        for (auto &[name, m] : a.opq)
@@ -224,6 +234,17 @@ class Oprecalc {
     // Dynamic spin susceptibilities (triplet operators)
     string_token stt(P.spect);
     loopover(a.opt, a.opt, stt, Sym->SpinSuscFactorFnc(), Sym->TrivialCheckSpinFnc(),  "spin", "t", "t", gf_type::bosonic, 0);
+    loopover(a.opquint, a.opquint, stt, [sym = Sym](const Invar &, const Invar &bra) { return sym->mult(bra)/5.; },
+             Sym->TrivialCheckSpinFnc(), "spin", "quint", "quint", gf_type::bosonic, 0);
+    if ((P.symtype == "SP2KSU2" || P.symtype == "SP2KGSU2") && runtype == RUNTYPE::NRG) {
+      const string_token requested(P.ops);
+      for (const auto &name : a.opd | ranges::views::keys)
+        if (requested.find(name)) ops.insert({"d",name});
+      for (const auto &name : a.opt | ranges::views::keys)
+        if (requested.find(name)) ops.insert({"t",name});
+      for (const auto &name : a.opquint | ranges::views::keys)
+        if (requested.find(name)) ops.insert({"quint",name});
+    }
     string_token stot(P.specot);
     loopover(a.opot, a.opot, stot, Sym->OrbSuscFactorFnc(), Sym->TrivialCheckSpinFnc(), "orbspin", "ot", "ot", gf_type::bosonic, 0);
     const auto varmin = Sym->isfield() ? -1 : 0;
@@ -244,9 +265,30 @@ class Oprecalc {
     require_spin_suffix("speci2t", P.speci2t);
     // Spectral functions (doublet operators)
     string_token std(P.specd);
+    string_token stgt(P.specgt);
+    for (const auto &[name1,op1] : a.tensors) {
+      const bool odd = op1.parity == -1;
+      const auto &tokens = odd ? std : Sym->isfield() ? sts : stt;
+      for (const auto &[name2,op2] : a.tensors) {
+        const auto name = spectrum_correlator(name1,name2);
+        const bool grouped = is_grouped_symplectic(P.symtype.value());
+        const bool transport = grouped && odd && stgt.find(name);
+        if (!tokens.find(name) && !transport) continue;
+        const double dim = grouped ? (Sym->isfield() ? 2. : 4.)*P.sp_groups.at(Symplectic::fundamental_group(op1.weight,P.sp_groups))
+                                   : double(Symplectic::Coefficients(int(P.channels)).dimension(op1.weight)) * (Sym->isfield() ? 1. : op1.spin+1.);
+        const auto factor = [sym = Sym, dim](const Invar &, const Invar &bra) { return sym->mult(bra)/dim; };
+        bool selected = transport && prepare_spec("gt",factor,Sym->TrivialCheckSpinFnc(),op1,op2,0,name,gf_type::fermionic);
+        if (tokens.find(name))
+          selected |= prepare_spec(odd ? "spec" : Sym->isfield() ? "corr" : "spin", factor, Sym->TrivialCheckSpinFnc(), op1, op2, 0, name,
+                                   odd ? gf_type::fermionic : gf_type::bosonic);
+        if (selected) {
+          ops.insert({"tensor",name1});
+          ops.insert({"tensor",name2});
+        }
+      }
+    }
     for (int SPIN = varmin; SPIN <= varmax; SPIN += 2)
       loopover(a.opd, a.opd, std, Sym->SpecdensFactorFnc(), Sym->SpecdensCheckSpinFnc(), "spec", "d", "d", gf_type::fermionic, SPIN);
-    string_token stgt(P.specgt);
     for (int SPIN = varmin; SPIN <= varmax; SPIN += 2)
       loopover(a.opd, a.opd, stgt, Sym->SpecdensFactorFnc(), Sym->SpecdensCheckSpinFnc(), "gt", "d", "d", gf_type::fermionic, SPIN);
     string_token sti1t(P.speci1t);
@@ -255,6 +297,23 @@ class Oprecalc {
     string_token sti2t(P.speci2t);
     for (int SPIN = varmin; SPIN <= varmax; SPIN += 2)
       loopover(a.opd, a.opd, sti2t, Sym->SpecdensFactorFnc(), Sym->SpecdensCheckSpinFnc(), "i2t", "d", "d", gf_type::fermionic, SPIN);
+    // Validate the preparation before the first sweep. Only the DM sweep needs its all-state matrices.
+    if (P.tdnrg_local_run()) {
+      local.emplace(P, a);
+      if (runtype == RUNTYPE::DMNRG && !local->family.empty()) ops.emplace(local->family, local->name);
+    }
+    // Spectral functions after a quench: the doublet operators are recalculated for TDNRG.
+    if (runtype == RUNTYPE::DMNRG && P.tdnrg_measure()) {
+      require_spin_suffix("tdnrg_spec", P.tdnrg_spec);
+      string_token sttd(P.tdnrg_spec);
+      for (int SPIN = varmin; SPIN <= varmax; SPIN += 2)
+        for (const auto &name1 : a.opd | ranges::views::keys)
+          for (const auto &name2 : a.opd | ranges::views::keys)
+            if (sttd.find(spectrum_correlator(name1, name2, SPIN))) {
+              ops.insert({"d", name1});
+              ops.insert({"d", name2});
+            }
+    }
     // Spectral functions (quadruplet operators)
     string_token stq(P.specq);
     loopover(a.opq, a.opq, stq, Sym->SpecdensquadFactorFnc(), Sym->TrivialCheckSpinFnc(),  "specq", "q", "q", gf_type::fermionic, 0);

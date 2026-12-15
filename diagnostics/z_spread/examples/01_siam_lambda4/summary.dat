@@ -1,0 +1,4 @@
+# Largest values for 1e-07 < T < 0.01: Nz actual_error split std
+2 7.939e-03 7.805e-02 1.104e-01
+4 1.868e-03 6.181e-03 6.466e-02
+8 3.723e-04 1.594e-03 5.191e-02

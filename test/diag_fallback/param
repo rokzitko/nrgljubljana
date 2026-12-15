@@ -1,0 +1,11 @@
+[param]
+symtype=QS
+discretization=Z
+Lambda=1.69
+z=0.4375
+Nmax=22
+keep=2000
+keepenergy=-1
+keepmin=0
+ops=n_d
+T=1e-3

@@ -1,0 +1,17 @@
+# Spin-1 Kondo model with one channel: underscreened, residual spin 1/2 at the low-energy fixed point.
+[extra]
+spin=1
+Jkondo=0.3
+B=0
+
+[param]
+symtype=QS
+model=KONDO
+Lambda=2.0
+Nmax=50
+discretization=Z
+z=1.0
+keepenergy=10
+keep=3000
+dumpflow=400
+dumpannotated=400

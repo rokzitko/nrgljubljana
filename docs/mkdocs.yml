@@ -18,11 +18,19 @@ nav:
     - Superconducting baths: howto-superconducting.md
     - Magnetic anisotropy: howto-anisotropy.md
     - Multi-channel problems: howto-multichannel.md
+    - Boundary conformal spectra: kondo-bcft.md
+    - Two-channel pseudogap Kondo benchmark: sp2k-pseudogap.md
+    - Reduced symplectic impurities: sp2k-impurities.md
     - Matrix Wilson chains: matrix-wilson-chains.md
   - Floquet NRG:
     - Formalism and conventions: floquet-formalism.md
     - Model construction with nrginit: floquet-nrginit.md
     - Quasienergy truncation: floquet-truncation.md
+  - Time-dependent NRG:
+    - Formalism and conventions: tdnrg.md
+    - "Work and echo: examples and checks": tdnrg-work.md
+    - "Spectral function: exact tests": tdnrg-spectral-tests.md
+    - "Spectral function: published results": tdnrg-spectral-literature.md
   - Reference:
     - Parameters: parameter-reference.md
     - Output formats: output-formats.md

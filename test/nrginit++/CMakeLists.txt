@@ -22,6 +22,10 @@ add_test(NAME nrginit_cpp_legacy_sneg_hooks
 set_tests_properties(nrginit_cpp_wolfram nrginit_cpp_sneg_primitives nrginit_cpp_custom_model nrginit_cpp_legacy_sneg_hooks PROPERTIES
                      ENVIRONMENT "${TEST_BUILD_ENV}" LABELS nrginit-cpp)
 
+add_test(NAME nrginit_cpp_impurity_basis
+         COMMAND ${PERL_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/impurity-basis.pl $<TARGET_FILE:nrginit++>)
+set_tests_properties(nrginit_cpp_impurity_basis PROPERTIES ENVIRONMENT "${TEST_BUILD_ENV}" LABELS nrginit-cpp)
+
 add_test(NAME nrginit_cpp_retired_settings
          COMMAND bash ${PROJECT_SOURCE_DIR}/test/nrginit/retired-settings $<TARGET_FILE:nrginit++>)
 set_tests_properties(nrginit_cpp_retired_settings PROPERTIES ENVIRONMENT "${TEST_BUILD_ENV}" LABELS nrginit-cpp)
@@ -68,6 +72,13 @@ if(SYM_MORE)
       WORKING_DIRECTORY ${workdir})
     set_tests_properties(nrginit_cpp_${name} PROPERTIES ENVIRONMENT "${TEST_BUILD_ENV}" LABELS nrginit-cpp)
   endforeach()
+endif()
+
+if(SYM_MORE)
+  add_test(NAME nrginit_cpp_chain_file_seed
+    COMMAND ${PERL_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/chain-file-seed.pl $<TARGET_FILE:nrginit++> $<TARGET_FILE:nrg>)
+  set_tests_properties(nrginit_cpp_chain_file_seed PROPERTIES LABELS nrginit-cpp
+    ENVIRONMENT "${TEST_BUILD_ENV};MKL_NUM_THREADS=1;OPENBLAS_NUM_THREADS=1;OMP_NUM_THREADS=1")
 endif()
 
 if(SYM_ALL)
@@ -215,6 +226,14 @@ if(SYM_ALL)
 endif()
 
 foreach(backend IN LISTS CHAIN_TEST_BACKENDS)
+  if(SYM_MORE)
+    add_test(NAME nrginit_cpp_iso_spin_${backend}
+      COMMAND "${Python3_EXECUTABLE}" -B ${CMAKE_CURRENT_SOURCE_DIR}/iso_spin.py
+              $<TARGET_FILE:nrginit++> $<TARGET_FILE:nrg> ${backend} $<BOOL:${SYM_ALL}>)
+    set_tests_properties(nrginit_cpp_iso_spin_${backend} PROPERTIES
+      TIMEOUT 180 LABELS "nrginit-cpp;conventions;chain-${backend}"
+      ENVIRONMENT "${TEST_BUILD_ENV};MKL_NUM_THREADS=1;OPENBLAS_NUM_THREADS=1;OMP_NUM_THREADS=1")
+  endif()
   add_test(NAME nrginit_cpp_boolean_options_${backend}
     COMMAND ${PERL_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/boolean-options.pl $<TARGET_FILE:nrginit++> ${backend})
   set_tests_properties(nrginit_cpp_boolean_options_${backend} PROPERTIES
@@ -515,6 +534,13 @@ foreach(backend IN LISTS CHAIN_TEST_BACKENDS)
           COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/run ${PROJECT_SOURCE_DIR} ${PROJECT_BINARY_DIR} ${source} $<TARGET_FILE:nrginit++> ${mode}
                   ${PERL_EXECUTABLE} ${PROJECT_SOURCE_DIR}/test/nrginit/compare-degenerate-data.pl --sector-fields ${sector_fields} ${source}/data
           LABELS ${labels})
+      endforeach()
+      foreach(name IN ITEMS supercurrent_SDS_0.3Pi supercurrent_SDS_0.5Pi)
+        set(source ${PROJECT_SOURCE_DIR}/test/test_long/${name})
+        add_chain_test(nrginit_cpp_${name} ${backend} MODE initializer SOURCE ${source} INPUTS param
+          COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/run ${PROJECT_SOURCE_DIR} ${PROJECT_BINARY_DIR} ${source} $<TARGET_FILE:nrginit++> solve
+                  ${PERL_EXECUTABLE} ${PROJECT_SOURCE_DIR}/test/nrginit/compare-degenerate-data.pl --sector-fields 1 ${source}/data
+          LABELS nrginit-cpp)
       endforeach()
     endif()
     foreach(name IN ITEMS conv_aniso_1ch_QSZ4 conv_aniso_1ch_U1 conv_aniso_sc_1ch_P conv_aniso_sc_1ch_SPZ4)

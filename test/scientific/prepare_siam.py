@@ -15,20 +15,8 @@ from validate_siam import (
 )
 
 
-def prepare(source, fixture, kernel, nrg, work_root, mmax=80, precision=1000, write=False, *, backend="legacy", initializer=None):
-    source, fixture = source.resolve(), fixture.resolve()
-    case = load_case(fixture)
-    require(mmax >= 20 and precision >= 50, "insufficient discretization cutoff/precision")
-    require(initializer is None or not write, "native preparation checks fixtures in the work tree")
-    parameters = parameter_text(case, 0.05, "rescaled", mmax, precision, backend=backend)
-    work_root.mkdir(parents=True, exist_ok=True)
-    # Both working directory and parent are owned by this invocation: the
-    # initializer searches '.' and '..' for optional model/operator modules.
-    root = Path(tempfile.mkdtemp(prefix="prepare-", dir=work_root.resolve()))
-    candidate = root / fixture.name
-    candidate.mkdir()
-    shutil.copyfile(fixture / "model.json", candidate / "model.json")
-    (candidate / "param").write_text(parameters)
+def initialize(source, candidate, kernel, initializer):
+    """Generate data from staged inputs with nrginit++ or the source-tree Mathematica initializer."""
     nrgdir = source / "nrginit"
     # Use the initializer entry points directly to exclude ~/sneg.m and other
     # local overrides without changing HOME or Mathematica's license discovery.
@@ -44,7 +32,6 @@ makedata["data"];
 WriteString[$Output[[1]], "SCIENTIFIC_INITIALIZATION_SUCCESS\\n"];
 Exit[0];
 '''
-    print(f"Preparing {fixture.name} with {backend}: {candidate}", flush=True)
     with (candidate / "initialization.log").open("w") as log:
         if initializer is None:
             subprocess.run([str(kernel.resolve()), "-noinit", "-noprompt", "-batchinput", "-batchoutput"],
@@ -58,6 +45,26 @@ Exit[0];
         require("SCIENTIFIC_INITIALIZATION_SUCCESS" in log, f"initialization did not complete; see {candidate / 'initialization.log'}")
     data = candidate / "data"
     require(data.is_file() and data.stat().st_size != 0, f"initializer produced no data; see {candidate / 'initialization.log'}")
+    return log
+
+
+def prepare(source, fixture, kernel, nrg, work_root, mmax=80, precision=1000, write=False, *, backend="legacy", initializer=None):
+    source, fixture = source.resolve(), fixture.resolve()
+    case = load_case(fixture)
+    require(mmax >= 20 and precision >= 50, "insufficient discretization cutoff/precision")
+    require(initializer is None or not write, "native preparation checks fixtures in the work tree")
+    parameters = parameter_text(case, 0.05, "rescaled", mmax, precision, backend=backend)
+    work_root.mkdir(parents=True, exist_ok=True)
+    # Both working directory and parent are owned by this invocation: the
+    # initializer searches '.' and '..' for optional model/operator modules.
+    root = Path(tempfile.mkdtemp(prefix="prepare-", dir=work_root.resolve()))
+    candidate = root / fixture.name
+    candidate.mkdir()
+    shutil.copyfile(fixture / "model.json", candidate / "model.json")
+    (candidate / "param").write_text(parameters)
+    print(f"Preparing {fixture.name} with {backend}: {candidate}", flush=True)
+    log = initialize(source, candidate, kernel, initializer)
+    data = candidate / "data"
     data.write_text("\n".join(line.rstrip() for line in data.read_text().splitlines()) + "\n")
     checks = []
     inspect_data(candidate / "data", case, checks)
@@ -73,7 +80,7 @@ Exit[0];
         versions = [line.split("=", 1)[1] for line in log.splitlines() if line.startswith("SCIENTIFIC_KERNEL_VERSION=")]
         require(len(versions) == 1, "missing kernel version")
         sources = hashlib.sha256()
-        for path in sorted(nrgdir.rglob("*.m")):
+        for path in sorted((source / "nrginit").rglob("*.m")):
             sources.update(str(path.relative_to(source)).encode() + b"\0" + path.read_bytes())
         provenance.update(kernel_version=versions[0], initializer_sources_sha256=sources.hexdigest())
     else:

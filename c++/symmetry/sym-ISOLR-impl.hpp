@@ -99,6 +99,10 @@ class SymmetryISOLRcommon : public SymLR<SC> {
     const int sign = iso2 && ((I2.get("II") + I3.get("II") - I1.get("II") - 1) / 2) % 2 != 0 ? -1 : 1;
     return I1.get("P") == sign * I2.get("P") * I3.get("P");
   }
+  double dynamicsusceptibility_factor(const Invar &Ip, const Invar &I1) const override {
+    check_diff(Ip, I1, "II", 0);
+    return Ip.get("II") * su2_triplet_factor(Ip.get("SS"), I1.get("SS"));
+  }
   double specdens_factor(const Invar &Ip, const Invar &I1) const override {
     return su2_doublet_factor(Ip.get("SS"), I1.get("SS")) * su2_doublet_factor(Ip.get("II"), I1.get("II"));
   }

@@ -61,8 +61,8 @@ as encoded in defaultchaintype[] *)
 (* matrix = enforce matrix interface *)
 defaultchaintype[_] := "legacy";
 WILSONCHAIN = paramdefault["wilsonchain", defaultchaintype[SYMTYPE]];
-(* Numbered constants name physical channels, not spin-resolved slots. Check
-   unused suffixes even when a scalar takes precedence; never evaluate padding. *)
+(* Numbered constants name physical channels, not spin-resolved slots.
+   Check unused suffixes even with a scalar gap; never evaluate padding. *)
 bcsGapKeys = Module[{physical, numbered, supplied},
   physical = Table["bcsgap" <> ToString[a], {a, CHANNELS}];
   numbered = Select[listkeywords["param"], StringMatchQ[#, RegularExpression["bcsgap[0-9]+"]] &];
@@ -70,14 +70,14 @@ bcsGapKeys = Module[{physical, numbered, supplied},
     MyError[key, " is not a physical channel for CHANNELS=", CHANNELS, "; omit it or supply a literal numeric zero."]],
     {key, Complement[numbered, physical]}];
   supplied = Select[physical, paramexists];
-  If[TrueQ[requireSDSGaps] && paramexists["bcsgap"] && supplied =!= {},
-    MyError[MODEL, "/", VARIANT, ": do not mix scalar bcsgap and numbered physical gaps."]];
-  Which[paramexists["bcsgap"], {"bcsgap"}, supplied === {} || supplied === physical, supplied,
-    True, $Failed]
+  If[paramexists["bcsgap"] && supplied =!= {},
+    MyError["Specify either bcsgap or bcsgap1, bcsgap2, ..., not both."]];
+  If[supplied =!= {} && supplied =!= physical,
+    MyError["Specify bcsgap or channel-complete bcsgap1, bcsgap2, ... (one per physical channel)."]];
+  If[paramexists["bcsgap"], {"bcsgap"}, supplied]
 ];
 (* Evaluate !expressions once: the checked values are the ones applied below. *)
-constantBCSGaps[] := constantBCSGaps[] = If[bcsGapKeys === $Failed,
-  MyError["Specify bcsgap or channel-complete bcsgap1, bcsgap2, ... (one per physical channel)."], paramnum /@ bcsGapKeys];
+constantBCSGaps[] := constantBCSGaps[] = paramnum /@ bcsGapKeys;
 If[TrueQ[requireSDSGaps],
   (* cpp writes only the seed prefix here. Do not mix it with an external
      pairing source that need not use the same signs on subsequent sites. *)
@@ -87,7 +87,7 @@ If[TrueQ[requireSDSGaps],
   With[{gaps = constantBCSGaps[]},
     If[gaps =!= {},
       If[!MatchQ[Quiet[N[gaps]], {_Real..}] || !TrueQ[Sign[First[gaps] + Last[gaps]] == 0],
-        MyError[MODEL, "/", VARIANT, " requires opposite real BCS gaps. Set bcsgap2 = -bcsgap1 (scalar bcsgap is only valid at zero)."]];
+        MyError[MODEL, "/", VARIANT, " requires real, opposite gaps. Set bcsgap2 = -bcsgap1 (scalar bcsgap is only valid at zero)."]];
       If[Sign[First[gaps]] != 0 && (!isSC[] || !MatchQ[Quiet[N[bandrescale]], _Real]),
         MyError[MODEL, "/", VARIANT, " requires a pairing symmetry and real bandrescale for nonzero bcsgap1 and bcsgap2."]];
     ];
@@ -1032,7 +1032,10 @@ Module[{custom, gaps},
   If[(TrueQ[requireSDSGaps] || (RKPW && isSC[])) && (custom || pairingDefinedQ[coefdelta] || pairingDefinedQ[coefkappa]),
     MyError[If[TrueQ[requireSDSGaps], MODEL <> "/" <> VARIANT, "rkpw"],
       " does not support hook-defined pairing tables; use explicit constant bcsgap parameters."]];
-  If[!gapdefined && !(custom && bcsGapKeys === $Failed),
+  If[bcsGapKeys =!= {} && (custom || StringStartsQ[TRI, "manual_nambu"]),
+    MyError["The bcsgap parameters conflict with the pairing tables of ",
+      If[StringStartsQ[TRI, "manual_nambu"], "tri=" <> TRI, "hook_bcs"], "."]];
+  If[!gapdefined,
     gaps = constantBCSGaps[];
     If[gaps === {} && isSC[] && !custom, gaps = {0}];
     If[gaps =!= {},

@@ -74,10 +74,12 @@ double kernel(const double output, const double peak, const BroadeningOptions &o
   };
   if (o.kernel == BroadeningKernel::gaussian) return gauss(output, peak, o.alpha);
   double x = output, y = peak;
+  // A peak beyond a positive accumulation point has no weight inside the gap.
+  const bool gap = o.accumulation > 0.0 && std::abs(y) > o.accumulation && std::abs(x) <= o.accumulation;
   if (x > o.accumulation && y > o.accumulation) { x -= o.accumulation; y -= o.accumulation; }
   if (x < -o.accumulation && y < -o.accumulation) { x += o.accumulation; y += o.accumulation; }
   double logarithmic = 0.0;
-  if (y != 0.0 && x * y > 0.0) {
+  if (!gap && y != 0.0 && x * y > 0.0) {
     const auto d = std::log(x / y) / o.alpha - o.alpha / 4.0;
     logarithmic = std::exp(-d * d) / (o.alpha * std::abs(x) * std::sqrt(pi));
   }

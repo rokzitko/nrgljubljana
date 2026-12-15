@@ -2,12 +2,14 @@
 //
 // Usage: workflow_chain <case directory>...
 // The first case has one channel. Each case directory holds param-mixchain, the Gamma files, and 1/chain.dat and 2/chain.dat from mixchain --Nz 2.
-// The chains of z = 1/2 and 1 must equal those files exactly (they are written with 18 digits). Then come the
-// errors, the state restoration and the log routing.
+// The chains of z = 1/2 and 1 must equal those files exactly (they are written with 18 digits), and write_chain_file must
+// reproduce them byte for byte; a chain in the nambu gauge is compared with version-2/1/chain.dat and version-2/2/chain.dat
+// in its directory, from mixchain with chain_version=2. Then come the errors, the state restoration and the log routing.
 
 #include <nrgljubljana/solver_chain.hpp>
 #include <nrgljubljana/solver_preparation.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -187,7 +189,16 @@ void equals_mixchain(const fs::path &directory) {
   compare(chains[0], directory / "1" / "chain.dat");
   compare(chains[1], directory / "2" / "chain.dat");
   check(read(log).find("# Gamma: channels=" + std::to_string(gamma.channels)) != std::string::npos, "Log written");
-  std::cout << "  " << directory.filename().string() << ": equal to mixchain\n";
+
+  // write_chain_file writes what mixchain writes: version 1 in the polar gauge, version 2 (chain_version=2) in the nambu gauge
+  for (const auto k : {0, 1}) {
+    const auto twist   = std::to_string(k + 1);
+    const auto written = directory / ("written-" + twist + ".dat");
+    NRG::Workflow::write_chain_file(chains[k], written.string());
+    const auto expected = chains[k].gauge == "nambu" ? directory / "version-2" / twist / "chain.dat" : directory / twist / "chain.dat";
+    check(read(written) == read(expected), written.string() + " differs from " + expected.string());
+  }
+  std::cout << "  " << directory.filename().string() << ": equal to mixchain, written as mixchain writes it\n";
 }
 
 template <typename Function> void rejects(Function function, const std::string &detail) {
@@ -309,6 +320,65 @@ void adapter() {
   std::cout << "  diagonal_coefficients: ok\n";
 }
 
+void writer(const fs::path &nambu_directory) {
+  const auto chain_of = [](const HybridizationFunction &gamma) {
+    return NRG::Workflow::discretize_hybridization(gamma, {{"Lambda", "2"}}, {0.5}, 6).at(0);
+  };
+  const auto write = [](const WilsonChain &chain) { NRG::Workflow::write_chain_file(chain, "written.dat"); };
+  const auto polar = chain_of(in_memory({flat}));
+
+  // Overwrites, and writes E and T as they are in the chain
+  auto doubled = polar;
+  for (auto &m : doubled.T) m.real[0] *= 2;
+  write(polar);
+  write(doubled);
+  check(read("written.dat").find("T 3 1 1 " + [&] {
+          std::ostringstream value;
+          value << std::setprecision(18) << doubled.T[3].real[0];
+          return value.str();
+        }()) != std::string::npos, "Overwritten, T as in the chain");
+
+  auto bad = polar;
+  bad.gauge = "physical";
+  rejects([&] { write(bad); }, "polar or nambu");
+  bad = polar;
+  bad.T.pop_back();
+  rejects([&] { write(bad); }, "sites");
+  bad = polar;
+  bad.E[2].real.push_back(0.0);
+  rejects([&] { write(bad); }, "E_2 is not 1x1");
+  bad = polar;
+  bad.T[1].imaginary = {0.0};
+  rejects([&] { write(bad); }, "T_1 must be real");
+  bad = polar;
+  bad.blocks = {{1}};
+  rejects([&] { write(bad); }, "block names channel 1");
+  rejects([&] { NRG::Workflow::write_chain_file(polar, (fs::path("no") / "such" / "directory" / "chain.dat").string()); }, "Can't open");
+
+  // In the nambu gauge: blocks are needed, and a particle-hole element of V above the tolerance is refused
+  const auto param = param_section(nambu_directory);
+  auto nambu       = NRG::Workflow::discretize_hybridization(read_gamma(nambu_directory, 2), param, {1.0}, 6, "writer.log").at(0);
+  fs::remove("writer.log");
+  check(nambu.gauge == "nambu", "The Nambu case is in the nambu gauge");
+  bad = nambu;
+  bad.blocks.clear();
+  rejects([&] { write(bad); }, "needs its blocks");
+  bad = nambu;
+  bad.blocks = {{0}, {1}};
+  rejects([&] { write(bad); }, "blocks of two channels");
+  const auto largest = std::max(std::abs(nambu.V.real[0]), std::abs(nambu.V.real[3]));
+  write(nambu);
+  const auto good = read("written.dat");
+  bad = nambu;
+  bad.V.real[1] = 1e-6 * largest;
+  rejects([&] { write(bad); }, "anomalous hybridization");
+  check(read("written.dat") == good, "A refused chain leaves the file as it was");
+  NRG::Workflow::write_chain_file(bad, "written.dat", 1e-5);
+  check(read("written.dat").find("# anomalous_coupling=") != std::string::npos, "Below the tolerance it is recorded");
+  fs::remove("written.dat");
+  std::cout << "  write_chain_file: ok\n";
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -317,6 +387,8 @@ int main(int argc, char **argv) {
     for (int i = 1; i < argc; i++) equals_mixchain(fs::absolute(argv[i]));
     errors_and_state(fs::absolute(argv[1]));
     adapter();
+    for (int i = 1; i < argc; i++)
+      if (fs::path(argv[i]).filename() == "mixchain_spsu2") writer(fs::absolute(argv[i]));
     std::cout << "discretize_hybridization tests passed (" << assertions << " checks).\n";
     return 0;
   } catch (const std::exception &error) {

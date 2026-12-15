@@ -97,7 +97,7 @@ inline TDTrace sz_square(std::string name, std::string qn = "SSZ") {
 }
 // SU(2) multiplet with multiplicity m = 2J+1 (label qn): <J_z^2> = J(J+1)/3 = (m^2-1)/12, times 'scale'
 inline TDTrace su2_z_square(std::string name, std::string qn, const double scale = 1.0) {
-  return {std::move(name), [qn, scale](const Invar &I) { const auto m = I.get(qn); return scale * (m * m - 1) / 12.; }};
+  return {std::move(name), [qn, scale](const Invar &I) { const double m = I.get(qn); return scale * (m * m - 1) / 12.; }};
 }
 } // namespace td
 
@@ -157,6 +157,8 @@ class Symmetry {
    Symmetry &operator=(Symmetry &&) = delete;
    virtual ~Symmetry() {}
    [[nodiscard]] const auto &input_subspaces() const { return In; }
+   [[nodiscard]] const Invar &invar_singlet() const noexcept { return InvarSinglet; }
+   [[nodiscard]] const Invar &invar_f() const noexcept { return Invar_f; }
    auto QN_subspace(const size_t i) const { my_assert(i < P.combs); return QN[i]; }
    auto ancestor(const Invar &I, const size_t i) const {
      my_assert(i < P.combs);
@@ -305,6 +307,9 @@ class Symmetry {
    }
    virtual MatrixElements<S> recalc_triplet([[maybe_unused]] const DiagInfo<S> &diag, [[maybe_unused]] const SubspaceStructure &substruct,
                                                  [[maybe_unused]] const MatrixElements<S> &cold) const { my_assert_not_reached(); }
+   virtual SpTensor<S> recalc_sp_tensor(const DiagInfo<S> &, const SubspaceStructure &, const SpTensor<S> &) const { my_assert_not_reached(); }
+   virtual MatrixElements<S> recalc_quintet([[maybe_unused]] const DiagInfo<S> &diag, [[maybe_unused]] const SubspaceStructure &substruct,
+                                             [[maybe_unused]] const MatrixElements<S> &cold) const { my_assert_not_reached(); }
    virtual MatrixElements<S> recalc_orb_triplet([[maybe_unused]] const DiagInfo<S> &diag, [[maybe_unused]] const SubspaceStructure &substruct,
                                                      [[maybe_unused]] const MatrixElements<S> &cold) const { my_assert_not_reached(); }
    virtual MatrixElements<S> recalc_quadruplet([[maybe_unused]] const DiagInfo<S> &diag, [[maybe_unused]] const SubspaceStructure &substruct,
@@ -321,8 +326,10 @@ class Symmetry {
        const Invar I1 = I;
        const Invar Ip = parity == -1 ? I.InvertParity() : I;
        std::vector<Recalc<S>> recalc_table;
-       for (const auto i: combs()) {
-         const auto anc = ancestor(I, i);
+       // A scalar on the ancestor is diagonal in the local state and fusion copy.
+       const auto &layout = substruct.at(I);
+       for (const auto i : range0(layout.combs())) {
+         const auto anc = layout.ancestor(i);
          recalc_table.push_back({i+1, i+1, anc, parity == -1 ? anc.InvertParity() : anc, 1.0});
        }
        const auto Iop = parity == -1 ? InvarSinglet.InvertParity() : InvarSinglet;

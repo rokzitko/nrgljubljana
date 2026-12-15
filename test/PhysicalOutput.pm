@@ -14,6 +14,7 @@ my %EXACT_OUTPUT = map { $_ => 1 } qw(
     customfdm
     dhdz-states.dat
     energies.nrg
+    impurity_entanglement.dat
     raw-dm.h5
     raw.h5
     report.nrg
@@ -21,6 +22,8 @@ my %EXACT_OUTPUT = map { $_ => 1 } qw(
     subspaces.dat
     td
     tdfdm
+    tdnrg_echo.dat
+    tdnrg_work.bin
 );
 
 sub is_spectral_output {
@@ -35,7 +38,7 @@ sub is_physical_output {
 
 sub is_text_physical_output {
     my ($name) = @_;
-    return is_physical_output($name) && $name !~ /\.(?:bin|h5)\z/;
+    return $name eq 'tdnrg_work.bin' || (is_physical_output($name) && $name !~ /\.(?:bin|h5)\z/);
 }
 
 1;

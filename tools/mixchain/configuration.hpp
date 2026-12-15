@@ -27,6 +27,7 @@ struct Configuration {
   bool mmax_from_nmax{};
   ChainOptions chain;
   bool discretization_files{}; // write the chain also as one file per matrix element, beside chain.dat
+  int chain_version{1};        // chain.dat as version 1 (the chain as built) or 2 (in spin modes, from the nambu gauge)
 };
 
 // The keys of the star stage. cquad holds the integration settings, which are not parameters of the file.
@@ -91,6 +92,12 @@ inline void read_chain_configuration(const Params &P, Configuration &configurati
   configuration.chain.nambu_tolerance = P.P("nambu_tolerance", 1e-8);
   if (!(std::isfinite(configuration.chain.nambu_tolerance) && configuration.chain.nambu_tolerance > 0.0))
     throw std::invalid_argument("nambu_tolerance must be a positive finite number.");
+
+  configuration.chain_version = P.Pint("chain_version", 1);
+  if (configuration.chain_version != 1 && configuration.chain_version != 2)
+    throw std::invalid_argument("chain_version must be 1 or 2.");
+  if (configuration.chain_version == 2 && configuration.chain.gauge != ChainGauge::nambu)
+    throw std::invalid_argument("chain_version=2 requires chain_gauge=nambu.");
 }
 
 // The configuration of the stages asked for, from the [param] entries.

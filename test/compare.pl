@@ -284,12 +284,13 @@ if (-e $manifest_path) {
         input_error("$manifest_path:$line_number: expected VALIDATOR FILE.")
             unless defined($validator) && defined($name) && !@extra;
         input_error("$manifest_path:$line_number: unsupported validator '$validator'.")
-            unless $validator =~ /\A(?:binary-complex|binary-real|hdf5|states|subspaces)\z/;
+            unless $validator =~ /\A(?:binary-complex|binary-real|hdf5|states|subspaces|tdnrg-work)\z/;
         input_error("$manifest_path:$line_number: '$name' is not a physical output name.")
             unless is_physical_output($name);
         input_error("$manifest_path:$line_number: validator '$validator' is incompatible with '$name'.")
             if (($validator =~ /\Abinary-/ && ($name !~ /\.bin\z/ || !is_spectral_output($name)))
                 || ($validator eq 'hdf5' && $name !~ /\.h5\z/)
+                || ($validator eq 'tdnrg-work' && $name ne 'tdnrg_work.bin')
                 || ($validator eq 'states' && $name ne 'states.nrg')
                 || ($validator eq 'subspaces' && $name ne 'subspaces.dat'));
         next if $excluded{$name};
@@ -336,6 +337,24 @@ sub validate_binary {
             . int($index / $columns) . ', field ' . ($index % $columns + 1) . '.'
             unless is_finite($values[$index]);
     }
+    return undef;
+}
+
+sub validate_tdnrg_work {
+    my ($path) = @_;
+    -f $path or return "Result $path does not exist or is not a regular file.";
+    open(my $input, '<', $path) or input_error("Can't read work distribution $path: $!");
+    my ($sum, $previous) = (0, undef);
+    while (my $line = <$input>) {
+        next if $line =~ /^\s*(?:#|$)/;
+        my $row = finite_real_list($line);
+        return "Invalid work line in $path at line $." unless $row && @$row == 2 && $row->[1] >= 0;
+        return "Unsorted work lines in $path at line $." if defined($previous) && $row->[0] < $previous;
+        $previous = $row->[0];
+        $sum += $row->[1];
+    }
+    close($input) or input_error("Can't finish reading $path: $!");
+    return "Work probabilities in $path sum to $sum." unless abs($sum - 1) <= 1e-8;
     return undef;
 }
 
@@ -546,6 +565,8 @@ for my $name (sort keys %validated_file) {
         $message = validate_binary($path, 2);
     } elsif ($validator eq 'binary-complex') {
         $message = validate_binary($path, 3);
+    } elsif ($validator eq 'tdnrg-work') {
+        $message = validate_tdnrg_work($path);
     } elsif ($validator eq 'hdf5') {
         $message = validate_hdf5($path);
     } elsif ($validator eq 'states') {

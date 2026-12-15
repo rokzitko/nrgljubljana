@@ -97,7 +97,7 @@ TYPED_TEST(SpecChit, DispatchAndCurieNormalization) { // NOLINT
       for (const auto &spectrum : spectra.sl) {
         EXPECT_NE(dynamic_cast<Algo_CHIT<TypeParam> *>(spectrum.algo.get()), nullptr);
         EXPECT_EQ(spectrum.spin, 0);
-        const bool triplet = &spectrum.op1 == &a.opt.at("spin");
+        const bool triplet = spectrum.op1.single == &a.opt.at("spin");
         EXPECT_DOUBLE_EQ(spectrum.ff(I, I), triplet ? degeneracy / 3.0 : degeneracy);
       }
       Stats<TypeParam> stats(P, Sym->get_td_fields(), 0.0);

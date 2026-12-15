@@ -30,6 +30,7 @@
 #include "params.hpp"
 #include "h5.hpp"
 #include "numerics.hpp"// read_matrix
+#include "symplectic.hpp"
 
 namespace NRG {
 
@@ -45,7 +46,8 @@ inline void validate_density_checkpoint_magic(std::istream &input, const std::st
 
 template<scalar S>
 void validate_density_checkpoint_metadata(boost::archive::binary_iarchive &ia, const size_t N,
-                                          const std::string &prefix, const Params &P, const std::string &filename) {
+                                          const std::string &prefix, const Params &P, const std::string &filename,
+                                          ForeignCheckpoint *foreign = nullptr) {
   const auto version = read_one<std::uint32_t>(ia);
   if (version != density_checkpoint_version)
     throw std::runtime_error(fmt::format("Unsupported density checkpoint format in {}", filename));
@@ -58,9 +60,14 @@ void validate_density_checkpoint_metadata(boost::archive::binary_iarchive &ia, c
   const auto stored_param_fingerprint = read_one<std::uint64_t>(ia);
   const auto stored_data_fingerprint = read_one<std::uint64_t>(ia);
   const auto stored_tip = read_one<boost::uuids::uuid>(ia);
-  if (stored_N != N || stored_prefix != prefix || stored_Nmax != P.Nmax || stored_Ninit != P.Ninit.value() ||
-      stored_symtype != std::string(P.symtype) || stored_complex != is_complex<S>::value ||
-      stored_param_fingerprint != P.checkpoint_param_fingerprint || stored_data_fingerprint != P.checkpoint_data_fingerprint)
+  const bool same_shape = stored_N == N && stored_prefix == prefix && stored_Nmax == P.Nmax && stored_Ninit == P.Ninit.value() &&
+                          stored_symtype == std::string(P.symtype) && stored_complex == is_complex<S>::value;
+  if (foreign) { // another calculation (TDNRG): its own fingerprints, not those of the current run
+    if (!same_shape) throw std::runtime_error(fmt::format("Density checkpoint {} is incompatible with the current calculation", filename));
+    foreign->identify(stored_param_fingerprint, stored_data_fingerprint, filename);
+    return;
+  }
+  if (!same_shape || stored_param_fingerprint != P.checkpoint_param_fingerprint || stored_data_fingerprint != P.checkpoint_data_fingerprint)
     throw std::runtime_error(fmt::format("Density checkpoint {} is incompatible with the current calculation", filename));
   if (stored_tip != P.checkpoint_tip())
     throw std::runtime_error(fmt::format("Density checkpoint {} belongs to a different unitary chain", filename));
@@ -176,14 +183,21 @@ class DensMatElements : public std::map<Invar, Matrix> {
      guard.active = false;
    }
    void load(const size_t N, const Params &P, const std::string &prefix, const bool remove_files) {
-     const auto fn = P.workdir->rhofn(N, prefix);
+     load_file(P.workdir->rhofn(N, prefix), N, P, prefix, remove_files, nullptr);
+   }
+   // Load from the checkpoint directory of another calculation (TDNRG).
+   void load_foreign(const size_t N, const Params &P, const std::string &prefix, ForeignCheckpoint &source) {
+     load_file(source.filename(prefix, N), N, P, prefix, false, &source);
+   }
+   void load_file(const std::string &fn, const size_t N, const Params &P, const std::string &prefix, const bool remove_files,
+                  ForeignCheckpoint *foreign) {
      std::ifstream MATRIXF(fn, std::ios::binary | std::ios::in);
      if (!MATRIXF) throw std::runtime_error(fmt::format("Can't open file {} for reading", fn));
      DensMatElements<S> loaded;
      validate_density_checkpoint_magic(MATRIXF, fn);
      {
        boost::archive::binary_iarchive ia(MATRIXF);
-       validate_density_checkpoint_metadata<S>(ia, N, prefix, P, fn);
+       validate_density_checkpoint_metadata<S>(ia, N, prefix, P, fn, foreign);
        const auto nr = read_one<size_t>(ia);
        for ([[maybe_unused]] const auto cnt : range0(nr)) {
          const auto inv = read_one<Invar>(ia);
@@ -225,25 +239,26 @@ struct CustomOp : public std::map<std::string, MatrixElements<S>> {
 template<scalar S>
 using OpchChannel = std::vector<MatrixElements<S>>;
 
-// The symplectic fundamental combines all channels into one reduced tensor.
+// One symplectic fundamental per group of equivalent channels.
 template<scalar S>
 class Opch : public std::vector<OpchChannel<S>> {
  public:
    Opch() = default;
-   explicit Opch(const Params &P) : std::vector<OpchChannel<S>>(is_symplectic(P.symtype.value()) ? 1 : P.channels) {
+   explicit Opch(const Params &P) : std::vector<OpchChannel<S>>(is_grouped_symplectic(P.symtype.value()) ? P.sp_groups.size()
+                                                                 : is_symplectic(P.symtype.value()) ? 1 : P.channels) {
      for (auto &oc : *this) oc.resize(P.perchannel);
    }
    explicit Opch(std::istream &fdata, const DiagInfo<S> &diag, const Params &P) : Opch(P) {
      skip_comments(fdata);
      const bool symplectic = is_symplectic(P.symtype.value());
-     for (auto &oc : *this)
-       for (auto &o : oc) {
+     for (const auto i : range0(this->size()))
+       for (auto &o : (*this)[i]) {
          const auto ch = read_one<char>(fdata);
          const auto iread = read_one<size_t>(fdata);
          const auto jread = read_one<size_t>(fdata);
          my_assert(ch == 'f');
-         if (symplectic && (iread != 0 || jread != 0))
-           throw std::invalid_argument("The symplectic chain-end block must be f 0 0");
+         if (symplectic && (iread != i || jread != 0))
+           throw std::invalid_argument("The symplectic chain-end block must be f " + std::to_string(i) + " 0");
          o = MatrixElements<S>(fdata, diag);
        }
    }
@@ -256,6 +271,16 @@ class Opch : public std::vector<OpchChannel<S>> {
    }
 };
 
+// One reduced matrix per embedding of the bra in ket x operator. A given
+// sector pair need not occur in every copy, and the count can grow with N.
+template<scalar S>
+struct SpTensor {
+  int spin; // twice the rank, or twice the component in the axial basis
+  Symplectic::Weight weight;
+  int parity;
+  std::vector<MatrixElements<S>> copies;
+};
+
 // Object of class Operators cotains full information about matrix representations when entering stage N of the NRG
 // iteration.
 template<scalar S>
@@ -263,11 +288,14 @@ class Operators {
  public:
    Opch<S> opch;     // f operators (channels)
    CustomOp<S> ops;  // singlet operators (even parity)
+   CustomOp<S> impurity; // extra singlets needed only for the final impurity density matrix
    CustomOp<S> opsp; // singlet operators (odd parity)
    CustomOp<S> opsg; // singlet operators [global op]
    CustomOp<S> opd;  // doublet operators (spectral functions)
    std::map<std::string, unsigned> doublet_masks; // transfers of named doublets, see doublet_transfer.hpp; missing = all
    CustomOp<S> opt;  // triplet operators (dynamical spin susceptibility)
+   CustomOp<S> opquint; // spin-rank-two tensors
+   std::map<std::string,SpTensor<S>> tensors;
    CustomOp<S> opq;  // quadruplet operators (spectral functions for J=3/2)
    CustomOp<S> opot; // orbital triplet operators
 
@@ -286,10 +314,14 @@ class Operators {
    }
    void trim_matrices(const DiagInfo<S> &diag) {
      ops.trim(diag);
+     impurity.trim(diag);
      opsp.trim(diag);
      opsg.trim(diag);
      opd.trim(diag);
      opt.trim(diag);
+     opquint.trim(diag);
+     for (auto &tensor : tensors | ranges::views::values)
+       for (auto &copy : tensor.copies) copy.trim(diag);
      opq.trim(diag);
      opot.trim(diag);
    }
@@ -299,6 +331,14 @@ class Operators {
      opsg.h5save(fd, name + "/sg");
      opd.h5save(fd, name + "/d");
      opt.h5save(fd, name + "/t");
+     opquint.h5save(fd, name + "/quint");
+     for (const auto &[op,tensor] : tensors) {
+       const auto path = name + "/tensor/" + op;
+       std::vector<int> labels{tensor.spin,tensor.parity};
+       labels.insert(labels.end(),tensor.weight.begin(),tensor.weight.end());
+       H5Easy::dump(fd,path + "/labels",labels);
+       for (const auto i : range0(tensor.copies.size())) tensor.copies[i].h5save(fd,path + "/" + std::to_string(i));
+     }
      opq.h5save(fd, name + "/q");
      opot.h5save(fd, name + "/ot");
    }

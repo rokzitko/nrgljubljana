@@ -39,14 +39,14 @@ integral is selected.
 
 | Selector | Quantity |
 | --- | --- |
-| default, `--total` | $\displaystyle \int_D s(x)\,dx$ |
-| `--lower-bound A --upper-bound B` | $\displaystyle \int_{D\cap[A,B]}s(x)\,dx$; both finite bounds are required, $A\le B$, and an empty overlap gives zero |
-| `-p`, `--positive` | $\displaystyle \int_{D\cap(0,\infty)}s(x)\,dx$ |
-| `-n`, `--negative` | $\displaystyle \int_{D\cap(-\infty,0)}s(x)\,dx$ |
-| `-a`, `--absolute` | $\displaystyle \int_D\lvert s(x)\rvert\,dx$ |
-| `--negative-absolute` | $\displaystyle \int_{D\cap(-\infty,0)}\lvert s(x)\rvert\,dx$ |
-| `-e`, `--energy-moment` | $\displaystyle \int_D x\,s(x)\,dx$ |
-| `-f`, `--fermi` | $\displaystyle \int_D s(x)f_T(x)\,dx$ |
+| default, `--total` | $\displaystyle \int_D s(x)\thinspace dx$ |
+| `--lower-bound A --upper-bound B` | $\displaystyle \int_{D\cap[A,B]}s(x)\thinspace dx$; both finite bounds are required, $A\le B$, and an empty overlap gives zero |
+| `-p`, `--positive` | $\displaystyle \int_{D\cap(0,\infty)}s(x)\thinspace dx$ |
+| `-n`, `--negative` | $\displaystyle \int_{D\cap(-\infty,0)}s(x)\thinspace dx$ |
+| `-a`, `--absolute` | $\displaystyle \int_D\lvert s(x)\rvert\thinspace dx$ |
+| `--negative-absolute` | $\displaystyle \int_{D\cap(-\infty,0)}\lvert s(x)\rvert\thinspace dx$ |
+| `-e`, `--energy-moment` | $\displaystyle \int_D x\thinspace s(x)\thinspace dx$ |
+| `-f`, `--fermi` | $\displaystyle \int_D s(x)f_T(x)\thinspace dx$ |
 
 For $T>0$, the Fermi factor is
 
@@ -130,7 +130,7 @@ The legacy commands are installed alongside `integ` and now invoke it with
 | `integrateneg` | negative |
 | `integrateabs` | absolute |
 | `integratenegabs` | negative-absolute |
-| `integrateeps` | energy moment $\int_D x\,s(x)\,dx$ |
+| `integrateeps` | energy moment $\int_D x\thinspace s(x)\thinspace dx$ |
 
 These front ends preserve the command names but intentionally correct several
 historical semantics:

@@ -1,6 +1,6 @@
 # The symmetry types are listed in symmetries.def. Each one compiled in gets a factory source generated from
 # sym-instance.cc.in; SYM_MORE and SYM_ALL add the corresponding build sets to BASIC.
-set(sources nrg-lib.cc chain-length.cc matrix-chain.cc quadratic-shell.cc symplectic.cc spin1-kondo.cc)
+set(sources nrg-lib.cc chain-length.cc matrix-chain.cc quadratic-shell.cc symplectic.cc sp2k-kondo.cc sp2k-impurity.cc sp2k-seed.cc)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS symmetries.def sym-instance.cc.in)
 file(STRINGS symmetries.def symmetry_entries REGEX "^NRG_SYMMETRY\\(")
 foreach(entry ${symmetry_entries})
@@ -47,6 +47,7 @@ target_include_directories(nrgljubljana_c     PUBLIC $<BUILD_INTERFACE:${PROJECT
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/c++/include/range-v3>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/tools>
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/nrgljubljana>)
+target_compile_definitions(nrgljubljana_c PRIVATE NRG_PROJECT_VERSION="${PROJECT_VERSION}")
 target_compile_definitions(nrgljubljana_c PUBLIC
   NRG_SYM_BASIC
   $<$<BOOL:${SYM_MORE}>:NRG_SYM_MORE>
@@ -105,6 +106,7 @@ install(TARGETS nrgljubljana_c EXPORT nrgljubljana-targets
   RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES nrg-lib.hpp workdir.hpp portabil.hpp DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/nrgljubljana)
 install(TARGETS nrg RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+include(${PROJECT_SOURCE_DIR}/CMake/hooks.cmake)
 
 # ========= Static Analyzer Checks ==========
 

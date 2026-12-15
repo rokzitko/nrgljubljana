@@ -1,0 +1,16 @@
+# Symmetric SIAM, U=0.2, Gamma=0.02, Lambda=4. The twist parameter z is set by run.sh (z = i/16, i = 1..16); runs
+# with model=CLEAN give the band-only reference for the impurity thermodynamics.
+[param]
+symtype=QS
+model=SIAM
+U=0.2
+Gamma=0.02
+delta=0
+Lambda=4
+Nmax=30
+discretization=Z
+z=1.0
+keepenergy=10
+keep=20000
+T=1e-8
+prec_td=16

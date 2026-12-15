@@ -1,0 +1,16 @@
+# Particle-hole symmetric SIAM, U=0.01 D, U/(pi Gamma)=4, low Lambda for smooth flows:
+# free orbital -> local moment -> strong coupling.
+[param]
+symtype=QS
+model=SIAM
+U=0.01
+Gamma=0.0008
+delta=0
+Lambda=1.8
+Nmax=80
+discretization=Z
+z=1.0
+keepenergy=12
+keep=5000
+dumpflow=400
+dumpannotated=400

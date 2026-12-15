@@ -299,6 +299,85 @@ def solve(model: AndersonModel) -> AndersonSolution:
     return AndersonSolution(model, energies, sectors, vectors, bases, sector_slices, observables)
 
 
+@dataclass
+class AndersonQuench:
+    """Exact real-time response to a sudden quench H_i -> H_f at t=0.
+
+    The initial state is the grand-canonical equilibrium density matrix of
+    ``initial`` at temperature T (k_B = 1, chemical potential zero). It evolves
+    with ``final``, and expectation values are
+
+        O(t) = Tr[rho_i exp(i H_f t) O exp(-i H_f t)]
+             = sum_{r,s} rho_{sr} O_{rs} cos((E_r - E_s) t),
+
+    with r, s eigenstates of H_f. The cosine form holds because rho_i and the
+    impurity observables are real symmetric in the real eigenbasis. Both
+    Hamiltonians conserve (N_up, N_down), so the sum runs within sectors.
+    """
+
+    initial: AndersonSolution
+    final: AndersonSolution
+    T: float
+    _terms: dict[str, list[tuple[np.ndarray, np.ndarray]]] = field(repr=False)
+
+    OBSERVABLES = ("n_d", "n_d_ud", "n_d_up", "n_d_down")
+
+    def weights(self, observable: str) -> tuple[np.ndarray, np.ndarray]:
+        """Return the frequencies E_r - E_s and weights rho_{sr} O_{rs}, flattened."""
+        if observable not in self._terms:
+            raise ValueError(f"observable must be one of {', '.join(self.OBSERVABLES)}")
+        frequencies, weights = zip(*self._terms[observable])
+        return np.concatenate(frequencies), np.concatenate(weights)
+
+    def expectation(self, observable: str, times: np.ndarray) -> np.ndarray:
+        """Return O(t) at the given real times."""
+        times = np.asarray(times, dtype=float)
+        if times.ndim != 1 or not np.all(np.isfinite(times)):
+            raise ValueError("times must be a one-dimensional array of finite numbers")
+        frequencies, weights = self.weights(observable)
+        nonzero = weights != 0
+        frequencies, weights = frequencies[nonzero], weights[nonzero]
+        return np.array([float(weights @ np.cos(frequencies * time)) for time in times])
+
+    def long_time(self, observable: str, tolerance: float = 1e-10) -> float:
+        """Return the infinite-time average: the terms with E_r = E_s within tolerance."""
+        frequencies, weights = self.weights(observable)
+        return float(weights[np.abs(frequencies) <= tolerance].sum())
+
+
+def quench(initial: AndersonModel, final: AndersonModel, T: float) -> AndersonQuench:
+    """Solve both Hamiltonians and prepare the quench weights for the impurity observables."""
+    if not isinstance(initial, AndersonModel) or not isinstance(final, AndersonModel):
+        raise TypeError("initial and final must be AndersonModel instances")
+    if len(initial.zeta) != len(final.zeta):
+        raise ValueError("initial and final models must have the same number of bath sites")
+    T = _finite_real(T, "T")
+    if T <= 0:
+        raise ValueError("T must be strictly positive")
+    solved_initial, solved_final = solve(initial), solve(final)
+    probabilities, _, _ = solved_initial._boltzmann(T)
+    terms: dict[str, list[tuple[np.ndarray, np.ndarray]]] = {
+        name: [] for name in AndersonQuench.OBSERVABLES
+    }
+    for sector, basis in solved_final._bases.items():
+        part_i = solved_initial._sector_slices[sector]
+        part_f = solved_final._sector_slices[sector]
+        vectors_i = solved_initial.vectors[basis, part_i]
+        vectors_f = solved_final.vectors[basis, part_f]
+        overlap = vectors_f.T @ vectors_i
+        rho = (overlap * probabilities[part_i]) @ overlap.T
+        energies = solved_final.energies[part_f]
+        frequencies = (energies[:, None] - energies[None, :]).ravel()
+        up = (basis & 1).astype(float)
+        down = ((basis >> 1) & 1).astype(float)
+        for name, diagonal in (
+            ("n_d", up + down), ("n_d_ud", up * down), ("n_d_up", up), ("n_d_down", down)
+        ):
+            operator = (vectors_f.T * diagonal) @ vectors_f
+            terms[name].append((frequencies, (rho.T * operator).ravel()))
+    return AndersonQuench(solved_initial, solved_final, T, terms)
+
+
 def wilson_hopping(n: int, Lambda: float, D: float = 1.0) -> float:
     """Physical z=1 flat-band hopping t_n, without an iteration-dependent rescaling."""
     if isinstance(n, (bool, np.bool_)) or not isinstance(n, Integral) or n < 0:
@@ -349,3 +428,92 @@ def flat_band_model(parameters: dict) -> AndersonModel:
         t=tuple(wilson_hopping(n, Lambda, D) for n in range(bath_sites - 1)),
         B=parameters.get("B", 0.0),
     )
+
+
+def dense_hamiltonian(model: AndersonModel, field: tuple[float, float, float]) -> np.ndarray:
+    """Complex dense Hamiltonian in the full Fock space with a local field B.S_d in a general direction.
+
+    Same conventions as solve(): S = sigma/2 on the impurity, field=(0, 0, B) reproduces model.B. The field in
+    ``model.B`` is ignored. Intended for small chains (dimension 4^(bath_sites+1))."""
+    orbitals = len(model.zeta) + 1
+    c = [creation_operator(orbitals, k).T for k in range(2 * orbitals)]  # annihilators
+    n = [cc.T @ cc for cc in c]
+    H = (model.epsilon_d * (n[0] + n[1]) + model.U * n[0] @ n[1]).astype(complex)
+    Bx, By, Bz = field
+    up_down = c[0].T @ c[1]  # S^+ = d_up^dagger d_down
+    H += Bx * 0.5 * (up_down + up_down.T) + By * (up_down - up_down.T) / 2j + Bz * 0.5 * (n[0] - n[1])
+    for site, onsite in enumerate(model.zeta, start=1):
+        H += onsite * (n[2 * site] + n[2 * site + 1] - np.eye(len(H)))
+    for site, amplitude in enumerate((model.V, *model.t)):
+        for spin in (0, 1):
+            hop = c[2 * site + spin].T @ c[2 * (site + 1) + spin]
+            H += amplitude * (hop + hop.T)
+    return H
+
+
+def dense_impurity_operators(bath_sites: int) -> dict[str, np.ndarray]:
+    """n_d, n_d_ud and the impurity spin components SXd, SYd, SZd as dense matrices (see dense_hamiltonian)."""
+    c = [creation_operator(bath_sites + 1, k).T for k in range(2)]
+    n = [cc.T @ cc for cc in c]
+    up_down = c[0].T @ c[1]
+    return {"n_d": n[0] + n[1], "n_d_ud": n[0] @ n[1], "SZd": 0.5 * (n[0] - n[1]),
+            "SXd": 0.5 * (up_down + up_down.T), "SYd": (up_down - up_down.T) / 2j}
+
+
+@dataclass
+class DenseQuench:
+    """Complex Fock-space quench shared by all observables and time grids."""
+
+    frequencies: np.ndarray
+    weights: dict[str, np.ndarray]
+
+    def expectation(self, observable: str, times) -> np.ndarray:
+        """O(t) = Tr[rho_i exp(i H_f t) O exp(-i H_f t)]."""
+        weights = self.weights[observable]
+        return np.array([np.real(np.sum(weights * np.exp(1j * self.frequencies * t))) for t in np.atleast_1d(times)])
+
+
+def dense_quench(H_i: np.ndarray, H_f: np.ndarray, T: float, operators: dict[str, np.ndarray]) -> DenseQuench:
+    """Diagonalize once and prepare rho_sr O_rs for each observable."""
+    E_i, V_i = np.linalg.eigh(H_i)
+    p = np.exp(-(E_i - E_i.min()) / T)
+    rho = (V_i * (p / p.sum())) @ V_i.conj().T
+    E_f, V_f = np.linalg.eigh(H_f)
+    rho_f = V_f.conj().T @ rho @ V_f
+    weights = {}
+    for name, operator in operators.items():
+        O_f = V_f.conj().T @ operator @ V_f
+        weights[name] = (O_f * rho_f.T).ravel()
+    omega = (E_f[:, None] - E_f[None, :]).ravel()
+    return DenseQuench(omega, weights)
+
+
+def dense_quench_spectral(H_i: np.ndarray, H_f: np.ndarray, T: float, d: np.ndarray, times, omega, eta: float,
+                          d2: np.ndarray | None = None) -> np.ndarray:
+    """A(omega, t) = -Im G(omega + i eta, t)/pi after the quench, G(t + t', t) = -i theta(t') <{d(t + t'), d^dag(t)}>, t > 0.
+
+    With d2, the correlator <{d(t + t'), d2^dag(t)}> (d^dag below stands for d2^dag).
+
+    In the eigenbasis of H_f, with rho~_ca = rho_ca exp(-i (E_c - E_a) t) the initial density matrix at time t,
+        G(omega, t) = sum_abc rho~_ca [d_ab d^dag_bc / (omega - (E_b - E_a) + i eta) + d^dag_ab d_bc / (omega - (E_c - E_b) + i eta)].
+    t = inf gives the long-time limit: only the terms with E_c = E_a (within 1e-9) remain. Returns an array [time, omega]."""
+    E_i, V_i = np.linalg.eigh(H_i)
+    p = np.exp(-(E_i - E_i.min()) / T)
+    rho = (V_i * (p / p.sum())) @ V_i.conj().T
+    E, V = np.linalg.eigh(H_f)
+    rho = V.conj().T @ rho @ V
+    D = V.conj().T @ d @ V
+    Dd = (V.conj().T @ (d if d2 is None else d2) @ V).conj().T
+    pole = E[None, :] - E[:, None]  # pole[a, b] = E_b - E_a
+    out = np.empty((len(np.atleast_1d(times)), len(omega)))
+    for i, t in enumerate(np.atleast_1d(times)):
+        gap = E[:, None] - E[None, :]
+        phase = (np.abs(gap) <= 1e-9).astype(complex) if np.isinf(t) else np.exp(-1j * gap * t)  # phase[c, a]
+        r = rho * phase                                       # r[c, a] = rho~_ca
+        X = Dd @ r                                            # X[b, a] = sum_c d^dag_bc rho~_ca
+        Y = r @ Dd                                            # Y[c, b] = sum_a rho~_ca d^dag_ab
+        for j, w in enumerate(omega):
+            first = np.sum(D * X.T / (w - pole + 1j * eta))        # sum_ab d_ab X_ba / (w - (E_b - E_a))
+            second = np.sum(D * Y.T / (w - pole + 1j * eta))       # sum_bc d_bc Y_cb / (w - (E_c - E_b))
+            out[i, j] = -np.imag(first + second) / np.pi
+    return out

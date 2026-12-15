@@ -109,7 +109,7 @@ is(read_text('data'), $edited, 'seed validation failure preserves existing data'
 
 write_text('param', "$params\noptions=GENERATE_TEMPLATE\n");
 isnt(run_init(), 0, 'template mode fails clearly');
-like(read_text('init.log'), qr/param: options/, 'reports unsupported setting');
+like(read_text('init.log'), qr/H is not Hermitian/, 'template mode validates the local model');
 is(read_text('data'), $edited, 'parameter failure preserves existing data');
 ok(!-e 'data.in', 'no incomplete template is published');
 
@@ -164,15 +164,15 @@ like(read_text('init.log'), qr/variant=MAGFIELD requires B in \[extra\]/, 'repor
 is(read_text('data'), $qsz_data, 'missing B preserves the seed');
 
 write_text('param', "$qsz_siam_params\noptions=GENERATE_TEMPLATE\n");
-isnt(run_init(), 0, 'QSZ template generation is rejected');
-like(read_text('init.log'), qr/options=GENERATE_TEMPLATE requires symtype=QS/, 'reports the supported template symmetry');
-ok(!-e 'data.in', 'failed template generation leaves no bundle');
+is(run_init(), 0, 'QSZ template generation is supported');
+ok(-e 'data.in', 'QSZ template generation writes a bundle');
+unlink 'data.in', glob('ham_*'), glob('op.*');
 
 my $qs_kondo_params = $params =~ s/^model=custom\.m$/model=SIAM\nvariant=KONDO/mr;
 write_text('param', "$qs_kondo_params\noptions=GENERATE_TEMPLATE\n\n[extra]\nJkondo=0.2\n");
-isnt(run_init(), 0, 'projected Kondo uses the direct seed workflow');
-like(read_text('init.log'), qr/options=GENERATE_TEMPLATE requires an omitted variant/, 'reports the supported template variant');
-ok(!-e 'data.in', 'projected Kondo leaves no partial Anderson template');
+is(run_init(), 0, 'projected Kondo template generation is supported') or diag read_text('init.log');
+ok(-e 'data.in', 'projected Kondo template generation writes a bundle');
+unlink 'data.in', glob('ham_*'), glob('op.*');
 
 my $bath_params = $params =~ s/^ops=n_d$/ops=n_f/mr;
 my $clean_params = $bath_params =~ s/^model=custom\.m$/model=CLEAN/mr;
@@ -880,8 +880,9 @@ subtest 'constant gaps index physical channels in polarized baths' => sub {
     is(run_init(), 0, 'one physical channel needs only bcsgap1') or die read_text('init.log');
     is(read_text('data'), $scalar, 'numbered gap gives the same seed and both spin tables as a global gap');
     write_text('param', "${one}bcsgap=0.125\nbcsgap1=-0.5\nbcsgap2=0\n");
-    is(run_init(), 0, 'scalar takes precedence over in-range gap and ignores zero padding') or die read_text('init.log');
-    is(read_text('data'), $scalar, 'scalar precedence is unchanged');
+    isnt(run_init(), 0, 'scalar and physical channel gaps are mutually exclusive');
+    like(read_text('init.log'), qr/not both/, 'diagnostic identifies mixed gap settings');
+    is(read_text('data'), $scalar, 'rejection preserves the previous seed');
     write_text('param', "${one}bcsgap1=0\nbcsgap2=0.1\n");
     isnt(run_init(), 0, 'one polarized channel cannot accept a second nonzero gap');
     like(read_text('init.log'), qr/bcsgap2.*physical channel/, 'diagnostic identifies bcsgap2');

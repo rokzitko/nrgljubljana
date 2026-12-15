@@ -68,7 +68,7 @@ stencil stop preparation. The `mixchain.log` file records sensitivity diagnostic
 sites whose coefficients are sensitive to roundoff in the star.
 
 For a transition $\omega_{ij}=E_j-E_i\ne 0$, the solver saves its weight and its sensitivity
-$s_{ij}=\lvert E'_j-E'_i\rvert/\lvert\omega_{ij}\rvert$ to a spectrum in `.h5` format.
+$s_{ij}=\lvert E_j'-E_i'\rvert/\lvert\omega_{ij}\rvert$ to a spectrum in `.h5` format.
 The adaptive logarithmic width is $\alpha_{\mathrm{ad}}s_{ij}/N_z$, with the solver's sensitivity floor and cap
 applied. We choose $\alpha_{\mathrm{ad}}=\alpha N_z/\log\Lambda$, so that a transition with
 $s_{ij}=\log\Lambda$ gets the fixed logarithmic width $\alpha$. Both plots include the Gaussian pass of width
@@ -85,7 +85,7 @@ $v_{ki}$ multiplies $d_i^\dagger c_k$. The Hamiltonian is
 
 $$
 H=d^\dagger h_d d + \sum_k\epsilon_k c_k^\dagger c_k
-  + \sum_k\left(d^\dagger v_k c_k+c_k^\dagger v_k^\dagger d\right),
+  +\sum_k\left(d^\dagger v_k c_k+c_k^\dagger v_k^\dagger d\right),
 \qquad h_d=\operatorname{diag}(\varepsilon_1,\ldots,\varepsilon_K).
 $$
 
@@ -94,9 +94,9 @@ gives the hybridization matrix $\Delta(w)$ and the impurity Green's function $G(
 
 $$
 \begin{aligned}
-\rho(\epsilon) &= \sum_k v_k v_k^\dagger\,\delta(\epsilon-\epsilon_k),\\
+\rho(\epsilon) &= \sum_k v_k v_k^\dagger\thinspace\delta(\epsilon-\epsilon_k),\\
 \Delta(w) &= \sum_k\frac{v_k v_k^\dagger}{w-\epsilon_k}
-          = \int_{-D}^{D}\frac{\rho(\epsilon)}{w-\epsilon}\,d\epsilon,\\
+          = \int_{-D}^{D}\frac{\rho(\epsilon)}{w-\epsilon}\thinspace d\epsilon,\\
 G(w) &= \left[wI-h_d-\Delta(w)\right]^{-1}.
 \end{aligned}
 $$
@@ -111,7 +111,7 @@ $$
 \Gamma_{ij}(\omega)&=\frac{\Delta^R_{ji}(\omega)^*-\Delta^R_{ij}(\omega)}{2i},\\
 \Delta^R(\omega)&=R(\omega)-i\Gamma(\omega),\qquad
 R(\omega)=\frac{1}{\pi}\operatorname{PV}\int_{-D}^{D}
-              \frac{\Gamma(\epsilon)}{\omega-\epsilon}\,d\epsilon .
+              \frac{\Gamma(\epsilon)}{\omega-\epsilon}\thinspace d\epsilon .
 \end{aligned}
 $$
 
@@ -189,14 +189,14 @@ The runner uses $z_i=i/N_z$ with $i=1,\ldots,N_z$.
 
 Within each sign, `mixchain` follows the eigenvalue branches of $\Gamma$. For each interval and branch $a$, it takes
 the integral $w_a$ of the eigenvalue $\gamma_a$ and chooses a representative energy using the cumulative branch
-weight $W_a(e)=\int_0^e\gamma_a(e')\,de'$. In absolute frequency units these are
+weight $W_a(e)=\int_0^e\gamma_a(e')\thinspace de'$. In absolute frequency units these are
 
 $$
 w_a = W_a(\epsilon(s))-W_a(\epsilon(s+1)),\qquad
-\bar\epsilon_a = W_a^{-1}\left(\int_s^{s+1} W_a(\epsilon(s'))\,ds'\right).
+\bar\epsilon_a = W_a^{-1}\left(\int_s^{s+1} W_a(\epsilon(s'))\thinspace ds'\right).
 $$
 
-The coupling column stored in the star is $\sqrt{w_a}\,u_a$ with the eigenvector $u_a$ evaluated at the signed
+The coupling column stored in the star is $\sqrt{w_a}\thinspace u_a$ with the eigenvector $u_a$ evaluated at the signed
 representative energy. One such level per interval and branch yields a finite star approximation to the bath.
 A rotating eigenvector
 can change within an interval, so integrated matrix entries converge with discretization resolution. The discretizer
@@ -222,10 +222,10 @@ giving $E_n=Q_n^\dagger h_b Q_n$ and $T_n=Q_{n+1}^\dagger h_b Q_n$ in physical u
 $$
 \begin{aligned}
 H={}&d^\dagger h_d d
- + d^\dagger\frac{V}{\sqrt{\pi}} f_0
- + f_0^\dagger\frac{V^\dagger}{\sqrt{\pi}}d\\
+ +d^\dagger\frac{V}{\sqrt{\pi}} f_0
+ +f_0^\dagger\frac{V^\dagger}{\sqrt{\pi}}d\\
  &+ \sum_{n=0}^{N_{\max}} f_n^\dagger E_n f_n
- + \sum_{n=0}^{N_{\max}-1}\left(f_{n+1}^\dagger T_n f_n
+ +\sum_{n=0}^{N_{\max}-1}\left(f_{n+1}^\dagger T_n f_n
                              +f_n^\dagger T_n^\dagger f_{n+1}\right).
 \end{aligned}
 $$
@@ -272,7 +272,7 @@ The NRG bins have the form of integrated delta weights at frequencies $\omega_p$
 $w_{p,ij}^{(z)}$ be the weight from twist $z$. The plotted result is
 
 $$
-A^{\mathrm{NRG}}_{ij}(\omega)=
+A_{ij}^{\mathrm{NRG}}(\omega)=
 \frac{1}{N_z}\sum_{z}\sum_p w_{p,ij}^{(z)} K_{\alpha,T}(\omega,\omega_p).
 $$
 
@@ -294,7 +294,7 @@ A(\omega)=\frac{G^A(\omega)-G^R(\omega)}{2\pi i},
 G^R(\omega)=\left[(\omega+i0^+)I-h_d-\Delta^R(\omega)\right]^{-1}.
 $$
 
-The difference of the two inverse Green's functions gives $G^A-G^R=2i\,G^R\Gamma G^A$ at frequencies in
+The difference of the two inverse Green's functions gives $G^A-G^R=2i\thinspace G^R\Gamma G^A$ at frequencies in
 the continuous spectrum. With the polynomial convention $M(x)=M_0+xM_1+x^2M_2$, subtracting the value at the
 pole in the principal-value integral gives
 
@@ -313,7 +313,7 @@ pass evaluates the convolution. With older versions of `broaden`, the runner obt
 value by interpolating between the nearest samples of the smoothed curve. The points stop short of the hard band edges. The separate
 short-chain check uses exact discrete poles and applies the same
 kernel used for the NRG bins. The total spectral weight, including any isolated poles, satisfies
-$\int d\omega\, A_{ij}(\omega)=\delta_{ij}$.
+$\int d\omega\thinspace A_{ij}(\omega)=\delta_{ij}$.
 
 Each Grace file has two plain numeric columns, frequency and spectral density.
 
@@ -357,7 +357,7 @@ It also reports the depth of any dip between peaks inside the exact half-maximum
 It measures the curve errors over $5\times10^{-4}\leq\lvert\omega\rvert\leq\min(0.12,0.95D)$, away from the
 thermal crossover and hard band edges. It checks the raw weight of every twist against the identity within
 $0.005$ and requires a relative $L^2$ error below $0.25$ per matrix entry. For diagonal entries up to $5T$ from zero,
-it checks the maximum pointwise deviation against $15\%$ of the exact maximum in that window. With the two phase-related models
+it checks the maximum pointwise deviation against 15% of the exact maximum in that window. With the two phase-related models
 supplied together, it also checks the expected phase rotation.
 Use `--report-only` for the wider quick curves to report continuum errors while checking the weights and phases.
 Pass `--adaptive` to report the adaptive errors alongside the fixed benchmarks. This check uses

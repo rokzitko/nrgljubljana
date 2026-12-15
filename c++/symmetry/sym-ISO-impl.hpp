@@ -94,6 +94,11 @@ class SymmetryISOcommon : public Symmetry<SC> {
     return isospin_ok && spin_ok;
   }
 
+  double dynamicsusceptibility_factor(const Invar &Ip, const Invar &I1) const override {
+    check_diff(Ip, I1, "II", 0);
+    return Ip.get("II") * su2_triplet_factor(Ip.get("SS"), I1.get("SS"));
+  }
+
   double specdens_factor(const Invar &Ip, const Invar &I1) const override {
     return su2_doublet_factor(Ip.get("SS"), I1.get("SS")) * su2_doublet_factor(Ip.get("II"), I1.get("II"));
   }

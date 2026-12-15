@@ -5,23 +5,109 @@ single-impurity Anderson model (SIAM) calculations with a separately
 constructed exact-diagonalization (ED) reference. The saved-output regression
 comparisons are described in [`test/README.md`](../README.md).
 
+The [AutoSym model regressions](AUTOSYM.md) run both initialization and
+the solver against occupation-space ED for 18 local models, including
+correlated hopping, a two-channel Hund impurity and two Andreev qubits.
+The [longer Wilson chains](AUTOSYM.md#longer-wilson-chains) check a finite
+interacting chain, symmetry equivalence after truncation, FDM shell weights
+and resonant-level convergence against the exact chain and continuum.
+The `nrginit-cpp` cases need neither AutoSym nor Mathematica at test time.
+
 The separate [asymmetric finite-star qualification](STAR.md) exercises scalar
 chain frontends, a nontrivial seed, and a nonflat noninteracting Green function.
 It does not change the flat-SIAM fixtures, provenance, or reference assumptions
 documented below.
+
+[`scientific_sp2k_bands`](validate_sp2k_bands.py) tests symmetric power-law
+and tabulated baths, including divergent DOS, hard gaps, Wilson-chain
+spectral weights and a two-site Kondo comparison with exact diagonalization.
+The [two-channel pseudogap benchmark](../../docs/docs/sp2k-pseudogap.md)
+compares the stable and critical flows with published NRG thermodynamics.
 
 The separate [QSTZ dynamical-spin regression](QSTZ_SPIN.md) checks an exact,
 untruncated three-channel spin response against an independent free-fermion
 Wick sum, including the zero Matsubara frequency. Its prepared input needs
 `SYM_ALL`, but no Mathematica at test time.
 
+[`scientific_sp2k_fundamental`](validate_sp2k_fundamental.py) checks the
+symplectic Kondo initializer against physical lead fermions and explicit
+impurity generators. The [Sp(4) and Sp(6) benchmark](SP2K_FUNDAMENTAL.md)
+compares bath-subtracted entropies, both chain parities and physical
+degeneracies with the unperturbed fixed points of Lotem et al.
+[`scientific_sp6_fixed_point`](validate_sp6_fixed_point.py) runs 32 bath
+sites at $\Lambda=4$ and `keepenergy=8`. On bath lengths 25–32 it checks
+for one Sp(6) singlet ground multiplet with degeneracy 3 on odd lengths
+and 2 on even lengths. Its parity-averaged, bath-subtracted entropy must
+agree with $\ln[(1+\sqrt{5})/2]$ to $5\times10^{-4}$ in units of $k_B$;
+the measured cutoff bias is $-2.63\times10^{-4}$.
+
+[`scientific_sp2k_anderson_hund`](validate_sp2k_anderson_hund.py) checks
+the two-orbital atomic and resonant-level limits, charge- and spin-resolved
+levels, the Hund moment, charge variance, and electron and orbital responses
+against physical Fock-space calculations. It also reproduces the one-orbital
+Anderson reference and the free seed energies and degeneracies for three to six orbitals.
+
+[`scientific_sp2k_impurity`](validate_sp2k_impurity.py) uses the
+[reduced model examples](../../docs/docs/sp2k-impurities.md) with `SYM_MORE`.
+It checks absolute energies and Matsubara responses for a Hund pair,
+a complex three-spin cluster and a symmetric Anderson impurity against
+uncoupled spin and Fock-space diagonalization in both spin symmetries.
+The Sp(4) fundamental example is checked in a Nambu Fock basis using the
+generator completeness relation. Other checks cover two independent
+adjoint embeddings, a spin octupole, a spinless odd operator, complex
+hybridization, ordered tensor products, the Casimir formula and malformed input.
+
+[`scientific_sp2k_boundary`](validate_sp2k_boundary.py) compares independent
+Fock-space channel anisotropy and composite-pairing weights on the five-channel
+seed and on one and two sites with two channels. It also checks all five
+boundary probes, the mixed quadrupole response and scaling with degenerate
+projectors. It needs `SYM_MORE` and `h5dump` in `PATH`. With h5py installed
+it checks the analysis of `raw.h5` against the energy-resolved two-site
+weights and the full trace. The separate [five-channel benchmark](SP2K_BOUNDARY.md)
+requires h5py and measures dimensions, mixing and crossover scales with
+cutoff and mesh controls and explicitly perturbed axial runs.
+
+[`scientific_sp2k_groups`](validate_sp2k_groups.py) checks the five-channel
+partitions `5`, `4 1`, `3 2`, `3 1 1` and `2 2 1` against Fock ED on the
+full seed and in selected two-site charge sectors. The `3 2` seed also
+tests both per-channel scattering normalizations. Smaller systems check
+restoration of symmetry, a spectator bath, and real and complex scalar,
+spin and group-resolved electron responses. The axial tests also compare
+fixed-projection spectra and longitudinal and spin-up responses against
+Fock ED with unequal exchanges, single-ion anisotropy and a local field.
+The [three-plus-two benchmark](SP2K_GROUPS.md) requires h5py and measures
+the crossover on both sides of equal exchange. Its
+[axial control](SP2K_GROUPS.md#fixed-spin-projection-control) compares
+retained levels, thermodynamics, scattering amplitudes and computational cost.
+At equal exchange the [single-ion benchmark](SP2K_SINGLE_ION.md) measures
+the odd-shell triplet splitting and impurity entropy for both signs of $D$.
+
+[`scientific_sp2k_rotations`](validate_sp2k_rotations.py) checks `SP2K` and
+the three $\pi$ rotations against Fock-space spectra, spin means and
+Matsubara correlators, and compares a truncated five-channel axial flow
+in the unrestricted, rotation and fixed-projection bases.
+
 The [`scientific_spin1_kondo`](validate_spin1_kondo.py) test requires `SYM_MORE`.
 It compares `SP2KSU2` and `SP2KSZ` with independently constructed Fock-space
-Hamiltonians through five channels. It checks full short-chain spectra and
-thermodynamics through three channels, then the full seed and selected two-site
-charge and spin-projection sectors at four and five channels. It also exercises
-complex data, bath subtraction, matched truncation across the two spin modes,
-and checkpoint replay. The native `instantiate` tool prepares the inputs.
+Hamiltonians for $S=1$ through six channels and all 15 overscreened combinations
+$0<2S<k\le 6$. It checks absolute spectra and thermodynamics of full short chains
+through three channels. At $k=4,5,6$ it checks the full seed, the two-site state
+count and all spin projections with one electron per channel across the two sites
+(at $k=6$ the first channel is empty). The native `instantiate` tool prepares the
+inputs. Other checks cover complex data, checkpoint replay, the free-spin limits
+$S_{\rm imp}=\ln(2S+1)$ and $T\chi_{\rm imp}=S(S+1)/3$, and twelve-site flows
+with matched truncation. The twelve-site flows use $\Lambda=4$ to limit the
+amplification of roundoff by shell rescaling. They compare thermodynamics and
+levels within each spin projection and bath irrep at $(k,S)=(3,1),(5,1),(6,3/2)$.
+Separate [residual entropy](SP2K_ENTROPY.md) and [single-electron scattering](SP2K_SCATTERING.md)
+benchmarks compare all 15 overscreened cases with boundary CFT, varying the
+cutoff and discretization. The scattering runs also test the [leading correction
+to scaling](SP2K_SCALING.md) and compare the retained spectra of complementary
+spins one Wilson site apart. With `--higher-cutoff` the driver also
+[compares scattering normalizations](SP2K_NORMALIZATION.md) against free
+and unitary reference chains. The [fully screened control](SP2K_SCREENED.md)
+compares the one-channel Kondo model with an untruncated resonant level
+at matched shell temperatures. Each report includes reproduction commands.
 
 ## Running Tests
 
@@ -109,10 +195,10 @@ The direct commands here use the single-config executable path; adjust it for
 multi-config builds. CTest also fixes numerical-library thread counts to one
 and uses `LC_ALL=C`. The adapter applies these settings to each NRG subprocess.
 
-## Spin-1 Kondo Cross-Symmetry Tests
+## Kondo Cross-Symmetry Tests
 
 The tests `scientific_spin1_kondo_cross_k1` through
-`scientific_spin1_kondo_cross_k5` require `SYM_MORE`. Each compares `SP2KSU2` with `QS` at
+`scientific_spin1_kondo_cross_k5` require `SYM_MORE`. At $S=1$ each compares `SP2KSU2` with `QS` at
 $(J_z,J_\perp,D)=(0.20,0.20,0)$ and `SP2KSZ` with `QSZ` at
 $(0.24,0.18,0.05)$. NumPy constructs the `QS` and `QSZ` seeds from the Fock
 Hamiltonian and creation operators. Native `instantiate` prepares the
@@ -129,10 +215,37 @@ physical multiplicities in every total-spin or spin-projection sector summed
 over charge. The tests also compare shell temperature, entropy, heat capacity,
 and the longitudinal spin variance $T\chi_z$.
 
+`scientific_spin1_kondo_operators` uses `h5dump` in `PATH` to read both
+impurity singlets from `raw.h5`. It compares $\mathrm{Tr}(P_E O)$ and
+$\mathrm{Tr}(P_E O P_{E'} O)$ over degenerate eigenspaces against Fock ED
+and independently seeded `QSZ` through two sites. The axial two-channel cases
+use local fields $B=\pm0.071$, including a complex solver run and a matched
+seed projection with cutoff $0.25$. A five-channel seed is checked against
+full Fock ED. One-channel isotropic and decoupled cases check the complete
+equal-time sums, including elastic weight. The test compares signed
+unbroadened FT bins to the shell Lehmann sums with the same patch windows,
+and checks four Matsubara frequencies, including zero. A five-site field
+run compares expectations and FT bins with `QSZ` across four matched truncations.
+The isotropic `SP2KSU2` rank-1 and rank-2 reduced matrices are checked against
+the same energy-projector weights and forward spectra. Separate matched-cutoff
+runs compare `SP2KSU2` with `SP2KSZ` and axial FDM with `QSZ`. On untruncated
+chains the axial FDM commutator bins, greater-function elastic and total
+weights, and Matsubara values are compared to the last-shell Fock-space trace.
+The isotropic cases cover $S=0,1/2,\ldots,3$, including vanishing tensors of
+rank greater than $2S$. The axial tests check an independent quartic splitting
+at $S=2$ and the constant energy shifts when $S_z^4$ reduces to a linear
+combination of $S_z^2$ and the identity at smaller spins.
+The fermion tests construct the channel-zero electron and the spin-exchange
+vertex directly in the Fock basis. They check both autocorrelators and their
+mixed response in signed FT bins, on the Matsubara axis and in the thermal
+transport integral, including complex arithmetic and vanishing exchange.
+On untruncated chains they also check the reconstruction of both thermal
+autocorrelators from the open chain end.
+
 Run the cross-symmetry and independent Fock-space checks together with
 
 ```sh
-ctest --test-dir build -R '^scientific_spin1_kondo($|_cross_k[1-5]$)' \
+ctest --test-dir build -R '^scientific_spin1_kondo($|_operators$|_cross_k[1-5]$)' \
   --output-on-failure --no-tests=error
 ```
 

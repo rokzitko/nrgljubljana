@@ -18,6 +18,7 @@
 #include <invar.hpp>
 #include <nrg-lib.hpp>
 #include "../instantiate/workflow.hpp"
+#include "../../nrginit++/initialize.hpp"
 
 namespace NRG::Workflow {
 namespace detail {
@@ -145,6 +146,27 @@ InitializerResult instantiate(const InitializerOptions &options, const std::stri
   return prepare(options.calculation_directory, diagnostic_file, [&] {
     const auto energy = detail::instantiate(options.parameter_file, options.template_directory, options.nmax);
     return InitializerResult{std::filesystem::absolute("data").string(), energy};
+  });
+}
+
+SeedResult generate_seed(const SeedOptions &options) {
+  return generate_seed(options, {});
+}
+
+SeedResult generate_seed(const SeedOptions &options, const std::string &diagnostic_file) {
+  return prepare(options.calculation_directory, diagnostic_file, [&] {
+    return SeedResult{std::filesystem::absolute(Initializer::initialize()).string()};
+  });
+}
+
+ModelDescription describe_model(const ModelDescriptionOptions &options) {
+  return describe_model(options, {});
+}
+
+ModelDescription describe_model(const ModelDescriptionOptions &options, const std::string &diagnostic_file) {
+  return prepare(options.calculation_directory, diagnostic_file, [] {
+    auto description = Initializer::describe();
+    return ModelDescription{description.channels, std::move(description.impurity_orbitals)};
   });
 }
 

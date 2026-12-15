@@ -1,0 +1,12 @@
+# Free conduction band (no impurity). Fixed point: free electrons, alternating even/odd spectra.
+[param]
+symtype=QS
+model=CLEAN
+Lambda=2.0
+Nmax=30
+discretization=Z
+z=1.0
+keepenergy=10
+keep=3000
+dumpflow=400
+dumpannotated=400

@@ -1,4 +1,5 @@
 #include <nrgljubljana/solver_workflow.hpp>
+#include "../../../nrginit++/initialize.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -9,6 +10,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <vector>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -126,7 +128,7 @@ struct StreamState {
 
 } // namespace
 
-// These two backends are deliberately test-only. Routing and discretization are
+// These backends are deliberately test-only. Routing and discretization are
 // production sources; no initializer, solver, MPI initialization or diagonalization runs.
 namespace NRG::Workflow::detail {
 double instantiate(const std::string &parameter, const std::string &, unsigned) {
@@ -137,6 +139,24 @@ double instantiate(const std::string &parameter, const std::string &, unsigned) 
   return -0.25;
 }
 } // namespace NRG::Workflow::detail
+
+namespace NRG::Initializer {
+std::string initialize() {
+  std::cout.precision(4);
+  std::cerr.fill('%');
+  emit("seed");
+  if (fs::exists("fail-seed")) throw std::runtime_error("seed fixture failure");
+  return "data";
+}
+
+ModelDescription describe() {
+  std::cout.precision(5);
+  std::cerr.fill('&');
+  emit("describe");
+  if (fs::exists("fail-describe")) throw std::runtime_error("describe fixture failure");
+  return {2, {"d[1]", "d[2]"}};
+}
+} // namespace NRG::Initializer
 
 namespace NRG {
 void run_nrg(const std::string &directory, const std::string &scratch) {
@@ -222,6 +242,25 @@ int main(int argc, char **argv) {
     contains_all(read(calculation / "logs/instantiate.log"), "instantiate");
     checked([&] { fails([&] { instantiate({relative, "fail"}, "logs/instantiate-fail.log"); }, "initializer fixture failure"); });
     contains_all(read(calculation / "logs/instantiate-fail.log"), "instantiate");
+    checked([&] {
+      const auto result = generate_seed({relative}, "logs/seed.log");
+      require(result.data_file == (calculation / "data").string(), "Seed result changed");
+    });
+    contains_all(read(calculation / "logs/seed.log"), "seed");
+    std::ofstream(calculation / "fail-seed").close();
+    checked([&] { fails([&] { generate_seed({relative}, "logs/seed-fail.log"); }, "seed fixture failure"); });
+    contains_all(read(calculation / "logs/seed-fail.log"), "seed");
+    fs::remove(calculation / "fail-seed");
+    checked([&] {
+      const auto result = describe_model({relative}, "logs/describe.log");
+      require(result.channels == 2 && result.impurity_orbitals == std::vector<std::string>{"d[1]", "d[2]"},
+              "Model description changed");
+    });
+    contains_all(read(calculation / "logs/describe.log"), "describe");
+    std::ofstream(calculation / "fail-describe").close();
+    checked([&] { fails([&] { describe_model({relative}, "logs/describe-fail.log"); }, "describe fixture failure"); });
+    contains_all(read(calculation / "logs/describe-fail.log"), "describe");
+    fs::remove(calculation / "fail-describe");
     checked([&] { solve(relative, "unused", "logs/solve.log"); });
     contains_all(read(calculation / "logs/solve.log"), "solve");
     checked([&] { fails([&] { solve(relative, "fail", "logs/solve-fail.log"); }, "solver fixture failure"); });
@@ -238,6 +277,10 @@ int main(int argc, char **argv) {
       fails([&] { discretize({relative}, ""); }, "missing-density.dat");
       instantiate({relative});
       instantiate({relative}, "");
+      generate_seed({relative});
+      generate_seed({relative}, "");
+      describe_model({relative});
+      describe_model({relative}, "");
       solve(relative, "unused");
       solve(relative, "unused", "");
     }, false);
@@ -252,7 +295,7 @@ int main(int argc, char **argv) {
       return text;
     };
     const auto out = host_text(host.output.get()), err = host_text(host.error.get());
-    for (const auto *label : {"before", "after", "instantiate", "solve"}) {
+    for (const auto *label : {"before", "after", "instantiate", "seed", "describe", "solve"}) {
       for (const auto *language : {"C", "C++"}) {
         require(out.find(std::string(label) + ": " + language + " stdout\n") != std::string::npos, "Host stdout not restored");
         require(err.find(std::string(label) + ": " + language + " stderr\n") != std::string::npos, "Host stderr not restored");

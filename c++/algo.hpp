@@ -43,13 +43,23 @@ using CheckFnc = std::function<bool(const Invar &, const Invar &, int)>;
 template <scalar S>
 class BaseSpectrum {
  public:
-   const MatrixElements<S> &op1, &op2;
+   // Keep the tensor itself by reference: its number of outer copies can
+   // change at every iteration. Orthogonal copies contribute incoherently.
+   struct Operand {
+     const MatrixElements<S> *single = nullptr;
+     const SpTensor<S> *tensor = nullptr;
+     Operand(const MatrixElements<S> &m) : single(&m) {}
+     Operand(const SpTensor<S> &t) : tensor(&t) {}
+     [[nodiscard]] size_t size() const { return single ? 1 : tensor->copies.size(); }
+     const MatrixElements<S> &operator[](size_t i) const { return single ? *single : tensor->copies[i]; }
+   };
+   Operand op1, op2;
    int spin{};                      // -1 or +1, or 0 where irrelevant
    using spAlgo = std::shared_ptr<Algo<S>>;
    spAlgo algo;      // Algo_FDM, Algo_DMNRG,...
    FactorFnc ff;
    CheckFnc cf;
-   BaseSpectrum(const MatrixElements<S> &op1_, const MatrixElements<S> &op2_, const int spin_, spAlgo algo_, FactorFnc ff_, CheckFnc cf_) :
+   BaseSpectrum(Operand op1_, Operand op2_, const int spin_, spAlgo algo_, FactorFnc ff_, CheckFnc cf_) :
      op1(op1_), op2(op2_), spin(spin_), algo(algo_), ff(ff_), cf(cf_) {}
    // The first operator in the correlator is adjointed. For a real spectral density, A = -Im G^R / pi.
    // spin selects the resolved component, with 0 used for spin-independent or spin-reduced operators.
@@ -57,10 +67,10 @@ class BaseSpectrum {
               const DensMatElements<S> &rho, const DensMatElements<S> &rhoFDM, const Stats<S> &stats, const Symmetry<S> &Sym, const Params &P) {
       algo->begin(step);
       const auto & rho_here = algo->rho_type() == "rhoFDM" ? rhoFDM : rho;
-      for (const auto &[II, op1_mat] : op1) {
+      for (const auto copy : range0(std::min(op1.size(),op2.size()))) for (const auto &[II, op1_mat] : op1[copy]) {
         const auto &[Ij, Ii] = II;
-        const auto op2_it = op2.find(II);
-        if (op2_it == op2.end()) continue;
+        const auto op2_it = op2[copy].find(II);
+        if (op2_it == op2[copy].end()) continue;
         if (!cf(Ij, Ii, spin)) continue;
         if (!Sym.project_subspace(Ii, P.project) || !Sym.project_subspace(Ij, P.project)) continue;
         const auto diagi = diag.find(Ii);

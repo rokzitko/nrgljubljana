@@ -100,12 +100,13 @@ def run_case(initializer, solver, model, phase_pi, gaps=None, reject=False, mode
         p.update(gaps)
     print(f"{model} tri={p['tri']} phi={phase_pi} Pi: {gaps if gaps is not None else 'physical gaps'}", flush=True)
     with tempfile.TemporaryDirectory(prefix="sds-", dir=Path.cwd()) as tmp:
-        work = Path(tmp)
+        # Mathematica searches the parent too. Keep the staged modeloperators.m out of ONE/SDS.
+        work = Path(tmp) / "run"
+        work.mkdir()
         with (work / "param").open("w") as output:
             param.write(output, space_around_delimiters=False)
         if model == "model.m":
             (work / "model.m").write_text(Path("model.m").read_text() + model_suffix)
-        if model == "model.m" or len(initializer) == 2:  # include the operator for Mathematica ONE/SDS too
             shutil.copyfile("modeloperators.m", work / "modeloperators.m")
         env = dict(os.environ, OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1", OMP_NUM_THREADS="1", VECLIB_MAXIMUM_THREADS="1")
         result = subprocess.run(initializer, cwd=work, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)

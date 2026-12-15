@@ -46,8 +46,9 @@ Defined in `c++/invar.hpp`.
 
 `Twoinvar` is the paired index used for block-structured matrices such as operator matrix elements between two invariant subspaces.
 
-`Invar` stores up to `Invar::MAX_INVDIM` (4) quantum numbers inline, so copies do not allocate memory; the symmetry
-types use at most three. Ordering is lexicographic, and the serialized form (checkpoints, MPI messages) is that of a
+`Invar` stores up to `Invar::MAX_INVDIM` (7) quantum numbers inline, so copies do not allocate memory.
+The six-channel symplectic types use one spin label and six Dynkin labels.
+Ordering is lexicographic, and the serialized form (checkpoints, MPI messages) is that of a
 `std::vector<int>`. The names and combination rules of the quantum numbers are static metadata set by `initInvar()`
 when the symmetry object is constructed.
 

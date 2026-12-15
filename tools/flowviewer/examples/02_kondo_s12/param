@@ -1,0 +1,17 @@
+# Spin-1/2 Kondo model, rho J = 0.15: free-orbital/local-moment -> strong-coupling (Kondo) fixed point.
+[extra]
+spin=1/2
+Jkondo=0.3
+B=0
+
+[param]
+symtype=QS
+model=KONDO
+Lambda=2.0
+Nmax=50
+discretization=Z
+z=1.0
+keepenergy=10
+keep=3000
+dumpflow=400
+dumpannotated=400

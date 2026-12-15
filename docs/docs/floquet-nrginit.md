@@ -39,10 +39,10 @@ same `param` file is read by the initializer and the C++ runtime.
 
 `floquetbasis[Ncut]` returns
 
-\[
-\left\{|-N_{\mathrm{cut}}\rangle,\ldots,|0\rangle,\ldots,
-  |N_{\mathrm{cut}}\rangle\right\}.
-\]
+$$
+\left\lbrace|-N_{\mathrm{cut}}\rangle,\ldots,|0\rangle,\ldots,
+  |N_{\mathrm{cut}}\rangle\right\rbrace.
+$$
 
 `transformtoFL[basis,{Ncut}]` forms the tensor-product basis. Existing invariant
 labels are unchanged, and the Floquet index is appended as the final ket and bra
@@ -70,30 +70,30 @@ The built-in constructors are:
 
 | Mathematica expression | Operator |
 | --- | --- |
-| `floquetid[Ncut]` | \(I_F=\sum_m|m\rangle\langle m|\) |
-| `floquetnumber[Ncut]` | \(\hat M=\sum_m m|m\rangle\langle m|\) |
-| `floquetshift[k,Ncut]` | \(S_k=\sum_m|m+k\rangle\langle m|\), within the finite window |
-| `floquetplus[Ncut]` | \(S_1\) |
-| `floquetminus[Ncut]` | \(S_{-1}=S_1^\dagger\) |
-| `floquetcos[Ncut]` | \(S_1+S_{-1}\) |
-| `floquetlift[op,k,Ncut]` | \(op\otimes S_k\) |
+| `floquetid[Ncut]` | $I_F=\sum_m\lvert m\rangle\langle m\rvert$ |
+| `floquetnumber[Ncut]` | $\hat M=\sum_m m\lvert m\rangle\langle m\rvert$ |
+| `floquetshift[k,Ncut]` | $S_k=\sum_m\lvert m+k\rangle\langle m\rvert$, within the finite window |
+| `floquetplus[Ncut]` | $S_1$ |
+| `floquetminus[Ncut]` | $S_{-1}=S_1^\dagger$ |
+| `floquetcos[Ncut]` | $S_1+S_{-1}$ |
+| `floquetlift[op,k,Ncut]` | $op\otimes S_k$ |
 
 These helpers resolve against the state on which they act and preserve all ket
 coordinates preceding the final Floquet coordinate. This makes the mode number,
 identity, and shifts independent of the number of earlier tensor factors.
 
-For Fourier components \(H_k\), the finite Sambe Hamiltonian has the form
+For Fourier components $H_k$, the finite Sambe Hamiltonian has the form
 
-\[
+$$
 H_F=\sum_k H_k\otimes S_k+\Omega I\otimes\hat M.
-\]
+$$
 
-`floquetcos` contains the sum of the two shifts and no factor of \(1/2\). Thus a
-term \(A O\cos(\Omega t)\) contributes
+`floquetcos` contains the sum of the two shifts and no factor of $1/2$. Thus a
+term $A O\cos(\Omega t)$ contributes
 
-\[
+$$
 \frac{A}{2}O\otimes\texttt{floquetcos[Ncut]}.
-\]
+$$
 
 `floquetlift[op,k,Ncut]` is the direct construction for a Fourier component.
 For a static operator that itself contains auxiliary ket/bra factors, use
@@ -102,22 +102,22 @@ static terms already preserve a trailing auxiliary ket during application.
 
 ## Three-Mode Example
 
-For `Ncut=1`, in the ordered basis \((|-1\rangle,|0\rangle,|1\rangle)\),
+For `Ncut=1`, in the ordered basis $(|-1\rangle,|0\rangle,|1\rangle)$,
 
-\[
+$$
 \Omega\hat M+g(S_1+S_{-1})=
 \begin{pmatrix}
 -\Omega & g & 0\\
 g & 0 & g\\
 0 & g & \Omega
 \end{pmatrix}.
-\]
+$$
 
 Its eigenvalues are
 
-\[
+$$
 0,\qquad \pm\sqrt{\Omega^2+2g^2}.
-\]
+$$
 
 This matrix is also the analytic case used by the Floquet primitive regression
 test.

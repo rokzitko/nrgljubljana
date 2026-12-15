@@ -216,6 +216,7 @@ inline auto help(int argc, char **argv, const std::string &help_message) -> bool
 struct WorkdirOptions {
   std::string dir;
   WorkdirMode mode;
+  std::string hook;
 };
 
 auto parse_workdir_options(int argc, char **argv) {
@@ -223,26 +224,33 @@ auto parse_workdir_options(int argc, char **argv) {
   if (const char *env_w = std::getenv("NRG_WORKDIR")) dir = env_w;
   auto mode = WorkdirMode::unique_temporary;
   bool workdir_option_seen = false;
+  std::string hook;
 
   for (int index = 1; index < argc; ++index) {
     const std::string option = argv[index]; // NOLINT
-    if (option != "-w" && option != "--checkpoint-dir") {
+    if (option != "-w" && option != "--checkpoint-dir" && option != "--hook") {
       throw std::invalid_argument("Unknown argument '" + option + "'");
     }
-    if (workdir_option_seen) {
+    if (option != "--hook" && workdir_option_seen) {
       throw std::invalid_argument("Specify only one of -w DIR and --checkpoint-dir DIR");
     }
-    if (index + 1 >= argc) throw std::invalid_argument("Option " + option + " requires DIR");
+    const auto missing_value = "Option " + option + (option == "--hook" ? " requires FILE" : " requires DIR");
+    if (index + 1 >= argc) throw std::invalid_argument(missing_value);
 
     const std::string value = argv[++index]; // NOLINT
-    if (value.empty() || value == "-h" || value == "-w" || value == "--checkpoint-dir") {
-      throw std::invalid_argument("Option " + option + " requires DIR");
+    if (value.empty() || value == "-h" || value == "-w" || value == "--checkpoint-dir" || value == "--hook") {
+      throw std::invalid_argument(missing_value);
+    }
+    if (option == "--hook") {
+      if (!hook.empty()) throw std::invalid_argument("Specify only one --hook FILE");
+      hook = value;
+      continue;
     }
     dir = value;
     mode = option == "--checkpoint-dir" ? WorkdirMode::persistent_exact : WorkdirMode::unique_temporary;
     workdir_option_seen = true;
   }
-  return WorkdirOptions{dir, mode};
+  return WorkdirOptions{dir, mode, hook};
 }
 
 int main(int argc, char **argv) {
@@ -256,17 +264,20 @@ int main(int argc, char **argv) {
 
   constexpr int startup_continue = -1;
   const std::string help_message =
-    "Usage: nrg [-h] [-V|--version] [-w DIR | --checkpoint-dir DIR]\n"
+    "Usage: nrg [-h] [-V|--version] [-w DIR | --checkpoint-dir DIR] [--hook FILE]\n"
     "  -w DIR                 create a unique temporary workdir below DIR\n"
-    "  --checkpoint-dir DIR   create or reopen exactly DIR and preserve it";
+    "  --checkpoint-dir DIR   create or reopen exactly DIR and preserve it\n"
+    "  --hook FILE            load a compiled observation hook on the coordinating process";
   int startup_status = startup_continue;
   std::unique_ptr<Workdir> workdir;
+  std::string hook;
   if (mpiw.rank() == 0) {
     if (help(argc, argv, help_message)) {
       startup_status = EXIT_SUCCESS;
     } else {
       try {
         const auto options = parse_workdir_options(argc, argv);
+        hook = options.hook;
         workdir = std::make_unique<Workdir>(options.dir, options.mode, true);
         clear_done_marker();
         if (!file_exists("data")) {
@@ -294,7 +305,7 @@ int main(int argc, char **argv) {
     report_openMP(std::cout, mpiw.size());
     std::cout << "workdir=" << workdir->get() << std::endl << std::endl;
     try {
-      run_nrg_master(mpienv, mpiw, std::move(workdir));
+      run_nrg_master(mpienv, mpiw, std::move(workdir), hook);
     } catch (const std::exception &error) {
       std::cerr << "nrg: " << error.what() << std::endl;
       return EXIT_FAILURE;

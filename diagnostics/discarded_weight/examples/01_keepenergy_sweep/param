@@ -1,0 +1,21 @@
+# Symmetric SIAM in the Kondo regime, parameters of Weichselbaum, PRB 84, 125130 (2011), Figs. 3-6:
+# U=0.2, epsilon_d=-U/2, Gamma=0.01, Lambda=2, N=60 (T_K ~ 1.2e-5). keepenergy is swept (file runs).
+# FDM expectation values at T=1e-8 << T_K give <n_d> (exactly 1 by particle-hole symmetry) and <n_d^2> = 1 + 2<n_up n_down>.
+[param]
+symtype=QS
+model=SIAM
+U=0.2
+Gamma=0.01
+delta=0
+Lambda=2.0
+Nmax=60
+discretization=Z
+z=1.0
+keepenergy=6
+keep=20000
+ops=n_d n_d^2
+fdmexpv=true
+T=1e-8
+discarded_weight=true
+prec_td=16
+prec_custom=16

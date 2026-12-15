@@ -1,0 +1,6 @@
+autoSymLegacy = True;
+Join[{},
+  mtDoubletOp["asA_d", d[#1, #2]&, -1],
+  mtSingletOp["asQsq_d", isozsq[d[]]],
+  {}
+]

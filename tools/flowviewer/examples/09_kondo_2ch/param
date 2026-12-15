@@ -1,0 +1,18 @@
+# Two-channel spin-1/2 Kondo model with equal couplings: non-Fermi-liquid fixed point.
+[extra]
+spin=1/2
+Jkondo1=0.3
+Jkondo2=0.3
+B=0
+
+[param]
+symtype=QSLR
+model=KONDO2CH
+Lambda=3.0
+Nmax=40
+discretization=Z
+z=1.0
+keepenergy=8
+keep=2500
+dumpflow=400
+dumpannotated=400

@@ -1,5 +1,11 @@
 include(${CMAKE_CURRENT_SOURCE_DIR}/ChainBackendTests.cmake)
 
+# The test scripts invoke h5dump by name, so check the same search path.
+find_program(H5DUMP_EXECUTABLE NAMES h5dump PATHS ENV PATH NO_DEFAULT_PATH NO_CACHE)
+if(NOT H5DUMP_EXECUTABLE)
+  message(FATAL_ERROR "The test suite requires h5dump in PATH. On Debian or Ubuntu, install hdf5-tools.")
+endif()
+
 execute_process(
   COMMAND "${PERL_EXECUTABLE}" -MTest::More -MJSON::PP -e 1
   RESULT_VARIABLE perl_modules_status
@@ -45,6 +51,122 @@ if(GPROF)
 endif()
 
 add_subdirectory(unit)
+
+# Native C++ SDK acceptance: build from the installed headers and run the
+# standalone examples plus real/complex, replay and MPI lifecycle checks.
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(NAME installed_hooks COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/hooks/contract.py
+  ${PROJECT_BINARY_DIR} ${PROJECT_SOURCE_DIR} ${CMAKE_INSTALL_BINDIR} ${CMAKE_INSTALL_LIBDIR} ${CMAKE_INSTALL_DATADIR} $<CONFIG>
+  ${MPIEXEC_EXECUTABLE} ${MPIEXEC_PREFLAGS} ${MPIEXEC_NUMPROC_FLAG} 2)
+set_tests_properties(installed_hooks PROPERTIES TIMEOUT 600 PROCESSORS 2 ENVIRONMENT "${TEST_BUILD_ENV}")
+
+if(SYM_ALL)
+  foreach(suite spinless splitting auto entropy spectral)
+    add_test(NAME autotune_${suite} COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/autotune/test_driver.py ${suite}
+      ${PROJECT_BINARY_DIR}/tools/autotune $<TARGET_FILE:nrginit++> $<TARGET_FILE:nrg> ${CMAKE_CURRENT_BINARY_DIR})
+    set_tests_properties(autotune_${suite} PROPERTIES TIMEOUT 120 LABELS diagnostics ENVIRONMENT "${TEST_BUILD_ENV}")
+  endforeach()
+  # The multi-axis study launches over 100 solver processes; Linux Conda runs exceed two minutes.
+  set_tests_properties(autotune_auto PROPERTIES TIMEOUT 300)
+endif()
+
+# RG flow viewer: the solver's dumpflow output, the viewer model (needs Node.js), the nrgflow server and the
+# matplotlib renderer (skipped without matplotlib).
+set(flowviewer_test "${PROJECT_SOURCE_DIR}/tools/flowviewer/test")
+add_test(NAME flowviewer_dumpflow COMMAND ${Python3_EXECUTABLE} ${flowviewer_test}/check_dumpflow.py $<TARGET_FILE:nrg>
+  ${CMAKE_CURRENT_SOURCE_DIR}/c++/test65_algorithms_mats ${CMAKE_CURRENT_BINARY_DIR}/flowviewer_dumpflow)
+set_tests_properties(flowviewer_dumpflow PROPERTIES TIMEOUT 300 LABELS flowviewer ENVIRONMENT "${TEST_BUILD_ENV}")
+find_program(NODE_EXECUTABLE node)
+if(NODE_EXECUTABLE)
+  add_test(NAME flowviewer_model COMMAND ${NODE_EXECUTABLE} ${flowviewer_test}/test_model.js)
+  set_tests_properties(flowviewer_model PROPERTIES TIMEOUT 120 LABELS flowviewer)
+  add_test(NAME flowviewer_tdavg COMMAND ${NODE_EXECUTABLE} ${flowviewer_test}/check_tdavg.js $<TARGET_FILE:tdavg>
+    ${CMAKE_CURRENT_SOURCE_DIR}/tools/tdavg/tdavg1 ${CMAKE_CURRENT_BINARY_DIR}/flowviewer_tdavg)
+  set_tests_properties(flowviewer_tdavg PROPERTIES TIMEOUT 120 LABELS flowviewer)
+  add_test(NAME flowviewer_analysis COMMAND ${NODE_EXECUTABLE} ${flowviewer_test}/check_analysis.js $<TARGET_FILE:nrginit++>
+    $<TARGET_FILE:nrg> ${CMAKE_CURRENT_BINARY_DIR}/flowviewer_analysis)
+  set_tests_properties(flowviewer_analysis PROPERTIES TIMEOUT 600 LABELS flowviewer ENVIRONMENT "${TEST_BUILD_ENV}")
+  add_test(NAME flowviewer_python COMMAND ${Python3_EXECUTABLE} ${flowviewer_test}/test_python.py ${NODE_EXECUTABLE})
+else()
+  message(STATUS "Node.js not found: flowviewer_model is not registered and flowviewer_python skips rendering")
+  add_test(NAME flowviewer_python COMMAND ${Python3_EXECUTABLE} ${flowviewer_test}/test_python.py)
+endif()
+set_tests_properties(flowviewer_python PROPERTIES TIMEOUT 300 LABELS flowviewer)
+
+# Discarded-weight diagnostic (diagnostics/discarded_weight): truncation-error estimate written by nrg.
+add_test(NAME diagnostics_discarded_weight COMMAND ${Python3_EXECUTABLE}
+  ${PROJECT_SOURCE_DIR}/diagnostics/discarded_weight/test/check_discarded_weight.py $<TARGET_FILE:nrg>
+  $<TARGET_FILE:nrginit++> ${CMAKE_CURRENT_BINARY_DIR}/diagnostics_discarded_weight)
+set_tests_properties(diagnostics_discarded_weight PROPERTIES TIMEOUT 300 LABELS diagnostics ENVIRONMENT "${TEST_BUILD_ENV}")
+# Ground-space partial trace in a full Fock basis, including complex pairing if compiled.
+add_test(NAME impurity_entanglement_ed COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/impurity_entanglement/check.py $<TARGET_FILE:nrginit++> $<TARGET_FILE:nrg>
+  ${CMAKE_CURRENT_BINARY_DIR}/impurity_entanglement_ed ${SYM_MORE})
+set_tests_properties(impurity_entanglement_ed PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77 ENVIRONMENT "${TEST_BUILD_ENV}")
+add_test(NAME diagnostics_td_truncation COMMAND ${Python3_EXECUTABLE}
+  ${PROJECT_SOURCE_DIR}/diagnostics/td_truncation/test/check_td_truncation.py $<TARGET_FILE:nrg>
+  $<TARGET_FILE:nrginit++> ${CMAKE_CURRENT_BINARY_DIR}/diagnostics_td_truncation)
+set_tests_properties(diagnostics_td_truncation PROPERTIES TIMEOUT 300 LABELS diagnostics ENVIRONMENT "${TEST_BUILD_ENV}")
+add_test(NAME diagnostics_tdavg_errors COMMAND ${Python3_EXECUTABLE}
+  ${PROJECT_SOURCE_DIR}/diagnostics/z_spread/test/check_tdavg_errors.py $<TARGET_FILE:tdavg>
+  ${CMAKE_CURRENT_BINARY_DIR}/diagnostics_tdavg_errors)
+set_tests_properties(diagnostics_tdavg_errors PROPERTIES TIMEOUT 120 LABELS diagnostics)
+# Needs numpy in the Python used by CTest; skipped (exit code 77) otherwise.
+add_test(NAME diagnostics_chaincheck COMMAND ${Python3_EXECUTABLE}
+  ${PROJECT_SOURCE_DIR}/diagnostics/chain_quality/test/check_chaincheck.py $<TARGET_FILE:nrginit++>
+  $<TARGET_FILE:adapt> $<TARGET_FILE:nrg> ${CMAKE_CURRENT_BINARY_DIR}/diagnostics_chaincheck)
+set_tests_properties(diagnostics_chaincheck PROPERTIES TIMEOUT 300 LABELS diagnostics SKIP_RETURN_CODE 77
+  ENVIRONMENT "${TEST_BUILD_ENV}")
+# Templates of the built-in SIAM for all supported symmetry types against direct generation (solver results).
+add_test(NAME templates_symmetries COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/templates/check_templates.py $<TARGET_FILE:nrginit++> $<TARGET_FILE:instantiate> $<TARGET_FILE:nrg>
+  ${CMAKE_CURRENT_BINARY_DIR}/templates_symmetries)
+set_tests_properties(templates_symmetries PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77 ENVIRONMENT "${TEST_BUILD_ENV}")
+# Uniform superconducting gaps (bcsgap, bcsgap1, bcsgap2, ...) on every Wilson-chain site: untruncated NRG against exact
+# diagonalization, for nrginit++ and (with Mathematica) nrginit; SDS needs opposite gaps; ambiguous gaps are refused.
+set(pairing_mathematica)
+if(Mathematica_FOUND)
+  set(pairing_mathematica ${PROJECT_SOURCE_DIR}/test/nrginit/run ${Mathematica_KERNEL_EXECUTABLE})
+endif()
+add_test(NAME pairing_uniform_gaps COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/pairing/check_pairing.py $<TARGET_FILE:nrginit++> $<TARGET_FILE:nrg>
+  ${CMAKE_CURRENT_BINARY_DIR}/pairing_uniform_gaps ${pairing_mathematica})
+set_tests_properties(pairing_uniform_gaps PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77 ENVIRONMENT "${TEST_BUILD_ENV}")
+# QSZ templates of the built-in SIAM (with and without the local field) against direct generation.
+add_test(NAME templates_qsz COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/templates_qsz/check_qsz_template.py $<TARGET_FILE:nrginit++> $<TARGET_FILE:instantiate>
+  ${CMAKE_CURRENT_SOURCE_DIR}/mycomp-ignoresigns.pl ${CMAKE_CURRENT_BINARY_DIR}/templates_qsz)
+set_tests_properties(templates_qsz PROPERTIES TIMEOUT 300 ENVIRONMENT "${TEST_BUILD_ENV}")
+# Eigensolver fallback (diag_fallback): a block on which Accelerate's dsyevd fails to converge.
+add_test(NAME diag_fallback COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/diag_fallback/check_fallback.py $<TARGET_FILE:nrg> ${CMAKE_CURRENT_BINARY_DIR}/diag_fallback)
+set_tests_properties(diag_fallback PROPERTIES TIMEOUT 300 ENVIRONMENT "${TEST_BUILD_ENV}")
+# Time-dependent NRG (docs/docs/tdnrg.md): seed eigenvectors for the overlap recursion.
+add_test(NAME tdnrg_seed_vectors COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tdnrg/check_seed_vectors.py $<TARGET_FILE:nrginit++>
+  $<TARGET_FILE:instantiate> ${CMAKE_CURRENT_BINARY_DIR}/tdnrg_seed_vectors)
+set_tests_properties(tdnrg_seed_vectors PROPERTIES TIMEOUT 120 LABELS tdnrg SKIP_RETURN_CODE 77 ENVIRONMENT "${TEST_BUILD_ENV}")
+add_test(NAME tdnrg_quench COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tdnrg/check_quench.py $<TARGET_FILE:nrg> $<TARGET_FILE:nrginit++>
+  $<TARGET_FILE:instantiate> ${CMAKE_CURRENT_BINARY_DIR}/tdnrg_quench)
+set_tests_properties(tdnrg_quench PROPERTIES TIMEOUT 600 LABELS tdnrg SKIP_RETURN_CODE 77 ENVIRONMENT "${TEST_BUILD_ENV}")
+add_test(NAME tdnrg_local COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tdnrg/check_local.py $<TARGET_FILE:nrg> $<TARGET_FILE:nrginit++> ${CMAKE_CURRENT_BINARY_DIR}/tdnrg_local)
+set_tests_properties(tdnrg_local PROPERTIES TIMEOUT 300 LABELS tdnrg SKIP_RETURN_CODE 77 ENVIRONMENT "${TEST_BUILD_ENV}")
+add_test(NAME tdnrg_work COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tdnrg/check_work.py $<TARGET_FILE:nrg> $<TARGET_FILE:nrginit++>
+  $<TARGET_FILE:instantiate> ${CMAKE_CURRENT_BINARY_DIR}/tdnrg_work)
+set_tests_properties(tdnrg_work PROPERTIES TIMEOUT 300 LABELS tdnrg SKIP_RETURN_CODE 77 ENVIRONMENT "${TEST_BUILD_ENV}")
+add_test(NAME tdnrg_spectral COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tdnrg/check_spectral.py $<TARGET_FILE:nrg> $<TARGET_FILE:nrginit++>
+  $<TARGET_FILE:instantiate> ${CMAKE_CURRENT_BINARY_DIR}/tdnrg_spectral)
+set_tests_properties(tdnrg_spectral PROPERTIES TIMEOUT 300 LABELS tdnrg SKIP_RETURN_CODE 77 ENVIRONMENT "${TEST_BUILD_ENV}")
+add_test(NAME tdnrg_avg COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tdnrg/check_tdnrgavg.py ${CMAKE_CURRENT_BINARY_DIR}/tdnrg_avg)
+set_tests_properties(tdnrg_avg PROPERTIES TIMEOUT 120 LABELS tdnrg SKIP_RETURN_CODE 77)
+add_test(NAME tdnrg_driver COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/tdnrg/check_quench_driver.py ${PROJECT_BINARY_DIR} ${CMAKE_CURRENT_BINARY_DIR}/tdnrg_driver)
+set_tests_properties(tdnrg_driver PROPERTIES TIMEOUT 900 LABELS tdnrg SKIP_RETURN_CODE 77 ENVIRONMENT "${TEST_BUILD_ENV}")
 
 add_subdirectory(c++)
 add_subdirectory(nrginit++)

@@ -1,0 +1,18 @@
+# Symmetric SIAM in the Kondo regime as in 01 (U=0.2, epsilon_d=-U/2, Gamma=0.01, Lambda=2, N=60). The energy flow
+# (dumpflow) and the entanglement flow (entanglement_flow) of the same run are compared, cf. Weichselbaum, PRB 84,
+# 125130 (2011), Sec. III.
+[param]
+symtype=QS
+model=SIAM
+U=0.2
+Gamma=0.01
+delta=0
+Lambda=2.0
+Nmax=60
+discretization=Z
+z=1.0
+keepenergy=6
+keep=20000
+discarded_weight=true
+entanglement_flow=60
+dumpflow=60

@@ -230,6 +230,12 @@ EOF
 Generate the seed Hamiltonian, operators, and Wilson-chain coefficients with
 the native initializer.
 
+To also measure the ground-state entropy of the bare Anderson orbital, add
+`impurity_entanglement=true` to `[param]` **before** running `nrginit++`.
+The initializer supplies the required operators automatically. After `nrg`
+finishes, read `S_vN` (in nats) and the ground-state degeneracy `g` in
+[`impurity_entanglement.dat`](output-formats.md#bare-impurity-entropy).
+
 ```sh
 nrginit++ && test -s data
 ```
@@ -306,7 +312,7 @@ The same build supports `ISO`, `ISO2`, and `ISOSZ` for
 particle-hole-symmetric flat bands. Use `ISOSZ` for a local field
 on a particle-hole-symmetric SIAM with `delta=0`.
 
-For the [symmetric superconducting junction](howto-superconducting.md#symmetric-sds-junction),
+For the [symmetric superconducting junction](howto-superconducting.md#sds-junction-in-even-and-odd-channels),
 set `symtype=SPSU2`, `model=ONE`, and `variant=SDS`. Supply opposite real
 gaps in `[param]`, for example `bcsgap1=0.05` and `bcsgap2=-0.05`, and the
 phase `phi` in `[extra]`. Request `ops=jc2` for the current.
@@ -405,7 +411,7 @@ For a one-channel tabulated hybridization, use `band=asymode` with
 `discretization=Z` and `solpath=.`. Generate the two
 representative-energy tables with `adapt P` and `adapt N` in the
 calculation directory, then run `nrginit++`. See
-[native initialization](nrginit-workflow.md#native-qs-anderson-initialization).
+[native initialization](nrginit-workflow.md#native-initialization).
 
 To initialize a QS or QSZ calculation from existing scalar Wilson
 coefficients, set `band=manual` and `tri=manual`. Place the `xi`, `zeta`,
@@ -429,7 +435,7 @@ To reuse the native SIAM seed structure at `Ninit=0` across parameter sets, add
 Run `instantiate --template-dir .` to turn the resulting `data.in` bundle
 into `data` for the current parameters. This works with flat bands and
 with manual scalar tables for the one-channel QS SIAM. See
-[reusable QS Anderson templates](nrginit-workflow.md#reusable-qs-anderson-templates).
+[reusable templates](nrginit-workflow.md#reusable-templates).
 For adaptive broadening with a flat band, run `instantiate` with
 `adaptive_broadening=true` to also prepare `dhdz.in`.
 
@@ -439,9 +445,34 @@ one localized spin at `Ninit=0`, use
 coefficients supplied in `[extra]`. The resulting template can be
 instantiated for a fixed-mesh `asymode` bath as well.
 
-For the particle–hole-symmetric spin-1 Kondo model, `instantiate --spin1-kondo`
-generates `data` directly for `SP2KSU2` or `SP2KSZ`. See the
-[example parameter file and commands](howto-multichannel.md#spin-1-kondo-model-with-symplectic-symmetry).
+For the particle–hole-symmetric Kondo model, `instantiate --sp2k-kondo`
+generates `data` directly for the symplectic Kondo symmetries. Set `channels` (one to six)
+and `spin` (default `1`, e.g. `3/2`) in `[extra]`. For a pseudogap or
+integrably divergent DOS, set `band=powerlaw` and `exponent` in `[param]`;
+see the [power-law and tabulated bath example](howto-multichannel.md#structured-baths).
+For [groups of equivalent channels](howto-multichannel.md#groups-of-equivalent-channels)
+use `SP2KGSU2` with e.g. `channels=5`, `groups=3 2` and `exchange=0.404 0.394`,
+or `SP2KGSZ` when including a local `anisotropy`.
+For [rhombic anisotropy or transverse fields](howto-multichannel.md#rhombic-anisotropy-and-transverse-fields)
+use `SP2K` or a conserved rotation (`SP2KX4`, `SP2KY4`, `SP2KZ4`) with the ungrouped initializer.
+For longitudinal impurity
+responses, select `SP2KSZ`, set `B` and `D4` as needed (both default to zero) and request the
+singlets in `[param] ops` before generating `data`. At isotropy, `SP2KSU2`
+can generate the spin and quadrupole tensors with `ops=S_imp Q_imp`,
+the [boundary probes](howto-multichannel.md#boundary-perturbations-at-isotropy)
+with `ops=X_imp Channel_imp Potential_0` for two or more channels, or
+the local electron and Kondo scattering vertex with `ops=f0 T_imp`. See the
+[example parameter file and commands](howto-multichannel.md#kondo-model-with-symplectic-symmetry).
+For a [fundamental symplectic Kondo moment](sp2k-impurities.md#fundamental-symplectic-kondo-impurity),
+set `symtype=SP2KSU2` and `[extra] channels` and `jsp`, then run
+`instantiate --sp2k-fundamental-kondo` followed by `nrg`.
+For [degenerate Anderson–Hund orbitals](sp2k-impurities.md#multiorbital-andersonhund-impurity),
+set `symtype=SP2KSU2`, supply `[extra] channels`, `JH` and `V`, and run
+`instantiate --sp2k-anderson-hund` followed by `nrg`.
+For a cluster or a general mixed-valence impurity, use
+[`instantiate --sp2k-impurity FILE`](sp2k-impurities.md). The model file
+specifies the multiplets, couplings and reduced operators. Regenerate `data`
+after changing the model or adding operators to `ops`.
 
 For a three-channel `symtype=QSZTZ` model, declare the impurity orbital charges
 in the model before generating `data`. Regenerate the seed when those rules
@@ -452,7 +483,9 @@ The legacy `QJ` model can also group impurity orbitals into triplets. See
 [native QST and QJ baths](nrginit-workflow.md#native-qst-and-qj-baths) and
 [legacy QJ basis initialization](nrginit-workflow.md#qj-basis).
 
-### Scalar chain backends { #optional-scalar-chain-backend }
+<a id="optional-scalar-chain-backend"></a>
+
+### Scalar chain backends
 
 The native initializer uses Lanczos with `tri=old`, the default. Set
 `tri=rkpw` before running `nrginit++` to write a complete scalar chain
@@ -474,7 +507,7 @@ Regenerate `data` after changing the backend. `preccpp` sets the native
 Lanczos precision. Use full chain generation for a nonzero all-site
 `globalh` shift with a compatible symmetry. The native initializer requires
 `gap=0` or omission. See [scalar chain settings](parameter-reference.md#discretization-and-wilson-chain)
-and [legacy chain reconstruction](nrginit-workflow.md#wilson-chain-reconstruction).
+and [legacy chain reconstruction](nrginit-workflow.md#legacy-wilson-chain-reconstruction).
 
 To move beyond the ungapped example, initializer nonzero hard gaps require
 `band=asymode`, `adapt=false`, and complete fixed-mesh integral FSOL tables.
