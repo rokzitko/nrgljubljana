@@ -1,4 +1,8 @@
 file(STRINGS simple_tests simple_tests)
+if(NOT SYM_ALL)
+  # These templates instantiate U1, which belongs to the ALL set in c++/symmetries.def.
+  list(REMOVE_ITEM simple_tests instantiate1_u1_perchannel instantiate1_u1_perchannel_temporaries instantiate1_current_template)
+endif()
 
 foreach(test ${simple_tests})
   set(inputs param)
