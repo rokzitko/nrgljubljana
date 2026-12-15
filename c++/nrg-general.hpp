@@ -88,6 +88,7 @@
 #include "outfield.hpp"
 #include "core.hpp"
 #include "discarded_weight.hpp"
+#include "impurity_entanglement.hpp"
 #include "mk_sym.hpp"
 #include "numerics.hpp"
 
@@ -224,6 +225,7 @@ private:
     color_print(P.pretty_out, fmt::emphasis::bold | fg(fmt::color::red), FMT_STRING("\nTotal energy: {:.18}\n"), stats.total_energy);
     stats.GS_energy = stats.total_energy;
     if (step.nrg()) {
+      if (P.impurity_entanglement) measure_impurity_entanglement(*input.impurity, diag, operators, Sym->multfnc(), P);
       if (z_derivative) z_derivative->save();
       store.shift_abs_energies(stats.GS_energy);
       if (P.dumpabsenergies) store.dump_all_absolute_energies();
@@ -262,6 +264,7 @@ public:
     select_diag_engine();
 
     auto diag = run_phase(RUNTYPE::NRG, operators_seed, coef_seed, diag_seed);
+    operators_seed.impurity.clear(); // only the forward sweep needs the private projectors
     if (P.discarded_weight_sweep()) calc_discarded_weight<S>(store_all, *Sym, mt, P);
     if (P.dm) {
       if (P.need_rho()) prepare_rho(diag);

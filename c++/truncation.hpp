@@ -71,7 +71,9 @@ template <scalar S> auto highest_retained(const Step &step, const DiagInfo<S> &d
     if (decision) decision->safeguard = cnt_extra;
   }
   nrkeep = std::clamp<size_t>(nrkeep, 1, totalnumber);
-  return all[nrkeep - 1];
+  // Keep the entire ground space for its scalar expectation values, also in the eigenvalue pass of a partial solve.
+  const auto cutoff = all[nrkeep - 1];
+  return step.last() && P.impurity_entanglement ? std::max(cutoff, double(P.grouptol)) : cutoff;
 }
 
 struct truncate_stats {

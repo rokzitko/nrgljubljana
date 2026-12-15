@@ -288,6 +288,7 @@ class Operators {
  public:
    Opch<S> opch;     // f operators (channels)
    CustomOp<S> ops;  // singlet operators (even parity)
+   CustomOp<S> impurity; // extra singlets needed only for the final impurity density matrix
    CustomOp<S> opsp; // singlet operators (odd parity)
    CustomOp<S> opsg; // singlet operators [global op]
    CustomOp<S> opd;  // doublet operators (spectral functions)
@@ -313,6 +314,7 @@ class Operators {
    }
    void trim_matrices(const DiagInfo<S> &diag) {
      ops.trim(diag);
+     impurity.trim(diag);
      opsp.trim(diag);
      opsg.trim(diag);
      opd.trim(diag);

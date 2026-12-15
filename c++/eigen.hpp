@@ -749,6 +749,29 @@ class DiagInfo : public std::map<Invar, Eigen<S>> {
    }
 };
 
+// Lowest levels in each sector within tol of the shell minimum, in current eigenspectrum units.
+struct GroundSpace {
+  std::map<Invar, size_t> levels;
+  size_t degeneracy = 0; // physical states, including all multiplet partners
+};
+
+template<scalar S, typename MF>
+GroundSpace ground_space(const DiagInfo<S> &diag, MF mult, const double tol) {
+  double Emin = std::numeric_limits<double>::infinity();
+  for (const auto &eig : diag.eigs())
+    if (eig.getnrstored() > 0) Emin = std::min(Emin, double(eig.values.corr(0)));
+  if (!std::isfinite(Emin)) throw std::runtime_error("Cannot select a ground state: shell without stored states");
+  GroundSpace ground;
+  for (const auto &[I, eig] : diag) {
+    size_t c = 0;
+    while (c < eig.getnrstored() && double(eig.values.corr(c)) - Emin <= tol) c++;
+    if (c == 0) continue;
+    ground.levels[I] = c;
+    add_state_count(ground.degeneracy, mult(I), c);
+  }
+  return ground;
+}
+
 inline auto rescaled(std::vector<double> v, double a) { ranges::for_each(v, [a](double& x){ x *= a; }); return v; }
 
 // This dumps all energies. These are the 'relative' (scaled), but *not* shifted to zero!

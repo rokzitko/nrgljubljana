@@ -320,6 +320,7 @@ std::string initialize() {
   bool complex_data = false;
   std::optional<int> floquet_cutoff;
   if (template_mode) {
+    SIAM::require_setting(!params.impurity_entanglement, "impurity_entanglement", "direct seed generation");
     SIAM::validate_template_scope(settings, params);
     complex_data = std::ranges::find(tokens, "COMPLEX") != tokens.end();
   } else {
@@ -429,6 +430,7 @@ std::string initialize() {
     auto out = std::ofstream{};
     out.exceptions(std::ios::failbit | std::ios::badbit);
     out.open(staged);
+    if (model.impurity) out << '#' << ImpuritySubsystem::header << model.impurity->description() << '\n';
     write_seed(out, model.hamiltonian, scale, symtype, model.layout, chain, model.pairing, model.observables, complex_data, derivatives,
                seed_vectors ? &*seed_vectors : nullptr);
     out.close();

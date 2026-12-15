@@ -1299,7 +1299,19 @@ ObservableComponents tensor_components(const TensorRank rank, const WL::Value &v
 }
 
 std::vector<Observable> prepare_observables(const std::string &requested, ModelOrbitals &orbitals, std::string_view symtype,
-                                             WL::Evaluator &evaluator);
+                                             WL::Evaluator &evaluator, const std::optional<ImpuritySubsystem> &impurity = {});
+
+ImpuritySubsystem impurity_subsystem(const SeedLayout &layout) {
+  if (!layout.has_neutral_factors() && !layout.basis_projection && !layout.spin_up_only) {
+    if (layout.impurities == 1 && !layout.has_spin_kets()) {
+      if (layout.singly_occupied_orbital) return {1};
+      return {};
+    }
+    if (!layout.impurities && layout.local_spin[0] && !layout.local_spin[1] && !layout.spectator_spin)
+      return {layout.local_spin[0]};
+  }
+  throw std::invalid_argument("impurity_entanglement requires one spinful impurity orbital or one localized spin.");
+}
 
 void export_legacy_operator(WL::Evaluator &evaluator, const std::string &name, const WL::Call &table, const std::string_view symtype) {
   const auto &location = table.location;
@@ -1735,8 +1747,10 @@ std::variant<Model, ModelDescription> evaluate(const ParameterSection &settings,
     script.location.fail("Unsupported combination of local factors, basis projections or mirror parity");
   auto seed_hamiltonian = std::holds_alternative<WL::TensorOperator>(resolved) ? std::move(resolved)
       : WL::Value(orbitals.to_seed_operator(resolved, script.location));
-  auto observables = prepare_observables(params.ops, orbitals, symtype, evaluator);
-  return Model{layout, std::move(seed_hamiltonian), std::move(pairing), std::move(observables)};
+  std::optional<ImpuritySubsystem> impurity;
+  if (params.impurity_entanglement) impurity = impurity_subsystem(layout);
+  auto observables = prepare_observables(params.ops, orbitals, symtype, evaluator, impurity);
+  return Model{layout, std::move(seed_hamiltonian), std::move(pairing), std::move(observables), impurity};
 }
 
 } // namespace
@@ -1754,14 +1768,29 @@ ModelDescription describe_model(const ParameterSection &settings, const Paramete
 namespace {
 
 std::vector<Observable> prepare_observables(const std::string &requested, ModelOrbitals &orbitals, const std::string_view symtype,
-                                             WL::Evaluator &evaluator) {
+                                             WL::Evaluator &evaluator, const std::optional<ImpuritySubsystem> &impurity) {
   std::istringstream input(requested);
   std::set<std::string> names;
   for (std::string name; input >> name;) names.insert(std::move(name));
-  if (names.empty()) return {};
-
   std::vector<Observable> observables;
   const auto &layout = orbitals.layout;
+  if (impurity) {
+    const auto required = impurity->singlets(*find_symmetry_traits(symtype));
+    if (layout.has_spin_kets()) {
+      // Scalar |m><m| in a spin-projection symmetry. SU(2) needs no operators.
+      for (const auto i : range0(required.size())) {
+        WL::TensorTerm projector{AbelianShell::unity(), {}};
+        projector.local[0] = ::Eigen::MatrixXcd::Zero(required.size(), required.size());
+        projector.local[0](i, i) = 1.0;
+        projector.spaces[0] = WL::LocalSpace::spin;
+        observables.push_back({required[i], TensorRank::singlet, std::vector<WL::TensorOperator>{{std::move(projector)}}});
+        names.erase(required[i]);
+      }
+    } else {
+      names.insert(required.begin(), required.end()); // use the ordinary orbital definitions in observables.m
+    }
+  }
+  if (names.empty()) return observables;
   const auto base = SIAM::without_mirror(symtype);
   evaluator.bind("CHANNELS", WL::Exact(layout.channels));
   evaluator.bind("NRDOTS", WL::Exact(layout.impurities));

@@ -319,7 +319,7 @@ subtest 'directory manifests and physical output cleanup' => sub {
     is($status, 1, 'unreferenced physical text output fails strict comparison');
     unlink("$strict_actual/td") or die $!;
 
-    for my $name (qw(tdnrg_work.bin tdnrg_echo.dat)) {
+    for my $name (qw(tdnrg_work.bin tdnrg_echo.dat impurity_entanglement.dat)) {
         write_file("$strict_actual/$name", "0 1\n");
         ($status) = run_command($dir, $^X, $compare, '--strict', '--actual', $strict_actual, $strict_ref);
         is($status, 1, "unreferenced $name fails strict comparison");
@@ -574,6 +574,7 @@ STATES
     write_file("$strict_actual/dhdz-states.dat", "stale energy slopes\n");
     write_file("$strict_actual/tdnrg_work.bin", "stale work distribution\n");
     write_file("$strict_actual/tdnrg_echo.dat", "stale echo\n");
+    write_file("$strict_actual/impurity_entanglement.dat", "stale entropy\n");
     ($status) = run_command($strict_actual, $^X, $clean);
     is($status, 0, 'physical output cleanup succeeds');
     ok(!-e "$strict_actual/td" && !-e "$strict_actual/custom" && !-e "$strict_actual/raw.h5" && !-e "$strict_actual/DONE",
@@ -581,6 +582,7 @@ STATES
     ok(!-e "$strict_actual/spec_FDM_dens_x-x.h5" && !-e "$strict_actual/dhdz-states.dat",
        'adaptive diagnostics and HDF5 spectra are removed');
     ok(!-e "$strict_actual/tdnrg_work.bin" && !-e "$strict_actual/tdnrg_echo.dat", 'quench work and echo are removed');
+    ok(!-e "$strict_actual/impurity_entanglement.dat", 'impurity entropy is removed');
     is(read_file("$strict_actual/data"), "1\n", 'generated input is preserved by cleanup');
     is(read_file("$strict_actual/param"), "control\n", 'parameter file is preserved by cleanup');
 

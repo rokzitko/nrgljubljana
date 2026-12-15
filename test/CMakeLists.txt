@@ -98,6 +98,11 @@ add_test(NAME diagnostics_discarded_weight COMMAND ${Python3_EXECUTABLE}
   ${PROJECT_SOURCE_DIR}/diagnostics/discarded_weight/test/check_discarded_weight.py $<TARGET_FILE:nrg>
   $<TARGET_FILE:nrginit++> ${CMAKE_CURRENT_BINARY_DIR}/diagnostics_discarded_weight)
 set_tests_properties(diagnostics_discarded_weight PROPERTIES TIMEOUT 300 LABELS diagnostics ENVIRONMENT "${TEST_BUILD_ENV}")
+# Ground-space partial trace in a full Fock basis, including complex pairing if compiled.
+add_test(NAME impurity_entanglement_ed COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/impurity_entanglement/check.py $<TARGET_FILE:nrginit++> $<TARGET_FILE:nrg>
+  ${CMAKE_CURRENT_BINARY_DIR}/impurity_entanglement_ed ${SYM_MORE})
+set_tests_properties(impurity_entanglement_ed PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77 ENVIRONMENT "${TEST_BUILD_ENV}")
 add_test(NAME diagnostics_td_truncation COMMAND ${Python3_EXECUTABLE}
   ${PROJECT_SOURCE_DIR}/diagnostics/td_truncation/test/check_td_truncation.py $<TARGET_FILE:nrg>
   $<TARGET_FILE:nrginit++> ${CMAKE_CURRENT_BINARY_DIR}/diagnostics_td_truncation)

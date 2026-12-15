@@ -113,6 +113,8 @@ class Oprecalc {
       };
        for (auto &[name, m] : a.ops)
          add(ops.do_s(name, P_, step), m, name, [this](const auto &... pr) { return Sym->recalc_singlet(pr..., 1);  }, "s");
+       for (auto &[name, m] : a.impurity)
+         add(true, m, name, [this](const auto &... pr) { return Sym->recalc_singlet(pr..., 1); }, "s");
        for (auto &[name, m] : a.opsp)
          add(ops.count({"p", name}), m, name, [this](const auto &... pr) { return Sym->recalc_singlet(pr..., -1); }, "p");
        for (auto &[name, m] : a.opsg)

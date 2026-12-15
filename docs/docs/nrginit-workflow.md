@@ -1012,6 +1012,30 @@ and lowering the impurity spin.
 `SZtot` starts with the spin projection summed over the retained
 Wilson and impurity orbitals. The solver adds each new Wilson site.
 
+### Bare impurity operators
+
+Set `impurity_entanglement=true` in `[param]` and regenerate `data` directly
+with `nrginit++`. Use `QS`, `QSZ`, `SPSU2`, or `SPU1` and a single spinful
+impurity orbital (e.g. `model=SIAM`) or a single localized spin
+(e.g. `model=KONDO` with `[extra] spin=1/2`). The singly occupied orbital
+of `model=SIAM` with `variant=KONDO` counts as a spin $1/2$. Additional
+local spins, orbitals, oscillators and general basis projections are
+unsupported. Use direct generation rather than `GENERATE_TEMPLATE`.
+
+The initializer adds these local operators to the seed:
+
+- **Anderson orbital:** `P0` and `P2`, plus `P1` for `QS` and `SPSU2`
+  or `Pu` and `Pd` for `QSZ` and `SPU1`. Both superconducting symmetries
+  also use the pair creation operator `pair_d`.
+- **Kondo spin:** for `QSZ` and `SPU1`, one projector per spin projection.
+  For spin $1/2$ these are `Pu` and `Pd`; otherwise `Pm0`, `Pm1`, … run
+  from $m=S$ to $m=-S$. For `QS` and `SPSU2`, spin rotation symmetry fixes
+  the reduced density matrix without extra operators.
+
+Only operators explicitly requested in `ops` appear as observables in
+`custom`. The solver reuses them for the
+[bare impurity entropy](output-formats.md#bare-impurity-entropy).
+
 ### Reusable templates
 
 A template keeps the model parameters symbolic, so one bundle serves many

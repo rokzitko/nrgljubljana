@@ -29,6 +29,7 @@
 #include "params.hpp"
 #include "eigen.hpp"
 #include "operators.hpp"
+#include "impurity_subsystem.hpp"
 #include "doublet_transfer.hpp"
 #include "floquet.hpp"
 #include "coef.hpp"
@@ -48,11 +49,13 @@ struct DataHeader {
   size_t nsubs;
   int sp_convention = 0;
   std::string sp_groups;
+  std::optional<ImpuritySubsystem> impurity;
 };
 
 inline auto read_data_header(std::istream &fdata, const int expected_version = 9) {
   std::string sym_string;
   std::string sp_groups;
+  std::optional<ImpuritySubsystem> impurity;
   int dataversion = -1;
   int sp_convention = 0;
   while (fdata.peek() == '#') {
@@ -69,6 +72,10 @@ inline auto read_data_header(std::istream &fdata, const int expected_version = 9
         if (!sp_groups.empty()) throw std::invalid_argument("Duplicate sp_groups header");
         sp_groups = line.substr(11);
       }
+      if (line.starts_with(ImpuritySubsystem::header)) {
+        if (impurity) throw std::invalid_argument("Duplicate impurity_entanglement header in data");
+        impurity = ImpuritySubsystem::parse(line.substr(ImpuritySubsystem::header.size()));
+      }
       if (const auto pos = line.find("symtype", 1); pos != std::string::npos) {
         if (const auto p = line.find_last_of(" \t"); p != std::string::npos && p < line.size() - 1)
           sym_string = line.substr(p + 1);
@@ -77,7 +84,7 @@ inline auto read_data_header(std::istream &fdata, const int expected_version = 9
     if (fdata.peek() == '\n') fdata.ignore();
   }
   my_assert(dataversion == expected_version);
-  return DataHeader{sym_string, read_one<size_t>(fdata), read_one<size_t>(fdata), read_one<size_t>(fdata), sp_convention, sp_groups};
+  return DataHeader{sym_string, read_one<size_t>(fdata), read_one<size_t>(fdata), read_one<size_t>(fdata), sp_convention, sp_groups, impurity};
 }
 
 // Determine Nmax & Nlen, taking into account P.substeps. Must be called after the
@@ -428,11 +435,35 @@ private:
     P.validate_after_data_file();
   }
 
+  void prepare_impurity_operators(const DataHeader &header, const Params &P) {
+    impurity = header.impurity;
+    if (!impurity) {
+      if (P.impurity_entanglement)
+        throw std::invalid_argument("impurity_entanglement requires data regenerated with nrginit++ and impurity_entanglement=true.");
+      return;
+    }
+    // Share explicitly requested operators. Keep automatically added ones out of custom, spectra and TDNRG.
+    const string_token requested(P.ops);
+    for (const auto &name : impurity->singlets(*find_symmetry_traits(header.symtype))) {
+      const auto it = operators.ops.find(name);
+      if (it == operators.ops.end() || it->second.size() != diag.size())
+        throw std::invalid_argument("Missing impurity_entanglement operator " + name + "; regenerate data with nrginit++.");
+      for (const auto &[sectors, matrix] : it->second)
+        if (sectors.first != sectors.second || !matrix.allFinite())
+          throw std::invalid_argument("Invalid impurity_entanglement block for " + name);
+      if (!requested.find(name)) {
+        if (P.impurity_entanglement) operators.impurity.emplace(name, std::move(it->second));
+        operators.ops.erase(it);
+      }
+    }
+  }
+
   void read(std::istream &fdata, Params &P) {
     const auto header = read_data_header(fdata);
     initialize_symmetry(P, header);
     read_seed_data(fdata, header, P);
     read_blocks(fdata, P);
+    prepare_impurity_operators(header, P);
     if (is_symplectic(P.symtype.value())) {
       const bool axial = P.symtype == "SP2KSZ";
       const auto same_tensor = [&](const std::string &a, const std::string &b, const int parity) {
@@ -472,6 +503,7 @@ public:
   std::shared_ptr<Symmetry<S>> Sym;
   DiagInfo<S> diag;
   Operators<S> operators;
+  std::optional<ImpuritySubsystem> impurity;
   Coef<S> coef;
   double GS_energy = 0.0;
   InputData(Params &P, std::istream &fdata) : coef(P) {

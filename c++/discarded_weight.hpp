@@ -118,19 +118,7 @@ DiscardedWeightShell evaluate_discarded_weight(const DensMatElements<S> &rho, co
 // state, each with weight 1/g, where g counts the states including multiplicity.
 template<scalar S, typename MF>
 DensMatElements<S> ground_state_projector(const DiagInfo<S> &diag, MF mult, const double tol, size_t *degeneracy = nullptr) {
-  double Emin = std::numeric_limits<double>::infinity();
-  for (const auto &[I, eig] : diag)
-    if (eig.getnrstored() > 0) Emin = std::min(Emin, double(eig.values.corr(0)));
-  if (!std::isfinite(Emin)) throw std::runtime_error("Discarded weight: shell without stored states");
-  std::map<Invar, size_t> count;
-  size_t g = 0;
-  for (const auto &[I, eig] : diag) {
-    size_t c = 0;
-    while (c < eig.getnrstored() && double(eig.values.corr(c)) - Emin <= tol) c++;
-    if (c == 0) continue;
-    count[I] = c;
-    g += c * size_t(mult(I));
-  }
+  const auto [count, g] = ground_space(diag, mult, tol);
   if (degeneracy != nullptr) *degeneracy = g;
   DensMatElements<S> rho;
   for (const auto &[I, c] : count) {

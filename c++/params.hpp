@@ -370,6 +370,7 @@ class Params {
   // Entanglement spectra -ln(rho_r) of the reduced density matrices of the discarded-weight sweep, written to
   // entanglement/flow.json(l) in the flow format (lowest entanglement_flow levels per shell; 0 disables).
   param<size_t> entanglement_flow{"entanglement_flow", "Number of entanglement levels per shell written to entanglement/flow.jsonl", "0", all}; // N
+  param<bool> impurity_entanglement{"impurity_entanglement", "Ground-state entropy of the bare impurity", "false", all}; // N
 
   // Time-dependent NRG for a quench H_i -> H_f (docs/docs/tdnrg.md). The run with H_i (tdnrg=initial) keeps its
   // unitaries and full density matrices in its checkpoint directory; the run with H_f (tdnrg=final) reads them from
@@ -903,6 +904,13 @@ class Params {
       throw std::invalid_argument("discarded_weight_n0 must be at least 1.");
     if (discarded_weight_sweep() && !(discarded_weight_chi > 0.0 && discarded_weight_chi < 1.0))
       throw std::invalid_argument("discarded_weight_chi must lie in (0, 1).");
+    if (impurity_entanglement) {
+      if (symtype != "QS" && symtype != "QSZ" && symtype != "SPSU2" && symtype != "SPU1")
+        throw std::invalid_argument("impurity_entanglement requires QS, QSZ, SPSU2 or SPU1.");
+      if (floquet || project != "") throw std::invalid_argument("impurity_entanglement does not support floquet or project.");
+      if (!std::isfinite(grouptol.value()) || grouptol < 0)
+        throw std::invalid_argument("impurity_entanglement requires finite non-negative grouptol.");
+    }
     if (!std::isfinite(Lambda.value()) || Lambda <= 1.0)
       throw std::invalid_argument("Lambda must be finite and greater than 1.");
     if (tridiag_method != "lanczos"s && tridiag_method != "rkpw"s)

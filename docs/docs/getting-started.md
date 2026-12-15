@@ -230,6 +230,12 @@ EOF
 Generate the seed Hamiltonian, operators, and Wilson-chain coefficients with
 the native initializer.
 
+To also measure the ground-state entropy of the bare Anderson orbital, add
+`impurity_entanglement=true` to `[param]` **before** running `nrginit++`.
+The initializer supplies the required operators automatically. After `nrg`
+finishes, read `S_vN` (in nats) and the ground-state degeneracy `g` in
+[`impurity_entanglement.dat`](output-formats.md#bare-impurity-entropy).
+
 ```sh
 nrginit++ && test -s data
 ```

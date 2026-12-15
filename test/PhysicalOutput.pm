@@ -14,6 +14,7 @@ my %EXACT_OUTPUT = map { $_ => 1 } qw(
     customfdm
     dhdz-states.dat
     energies.nrg
+    impurity_entanglement.dat
     raw-dm.h5
     raw.h5
     report.nrg

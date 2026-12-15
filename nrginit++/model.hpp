@@ -2,6 +2,7 @@
 #define NRGLJUBLJANA_INIT_MODEL_HPP
 
 #include "model-description.hpp"
+#include "impurity_subsystem.hpp"
 #include "seed.hpp"
 #include "parameter_sections.hpp"
 
@@ -20,6 +21,7 @@ struct Model {
   Wolfram::Value hamiltonian;
   PairingTables pairing;
   std::vector<Observable> observables;
+  std::optional<ImpuritySubsystem> impurity{};
 };
 
 std::string read_text(const std::filesystem::path &path);

@@ -49,6 +49,7 @@ use a fresh directory to keep results from different probes separate.
 | `dhdz.in` | Adaptive inputs are generated | Seed and Wilson chain derivative input matched to `data` and the chain parameters. See [derivative input records](nrginit-workflow.md#prepare-adaptive-spectra). |
 | `td` | Normal NRG measurements produce rows | Shell thermodynamics text table. |
 | `custom` | Main NRG phase starts | Shell expectation-value text table. |
+| `impurity_entanglement.dat` | `impurity_entanglement=true` | [Final bare impurity entropy](#bare-impurity-entropy), physical ground-state degeneracy and density-matrix spectrum. |
 | `tdfdm` | An FDM workflow computes `rhoFDM` | Fixed-temperature FDM thermodynamics. |
 | `customfdm` | `fdmexpv=true` | FDM expectation values. |
 | `*_dens_*.dat` | A requested spectrum or response is saved | Real-frequency, Matsubara, or temperature-dependent text table. |
@@ -226,6 +227,56 @@ significant digits.
 
 `custom` is opened for the main phase even when no scalar operators are
 available. In that case it contains the header and temperature column only.
+
+## Bare impurity entropy
+
+With `impurity_entanglement=true`, `nrg` writes `impurity_entanglement.dat`
+once at the end of the forward sweep. Regenerate `data` with
+[`nrginit++`](nrginit-workflow.md#bare-impurity-operators) when enabling it.
+The subsystem is the impurity alone. All bath sites, including sites zero
+through `Ninit` in the seed, are traced out. `entanglement_flow` uses a
+different cut between Wilson shells.
+
+The solver takes the equal mixture of all final states within `grouptol`
+of the lowest corrected energy, including all spin multiplet partners.
+It retains this full group at the last step even if it exceeds `keep`.
+The tolerance uses shell-rescaled energies by default and physical energies
+with `absolute=true`. The measurement uses neither thermal weights at `T`
+nor a separate density-matrix sweep.
+
+For example, a spin-$1/2$ impurity in a unique singlet gives:
+
+```text
+# Impurity entanglement entropy (nats); spin 1; grouptol=0
+# N g mixed trace S_vN lambda_0 lambda_1
+4 1 0 1 0.69314718055994529 0.5 0.5
+```
+
+The first comment identifies the subsystem (`orbital` or `spin` followed
+by $2S$) and the tolerance. The second names the columns of the single
+data row. Floating-point values use up to 17 significant digits.
+
+| Column | Meaning |
+| --- | --- |
+| `N` | Final iteration number as printed in the log, counting each substep if enabled. |
+| `g` | Number of physical ground states, including symmetry multiplicities. |
+| `mixed` | `0` for a pure global state; `1` for an equal mixture of `g` states. |
+| `trace` | Trace of the impurity density matrix before roundoff correction. |
+| `S_vN` | Von Neumann entropy $-\sum_i \lambda_i \ln \lambda_i$ in nats, with zero terms omitted. |
+| `lambda_0`, … | All normalized eigenvalues in descending order, including zeros: four for an orbital or $2S+1$ for a spin. |
+
+For `g=1`, `S_vN` measures impurity–bath entanglement. For `g>1`, it is
+the entropy of the **reduced mixture**, which can also reflect classical
+uncertainty. A free spin doublet and the screened singlet above both give
+$\ln 2$, but the doublet has `g=2` and `mixed=1`.
+
+For an Anderson orbital, the singly occupied weights are equal in spin
+SU(2) and measured separately with axial spin symmetry. The empty and
+doubly occupied states form a two-dimensional block. In `SPSU2` and `SPU1`
+the solver diagonalizes this block using the full complex expectation
+of `pair_d`, including the imaginary part absent from `custom`. For a
+single Kondo spin, spin SU(2) gives $2S+1$ equal eigenvalues; axial symmetry
+allows different probabilities for each spin projection.
 
 ## FDM Tables
 
@@ -1097,7 +1148,10 @@ bitwise agreement between numerical backends. It does not change Mathematica's
 eigenvectors or the iterative solver's eigenvectors.
 
 The native `nrginit++` workflow writes the version-9 seed
-and scalar coefficient blocks. It uses the same real eigenvector sign
+and scalar coefficient blocks. With `impurity_entanglement=true` it adds
+the header comment `# impurity_entanglement orbital` or
+`# impurity_entanglement spin 2S` (where `2S` is an integer) and encodes
+the required local operators as singlet `s` blocks. It uses the same real eigenvector sign
 convention as `instantiate`. The unshifted flat band's contribution to
 each onsite coefficient is exactly zero. With a bulk field, the spin blocks have equal
 hoppings and opposite onsite energies. For each zero-based channel

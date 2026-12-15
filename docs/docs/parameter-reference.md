@@ -69,7 +69,7 @@ Several settings are read by both stages. Regenerate `data` after changing any
 of these generation-locked values:
 
 `symtype`, `Lambda`, `z`, `discretization`, `bandrescale`, `polarized`,
-`pol2x2`, `rungs`, `tri`, `Ninit`, `floquet`, `ops`, and
+`pol2x2`, `rungs`, `tri`, `Ninit`, `floquet`, `ops`, `impurity_entanglement`, and
 `data_has_rescaled_energies`.
 
 For scalar chain input, the initializer stores the resulting chain length in
@@ -107,6 +107,7 @@ uses them again.
 | `options` | string list | empty | Advanced initializer options. See [Initializer options](#initializer-options). |
 | `perturb` | Mathematica expression | empty | Legacy `nrginit` adds the expression to the Hamiltonian after its normal check. |
 | `ops` | string list | empty | Operators to encode in the seed. |
+| `impurity_entanglement` | boolean | `false` | Include the bare impurity and its required operators in direct `nrginit++` generation. See [Bare impurity operators](nrginit-workflow.md#bare-impurity-operators). |
 | `U` | number | `0.1` | Common model interaction. `[extra] U` takes precedence. |
 | `Gamma` | number | `0.1` | Scalar hybridization width $\Gamma=\pi\rho_{\rm bath}V^*V$ for a flat band. `[extra] Gamma` takes precedence. |
 | `delta` | number | `0` | Particle-hole asymmetry in the standard Anderson model, $\epsilon_d+U/2$. `[extra] delta` takes precedence. |
@@ -864,7 +865,8 @@ why this project defaults to the more conservative `betabar=1.0`.
 
 | Parameter | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `ops` | string list | empty | Operators requested during input generation; retained for configuration reporting at runtime. |
+| `ops` | string list | empty | Operators requested during input generation. With an impurity entropy seed, distinguishes user observables from automatically added operators. |
+| `impurity_entanglement` | boolean | `false` | Write the [bare impurity entropy](output-formats.md#bare-impurity-entropy) and spectrum for the final ground space. Requires a native seed with one orbital or spin, `QS`, `QSZ`, `SPSU2` or `SPU1`, `floquet=false`, and empty `project`. |
 | `specs` | string list | empty | Singlet correlator pairs. |
 | `specd` | string list | empty | Doublet spectral-function pairs. |
 | `spect` | string list | empty | Spin-triplet response pairs; also the spin-quadrupole autocorrelator in `SP2KSU2` and `SP2KGSU2`. |
@@ -1077,7 +1079,7 @@ above.
 | `dumpprecision` | non-negative integer | `8` | Significant digits in `annotated.dat`. |
 | `dumpgroups` | boolean | `true` | Group degenerate entries in `annotated.dat`. |
 | `dumpflow` | non-negative integer | `0` | Write at least this many low-energy levels per iteration to `flow.jsonl` (and the metadata to `flow.json`) for the RG flow viewer; `0` disables the output. |
-| `grouptol` | number | `1e-6` | Degeneracy tolerance in current eigenspectrum units for diagnostic grouping and ground-state selection with `tdnrg=local`. |
+| `grouptol` | number | `1e-6` | Degeneracy tolerance in current eigenspectrum units for diagnostic grouping and ground-state selection with `tdnrg=local` or `impurity_entanglement=true`. Ground-state selection requires a finite, non-negative value. |
 | `dumpdiagonal` | non-negative integer | `0` | Print diagonal singlet matrix elements to standard output. |
 | `reportdiagonal` | non-negative integer | `0` | Emit this many states per sector to `report.nrg`. |
 | `reportdiagonallast` | boolean | `true` | Limit `report.nrg` to the final iteration. |
