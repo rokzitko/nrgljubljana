@@ -210,6 +210,23 @@ TEST(numerics, is_unitary_real) {
   EXPECT_FALSE(is_unitary<T>(t));
 }
 
+TEST(numerics, is_unitary_split_complex) {
+  // A partial eigensystem with orthogonal rows only after summing across the column blocks.
+  using T = std::complex<double>;
+  auto u = zero_matrix<T>(130, 131);
+  u.diagonal().setOnes();
+  u(0, 0) = u(129, 129) = 1.0 / std::sqrt(2.0);
+  u(0, 129) = u(129, 0) = 1i / std::sqrt(2.0);
+  EXPECT_TRUE(is_unitary<T>(u));
+  std::vector<Matrix_traits<T>> blocks{u.leftCols(1), u.middleCols(1, 0), u.rightCols(130)};
+  EXPECT_TRUE(is_unitary_blocks<T>(blocks));
+
+  blocks.back()(129, 128) *= -1.0; // normalized, but now parallel to row 0
+  EXPECT_FALSE(is_unitary_blocks<T>(blocks));
+  u.row(129) = u.row(128); // loss of orthogonality within the final panel
+  EXPECT_FALSE(is_unitary<T>(u));
+}
+
 TEST(numerics, psgn) {
   EXPECT_DOUBLE_EQ(psgn(0), 1.0);
   EXPECT_DOUBLE_EQ(psgn(1), -1.0);

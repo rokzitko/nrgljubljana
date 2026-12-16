@@ -66,8 +66,12 @@ if(SYM_ALL)
       ${PROJECT_BINARY_DIR}/tools/autotune $<TARGET_FILE:nrginit++> $<TARGET_FILE:nrg> ${CMAKE_CURRENT_BINARY_DIR})
     set_tests_properties(autotune_${suite} PROPERTIES TIMEOUT 120 LABELS diagnostics ENVIRONMENT "${TEST_BUILD_ENV}")
   endforeach()
-  # The multi-axis study launches over 100 solver processes; Linux Conda runs exceed two minutes.
-  set_tests_properties(autotune_auto PROPERTIES TIMEOUT 300)
+  # The multi-axis study launches over 100 solver processes, each with its own sanitizer startup.
+  if(ASAN OR UBSAN)
+    set_tests_properties(autotune_auto PROPERTIES TIMEOUT 1200)
+  else()
+    set_tests_properties(autotune_auto PROPERTIES TIMEOUT 300)
+  endif()
 endif()
 
 # RG flow viewer: the solver's dumpflow output, the viewer model (needs Node.js), the nrgflow server and the
@@ -141,6 +145,10 @@ set_tests_properties(templates_qsz PROPERTIES TIMEOUT 300 ENVIRONMENT "${TEST_BU
 add_test(NAME diag_fallback COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/diag_fallback/check_fallback.py $<TARGET_FILE:nrg> ${CMAKE_CURRENT_BINARY_DIR}/diag_fallback)
 set_tests_properties(diag_fallback PROPERTIES TIMEOUT 300 ENVIRONMENT "${TEST_BUILD_ENV}")
+if(ASAN OR UBSAN)
+  # Both runs of the 2000-state calculation check the eigenvectors in Debug builds.
+  set_tests_properties(diag_fallback PROPERTIES TIMEOUT 600)
+endif()
 # Time-dependent NRG (docs/docs/tdnrg.md): seed eigenvectors for the overlap recursion.
 add_test(NAME tdnrg_seed_vectors COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/tdnrg/check_seed_vectors.py $<TARGET_FILE:nrginit++>

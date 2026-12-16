@@ -231,7 +231,7 @@ public:
     assert(i < blocks.size());
     blocks[i] = std::move(m);
   }
-  [[nodiscard]] bool is_unitary() const noexcept {
+  [[nodiscard]] bool is_unitary() const {
     return NRG::is_unitary_blocks<S>(blocks);
   }
   const Matrix & get(const size_t i) const {

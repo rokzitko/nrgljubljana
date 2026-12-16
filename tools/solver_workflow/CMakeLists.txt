@@ -160,6 +160,10 @@ if(NRGLJUBLJANA_BUILD_TESTS_ENABLED)
   add_test(NAME solver_workflow_matrix_seed COMMAND workflow_matrix_seed
     ${PROJECT_SOURCE_DIR}/share/workflow/templates/two-orbital-qs ${CMAKE_CURRENT_BINARY_DIR}/matrix-seed)
   set_tests_properties(solver_workflow_matrix_seed PROPERTIES TIMEOUT 600 ENVIRONMENT "${workflow_test_env}")
+  if(ASAN OR UBSAN)
+    # Two full two-orbital FDM calculations, including the instrumented spectral sums.
+    set_tests_properties(solver_workflow_matrix_seed PROPERTIES TIMEOUT 1800)
+  endif()
 
   # describe_model: channels and impurity orbitals of models with unbound parameters, and the refused declarations
   add_executable(workflow_describe tests/describe.cc)

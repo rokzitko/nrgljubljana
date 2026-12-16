@@ -20,6 +20,7 @@
 #include <iostream>
 #include <limits>
 #include <ostream>
+#include <span>
 #include <string>
 #include <utility>
 #include <stdexcept>
@@ -394,63 +395,45 @@ inline auto chit_weight(const double En, const double Em, const double beta) {
 // Note: with dsyevr I have experienced orthogonality between eigenvectors below 1e-12. We thus use a more conservative
 // epsilon for orthogonality tests of 1e-10.
 // Addendum (2021): with dysevr, orthogonality can even go below 1e-10. Is it even safe to go beyond this point??
-template <scalar S, typename Matrix = Matrix_traits<S>>
-bool is_unitary(const Matrix &vec,
-                const double NORMALIZATION_EPSILON = 1e-12,
-                const double ORTHOGONALITY_EPSILON = 1e-10) {
-  const auto M = nrvec(vec);
-  const auto d = dim(vec);
-  // Check normalization
-  for (const auto r : range0(M)) {
-    S sumabs{};
-    for (const auto j : range0(d)) sumabs += conj_me(vec(r, j)) * vec(r, j);
-    if (!num_equal(std::abs(sumabs), 1.0, NORMALIZATION_EPSILON)) {
-      std::cout << "is_unitary() r=" << r << " : 1-|sumabs|=" << 1.0-std::abs(sumabs) << std::endl;
-      return false;
-    }
-  }
-  // Check orthogonality
-  for (const auto r1 : range0(M)) {
-    for (const auto r2 : boost::irange(r1 + 1, M)) {
-      S skpdt{};
-      for (const auto j : range0(d)) skpdt += conj_me(vec(r1, j)) * vec(r2, j);
-      if (!num_equal(std::abs(skpdt), 0.0, ORTHOGONALITY_EPSILON)) {
-        std::cout << "is_unitary() r1=" << r1 << " r2=" << r2 << " : |skpdt|=" << std::abs(skpdt) << std::endl;
+template <scalar S>
+bool is_unitary_blocks(std::span<const Matrix_traits<S>> blocks,
+                       const double NORMALIZATION_EPSILON = 1e-12,
+                       const double ORTHOGONALITY_EPSILON = 1e-10) {
+  if (blocks.empty()) return false;
+  const auto rows = nrvec(blocks.front());
+  for (const auto &block : blocks)
+    if (nrvec(block) != rows) return false;
+
+  // The eigenvectors are rows, possibly split into column blocks. Check U U^H = sum_b U_b U_b^H
+  // with BLAS, one panel of the upper triangle at a time to keep scratch space linear in the row count.
+  constexpr size_t panel_rows = 128;
+  for (size_t first = 0; first < rows; first += panel_rows) {
+    const auto remaining = rows - first;
+    const auto count = std::min(panel_rows, remaining);
+    auto gram = zero_matrix<S>(count, remaining);
+    for (const auto &block : blocks)
+      if (dim(block)) gemm_nh<S>(1.0, block.middleRows(first, count), block.bottomRows(remaining), 1.0, gram);
+    for (const auto i : range0(count)) {
+      const auto norm2 = std::abs(gram(i, i));
+      if (!num_equal(norm2, 1.0, NORMALIZATION_EPSILON)) {
+        std::cout << "is_unitary() r=" << first + i << " : 1-|sumabs|=" << 1.0 - norm2 << std::endl;
         return false;
+      }
+      for (const auto j : boost::irange(i + 1, remaining)) {
+        const auto overlap = std::abs(gram(i, j));
+        if (!num_equal(overlap, 0.0, ORTHOGONALITY_EPSILON)) {
+          std::cout << "is_unitary() r1=" << first + i << " r2=" << first + j << " : |skpdt|=" << overlap << std::endl;
+          return false;
+        }
       }
     }
   }
   return true;
 }
 
-template <scalar S, typename Matrix = Matrix_traits<S>>
-bool is_unitary_blocks(const std::vector<Matrix> &U,
-                       const double NORMALIZATION_EPSILON = 1e-12,
-                       const double ORTHOGONALITY_EPSILON = 1e-10) {
-  assert(U.size() > 0);
-  const auto M = nrvec(U[0]);
-  // Check normalization
-  for (const auto r : range0(M)) {
-    S sumabs{};
-    for (const auto i : range0(U.size())) {
-      const auto d = dim(U[i]);
-      assert(M == nrvec(U[i]));
-      for (const auto j : range0(d)) sumabs += conj_me(U[i](r, j)) * U[i](r, j);
-    }
-    if (!num_equal(std::abs(sumabs), 1.0, NORMALIZATION_EPSILON)) return false;
-  }
-  // Check orthogonality
-  for (const auto r1 : range0(M)) {
-    for (const auto r2 : boost::irange(r1 + 1, M)) {
-      S skpdt{};
-      for (const auto i : range0(U.size())) {
-        const auto d = dim(U[i]);
-        for (const auto j : range0(d)) skpdt += conj_me(U[i](r1, j)) * U[i](r2, j);
-      }
-      if (!num_equal(std::abs(skpdt), 0.0, ORTHOGONALITY_EPSILON)) return false;
-    }
-  }
-  return true;
+template <scalar S>
+bool is_unitary(const Matrix_traits<S> &vec, const double NORMALIZATION_EPSILON = 1e-12, const double ORTHOGONALITY_EPSILON = 1e-10) {
+  return is_unitary_blocks<S>({&vec, 1}, NORMALIZATION_EPSILON, ORTHOGONALITY_EPSILON);
 }
 
 template <scalar S, typename RVector = RVector_traits<S>, typename Matrix = Matrix_traits<S>>
