@@ -12,6 +12,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -58,18 +59,19 @@ void check(const fs::path &executable, const fs::path &input, const fs::path &wo
   std::set<std::string> written;
   for (const auto &name : files(by_executable))
     if (!inputs.contains(name)) written.insert(name);
-  require(!written.empty(), "nrginit++ wrote nothing for " + input.string());
-  for (const auto &directory : {by_library, again}) {
+  const auto main_file = written.contains("data.in") ? "data.in" : "data";
+  require(written.contains(main_file), "nrginit++ wrote no seed for " + input.string());
+  for (const auto &[directory, data_file] : {std::pair{by_library, first.data_file}, std::pair{again, second.data_file}}) {
     std::set<std::string> other;
     for (const auto &name : files(directory))
       if (!inputs.contains(name)) other.insert(name);
     require(other == written, "generate_seed wrote other files than nrginit++ in " + directory.string());
     for (const auto &name : written)
       require(read(directory / name) == read(by_executable / name), name + " differs in " + directory.string());
+    // The working directory may have been reached through a symlink.
+    const auto expected = directory / main_file;
+    require(fs::path(data_file).is_absolute() && fs::equivalent(data_file, expected), "Expected " + expected.string() + ", got " + data_file);
   }
-  const auto main_file = fs::path(first.data_file).filename().string();
-  require(fs::path(first.data_file).is_absolute() && written.contains(main_file), "Unexpected data_file " + first.data_file);
-  require(fs::path(second.data_file) == again / main_file, "Unexpected data_file " + second.data_file);
   std::cout << input.filename().string() << ": " << written.size() << " files agree\n";
 }
 
