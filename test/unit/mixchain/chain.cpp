@@ -9,6 +9,8 @@
 #include <utility>
 #include <vector>
 
+#include <Eigen/Sparse>
+
 #include <mixchain/chain.hpp>
 #include "reference_lanczos.hpp"
 #include "reference_precision.hpp"
@@ -609,6 +611,82 @@ TEST(MixChainChain, the_nambu_gauge_puts_the_blocks_into_the_nambu_structure) { 
   }()), std::runtime_error);
 }
 
+// For spin modes the pairs are fixed, (2k, 2k+1), and of the Nambu structure only V is checked: a normal bath, a
+// spin-polarized one and two orbitals mixed by the bath all give chains, which the nambu gauge alone refuses.
+TEST(MixChainChain, the_spin_modes_take_any_bath_of_pairs) { // NOLINT
+  auto options       = chain_options(8);
+  options.gauge      = ChainGauge::nambu;
+  auto spin_options  = options;
+  spin_options.spin_modes = true;
+  const auto hole_flipped = [](const Chain<double> &chain) {
+    for (Eigen::Index k = 1; k < chain.V.cols(); k += 2) EXPECT_LT(chain.V(k, k), 0.0) << "V(" << k << "," << k << ")";
+  };
+
+  // A normal bath, Gamma_hh(omega) = Gamma_pp(-omega): the particle and the hole are blocks of their own in the star,
+  // joined into one block of the chain.
+  const auto normal = star_of([](const double w) { return diagonal_of(0.3 * (1 + 0.3 * w), 0.3 * (1 - 0.3 * w)); },
+                              [](const double w) { return diagonal_of(0.3 * (1 - 0.3 * w), 0.3 * (1 + 0.3 * w)); }, 40);
+  ASSERT_EQ(normal.blocks, (Blocks{{0}, {1}}));
+  EXPECT_THROW(build_chain(normal, options), std::invalid_argument);
+  const auto joined = build_chain(normal, spin_options);
+  EXPECT_EQ(joined.blocks, (Blocks{{0, 1}}));
+  EXPECT_TRUE(joined.spin_modes);
+  EXPECT_LT(joined.diagnostics.anomalous_coupling, 1e-12);
+  hole_flipped(joined);
+  EXPECT_NO_THROW(to_spin_modes(joined, 1e-8));
+
+  // A spin-polarized bath with pairing: one block, without the SPSU2 structure E(2,2) = -E(1,1). The anomalous part is
+  // odd, so the integral of Gamma has no particle-hole element; the star's Theta has one, of the size of its error
+  // where the eigenvectors of Gamma turn, and it is left out of V.
+  const auto block = [](const double particle, const double hole, const double anomalous) {
+    Matrix<double> m(2, 2);
+    m << particle, anomalous, anomalous, hole;
+    return m;
+  };
+  const auto polarized = star_of([&](const double w) { return block(0.3 * (1 + 0.3 * w), 0.2 * (1 + 0.2 * w), -0.05); },
+                                 [&](const double w) { return block(0.3 * (1 - 0.3 * w), 0.2 * (1 - 0.2 * w), 0.05); }, 40);
+  ASSERT_EQ(polarized.blocks.size(), 1U);
+  EXPECT_THROW(build_chain(polarized, options), std::runtime_error);
+  const auto field = build_chain(polarized, spin_options);
+  EXPECT_LT(field.diagnostics.anomalous_hybridization, 1e-12);
+  EXPECT_GT(field.diagnostics.anomalous_coupling, 1e-6);
+  EXPECT_EQ(field.V(0, 1), 0.0);
+  EXPECT_EQ(field.V(1, 0), 0.0);
+  EXPECT_EQ(to_spin_modes(field, 1e-8).anomalous_coupling, field.diagnostics.anomalous_coupling);
+  hole_flipped(field);
+
+  // Two orbitals mixed by the bath, particles with particles and holes with holes: the blocks {p1, p2} and {h1, h2}
+  // of the star become one block of the chain, with the particle-hole elements zero to rounding.
+  const auto mixed_gamma = [](const double w) {
+    Matrix<double> m = Matrix<double>::Zero(4, 4);
+    m(0, 0) = 0.3 * (1 + 0.3 * w);
+    m(1, 1) = 0.3 * (1 - 0.3 * w);
+    m(2, 2) = 0.2 * (1 - 0.2 * w);
+    m(3, 3) = 0.2 * (1 + 0.2 * w);
+    m(0, 2) = m(2, 0) = m(1, 3) = m(3, 1) = 0.1 * std::sqrt(1 - w * w);
+    return m;
+  };
+  const auto mixed = star_of(mixed_gamma, [&](const double w) { return mixed_gamma(-w); }, 40);
+  ASSERT_EQ(mixed.blocks, (Blocks{{0, 2}, {1, 3}}));
+  EXPECT_THROW(build_chain(mixed, options), std::runtime_error); // {0, 2} read as a pair, which it is not
+  const auto two = build_chain(mixed, spin_options);
+  EXPECT_EQ(two.blocks, (Blocks{{0, 1, 2, 3}}));
+  hole_flipped(two);
+  for (const auto *site : {&two.V, &two.E[0], &two.T[0], &two.E[5], &two.T[5]})
+    for (const Eigen::Index p : {0, 2})
+      for (const Eigen::Index h : {1, 3}) {
+        EXPECT_LT(std::abs((*site)(p, h)), 1e-12 * largest(*site));
+        EXPECT_LT(std::abs((*site)(h, p)), 1e-12 * largest(*site));
+      }
+  EXPECT_NO_THROW(to_spin_modes(two, 1e-8));
+
+  // An anomalous hybridization, an even particle-hole part of Gamma, is refused, and an odd number of channels has no
+  // pairs.
+  const auto anomalous = star_of([&](const double) { return block(0.3, 0.3, 0.1); }, [&](const double) { return block(0.3, 0.3, 0.1); }, 40);
+  EXPECT_THROW(build_chain(anomalous, spin_options), std::runtime_error);
+  EXPECT_THROW(build_chain(arbitrary_star<double>(3, 18), spin_options), std::invalid_argument);
+}
+
 TEST(MixChainChain, real_data_in_complex_arithmetic_stays_real) { // NOLINT
   const auto real = arbitrary_star<double>(2, 24);
   Star<std::complex<double>> star;
@@ -764,6 +842,97 @@ TEST(MixChainSpinModes, are_the_hamiltonian_of_the_nambu_chain) { // NOLINT
   EXPECT_LT(difference.cwiseAbs().maxCoeff(), 1e-14);
 }
 
+// A chain of one block of two pairs and its spin-mode form are the same Hamiltonian, the elements between the pairs
+// included: the impurity and two sites, twelve modes, in a sparse Fock space.
+TEST(MixChainSpinModes, are_the_hamiltonian_of_a_chain_of_two_pairs) { // NOLINT
+  using namespace spin_modes;
+  using Sparse = Eigen::SparseMatrix<C>;
+  constexpr int pairs = 2, channels = 2 * pairs, modes = 3 * channels;
+  const auto value = [](const int seed) { return C(std::sin(1.3 * seed + 0.2), 0.5 * std::cos(0.7 * seed)); };
+  const auto hermitian = [&](const int seed) {
+    Matrix<C> m(channels, channels);
+    for (int i = 0; i < channels; i++)
+      for (int j = 0; j <= i; j++) {
+        m(i, j) = i == j ? C(value(seed + 7 * i).real(), 0) : value(seed + 5 * i + 11 * j);
+        m(j, i) = std::conj(m(i, j));
+      }
+    return m;
+  };
+  const auto general = [&](const int seed) {
+    Matrix<C> m(channels, channels);
+    for (int i = 0; i < channels; i++)
+      for (int j = 0; j < channels; j++) m(i, j) = value(seed + 3 * i + 13 * j);
+    return m;
+  };
+  Chain<C> chain;
+  chain.channels   = channels;
+  chain.Nmax       = 1;
+  chain.blocks     = {{0, 1, 2, 3}};
+  chain.gauge      = ChainGauge::nambu;
+  chain.spin_modes = true;
+  chain.V          = general(100);
+  for (int p = 0; p < channels; p += 2)
+    for (int h = 1; h < channels; h += 2) chain.V(p, h) = chain.V(h, p) = 0; // a normal hybridization
+  chain.E = {hermitian(200), hermitian(300)};
+  chain.T = {general(400), general(500)};
+  const auto spin = to_spin_modes(chain, 1e-12);
+  ASSERT_EQ(spin.modes, channels);
+
+  const auto annihilator = [](const int k) {
+    Sparse result(1 << modes, 1 << modes);
+    std::vector<Eigen::Triplet<C>> entries;
+    for (int state = 0; state < (1 << modes); state++) {
+      if (!(state & (1 << k))) continue;
+      int sign = 1;
+      for (int before = 0; before < k; before++)
+        if (state & (1 << before)) sign = -sign;
+      entries.emplace_back(state ^ (1 << k), state, C(sign, 0));
+    }
+    result.setFromTriplets(entries.begin(), entries.end());
+    return result;
+  };
+  std::vector<Sparse> a;
+  for (int k = 0; k < modes; k++) a.push_back(annihilator(k));
+  const auto dagger = [](const Sparse &x) { return Sparse(x.adjoint()); };
+  // Mode m of the impurity (site -1) and of site n is a[channels * (n + 1) + m]; the Nambu component 2k is the up mode
+  // of pair k, 2k + 1 the creation operator of its down mode.
+  const auto mode = [&](const int site, const int m) { return a[static_cast<std::size_t>(channels * (site + 1) + m)]; };
+  const auto nambu = [&](const int site, const int c) { return c % 2 == 0 ? mode(site, c) : dagger(mode(site, c)); };
+
+  Sparse nambu_hamiltonian(1 << modes, 1 << modes), hopping(1 << modes, 1 << modes);
+  for (int n = 0; n <= 1; n++)
+    for (int i = 0; i < channels; i++)
+      for (int j = 0; j < channels; j++) nambu_hamiltonian += chain.E[n](i, j) * dagger(nambu(n, i)) * nambu(n, j);
+  for (int i = 0; i < channels; i++)
+    for (int j = 0; j < channels; j++)
+      hopping += chain.T[0](i, j) * dagger(nambu(1, i)) * nambu(0, j) + chain.V(i, j) * dagger(nambu(-1, i)) * nambu(0, j);
+  nambu_hamiltonian += hopping + dagger(hopping);
+
+  Sparse spin_hamiltonian(1 << modes, 1 << modes), offdiagonal(1 << modes, 1 << modes);
+  for (int n = 0; n <= 1; n++)
+    for (int i = 0; i < channels; i++)
+      for (int j = 0; j < channels; j++) {
+        spin_hamiltonian += spin.E[n](i, j) * dagger(mode(n, i)) * mode(n, j);
+        offdiagonal += C(0.5, 0) * spin.D[n](i, j) * dagger(mode(n, i)) * dagger(mode(n, j));
+      }
+  for (int i = 0; i < channels; i++)
+    for (int j = 0; j < channels; j++)
+      offdiagonal += spin.T[0](i, j) * dagger(mode(1, i)) * mode(0, j) + spin.A[0](i, j) * dagger(mode(1, i)) * dagger(mode(0, j))
+                     + spin.V(i, j) * dagger(mode(-1, i)) * mode(0, j);
+  spin_hamiltonian += offdiagonal + dagger(offdiagonal);
+
+  C constant = 0;
+  for (int n = 0; n <= 1; n++)
+    for (int h = 1; h < channels; h += 2) constant += chain.E[n](h, h);
+  Sparse identity(1 << modes, 1 << modes);
+  identity.setIdentity();
+  const Sparse difference = nambu_hamiltonian - spin_hamiltonian - constant * identity;
+  double worst = 0;
+  for (int k = 0; k < difference.outerSize(); k++)
+    for (Sparse::InnerIterator it(difference, k); it; ++it) worst = std::max(worst, std::abs(it.value()));
+  EXPECT_LT(worst, 1e-13);
+}
+
 TEST(MixChainSpinModes, refuse_what_they_cannot_hold) { // NOLINT
   using namespace spin_modes;
   auto polar = nambu_chain();
@@ -778,6 +947,11 @@ TEST(MixChainSpinModes, refuse_what_they_cannot_hold) { // NOLINT
   const auto spin = to_spin_modes(anomalous, 1e-8);
   EXPECT_NEAR(spin.anomalous_coupling, 1e-10 / std::abs(anomalous.V(0, 0)), 1e-20);
   EXPECT_EQ(spin.V(0, 1), C(0.0));
+
+  // A block that splits a pair
+  auto split = nambu_chain();
+  split.blocks = {{0}, {1}};
+  EXPECT_THROW(to_spin_modes(split, 1e-8), std::invalid_argument);
 }
 
 int main(int argc, char **argv) {

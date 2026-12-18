@@ -44,6 +44,7 @@
 #include <vector>
 
 #include <Eigen/Dense>
+#include <Eigen/Sparse>
 #include <fmt/format.h>
 
 #include "abelian_shell.hpp"
@@ -172,6 +173,8 @@ struct Component {
 };
 
 class Shell {
+   using Sparse = ::Eigen::SparseMatrix<double>;
+
  public:
    // Spin SU(2): with (QS) or without (SPSU2) the charge label
    explicit Shell(const std::size_t channels, const bool charge = true) : Shell(channels, spin_spec(channels, charge)) {}
@@ -187,24 +190,24 @@ class Shell {
      const std::size_t FZ = spec.mirror ? F - 1 : F; // factors with labels diagonal in the Fock basis
      dim = std::size_t{1} << (2 * K);
      using namespace AbelianShell;
-     std::vector<::Eigen::MatrixXd> raise, lower, z;
+     std::vector<Sparse> raise, lower, z;
      for (const auto &grp : spec.groups) {
-       raise.push_back(dense(grp.raise));
+       raise.push_back(sparse(grp.raise));
        lower.push_back(raise.back().transpose());
-       z.push_back(dense(grp.z));
+       z.push_back(sparse(grp.z));
      }
-     for (const auto &op : spec.abelian) z.push_back(dense(op));
+     for (const auto &op : spec.abelian) z.push_back(sparse(op));
      const auto twoz = [&](const State s) { // 2m of the SU(2) factors, charges of the U(1) factors
        Qn t{};
-       for (std::size_t f = 0; f < FZ; ++f) t[f] = int(std::lround((kind_[f] == Kind::U1 ? 1 : 2) * z[f](s, s)));
+       for (std::size_t f = 0; f < FZ; ++f) t[f] = int(std::lround((kind_[f] == Kind::U1 ? 1 : 2) * z[f].coeff(::Eigen::Index(s), ::Eigen::Index(s))));
        return t;
      };
-     const ::Eigen::MatrixXd X = spec.mirror ? mirror_matrix() : ::Eigen::MatrixXd{};
-     std::vector<::Eigen::MatrixXd> sector_ops;
-     for (const auto &op : spec.sectors) sector_ops.push_back(dense(op));
+     const Sparse X = spec.mirror ? mirror_matrix() : Sparse{};
+     std::vector<Sparse> sector_ops;
+     for (const auto &op : spec.sectors) sector_ops.push_back(sparse(op));
      const auto sector_key = [&](const State s) {
        std::vector<long> k;
-       for (const auto &m : sector_ops) k.push_back(std::lround(2 * m(s, s)));
+       for (const auto &m : sector_ops) k.push_back(std::lround(2 * m.coeff(::Eigen::Index(s), ::Eigen::Index(s))));
        return k;
      };
      // Sectors of definite numbers of electrons (or their parities) in each channel
@@ -262,7 +265,8 @@ class Shell {
          // the ladder operators of one; either way it maps the highest weights to highest weights. The parity of a
          // multiplet is that of its highest weight.
          if (spec.mirror && H.cols() > 0) {
-           ::Eigen::SelfAdjointEigenSolver<::Eigen::MatrixXd> es(H.transpose() * X * H);
+           const ::Eigen::MatrixXd XH = X * H;
+           ::Eigen::SelfAdjointEigenSolver<::Eigen::MatrixXd> es(H.transpose() * XH);
            H = H * es.eigenvectors();
            for (std::size_t k = 0; k < parities.size(); ++k) parities[k] = es.eigenvalues()(::Eigen::Index(k)) > 0 ? 1 : -1;
          }
@@ -299,7 +303,7 @@ class Shell {
                nstates.push_back(v);
                nms.push_back(tm);
                for (tm[g] -= 2; tm[g] >= -top[g]; tm[g] -= 2) {
-                 v = lower[g] * v;
+                 v = ::Eigen::VectorXd(lower[g] * v);
                  v.normalize();
                  nstates.push_back(v);
                  nms.push_back(tm);
@@ -368,12 +372,18 @@ class Shell {
        qn_.push_back(make_invar(qn));
      }
      // The multiplet states form an orthonormal basis W of the added sites; site operators are transformed to it once.
-     W.resize(::Eigen::Index(dim), ::Eigen::Index(dim));
+     std::vector<::Eigen::Triplet<double>> entries;
      ::Eigen::Index col = 0;
      for (std::size_t k = 0; k < multiplets_.size(); ++k) {
        multiplets_[k].offset = std::size_t(col);
-       for (const auto &v : states_of[order[k]]) W.col(col++) = v;
+       for (const auto &v : states_of[order[k]]) {
+         for (::Eigen::Index row = 0; row < v.size(); ++row)
+           if (v(row) != 0.0) entries.emplace_back(row, col, v(row));
+         ++col;
+       }
      }
+     W.resize(::Eigen::Index(dim), ::Eigen::Index(dim));
+     W.setFromTriplets(entries.begin(), entries.end());
      for (std::size_t ch = 0; ch < K; ++ch)
        for (const auto s : both_spins) {
          const auto si = static_cast<std::size_t>(s);
@@ -400,7 +410,10 @@ class Shell {
    // c^dag_{ch,spin} and c_{ch,spin} of the added sites in the multiplet basis
    [[nodiscard]] const ::Eigen::MatrixXd &cdag(const std::size_t ch, const AbelianShell::Spin s) const { return cdag_.at(ch)[static_cast<std::size_t>(s)]; }
    [[nodiscard]] const ::Eigen::MatrixXd &c(const std::size_t ch, const AbelianShell::Spin s) const { return c_.at(ch)[static_cast<std::size_t>(s)]; }
-   [[nodiscard]] ::Eigen::MatrixXd in_basis(const AbelianShell::Operator &op) const { return W.transpose() * dense(op) * W; }
+   [[nodiscard]] ::Eigen::MatrixXd in_basis(const AbelianShell::Operator &op) const {
+     const Sparse product = W.transpose() * (sparse(op) * W);
+     return ::Eigen::MatrixXd(product);
+   }
 
    // <i| sum_terms coef T_mu X |j> / <anc_i||T||anc_j> in a subspace of quantum numbers J, for an operator T of the
    // previous sites of rank twok/2 (Wigner-Eckart form; U(1) factors: charge mu) and operators X of the added sites. T
@@ -585,7 +598,7 @@ class Shell {
    std::vector<Combination> combs_;
    std::vector<std::vector<std::size_t>> combs_of_;       // combinations (1-based) of each multiplet
    std::vector<Invar> in_, qn_;
-   ::Eigen::MatrixXd W;                                   // columns: the multiplet states in the Fock basis
+   Sparse W;                                              // columns: the multiplet states in the Fock basis
    std::array<std::array<::Eigen::MatrixXd, 2>, 8> cdag_; // [channel][spin], c^dag in the multiplet basis
    std::array<std::array<::Eigen::MatrixXd, 2>, 8> c_;    // [channel][spin], c in the multiplet basis
 
@@ -626,9 +639,9 @@ class Shell {
    }
 
    // Mirror operator of the added sites, c^dag_{ch,s} <-> c^dag_{K-1-ch,s}, in the Fock basis
-   [[nodiscard]] ::Eigen::MatrixXd mirror_matrix() const {
+   [[nodiscard]] Sparse mirror_matrix() const {
      using namespace AbelianShell;
-     ::Eigen::MatrixXd X = ::Eigen::MatrixXd::Zero(::Eigen::Index(dim), ::Eigen::Index(dim));
+     std::vector<::Eigen::Triplet<double>> entries;
      for (State s = 0; s < dim; ++s) {
        // |s> = c^dag_{m1} c^dag_{m2} ... |0>, m1 < m2 < ...; apply the mirrored operators, the rightmost first
        State t = 0;
@@ -640,8 +653,10 @@ class Shell {
            sign *= sg;
            t = tn;
          }
-       X(::Eigen::Index(t), ::Eigen::Index(s)) = sign;
+       entries.emplace_back(::Eigen::Index(t), ::Eigen::Index(s), double(sign));
      }
+     Sparse X{::Eigen::Index(dim), ::Eigen::Index(dim)};
+     X.setFromTriplets(entries.begin(), entries.end());
      return X;
    }
 
@@ -659,13 +674,23 @@ class Shell {
      return x.block(::Eigen::Index(a.offset), ::Eigen::Index(b.offset), ::Eigen::Index(a.m.size()), ::Eigen::Index(b.m.size())).cwiseAbs().maxCoeff();
    }
 
-   [[nodiscard]] ::Eigen::MatrixXd dense(const AbelianShell::Operator &op) const {
-     ::Eigen::MatrixXd m = ::Eigen::MatrixXd::Zero(::Eigen::Index(dim), ::Eigen::Index(dim));
-     for (AbelianShell::State bra = 0; bra < dim; ++bra)
-       for (AbelianShell::State ket = 0; ket < dim; ++ket) {
-         const auto v = AbelianShell::matrix_element(bra, op, ket);
-         if (v != AbelianShell::cmpl{}) m(bra, ket) = v.real();
+   // The real part of op in the Fock basis; each product of fermion operators maps a state to at most one state
+   [[nodiscard]] Sparse sparse(const AbelianShell::Operator &op) const {
+     using namespace AbelianShell;
+     std::vector<::Eigen::Triplet<double>> entries;
+     for (State ket = 0; ket < dim; ++ket)
+       for (const auto &[coef, ops] : op) {
+         State s = ket;
+         int sign = 1;
+         for (auto it = ops.rbegin(); it != ops.rend() && sign != 0; ++it) {
+           const auto [sg, snew] = apply(*it, s);
+           sign *= sg;
+           s = snew;
+         }
+         if (sign != 0) entries.emplace_back(::Eigen::Index(s), ::Eigen::Index(ket), coef.real() * double(sign));
        }
+     Sparse m{::Eigen::Index(dim), ::Eigen::Index(dim)};
+     m.setFromTriplets(entries.begin(), entries.end()); // duplicates are summed
      return m;
    }
 

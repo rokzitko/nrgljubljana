@@ -86,7 +86,10 @@ void report_chain(const Chain<S> &chain, const ChainFileHeader &header, const do
   const auto &d = chain.diagnostics;
   out << "# chain: sites=" << chain.Nmax + 1 << " channels=" << chain.channels
       << " gauge=" << chain_gauge_name(chain.gauge) << std::endl;
-  if (chain.gauge == ChainGauge::nambu)
+  if (chain.gauge == ChainGauge::nambu && chain.spin_modes)
+    out << "# anomalous hybridization: int Gamma " << d.anomalous_hybridization << ", the particle-hole elements of V "
+        << d.anomalous_coupling << " of their largest element, left out" << std::endl;
+  else if (chain.gauge == ChainGauge::nambu)
     out << "# the Nambu structure of the blocks holds to " << d.max_nambu_deviation
         << " of their largest element" << std::endl;
   if (chain.blocks.size() > 1) out << "# blocks: " << blocks_name(chain.blocks) << std::endl;

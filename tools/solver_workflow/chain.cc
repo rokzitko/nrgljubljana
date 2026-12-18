@@ -58,6 +58,7 @@ template <typename S> WilsonChain wilson_chain(const MC::Discretization<S> &d) {
   result.channels    = static_cast<unsigned>(chain.channels);
   result.nmax        = chain.Nmax;
   result.gauge       = MC::chain_gauge_name(chain.gauge);
+  result.anomalous_coupling = diag.anomalous_coupling;
   result.V           = chain_matrix(chain.V, 1.0);
   for (const auto &m : chain.E) result.E.push_back(chain_matrix(m, header.bandrescale));
   for (const auto &m : chain.T) result.T.push_back(chain_matrix(m, header.bandrescale));
@@ -101,7 +102,9 @@ std::vector<WilsonChain> compute(const HybridizationFunction &gamma, const std::
   entries["Nmax"] = std::to_string(nmax);
   if (const auto it = entries.find("discretization"); it != entries.end() && (it->second.empty() || it->second.front() != 'Z'))
     throw std::invalid_argument("discretization=" + it->second + ": the chain is built in the Z scheme only.");
-  const auto configuration = MC::read_configuration(entries, true, true);
+  auto configuration = MC::read_configuration(entries, true, true);
+  // A chain in the nambu gauge is written in spin modes (write_chain_file)
+  if (configuration.chain.gauge == MC::ChainGauge::nambu) configuration.chain.spin_modes = true;
 
   MC::GammaTable table;
   table.channels = static_cast<int>(n);
@@ -175,6 +178,8 @@ template <typename S> MC::Chain<S> mixchain_chain(const WilsonChain &chain) {
   for (const auto &m : chain.T) result.T.push_back(mixchain_matrix<S>(m));
   for (const auto &block : chain.blocks) result.blocks.emplace_back(block.begin(), block.end());
   result.gauge                              = chain.gauge == "nambu" ? MC::ChainGauge::nambu : MC::ChainGauge::polar;
+  result.spin_modes                         = result.gauge == MC::ChainGauge::nambu;
+  result.diagnostics.anomalous_coupling     = chain.anomalous_coupling;
   result.diagnostics.levels                 = chain.levels;
   result.diagnostics.coupled_levels         = chain.coupled_levels;
   result.diagnostics.theta_rank             = chain.theta_rank;

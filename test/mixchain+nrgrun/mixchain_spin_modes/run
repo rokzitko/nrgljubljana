@@ -1,0 +1,154 @@
+#!/bin/bash
+set -euo pipefail
+# $1 = PROJECT_SOURCE_DIR, $2 = PROJECT_BINARY_DIR, $3 = this directory
+#
+# Nambu chains in spin modes (chain_version=2) of baths the SPSU2 structure of the nambu gauge does not have, each
+# against the same SIAM solved without Nambu spinors, with the seed from nrginit++ and the chain from chain.dat:
+#
+#   normal: a normal bath, no pairing, in SPSU2 against QS. Gamma has no particle-hole element, so the particle and
+#           the hole are blocks of their own in the star, joined into one block of the chain.
+#   field:  a spin-polarized bath and a field on the impurity, in SPU1 against QSZ. The hole block is not minus the
+#           particle block, which the SPSU2 structure would require.
+#   mixed:  two orbitals whose bath couples them, in SPSU2 against QS: one block of two pairs.
+#
+# With psi = (f_up, f_down^dag), the Nambu Gamma of spin-resolved Gamma_sigma(omega) has the particle block
+# Gamma_up(omega), the hole block Gamma_down(-omega)^T, and nothing between them. Each pair of routes is the same
+# Hamiltonian, so the observables agree to the accuracy of the solver. Last, nrg refuses the chain of the field case
+# under symtype=SPSU2, whose symmetry it does not have.
+source_dir=$1
+build_dir=$2
+test_dir=$3
+shared_dir=$(cd "$(dirname "$test_dir")" && pwd)
+
+export PATH="$build_dir/tools:$build_dir/c++:$PATH"
+initializer=$build_dir/nrginit++/nrginit++
+
+# gamma DIR N I J EXPRESSION ...: Gamma_IJ-re.dat in DIR for each (I, J), the EXPRESSION of w on |w| <= 1 (w != 0);
+# the elements not given are zero.
+gamma() {
+  local dir=$1 n=$2
+  shift 2
+  for i in $(seq 1 "$n"); do for j in $(seq 1 "$n"); do echo 0 > "$dir/Gamma_$i$j.expr"; done; done
+  while [ $# -gt 0 ]; do echo "$3" > "$dir/Gamma_$1$2.expr"; shift 3; done
+  for i in $(seq 1 "$n"); do for j in $(seq 1 "$n"); do
+    awk "BEGIN { for (k = -400; k <= 400; k++) if (k != 0) { w = k / 400; printf \"%.17g %.17g\\n\", w, $(cat "$dir/Gamma_$i$j.expr") } }" \
+      > "$dir/Gamma_$i$j-re.dat"
+    rm "$dir/Gamma_$i$j.expr"
+  done; done
+}
+
+# route DIR SYMTYPE CHANNELS NAMBU MODEL OPS EXTRA: the mixchain and nrginit++ inputs of one route, then the chain and
+# the seed. NAMBU is yes for a chain in spin modes; MODEL is the Hamiltonian of model.m, EXTRA the [extra] lines.
+route() {
+  local dir=$1 symtype=$2 channels=$3 nambu=$4 model=$5 ops=$6 extra=$7
+  {
+    printf '[param]\nLambda=2.0\nz=1.0\nNmax=%s\nmMAX=%s\nchannels=%s\n' "$nmax" "$((2 * nmax))" "$channels"
+    [ "$nambu" = yes ] && printf 'chain_gauge=nambu\nchain_version=2\n'
+  } > "$dir/param-mixchain"
+  printf '%s\n' "$model" > "$dir/model.m"
+  [ -n "${operators:-}" ] && printf '%s\n' "$operators" > "$dir/modeloperators.m"
+  cat > "$dir/param" <<PARAM
+[extra]
+$extra
+
+[param]
+symtype=$symtype
+model=model.m
+tri=none
+chain_file=chain.dat
+discretization=Z
+Lambda=2.0
+z=1.0
+Nmax=$nmax
+
+keep=$keep
+keepenergy=$keepenergy
+T=1e-4
+ops=$ops
+data_has_rescaled_energies=false
+PARAM
+  (cd "$dir" && mixchain param-mixchain > mixchain.log 2>&1) || { cat "$dir/mixchain.log"; echo "$dir: mixchain failed"; exit 1; }
+  if [ "$nambu" = yes ]; then
+    sed -n 2p "$dir/chain.dat" | grep -q '^# version=2 ' || { echo "$dir: chain.dat is not version 2"; exit 1; }
+  fi
+  (cd "$dir" && "$initializer" > init.log 2>&1) || { cat "$dir/init.log"; echo "$dir: nrginit++ failed"; exit 1; }
+}
+
+solve() {
+  local dir=$1
+  (cd "$dir" && "$build_dir/c++/nrg" > log 2>&1) || { tail -20 "$dir/log"; echo "$dir: abnormal termination"; exit 1; }
+  [ -f "$dir/DONE" ] || { echo "$dir: no DONE"; exit 1; }
+  grep -q "Reading Wilson coefficients from chain.dat" "$dir/log" || { echo "$dir: chain.dat not read"; exit 1; }
+}
+
+rm -rf normal_qs normal_spsu2 field_qsz field_spu1 field_spsu2 mixed_qs mixed_spsu2
+mkdir normal_qs normal_spsu2 field_qsz field_spu1 field_spsu2 mixed_qs mixed_spsu2
+
+# The chain and the truncation of the one-channel cases, which keepenergy limits
+nmax=20 keep=2000 keepenergy=10
+
+# The spin-resolved hybridizations and their mirror images
+up='0.04 * (1 + 0.3 * w)'
+up_mirror='0.04 * (1 - 0.3 * w)'
+down='0.03 * (1 - 0.2 * w)'
+down_mirror='0.03 * (1 + 0.2 * w)'
+mix='0.015 * sqrt(1 - w * w)'
+
+one='def1ch[1];
+H = H0 + eps1 number[d[]] + U1 hubbard[d[]] + Hc;'
+one_field='def1ch[1];
+H = H0 + eps1 number[d[]] + Bz1 spinz[d[]] + U1 hubbard[d[]] + Hc;'
+two='def2ch[2];
+impuritybasis = {d[1], d[2]};
+H = H0 + eps1 number[d[1]] + eps2 number[d[2]] + U1 hubbard[d[1]] + U2 hubbard[d[2]] + Hc;'
+extra_one='U1=0.1
+eps1=-0.03'
+extra_field="$extra_one
+Bz1=0.01"
+extra_two="$extra_one
+U2=0.08
+eps2=-0.05"
+
+gamma normal_qs 1 1 1 "$up"
+route normal_qs QS 1 no "$one" "n_d n_d^2" "$extra_one"
+gamma normal_spsu2 2 1 1 "$up" 2 2 "$up_mirror"
+route normal_spsu2 SPSU2 2 yes "$one" "n_d n_d^2" "$extra_one"
+
+gamma field_qsz 2 1 1 "$up" 2 2 "$down"
+route field_qsz QSZ 2 no "$one_field" "n_d n_d^2 SZd" "$extra_field"
+gamma field_spu1 2 1 1 "$up" 2 2 "$down_mirror"
+route field_spu1 SPU1 2 yes "$one_field" "n_d n_d^2 SZd" "$extra_field"
+
+operators='mtSingletOp["n_d1", number[d[1]]];
+mtSingletOp["n_d2", number[d[2]]];'
+# Two channels: SPSU2 does not conserve the charge, so its blocks are large and a step costs much more than in QS.
+# A shorter chain and a lower cutoff keep it short; with keep above what keepenergy leaves, both routes keep exactly
+# the states below the cutoff and remain comparable.
+nmax=12 keep=100000 keepenergy=2.5
+gamma mixed_qs 2 1 1 "$up" 2 2 "$down" 1 2 "$mix" 2 1 "$mix"
+route mixed_qs QS 2 no "$two" "n_d1 n_d2" "$extra_two"
+gamma mixed_spsu2 4 1 1 "$up" 2 2 "$up_mirror" 3 3 "$down" 4 4 "$down_mirror" 1 3 "$mix" 3 1 "$mix" 2 4 "$mix" 4 2 "$mix"
+route mixed_spsu2 SPSU2 4 yes "$two" "n_d1 n_d2" "$extra_two"
+
+# The six solves are independent: in parallel
+pids=()
+for dir in normal_qs normal_spsu2 field_qsz field_spu1 mixed_qs mixed_spsu2; do
+  solve $dir &
+  pids+=($!)
+done
+for pid in "${pids[@]}"; do wait "$pid" || exit 1; done
+
+echo "=== comparison"
+perl "$shared_dir/compare_observables.pl" --tol=1e-6 --ops=n_d,n_d^2 normal_qs normal_spsu2
+perl "$shared_dir/compare_observables.pl" --tol=1e-6 --ops=n_d,n_d^2,SZd field_qsz field_spu1
+perl "$shared_dir/compare_observables.pl" --tol=1e-6 --ops=n_d1,n_d2 mixed_qs mixed_spsu2
+
+echo "=== the chain of the field case under symtype=SPSU2"
+cp field_spu1/chain.dat field_spu1/model.m field_spsu2/
+sed 's/^symtype=SPU1$/symtype=SPSU2/; s/^ops=.*/ops=n_d/' field_spu1/param > field_spsu2/param
+if (cd field_spsu2 && "$initializer" > init.log 2>&1 && "$build_dir/c++/nrg" > log 2>&1); then
+  echo "field_spsu2: the chain of a spin-polarized bath was accepted under symtype=SPSU2"
+  exit 1
+fi
+grep -q "symtype=SPSU2" field_spsu2/init.log field_spsu2/log 2>/dev/null || { cat field_spsu2/init.log; tail -5 field_spsu2/log 2>/dev/null; echo "field_spsu2: refused for another reason"; exit 1; }
+echo "refused as expected"

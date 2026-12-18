@@ -273,12 +273,16 @@ the file is the `chain.dat` that `mixchain` writes for the same Gamma, byte for
 byte (test `solver_workflow_chain`). The version follows the gauge:
 
 - polar: version 1, the chain as built;
-- nambu: version 2, in spin modes, each block of the chain read as the particle
-  and hole channels of one spin-up and one spin-down mode, as `mixchain` writes
-  it with `chain_version=2`. A particle-hole element of `V` is an anomalous
-  hybridization, which the file cannot hold: above `nambu_tolerance` (default
-  1e-8) relative to the largest element of `V` it is refused, below it is left
-  out and recorded as `anomalous_coupling`.
+- nambu: version 2, in spin modes, the channels 2k-1 and 2k read as the
+  particle and hole channels of one spin-up and one spin-down mode, as
+  `mixchain` writes it with `chain_version=2`; `discretize_hybridization` builds
+  a chain in the nambu gauge for this, with the pairs fixed and a block of the
+  chain holding whole pairs. An anomalous hybridization, a particle-hole
+  element of the integral of Gamma above `nambu_tolerance` (default 1e-8) of
+  its largest element, is refused: the file cannot hold it. Below that, the
+  particle-hole elements of `V` are the error of the discretization and are
+  left out; their size, relative to the largest element of `V`, is
+  `WilsonChain::anomalous_coupling` and `anomalous_coupling` in the file.
 
 With `tri=none` and `chain_file` in `param`, `generate_seed` then builds the seed
 from the same file and `solve` reads the chain from it, with no template and no

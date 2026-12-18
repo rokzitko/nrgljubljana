@@ -180,14 +180,13 @@ struct ModelOrbitals {
   void declare(const WL::Arguments args, const WL::Location &location, const bool spinless) {
     if (args.size() != 2) location.fail("Expected channel and impurity counts");
     const auto channels = checked_index(args[0], 1, 4, location, "Expected one to four channels");
-    const auto impurities = checked_index(args[1], 0, spinless ? 3 : 2, location,
-                                          spinless ? "Expected zero to three impurity orbitals" : "Expected zero, one or two impurity orbitals");
+    const auto impurities = checked_index(args[1], 0, 3, location, "Expected zero to three impurity orbitals");
     if (used && (channels != layout.channels || impurities != layout.impurities))
       location.fail("Declare the channel and impurity counts before using orbitals");
     const SeedLayout declared{layout.ninit, channels, impurities};
-    if (declared.orbital_count() > (spinless ? 8 : 4))
+    if (declared.orbital_count() > (spinless ? 8 : 6))
       location.fail(spinless ? "Spinless seeds support up to eight orbitals including retained Wilson sites"
-                             : "Seeds support up to four orbitals including retained Wilson sites");
+                             : "Seeds support up to six orbitals including retained Wilson sites");
     layout = declared;
   }
 };
@@ -978,7 +977,7 @@ WL::Evaluator make_model_evaluator(ModelOrbitals &orbitals, const std::string_vi
     args.emplace_back(WL::Exact(factor.mode % 2 == 0 ? 1 : 0));
     return args;
   });
-  for (const auto index : range0(spinless ? impurity_names.size() : 2u)) {
+  for (const auto index : range0(impurity_names.size())) {
     const auto name = impurity_names[index];
     evaluator.add_builtin(name, [&orbitals, index, name](const WL::Location &location, const WL::Arguments args) -> WL::Value {
       if (index >= orbitals.layout.impurities) location.fail(std::string(name) + "[] is unavailable for this model");

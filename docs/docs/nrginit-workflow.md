@@ -459,8 +459,8 @@ Use semicolons to separate expressions.
 A local model defaults to one channel and one impurity orbital. Use
 `def1ch[n]`, `def2ch[n]`, `def3ch[n]`, or `def4ch[n]` to declare the
 channel and impurity counts before using orbitals. For a spinful seed,
-the argument `n` selects zero, one, or two impurity orbitals. Their names
-are `d[]` and `a[]`. A model can instead write its impurity orbitals with
+the argument `n` selects zero to three impurity orbitals. Their names
+are `d[]`, `a[]` and `b[]`. A model can instead write its impurity orbitals with
 an integer index, `d[1]`, `d[2]`, and list them in `impuritybasis`, one entry
 per declared orbital: entry k becomes impurity orbital k of the seed, in
 place of the k-th declared name, so
@@ -480,10 +480,10 @@ Hamiltonian through `Ninit`. Coefficient functions `coefxi[ch,i]`,
 `coefzeta[ch,i]`, and `thetaCh[ch]` number their sets from one.
 With `polarized=true`, the spin-up sets precede the spin-down sets.
 Channels share the coefficients in a flat band. A spinful seed can
-contain up to four orbitals, counting the impurity orbitals and all
+contain up to six orbitals, counting the impurity orbitals and all
 retained Wilson sites. A spinful seed with three channels can include
-one impurity at `Ninit=0`. Spinless models can use `b[]` as a third
-impurity and include up to eight orbitals.
+three impurities at `Ninit=0`. Spinless models can include up to eight
+orbitals.
 
 For an isospin-symmetric model, `nnop[d[]] = -1` assigns the impurity
 the opposite phase to site zero of the first Wilson channel. The

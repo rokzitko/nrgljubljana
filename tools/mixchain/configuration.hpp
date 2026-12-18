@@ -98,6 +98,7 @@ inline void read_chain_configuration(const Params &P, Configuration &configurati
     throw std::invalid_argument("chain_version must be 1 or 2.");
   if (configuration.chain_version == 2 && configuration.chain.gauge != ChainGauge::nambu)
     throw std::invalid_argument("chain_version=2 requires chain_gauge=nambu.");
+  configuration.chain.spin_modes = configuration.chain_version == 2;
 }
 
 // The configuration of the stages asked for, from the [param] entries.

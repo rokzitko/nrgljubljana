@@ -250,8 +250,8 @@ Set opposite real gaps, e.g. `bcsgap1=0.05`, `bcsgap2=-0.05`, without a scalar
 
 Local models can declare up to four channels. A four-channel spinful
 seed uses `Ninit=0` and zero impurity orbitals.
-Spinful models can declare up to two impurity orbitals and include up
-to four orbitals total with Wilson sites zero through `Ninit` in each
+Spinful models can declare up to three impurity orbitals and include up
+to six orbitals total with Wilson sites zero through `Ninit` in each
 channel. Spinless models can declare up to three impurity orbitals and
 include up to eight orbitals total.
 With `tri=cpp`, the saved normal coefficient tables end at `Ninit`.
