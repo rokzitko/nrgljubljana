@@ -692,7 +692,7 @@ template<typename S0> Chain<S0> build_chain(const Star<S0> &star, const ChainOpt
 
   for (const auto &[block, from] : parts) {
     const auto size = static_cast<int>(block.size());
-    const auto in_block = [&](const int branch) {
+    const auto in_block = [&, &from = from](const int branch) {
       return std::any_of(from.begin(), from.end(), [&](const std::size_t b) {
         return branch >= offsets[b] && branch < offsets[b] + static_cast<int>(star_blocks[b].size());
       });
@@ -713,7 +713,7 @@ template<typename S0> Chain<S0> build_chain(const Star<S0> &star, const ChainOpt
       chain.block_diagnostics.push_back(piece.diagnostics);
     } else {
       const auto piece = detail::matrix_block_chain(std::move(levels), block, options);
-      const auto place = [&block, size](Matrix<S0> &target, const Matrix<S0> &source) {
+      const auto place = [&block = block, size](Matrix<S0> &target, const Matrix<S0> &source) {
         for (int i = 0; i < size; i++)
           for (int j = 0; j < size; j++)
             target(block[static_cast<std::size_t>(i)], block[static_cast<std::size_t>(j)]) = source(i, j);
