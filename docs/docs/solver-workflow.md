@@ -40,8 +40,12 @@ directory (see [Seeds From nrginit++](#seeds-from-nrginit)), and
 Level 6 adds `describe_model`, the channels and impurity orbitals of the model
 in a calculation directory (see [Seeds From nrginit++](#seeds-from-nrginit)).
 
+Level 7 adds [self-energy extraction](#self-energy-extraction) in
+`<nrgljubljana/solver_self_energy.hpp>`, `collect_fdm_correlators` in
+`<nrgljubljana/solver_fdm.hpp>` and the `nrg-selfenergy` executable.
+
 The build-tree and exported `nrgljubljana::workflow` targets also expose the
-custom `WORKFLOW_API_VERSION` property, currently `6`. Read it with `get_target_property` at configure time. Consumers of the
+custom `WORKFLOW_API_VERSION` property, currently `7`. Read it with `get_target_property` at configure time. Consumers of the
 new overloads must link a library that provides them.
 
 Build in the upstream root using the same configuration as the core, especially
@@ -50,7 +54,7 @@ can be used without replacing these settings:
 
 ```sh
 cmake -S . -B build
-cmake --build build --target nrgljubljana_workflow --parallel 2
+cmake --build build --target nrg-selfenergy --parallel 2
 cmake --install build --component workflow --prefix /absolute/temporary/prefix
 ```
 
@@ -469,3 +473,139 @@ runs. It averages the given twists, broadens on a common mesh, reconstructs
 retarded correlators, and computes the matrix symmetric improved estimator.
 It returns raw self-energy values so callers can inspect causality and
 choose their lattice-specific completion and mixing policies.
+`collect_fdm_correlators` omits this final step and leaves `self_energy` empty.
+
+## Self-energy extraction
+
+For each twist $z$, use the electron operators $d_i$ and their interaction
+commutators $q_i=[d_i,H_{\mathrm{int}}]$, $i=1,\ldots,n$. In the order
+$(d_1,\ldots,d_n,q_1,\ldots,q_n)$ the retarded correlators at complex
+frequency $\zeta$ have the representation
+
+$$
+\begin{pmatrix}G&F^R\cr F^L&I\end{pmatrix}
+=\sum_j\frac{W_j}{\zeta-\epsilon_j},
+\qquad \Sigma_{\mathrm{IFG}}=H+I-F^LG^{-1}F^R .
+$$
+
+Here $H$ is the measured Hartree–Fock term and $I$ is the composite
+correlator. All four blocks are $n\times n$. For the spin-symmetric SIAM
+$H=U\langle n_d\rangle/2$. Use one spin and include the interaction
+coefficients in $q$. See [Kugler](https://arxiv.org/abs/2202.04063)
+and [Zacinskis et al., Appendix B.3](https://arxiv.org/html/2605.04974v1).
+
+For a QS template with `A_d`, `self_d` and `SigmaHartree`, include these
+settings in each twist's `[param]` section:
+
+```ini
+ops=n_d SigmaHartree
+specd=A_d-A_d self_d-A_d A_d-self_d self_d-self_d
+fdm=true
+fdmexpv=true
+savebins=true
+reim=false
+broaden=false
+discard_immediately=0
+discard_trim=0
+```
+
+In a separate output directory, supply completed twist directories in order.
+The first command inspects the data without extracting poles. The second
+saves both the individual expansions and their broadened average:
+
+```sh
+nrg-selfenergy --diagnostics ../z1 ../z2
+nrg-selfenergy --order discrete-per-z --estimator ifg --save-poles \
+  --mesh mesh.dat --temperature 0.01 --alpha 0.3 --jobs 2 ../z1 ../z2
+```
+
+Use the physical temperature and an even, strictly increasing frequency
+mesh symmetric about zero, omitting zero. Only the first mesh column is used.
+`--nz 2` selects `1/` and `2/`; a single calculation defaults to `.`.
+Use `--hartree SigmaHd` for the Jamova Hubbard profile. For a two-orbital
+calculation request all 16 ordered pairs and specify `--electron A_d1,A_d2
+--interaction self_d1,self_d2 --hartree SigmaHartree11,SigmaHartree12,SigmaHartree21,SigmaHartree22`.
+Directory input assumes real spin-symmetric weights. See the
+[file formats](output-formats.md#self-energy-tables) for probes, samples and pole output.
+
+### Estimators and order
+
+The CLI and `SelfEnergyOptions` default to `ifg`, `continuous-averaged`.
+Each directory has equal weight. The order controls where the nonlinear
+estimator is evaluated:
+
+| `--order` | Operations |
+| --- | --- |
+| `discrete-per-z` | Extract each twist's self-energy poles, average the measures, broaden and apply KK. |
+| `discrete-averaged` | Average the augmented measures, extract poles, broaden and apply KK. |
+| `continuous-per-z` | Broaden each twist's correlators, apply KK, estimate each self-energy and average the results. |
+| `continuous-averaged` | Average correlators, broaden, apply KK and estimate the self-energy. |
+
+`fg` uses $F^LG^{-1}$ and `fg-right` uses $G^{-1}F^R$. Their constants
+follow from the input moments. `ifg` uses the full expression above, adding
+$H$ once. These three estimators support all four orders. Two additional
+prescriptions require **continuous scalar** data:
+
+- `ifg-im` computes $\mathrm{Im}\thinspace I-(\mathrm{Im}\thinspace F^L)(\mathrm{Im}\thinspace F^R)/\mathrm{Im}\thinspace G$
+  and reconstructs the real part by KK plus $H$. A zero denominator is an error.
+- `ifg-crossover` blends this low-frequency result into the imaginary part of
+  `ifg` with a quintic smoothstep in log frequency, then applies KK plus $H$.
+  The interval in absolute frequency is $[c/w,cw]$ with `--crossover` $c=0.01$
+  and `--width` $w=3$ by default.
+
+At a scalar pole with residue entries $(g,r;l,i)$ and $g>0$ the IFG
+residue is $i-lr/g$. There are also poles at the interlacing zeros $x$
+of $G$ with residues $-F^L(x)F^R(x)/G'(x)$. For instance the half-filled
+$U=2$ atom has electron poles at $\pm1$ and $\Sigma=1+1/\zeta$.
+Dividing bin weights would miss the pole at zero. Matrix extraction
+eliminates the electron orbitals successively. Work per scalar elimination
+is quadratic in the number of distinct poles; memory is linear for fixed
+orbital count. `--jobs` controls independent root searches and mesh work.
+
+Discrete IFG requires a Hermitian static term and positive-semidefinite
+Hermitian augmented residues after merging exactly equal energies.
+The tests allow roundoff after diagonal scaling. FG checks the electron
+block and the consistency of empty pivots; its resulting weights can be signed.
+Conventional truncated FDM can fail these checks even with unit electron
+weight. `--probes` evaluates the unbroadened rational expression directly,
+including on signed inputs. For a separate experiment, set `fdm_sqrt=true`
+**in the solver** and regenerate the twists. This changes approximate
+dynamics and can change low-energy observables; see
+[peak trimming](parameter-reference.md#spectral-binning-patching-and-formatting).
+There is no automatic substitution of another order or contraction.
+
+The default `--kernel peak` evaluates the log-Gaussian/Gaussian crossover
+at the peak frequency with $\omega_0=T$ (`--omega0-ratio 1`). This gives
+unit area on the full axis, including for a zero-energy pole. `--kernel output`
+evaluates the crossover at the output frequency; `--kernel gaussian` uses
+`--alpha` as a width in energy units (standard deviation $\alpha/\sqrt{2}$).
+`--gamma` enables a final derivative-of-Fermi convolution of width $\gamma T$.
+`--piecewise-thermal` integrates the piecewise-linear density as in `collect_fdm`;
+the default uses the `broaden` quadrature. Check finite-window and mesh errors
+separately. Newly generated poles have no adaptive width or twist derivative.
+
+### C++ example
+
+```cpp
+#include <nrgljubljana/solver_self_energy.hpp>
+
+NRG::Workflow::SelfEnergyResult sigma(const std::vector<double> &mesh) {
+  using namespace NRG::Workflow;
+  FdmOperators ops{{"A_d"}, {"self_d"}, {"SigmaHartree"}, {}};
+  SelfEnergyOptions opt;
+  opt.order = ProcessingOrder::discrete_per_z;
+  opt.broadening.temperature = 0.01;
+  opt.broadening.alpha = 0.3;
+  return calculate_self_energy({read_fdm_spectrum("1", ops),
+                                read_fdm_spectrum("2", ops)}, mesh, opt);
+}
+```
+
+`values` contains the retarded self-energy, indexed by frequency and then
+row-major orbital pair. An empty mesh requests only the discrete `expansions`;
+call `expansions.at(k).evaluate(zeta)` for twist index `k` (zero-based).
+For in-memory complex residues use `CorrelatorSpectrum` with row-major
+matrices. `diagnose_spectrum`, `discrete_self_energy` and `evaluate_self_energy`
+operate on one such spectrum. `estimate_self_energy` takes already reconstructed
+`FdmResult` samples. The optional scalar `clip` floor is for continuous
+compatibility calculations; it acts before any final KK reconstruction.

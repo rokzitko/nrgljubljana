@@ -173,6 +173,22 @@ TEST(params, flags_fdm) {
   check_recalc(P);
 }
 
+TEST(params, fdm_sqrt) {
+  Params P;
+  EXPECT_FALSE(P.fdm_sqrt);
+  P.fdm_sqrt = true;
+  EXPECT_THROW(P.validate(), std::invalid_argument);
+  P.fdm = true;
+  P.validate();
+  EXPECT_EQ(P.discard_trim, 0.);
+  EXPECT_EQ(P.discard_immediately, 0.);
+  P.discard_trim.set_str("1e-16");
+  P.discard_immediately.set_str("2e-15");
+  P.validate();
+  EXPECT_EQ(P.discard_trim, 1.e-16);
+  EXPECT_EQ(P.discard_immediately, 2.e-15);
+}
+
 TEST(params, flags_fdmexpv) {
   Params P;
   P.Nmax = 1;

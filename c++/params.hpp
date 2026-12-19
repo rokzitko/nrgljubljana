@@ -342,6 +342,7 @@ class Params {
 
   // Perform full-density-matrix NRG calculation. Weichselbaum, J. von Delft, PRL 99 076402 (2007).
   param<bool> fdm{"fdm", "Perform FDM (full-density-matrix) calculation", "false", all}; // S
+  param<bool> fdm_sqrt{"fdm_sqrt", "Experimental square-root density contraction for fermionic FDM spectra", "false", all};
   param<double> fdm_cutoff{"fdm_cutoff", "FDM shell-weight cutoff for thermodynamics", "1e-16", all}; // N
 
   // Support for calculating greater and lesser correlation functions
@@ -869,6 +870,12 @@ class Params {
     if (susceptibility_requested()) require_positive(chitp, "Effective chitp");
     if (!std::isfinite(fdm_cutoff.value()) || fdm_cutoff < 0.0)
       throw std::invalid_argument("fdm_cutoff must be finite and non-negative.");
+    if (fdm_sqrt) {
+      if (!(fdm || fdmgt || fdmls || fdmmats)) throw std::invalid_argument("fdm_sqrt requires an FDM spectrum.");
+      // Independent element-wise cuts can destroy positivity of the joint spectral measure.
+      if (!discard_immediately.supplied()) discard_immediately = 0.0;
+      if (!discard_trim.supplied()) discard_trim = 0.0;
+    }
     if (!std::isfinite(clip_tol_imag.value()) || clip_tol_imag < 0.0)
       throw std::invalid_argument("clip_tol_imag must be finite and non-negative.");
     my_assert(keep > 1);

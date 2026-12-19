@@ -37,6 +37,9 @@ struct FdmResult {
 // endpoints for this convolution.
 FdmResult collect_fdm(const std::vector<std::string> &twist_directories, const FdmOperators &operators,
                       const std::vector<double> &omega, const NRG::Numerics::BroadeningOptions &broadening);
+// Same collection without a self-energy estimate (self_energy remains empty).
+FdmResult collect_fdm_correlators(const std::vector<std::string> &twist_directories, const FdmOperators &operators,
+                                 const std::vector<double> &omega, const NRG::Numerics::BroadeningOptions &broadening);
 
 // One frequency, row-major. Throws on incompatible sizes, nonfinite values, or
 // singular G. The estimator returns the raw Sigma, without causal projection.

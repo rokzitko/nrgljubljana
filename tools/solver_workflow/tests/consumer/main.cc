@@ -1,4 +1,5 @@
 #include <nrgljubljana/solver_workflow.hpp>
+#include <nrgljubljana/solver_self_energy.hpp>
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
@@ -11,6 +12,11 @@ int main(int argc, char **argv) {
     if (argc == 5 && !prepare_only) throw std::invalid_argument("Expected --prepare-only nmax");
     const auto nmax = prepare_only ? static_cast<unsigned>(std::stoul(argv[4])) : 6U;
     using namespace NRG::Workflow;
+    static_assert(workflow_api_version >= 7);
+    const CorrelatorSpectrum atom{1, {1.}, {{-1., {.5,0.,0.,0.}}, {1., {.5,1.,1.,2.}}}};
+    const auto sigma = discrete_self_energy(atom).evaluate({0.,1.});
+    if (std::abs(sigma.at(0) - std::complex<double>{1.,-1.}) > 1e-14)
+      throw std::runtime_error("Invalid atomic self-energy");
     discretize({argv[1]});
     discretize({argv[1], "param", Branch::negative});
     const auto result = instantiate({argv[1], "param", "template", nmax});

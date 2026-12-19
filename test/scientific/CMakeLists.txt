@@ -38,6 +38,12 @@ add_test(NAME scientific_unit
   COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
     -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_*.py")
 set(scientific_tests scientific_unit)
+if(TEST_CHAIN_RKPW)
+  add_test(NAME scientific_ifg COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/validate_ifg.py"
+    "${PROJECT_BINARY_DIR}" --nrg $<TARGET_FILE:nrg> --tools $<TARGET_FILE_DIR:nrg-selfenergy>)
+  set_tests_properties(scientific_ifg PROPERTIES LABELS "scientific;chain-rkpw;chain-generation"
+    TIMEOUT 300 PROCESSORS 1 ENVIRONMENT "${SCIENTIFIC_TEST_ENV}")
+endif()
 
 # Four 4001-state dense diagonalizations can take several minutes with reference LAPACK.
 add_test(NAME scientific_quench_wide_band

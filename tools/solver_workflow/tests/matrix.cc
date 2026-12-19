@@ -2,6 +2,7 @@
 #include <nrgljubljana/solver_chain.hpp>
 #include <nrgljubljana/solver_fdm.hpp>
 #include <nrgljubljana/solver_output.hpp>
+#include <nrgljubljana/solver_self_energy.hpp>
 
 #include <Eigen/Dense>
 
@@ -211,8 +212,12 @@ void interacting_atom(const fs::path &model, const fs::path &work) {
     param << "[extra]\nU1=" << ua << "\nU2=" << ub << "\nU12=0\nJ12=0\neps1=" << a << "\neps2=" << b
           << "\nV12=" << hybridization << "\n[param]\nsymtype=QS\nLambda=2\nz=1\nNmax=1\nT=" << temperature
           << "\nkeep=10000\nkeepenergy=-1\nbins=4000\nfdm=true\nfdmexpv=true\nsavebins=true\nbroaden=false"
-             "\ndata_has_rescaled_energies=false\nspecd=A_d1-A_d2 self_d1-A_d2 A_d1-self_d2 self_d1-self_d2"
-             "\nspect=sigma_d1-sigma_d2\n";
+             "\ndata_has_rescaled_energies=false\nfdm_sqrt=true\nprec_custom=17\nwidth_custom=25"
+             "\nops=SigmaHartree11 SigmaHartree12 SigmaHartree21 SigmaHartree22\nspect=sigma_d1-sigma_d2\nspecd=";
+    for (const auto *first : {"A_d1", "A_d2", "self_d1", "self_d2"})
+      for (const auto *second : {"A_d1", "A_d2", "self_d1", "self_d2"})
+        param << first << '-' << second << ' ';
+    param << '\n';
   }
   const ChainCoefficients bath{1, 2, 1, {{0, {0.22, 0}, {-0.08, 0.13}}, {0, {0.18, 0}, {0.11, -0.15}}}};
   instantiate({path.string(), "param", model.string(), 1}, bath);
@@ -259,6 +264,28 @@ void interacting_atom(const fs::path &model, const fs::path &work) {
   compare("specd", "A_d1-self_d2", c, qf, true);
   compare("specd", "self_d1-self_d2", qc, qf, true);
   compare("spect", "sigma_d1-sigma_d2", sc, sf, false);
+  const FdmOperators ops{{"A_d1", "A_d2"}, {"self_d1", "self_d2"},
+    {"SigmaHartree11", "SigmaHartree12", "SigmaHartree21", "SigmaHartree22"}, {}};
+  const auto spectrum = read_fdm_spectrum(path.string(), ops);
+  const auto sigma = discrete_self_energy(spectrum).evaluate(z);
+  const auto direct = evaluate_self_energy(spectrum, z);
+  Eigen::Matrix2cd green;
+  for (int i : {0, 1})
+    for (int j : {0, 1}) {
+      const Eigen::MatrixXd d1 = v.transpose() * (i ? f : c) * v, d2 = v.transpose() * (j ? f : c) * v;
+      green(i,j) = 0.;
+      for (int m = 0; m < 16; ++m)
+        for (int n = 0; n < 16; ++n)
+          green(i,j) += (weights[m]+weights[n])*d1(m,n)*d2(m,n)/(partition*(z+e[m]-e[n]));
+    }
+  Eigen::Matrix2cd bare;
+  bare << z-a, -hybridization, -hybridization, z-b;
+  const Eigen::Matrix2cd dyson = bare-green.inverse();
+  for (int i : {0, 1})
+    for (int j : {0, 1}) {
+      close(sigma[2*i+j], direct[2*i+j], 2e-12, "matrix pole expansion");
+      close(sigma[2*i+j], dyson(i,j), 2e-7, "interacting matrix atom Dyson");
+    }
 }
 
 int main(int argc, char **argv) {

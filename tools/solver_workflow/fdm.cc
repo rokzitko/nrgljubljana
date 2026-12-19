@@ -2,7 +2,11 @@
 #include <nrgljubljana/solver_output.hpp>
 
 #include "../common/parallel.hpp"
+#include "parameter_sections.hpp"
+#include "parse_bool.hpp"
+#include "spectrum_file.hpp"
 #include "spectrum_names.hpp"
+#include "self_energy_internal.hpp"
 
 #include <Eigen/LU>
 #include <gsl/gsl_integration.h>
@@ -40,9 +44,82 @@ std::map<std::string, double> read_expectations(const std::string &directory) {
   return read_final_values(contents);
 }
 
+NRG::Numerics::SpectrumBins real_bins(const std::string &directory, const std::string &name,
+                                      std::optional<SpectrumFile::Run> *twist = nullptr) {
+  auto path = fs::path(directory) / (name + spectrum_file_extension());
+  const auto alternate = fs::path(directory) / (name + (write_ordinary_spectra_as_hdf5 ? ".bin" : ".h5"));
+  if (!fs::exists(path)) {
+    if (fs::exists(alternate)) path = alternate;
+  } else if (twist && fs::exists(alternate))
+    throw std::invalid_argument("Ambiguous twist input: both .bin and .h5 exist for " + path.string());
+  if (!SpectrumFile::is_hdf5_path(path.string())) return NRG::Numerics::load_spectrum_bins(path.string());
+  // The generic broadening reader can select just the real column of a
+  // complex HDF5 spectrum. Doing that here would change the correlator.
+  const auto spectrum = SpectrumFile::read(path.string());
+  if (spectrum.imaginary) throw std::invalid_argument("FDM directory input requires reim=false: " + path.string());
+  // A nonlinear per-twist estimate cannot be recovered from binavg output.
+  if (twist) {
+    if (spectrum.averaged_runs != 1) throw std::invalid_argument("Expected a single twist, found averaged bins: " + path.string());
+    if (spectrum.run) {
+      const auto &run = *spectrum.run;
+      if (*twist && ((*twist)->z != run.z || (*twist)->lambda != run.lambda || (*twist)->temperature != run.temperature ||
+                     (*twist)->bandrescale != run.bandrescale))
+        throw std::invalid_argument("Inconsistent twist metadata: " + path.string());
+      *twist = run;
+    }
+  }
+  NRG::Numerics::SpectrumBins bins;
+  bins.reserve(spectrum.bins.size()/2);
+  for (std::size_t k = 0; k < spectrum.bins.size(); k += 2) bins.push_back({spectrum.bins[k], spectrum.bins[k+1]});
+  return bins;
+}
+
+// A native file with an even number of complex records also has the size of
+// a valid real-pair file. Use the producing run's layout when it is available.
+void check_layout(const fs::path &directory) {
+  const auto path = directory / "param";
+  if (!fs::exists(path)) return;
+  std::ifstream input(path);
+  bool param = false;
+  for (std::string line; std::getline(input, line);) {
+    const auto item = parameter_line(line);
+    if (item.kind == ParameterLine::Kind::header) param = item.name == "param";
+    if (param && item.kind == ParameterLine::Kind::entry && item.name == "reim" && parse_bool(item.value))
+      throw std::invalid_argument("FDM directory input requires reim=false: " + path.string());
+  }
+  if (!input.eof()) throw std::runtime_error("Could not read " + path.string());
+}
+
+} // namespace
+
+CorrelatorSpectrum read_fdm_spectrum(const std::string &directory, const FdmOperators &ops) {
+  const auto n = ops.electron.size();
+  if (!n || n > std::numeric_limits<unsigned>::max() / 2 || n != ops.interaction.size() || ops.hartree.size() != n * n)
+    throw std::invalid_argument("Incompatible FDM operator counts.");
+  check_layout(directory);
+  CorrelatorSpectrum result{static_cast<unsigned>(n), {}, {}};
+  const auto values = read_expectations(directory);
+  for (const auto &name : ops.hartree) {
+    if (!values.contains(name)) throw std::runtime_error("Missing Hartree operator: " + name);
+    result.hartree.emplace_back(values.at(name));
+  }
+  auto names = ops.electron;
+  names.insert(names.end(), ops.interaction.begin(), ops.interaction.end());
+  std::map<double, FdmMatrix> weights;
+  std::optional<SpectrumFile::Run> twist;
+  for (std::size_t i = 0; i < 2*n; ++i)
+    for (std::size_t j = 0; j < 2*n; ++j) {
+      const auto name = spectrum_file_name("specd", names[i] + "-" + names[j], "FDM");
+      for (const auto &[e, w] : real_bins(directory, name, &twist))
+        if (w != 0.) weights.try_emplace(e, 4*n*n).first->second[i*2*n+j] += w;
+    }
+  for (auto &[e, w] : weights) result.poles.push_back({e, std::move(w)});
+  return result;
+}
+
 // Integrate the piecewise linear spectrum against the thermal kernel. On a
 // logarithmic mesh, mass-lumped cells can be much wider than the kernel.
-void thermal_convolution(NRG::Numerics::Table &density, double width, std::size_t jobs) {
+void detail::thermal_convolution(NRG::Numerics::Table &density, double width, std::size_t jobs) {
   if (!(std::isfinite(width) && width > 0.0)) throw std::invalid_argument("Invalid FDM thermal width.");
   const auto &mesh = density.x;
   const auto source = density.y;
@@ -81,24 +158,19 @@ void thermal_convolution(NRG::Numerics::Table &density, double width, std::size_
   });
 }
 
+namespace {
+
 void broaden_pair(FdmMatrix &dst, std::size_t stride, std::size_t offset, const FdmResult &result,
                   const std::vector<std::string> &directories, const NRG::Numerics::BroadeningOptions &options,
                   const std::string &kind, const std::string &first, const std::string &second) {
   const auto name = spectrum_file_name(kind, first + "-" + second, "FDM");
-  std::vector<std::string> paths;
-  for (const auto &directory : directories) {
-    auto path = fs::path(directory) / (name + spectrum_file_extension());
-    if (!fs::exists(path)) {
-      const auto alternate = fs::path(directory) / (name + (write_ordinary_spectra_as_hdf5 ? ".bin" : ".h5"));
-      if (fs::exists(alternate)) path = alternate;
-    }
-    paths.push_back(path.string());
-  }
+  std::vector<NRG::Numerics::SpectrumBins> spectra;
+  for (const auto &directory : directories) spectra.push_back(real_bins(directory, name));
   auto primary = options;
   primary.final_derfd_gamma.reset();
-  auto density = NRG::Numerics::broaden_files(paths, result.omega, primary);
+  auto density = NRG::Numerics::broaden(spectra, result.omega, primary);
   if (options.final_derfd_gamma)
-    thermal_convolution(density, *options.final_derfd_gamma * options.temperature, options.jobs);
+    detail::thermal_convolution(density, *options.final_derfd_gamma * options.temperature, options.jobs);
   const auto kk = NRG::Numerics::kramers_kronig(density, options.jobs);
   for (std::size_t k = 0; k < result.omega.size(); ++k)
     dst[k * stride + offset] = -std::numbers::pi * Complex{kk.y[k], density.y[k]};
@@ -125,8 +197,8 @@ FdmMatrix symmetric_self_energy(unsigned orbitals, std::span<const Complex> hart
   return {sigma.data(), sigma.data() + size};
 }
 
-FdmResult collect_fdm(const std::vector<std::string> &directories, const FdmOperators &operators,
-                      const std::vector<double> &omega, const NRG::Numerics::BroadeningOptions &broadening) {
+FdmResult collect_fdm_correlators(const std::vector<std::string> &directories, const FdmOperators &operators,
+                                 const std::vector<double> &omega, const NRG::Numerics::BroadeningOptions &broadening) {
   if (directories.empty() || omega.empty() || operators.electron.size() > std::numeric_limits<unsigned>::max())
     throw std::invalid_argument("FDM collection needs a mesh, orbital operators and twist directories.");
   FdmResult result;
@@ -138,6 +210,7 @@ FdmResult collect_fdm(const std::vector<std::string> &directories, const FdmOper
       omega.size() > std::numeric_limits<std::size_t>::max() / size)
     throw std::invalid_argument("Incompatible FDM operator or mesh dimensions.");
 
+  for (const auto &directory : directories) check_layout(directory);
   result.expectations = read_expectations(directories.front());
   for (std::size_t twist = 1; twist < directories.size(); ++twist) {
     const auto values = read_expectations(directories[twist]);
@@ -155,7 +228,7 @@ FdmResult collect_fdm(const std::vector<std::string> &directories, const FdmOper
     result.hartree.emplace_back(it->second);
   }
 
-  for (auto *matrix : {&result.green, &result.left, &result.right, &result.composite, &result.self_energy})
+  for (auto *matrix : {&result.green, &result.left, &result.right, &result.composite})
     matrix->resize(omega.size() * size);
   if (!operators.spin.empty()) result.spin.resize(omega.size() * size);
 
@@ -172,6 +245,14 @@ FdmResult collect_fdm(const std::vector<std::string> &directories, const FdmOper
       if (!operators.spin.empty()) store(result.spin, "spect", operators.spin, operators.spin);
     }
 
+  return result;
+}
+
+FdmResult collect_fdm(const std::vector<std::string> &directories, const FdmOperators &operators,
+                      const std::vector<double> &omega, const NRG::Numerics::BroadeningOptions &broadening) {
+  auto result = collect_fdm_correlators(directories, operators, omega, broadening);
+  const auto size = result.hartree.size();
+  result.self_energy.resize(result.green.size());
   const auto matrix = [size](const FdmMatrix &values, std::size_t k) {
     return std::span(values).subspan(k * size, size);
   };

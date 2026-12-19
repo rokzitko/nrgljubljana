@@ -113,6 +113,17 @@ void kernels() {
   peak.kernel = BroadeningKernel::hybrid_peak_frequency;
   check(std::abs(broaden({{{0.5, 1}}}, {0.1}, output).y[0] - broaden({{{0.5, 1}}}, {0.1}, peak).y[0]) > 0.01,
         "Hybrid crossover modes are indistinguishable.");
+  // Self-energy poles can lie exactly at zero or in the crossover region.
+  // Integrate on a wide uniform midpoint grid, independently of KK.
+  std::vector<double> grid;
+  constexpr double step = 0.001;
+  for (int i = -8000; i < 8000; ++i) grid.push_back((i + 0.5) * step);
+  for (const double energy : {0., -0.15, 0.2, 0.5}) {
+    const auto density = broaden({{{energy, 1.}}}, grid, peak);
+    double area = 0.;
+    for (const auto y : density.y) area += y * step;
+    check(std::abs(area - 1.) < 1.e-12, "Peak-frequency hybrid kernel lost spectral weight.");
+  }
 }
 
 void averaging() {

@@ -23,6 +23,7 @@ class Algo {
  private:
  public:
    const Params &P;
+   bool use_fdm_sqrt = false; // set for fermionic FDM spectra when building the spectrum list
    Algo() = delete;
    Algo(const Algo&) = delete;
    explicit Algo(const Params &P_) : P(P_) {}

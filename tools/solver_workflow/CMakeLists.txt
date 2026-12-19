@@ -1,4 +1,4 @@
-add_library(nrgljubljana_workflow SHARED workflow.cc discretize.cc chain.cc fdm.cc output.cc preparation.cc ../instantiate/instantiate.cc
+add_library(nrgljubljana_workflow SHARED workflow.cc discretize.cc chain.cc fdm.cc self_energy.cc poles.cc output.cc preparation.cc ../instantiate/instantiate.cc
   $<TARGET_OBJECTS:nrgchain_core> $<TARGET_OBJECTS:nrginit_core> $<TARGET_OBJECTS:nrginit_model>
   $<TARGET_OBJECTS:nrginit_wolfram>)
 add_library(nrgljubljana::workflow ALIAS nrgljubljana_workflow)
@@ -20,7 +20,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 set_target_properties(nrgljubljana_workflow PROPERTIES
   EXPORT_NAME workflow VERSION ${PROJECT_VERSION}
-  WORKFLOW_API_VERSION 6 EXPORT_PROPERTIES WORKFLOW_API_VERSION
+  WORKFLOW_API_VERSION 7 EXPORT_PROPERTIES WORKFLOW_API_VERSION
   BUILD_RPATH "${PROJECT_BINARY_DIR}/c++")
 if(APPLE)
   set_target_properties(nrgljubljana_workflow PROPERTIES INSTALL_RPATH "@loader_path/nrgljubljana/workflow")
@@ -48,7 +48,7 @@ if(_workflow_numerics_type STREQUAL "SHARED_LIBRARY")
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/nrgljubljana/workflow
     RENAME $<TARGET_SONAME_FILE_NAME:nrgljubljana_numerics> COMPONENT workflow)
 endif()
-install(FILES ../numerics/include/nrgljubljana/numerics.hpp include/nrgljubljana/solver_workflow.hpp include/nrgljubljana/solver_preparation.hpp include/nrgljubljana/solver_chain.hpp include/nrgljubljana/solver_fdm.hpp include/nrgljubljana/solver_output.hpp
+install(FILES ../numerics/include/nrgljubljana/numerics.hpp include/nrgljubljana/solver_workflow.hpp include/nrgljubljana/solver_preparation.hpp include/nrgljubljana/solver_chain.hpp include/nrgljubljana/solver_fdm.hpp include/nrgljubljana/solver_output.hpp include/nrgljubljana/solver_self_energy.hpp
   DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/nrgljubljana COMPONENT workflow)
 install(EXPORT nrgljubljana-workflow-targets NAMESPACE nrgljubljana::
   DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/nrgljubljana_workflow COMPONENT workflow)
@@ -59,8 +59,24 @@ install(FILES ${CMAKE_CURRENT_BINARY_DIR}/nrgljubljana_workflowConfig.cmake
 install(DIRECTORY ${PROJECT_SOURCE_DIR}/share/workflow/templates/
   DESTINATION ${CMAKE_INSTALL_DATADIR}/nrgljubljana/workflow/templates COMPONENT workflow)
 
+add_executable(nrg-selfenergy nrg-selfenergy.cc)
+target_link_libraries(nrg-selfenergy PRIVATE nrgljubljana::workflow Eigen3::Eigen project_warnings
+  $<$<BOOL:${ASAN}>:asan> $<$<BOOL:${UBSAN}>:ubsan>)
+set_target_properties(nrg-selfenergy PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/tools")
+if(APPLE)
+  set_property(TARGET nrg-selfenergy PROPERTY INSTALL_RPATH "@loader_path/../${CMAKE_INSTALL_LIBDIR}")
+else()
+  set_property(TARGET nrg-selfenergy PROPERTY INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}")
+endif()
+install(TARGETS nrg-selfenergy RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT workflow)
+
 if(NRGLJUBLJANA_BUILD_TESTS_ENABLED)
   set(workflow_test_env "${TEST_BUILD_ENV}" "OMP_NUM_THREADS=1" "MKL_NUM_THREADS=1")
+  add_executable(workflow_self_energy tests/self_energy.cc)
+  target_link_libraries(workflow_self_energy PRIVATE nrgljubljana::workflow Eigen3::Eigen project_warnings
+    $<$<BOOL:${ASAN}>:asan> $<$<BOOL:${UBSAN}>:ubsan>)
+  add_test(NAME solver_workflow_self_energy COMMAND workflow_self_energy)
+  set_tests_properties(solver_workflow_self_energy PROPERTIES TIMEOUT 60 ENVIRONMENT "${workflow_test_env}")
   add_executable(workflow_matrix tests/matrix.cc)
   target_link_libraries(workflow_matrix PRIVATE nrgljubljana::workflow nrgljubljana::numerics Eigen3::Eigen project_warnings
     $<$<BOOL:${ASAN}>:asan> $<$<BOOL:${UBSAN}>:ubsan>)
@@ -69,6 +85,9 @@ if(NRGLJUBLJANA_BUILD_TESTS_ENABLED)
   set_tests_properties(solver_workflow_matrix PROPERTIES TIMEOUT 180 ENVIRONMENT "${workflow_test_env}")
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
   enable_testing()
+  add_test(NAME solver_workflow_self_energy_cli COMMAND ${Python3_EXECUTABLE} -B
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/self_energy_cli.py $<TARGET_FILE:nrg-selfenergy>)
+  set_tests_properties(solver_workflow_self_energy_cli PROPERTIES TIMEOUT 90 ENVIRONMENT "${workflow_test_env}")
   # Exercise production routing/discretization without linking or running the solver.
   # The driver supplies small initializer/core stand-ins that write to all four streams.
   add_executable(workflow_diagnostics tests/diagnostics.cc workflow.cc discretize.cc)

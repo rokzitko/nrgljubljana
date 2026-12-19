@@ -135,7 +135,7 @@ python3 -m venv "$HOME/nrg-scientific-venv"
 cmake -S . -B build -DCMAKE_INSTALL_PREFIX="$HOME/nrgljubljana" \
   -DBuild_Tests=ON -DTEST_SCIENTIFIC=ON \
   -DPython3_EXECUTABLE="$HOME/nrg-scientific-venv/bin/python"
-cmake --build build --target nrg nrginit++ nrgchain instantiate mixchain broaden binavg mats bw specmoments --parallel
+cmake --build build --target nrg nrginit++ nrgchain instantiate mixchain adapt broaden binavg mats bw specmoments nrg-selfenergy --parallel
 ctest --test-dir build -L '^scientific$' --output-on-failure --no-tests=error
 ```
 
@@ -194,6 +194,63 @@ ctest --test-dir build \
 The direct commands here use the single-config executable path; adjust it for
 multi-config builds. CTest also fixes numerical-library thread counts to one
 and uses `LC_ALL=C`. The adapter applies these settings to each NRG subprocess.
+
+## Discrete self-energy
+
+`scientific_ifg` (`TEST_CHAIN_RKPW=ON`) generates the four ordered SIAM
+correlators and Hartree term from the supplied QS template. It checks every
+saved bin, greater plus lesser spectra, direct solver Matsubara data, the
+unbroadened rational identity and causality failures. The 256-state reference
+uses the finite-star weight from `instantiate.log` and the chain in `data`.
+With truncation it compares shell-local FDM and exact dynamics of the same
+projected Hamiltonian. `customfdm` measures the first kept space; the test
+accounts separately for any first-shell discarded thermal weight.
+
+```sh
+cmake --build build --target nrg adapt instantiate nrg-selfenergy workflow_self_energy workflow_matrix --parallel 2
+ctest --test-dir build -R '^(scientific_ifg|solver_workflow_(self_energy(_cli)?|matrix))$' --no-tests=error --output-on-failure
+python3 -B test/scientific/benchmark_ifg.py build --points 48 --jobs 3
+```
+
+The optional sweep writes newly created `ifg-orders-*` directories under
+the build tree. `summary.jsonl` includes inapplicable and rejected cases;
+inspect the reasons before comparing results. `points` is the number of
+logarithmic samples per sign. The script retains inputs, solver outputs,
+per-twist `reference.json`, postprocessing logs, pole files and sampled
+self-energies. `mats_rms` compares the trapezoidal spectral integral with
+mean direct per-twist IFG on 16 Matsubara frequencies, including finite
+mesh and broadening errors. `identity_error` tests the raw pole expansion
+against its own estimator on exactly the same bins. For the two short
+chains `ed_rms` uses the mean untruncated ED self-energy as reference.
+`projected_rms` uses full-excitation IFG on the projected Hamiltonian.
+The corresponding `*_pole_rms` errors bypass broadening and quadrature.
+IFG repeats on a doubled grid for these chains and the asymmetric
+square-root FDM case. Timing and peak RSS refer to the postprocessor
+on Unix. The CLI test also checks HDF5 input layout when h5py is available.
+
+For the [semicircular SIAM comparison](https://arxiv.org/html/2605.04974v1),
+use SciPy in addition to the test dependencies. Download
+`Figs1-2_SIAM-low-energy.zip` from [Zenodo](https://zenodo.org/records/22829586).
+The script checks its checksum. Run with `--keep` and no values for the
+published-data analysis alone, or omit `--published` for local runs only.
+
+```sh
+python3 -B test/scientific/ifg_low_energy.py build --published Figs1-2_SIAM-low-energy.zip --keep 160 400 800 --jobs 3
+```
+
+`ifg-semicircle-*/summary.json` records the fitting windows, regularization
+scales, individual twists, fits omitting one twist at a time, pooled
+results and rejected spectra. It checks the pooling correction on the
+Matsubara grid against the mixed-correlator covariance. The local
+calculation uses $D=1$, $U=2$, $\epsilon_d=-1$, $\Gamma(\omega)=\sqrt{1-\omega^2}/2$,
+$\Lambda=1.7$, four twists, `Nmax=48` and $T=2\times10^{-5}$.
+See the [plan and numerical results](../../discrete_IFG.md) for limitations.
+
+For a scalar Jamova snapshot with both mixed correlators, use
+`--fixed-bath /path/to/snapshot --nz 2 --temperature 0.01 --alpha 0.3`
+with `benchmark_ifg.py`, matching `param.loop`. This mode uses the USED
+mesh, `SigmaHd`, the peak-frequency kernel and `broaden_gamma=0.2`.
+It writes results separately from the retained calculation.
 
 ## Kondo Cross-Symmetry Tests
 

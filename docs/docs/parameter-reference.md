@@ -894,6 +894,7 @@ why this project defaults to the more conservative `betabar=1.0`.
 | `cfsgt` | boolean | `false` | Enable CFS greater correlators. |
 | `cfsls` | boolean | `false` | Enable CFS lesser correlators. |
 | `fdm` | boolean | `false` | Enable full-density-matrix NRG spectra and thermodynamics. |
+| `fdm_sqrt` | boolean | `false` | Experimental square-root density contraction for fermionic FDM spectra. Requires `fdm`, `fdmgt`, `fdmls` or `fdmmats`. Changes the default trimming thresholds; see [spectral binning](#spectral-binning-patching-and-formatting). |
 | `fdm_cutoff` | number | `1e-16` | Non-negative shell-weight cutoff for FDM energy moments; only shells with `w_n > fdm_cutoff` contribute. |
 | `fdmgt` | boolean | `false` | Enable FDM greater correlators. |
 | `fdmls` | boolean | `false` | Enable FDM lesser correlators. |
@@ -1100,8 +1101,8 @@ above.
 | `bins` | positive integer | `1000` | Spectral bins per energy decade; zero is rejected when binning is used. |
 | `accumulation` | number | `0.0` | Shift logarithmic-mesh accumulation points away from zero. |
 | `linstep` | number | `0` | Linear bin width near a nonzero accumulation point. |
-| `discard_trim` | number | `1e-16` | Relative final peak-trimming threshold. |
-| `discard_immediately` | number | `1e-16` | Relative on-the-fly peak-trimming threshold. |
+| `discard_trim` | number | `1e-16` | Relative final peak-trimming threshold. Defaults to zero with `fdm_sqrt=true`. |
+| `discard_immediately` | number | `1e-16` | Relative on-the-fly peak-trimming threshold. Defaults to zero with `fdm_sqrt=true`. |
 | `goodE` | number | `2.0` | Lower edge of the FT/DM-NRG patching window as a shell-scale multiplier, or directly in bandwidth units with `absolute=true`. |
 | `NN1` | boolean | `false` | Use N/N+1 rather than N/N+2 patching. |
 | `NN2even` | boolean | `true` | Use even iterations for N/N+2 patching. |
@@ -1140,6 +1141,23 @@ overly aggressive trimming can shift the zeroth moment reported in the spectral
 summary (see [Output formats](output-formats.md)). The discretization and
 truncation error analysis of Žitko (2011) is the relevant reference for choosing
 these thresholds together with `keep` and `alpha`.
+
+**Experimental fermionic FDM spectra.** With `fdm_sqrt=true`, the kept
+state projector $P_k$ and reduced density matrix $\rho$ enter as
+$\sqrt{\rho}\thinspace P_k\sqrt{\rho}$ in place of the one-sided density
+contraction. The solver forms the positive Hermitian square root once per
+block and shell. Fermionic `FDM`, `FDMgt`, `FDMls` and `FDMmats` use this
+prescription. The bosonic contractions, thermodynamics and expectation
+values retain their usual density matrices. Summing over $k$ preserves
+the zeroth moment. When $\rho$ mixes states with different energies, the
+dynamics, higher moments and equation-of-motion errors can change.
+
+This construction gives Gram matrices for the joint spectral weights
+before trimming. The two trimming thresholds default to zero for the
+entire run in this mode. Explicit values take precedence. Trimming entries
+independently can destroy positivity and cause
+[discrete IFG](solver-workflow.md#self-energy-extraction) to reject the data.
+The saved energies still include the effects of binning.
 
 **Patching.** `goodE`, `NN1`, `NN2even`, `NN2avg`, and `NNtanh` control how
 spectral contributions from consecutive NRG shells are stitched ("patched")

@@ -13,6 +13,7 @@
 #include "traits.hpp"
 #include "algo.hpp"
 #include "fdm_zero_dd.hpp"
+#include "fdm_sqrt.hpp"
 #include "spectrum.hpp"
 
 namespace NRG {
@@ -76,6 +77,7 @@ class Algo_FDMls : virtual public Algo<S> {
         const auto wnf     = stats.wnfactor[step.ndx()];
         const auto T       = P.T.value();
         const auto rho_op2 = detail::fdm_rho_times_op(rhoFDM, Ij, op2, diagIj, diagIi);
+        const auto rho_op1 = this->use_fdm_sqrt ? detail::fdm_rho_times_op(rhoFDM, Ij, op1, diagIj, diagIi) : Matrix{};
         const auto ki = diagIi.Krange().size();
         const auto absGi   = diagIi.values.all_abs_G() | ranges::to_vector;
         const auto absGj   = diagIj.values.all_abs_G() | ranges::to_vector;
@@ -83,8 +85,9 @@ class Algo_FDMls : virtual public Algo<S> {
         const auto add_exp_weight = [this, &locate, &absGi, &absGj, &boltzGj, &op1, &op2, factor, weight_scale = (-sign) * wnf](const auto i, const auto j) {
           cb->add(locate(*cb, absGj[j] - absGi[i], i, j), conj_me(op1(j, i)) * op2(j, i) * weight_scale * boltzGj[j], factor);
         };
-        const auto add_rho_weight = [this, &locate, &absGi, &absGj, &op1, &rho_op2, factor, ki, sign_ = sign](const auto i, const auto j) {
-          cb->add(locate(*cb, absGj[j] - absGi[i], i, j), conj_me(op1(j, i)) * rho_op2(j, i - ki) * (-sign_), factor);
+        const auto add_rho_weight = [this, &locate, &absGi, &absGj, &op1, &rho_op1, &rho_op2, factor, ki, sign_ = sign](const auto i, const auto j) {
+          const auto a = this->use_fdm_sqrt ? rho_op1(j, i - ki) : op1(j, i);
+          cb->add(locate(*cb, absGj[j] - absGi[i], i, j), conj_me(a) * rho_op2(j, i - ki) * (-sign_), factor);
         };
         for (const auto j : diagIj.Drange())
           for (const auto i : diagIi.Drange())
@@ -127,6 +130,7 @@ class Algo_FDMgt : virtual public Algo<S> {
         const auto wnf     = stats.wnfactor[step.ndx()];
         const auto T       = P.T.value();
         const auto op2_rho = detail::fdm_op_times_rho(op2, rhoFDM, Ii, diagIj, diagIi);
+        const auto op1_rho = this->use_fdm_sqrt ? detail::fdm_op_times_rho(op1, rhoFDM, Ii, diagIj, diagIi) : Matrix{};
         const auto kj = diagIj.Krange().size();
         const auto absGi   = diagIi.values.all_abs_G() | ranges::to_vector;
         const auto absGj   = diagIj.values.all_abs_G() | ranges::to_vector;
@@ -134,8 +138,9 @@ class Algo_FDMgt : virtual public Algo<S> {
         const auto add_exp_weight = [this, &locate, &absGi, &absGj, &boltzGi, &op1, &op2, factor, wnf](const auto i, const auto j) {
           cb->add(locate(*cb, absGj[j] - absGi[i], i, j), conj_me(op1(j, i)) * op2(j, i) * wnf * boltzGi[i], factor);
         };
-        const auto add_rho_weight = [this, &locate, &absGi, &absGj, &op1, &op2_rho, factor, kj](const auto i, const auto j) {
-          cb->add(locate(*cb, absGj[j] - absGi[i], i, j), conj_me(op1(j, i)) * op2_rho(j - kj, i), factor);
+        const auto add_rho_weight = [this, &locate, &absGi, &absGj, &op1, &op1_rho, &op2_rho, factor, kj](const auto i, const auto j) {
+          const auto a = this->use_fdm_sqrt ? op1_rho(j - kj, i) : op1(j, i);
+          cb->add(locate(*cb, absGj[j] - absGi[i], i, j), conj_me(a) * op2_rho(j - kj, i), factor);
         };
         for (const auto j : diagIj.Drange())
           for (const auto i : diagIi.Drange())
@@ -181,6 +186,8 @@ class Algo_FDM : public Algo_FDMls<S>, public Algo_FDMgt<S> {
         const auto T       = P.T.value();
         const auto rho_op2 = detail::fdm_rho_times_op(rho, I1, op2, diagI1, diagIp);
         const auto op2_rho = detail::fdm_op_times_rho(op2, rho, Ip, diagI1, diagIp);
+        const auto rho_op1 = this->use_fdm_sqrt ? detail::fdm_rho_times_op(rho, I1, op1, diagI1, diagIp) : Matrix{};
+        const auto op1_rho = this->use_fdm_sqrt ? detail::fdm_op_times_rho(op1, rho, Ip, diagI1, diagIp) : Matrix{};
         const auto ki = diagIp.Krange().size(), kj = diagI1.Krange().size();
         const auto absGi   = diagIp.values.all_abs_G() | ranges::to_vector;
         const auto absGj   = diagI1.values.all_abs_G() | ranges::to_vector;
@@ -210,14 +217,16 @@ class Algo_FDM : public Algo_FDMls<S>, public Algo_FDMgt<S> {
             const auto op1ji = conj_me(op1(j, i));
             const auto op2ji = op2(j, i);
             gt_cb.add(slot, t_weight(op1ji * op2ji * wnf * boltzGi[i]), factor);
-            ls_cb.add(slot, t_weight(op1ji * rho_op2(j, i - ki) * (-sign)), factor);
+            const auto a = this->use_fdm_sqrt ? conj_me(rho_op1(j, i - ki)) : op1ji;
+            ls_cb.add(slot, t_weight(a * rho_op2(j, i - ki) * (-sign)), factor);
           }
         for (const auto j : diagI1.Drange())
           for (const auto i : diagIp.Krange()) {
             const auto slot = locate(gt_cb, absGj[j] - absGi[i], i, j);
             const auto op1ji = conj_me(op1(j, i));
             const auto op2ji = op2(j, i);
-            gt_cb.add(slot, t_weight(op1ji * op2_rho(j - kj, i)), factor);
+            const auto a = this->use_fdm_sqrt ? conj_me(op1_rho(j - kj, i)) : op1ji;
+            gt_cb.add(slot, t_weight(a * op2_rho(j - kj, i)), factor);
             ls_cb.add(slot, t_weight(op1ji * op2ji * (-sign) * wnf * boltzGj[j]), factor);
           }
       });
@@ -256,6 +265,8 @@ class Algo_FDMmats : public Algo<S> {
       const auto T        = P.T.value();
       const auto rho_op2  = detail::fdm_rho_times_op(rhoFDM, Ij, op2, diagIj, diagIi);
       const auto op2_rho  = detail::fdm_op_times_rho(op2, rhoFDM, Ii, diagIj, diagIi);
+      const auto rho_op1  = this->use_fdm_sqrt ? detail::fdm_rho_times_op(rhoFDM, Ij, op1, diagIj, diagIi) : Matrix{};
+      const auto op1_rho  = this->use_fdm_sqrt ? detail::fdm_op_times_rho(op1, rhoFDM, Ii, diagIj, diagIi) : Matrix{};
       const auto ki = diagIi.Krange().size(), kj = diagIj.Krange().size();
       const auto di = diagIi.Drange().size(), dj = diagIj.Drange().size();
       const auto absGi    = diagIi.values.all_abs_G() | ranges::to_vector;
@@ -272,21 +283,23 @@ class Algo_FDMmats : public Algo<S> {
         const auto weightB = op1ji * op2ji * (-sign) * wnf * boltzGj[j];
         return std::make_tuple(energy, weightA, weightB);
       };
-      const auto kd_factors = [&absGi, &absGj, &boltzGi, &op1, &op2, &rho_op2, wnf, ki, this](const auto i, const auto j) {
+      const auto kd_factors = [&absGi, &absGj, &boltzGi, &op1, &op2, &rho_op1, &rho_op2, wnf, ki, this](const auto i, const auto j) {
         const auto Ei = absGi[i];
         const auto Ej = absGj[j];
         const auto energy = Ej - Ei;
         const auto op1ji = conj_me(op1(j, i));
         const auto weightA = op1ji * op2(j, i) * wnf * boltzGi[i];
-        const auto weightB = op1ji * rho_op2(j, i - ki) * (-sign);
+        const auto a = this->use_fdm_sqrt ? conj_me(rho_op1(j, i - ki)) : op1ji;
+        const auto weightB = a * rho_op2(j, i - ki) * (-sign);
         return std::make_tuple(energy, weightA, weightB);
       };
-      const auto dk_factors = [&absGi, &absGj, &boltzGj, &op1, &op2, &op2_rho, wnf, kj, this](const auto i, const auto j) {
+      const auto dk_factors = [&absGi, &absGj, &boltzGj, &op1, &op2, &op1_rho, &op2_rho, wnf, kj, this](const auto i, const auto j) {
         const auto Ei = absGi[i];
         const auto Ej = absGj[j];
         const auto energy = Ej - Ei;
         const auto op1ji = conj_me(op1(j, i));
-        const auto weightA = op1ji * op2_rho(j - kj, i);
+        const auto a = this->use_fdm_sqrt ? conj_me(op1_rho(j - kj, i)) : op1ji;
+        const auto weightA = a * op2_rho(j - kj, i);
         const auto weightB = (-sign) * op1ji * op2(j, i) * wnf * boltzGj[j];
         return std::make_tuple(energy, weightA, weightB);
       };

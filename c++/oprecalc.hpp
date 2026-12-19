@@ -68,7 +68,14 @@ class Oprecalc {
         // The spectra are independent (each has its own algorithm object): one task per spectrum.
         std::vector<BaseSpectrum<S> *> spectra;
         for (auto &i : *this) spectra.push_back(&i);
-        parallel_tasks(spectra.size(), P_.task_threads(), [&](const size_t k) { spectra[k]->calc(step, diag, rho, rhoFDM, stats, Sym_, P_); });
+        // Share one immutable set of roots per shell. Expectation values and
+        // bosonic spectra still use the original reduced density matrix.
+        DensMatElements<S> roots;
+        if (P_.fdm_sqrt && std::any_of(spectra.begin(), spectra.end(), [](const auto *s) { return s->algo->use_fdm_sqrt; }))
+          for (const auto &[I, block] : rhoFDM) roots.emplace(I, detail::fdm_density_root(block));
+        parallel_tasks(spectra.size(), P_.task_threads(), [&](const size_t k) {
+          spectra[k]->calc(step, diag, rho, spectra[k]->algo->use_fdm_sqrt ? roots : rhoFDM, stats, Sym_, P_);
+        });
       }
       void save() {
         for (auto &i : *this) i.algo->save();
@@ -153,6 +160,7 @@ class Oprecalc {
      [[nodiscard]] bool prepare_spec_algo(std::string prefix, const Params &P_, FactorFnc ff, CheckFnc cf, M && op1, M && op2, int spin,
                             std::string name, const gf_type gt) {
        BaseSpectrum<S> spec(std::forward<M>(op1), std::forward<M>(op2), spin, std::make_shared<A>(name, prefix, gt, P_), ff, cf);
+       spec.algo->use_fdm_sqrt = P_.fdm_sqrt && gt == gf_type::fermionic && spec.algo->rho_type() == "rhoFDM";
        sl.push_back(spec);
        return true; // recalculation of operators required
      }

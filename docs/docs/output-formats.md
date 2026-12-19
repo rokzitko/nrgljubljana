@@ -716,6 +716,40 @@ The standalone `broaden` tool writes this elastic weight to
 
 Use `h5dump -d /bins <spectrum>.h5` to inspect the ordinary bins.
 
+### Self-energy tables
+
+[`nrg-selfenergy`](solver-workflow.md#self-energy-extraction) reads
+`customfdm` and the four ordered FDM doublet blocks in each twist
+directory. Supply one unaveraged run per directory. Ordinary `.bin` files
+must contain real pairs (`reim=false`); the reader checks `param` when
+present. Without it the binary layout is the caller's responsibility.
+The reader accepts ordinary weights from real `.h5` files. It rejects
+`averaged_runs` above one, conflicting `/run` metadata within a twist,
+and competing `.bin` and `.h5` files for the same correlator. All weights
+are integrated residues. The row-major augmented matrix has blocks
+$G,F^R,F^L,I$ in that order.
+
+Text input accepts whitespace-separated finite numbers and `#` comments.
+Output uses 17 significant digits. Frequencies, temperature and self-energy
+use the solver's energy units. Use a separate working directory for each
+analysis; the tool replaces its requested output files.
+
+| Input or flag | Format |
+| --- | --- |
+| `--mesh FILE` | First column is frequency. `sigma.dat` has frequency followed by real/imaginary pairs for the retarded self-energy in row-major orbital order, including the static term. |
+| `--samples FILE` | Scalar, ten columns: frequency, real static term (constant), then real/imaginary pairs for $G,F^L,F^R,I$ in that order. Supply physical retarded correlators. Skips bin loading and broadening. Output as for `--mesh`. |
+| `--probes FILE` | Two columns: real and imaginary parts of complex frequency. The output repeats both before the self-energy pairs. The order selects averaging before or after direct evaluation. Avoid input poles and singular $G$. |
+| `--save-poles` | Write `poles.dat` for a discrete order, with or without a mesh. Rows: twist, kind, energy, row-major real/imaginary pairs. Kind 0 is the constant (energy field 0); kind 1 is a residue, including at a physical zero-energy pole. |
+| `--diagnostics` | Standard error, per twist: maximum entry of the Hermiticity defect, minimum eigenvalue bounded above by zero, summed magnitude of negative eigenvalues of the Hermitian parts, and the augmented zeroth moment in row-major pairs. |
+
+`--out FILE` selects the sampled output name. The imaginary part is signed:
+for a scalar the self-energy spectral density is $-\mathrm{Im}\thinspace\Sigma/\pi$.
+Pole records have no factor of $\pi$. The index is 0 for a pooled expansion
+or 1 through `Nz` in directory order for individual expansions. Each expansion
+has its own full weight. Apply $1/N_z$ when averaging individual expansions.
+The experimental `fdm_sqrt` setting leaves solver file names and layouts
+unchanged; retain `param` with each set of bins.
+
 ## Diagnostic Text Files
 
 Diagnostic layouts are useful for inspection but are not stable interchange

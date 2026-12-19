@@ -7,7 +7,7 @@
 
 namespace NRG::Workflow {
 
-inline constexpr unsigned workflow_api_version = 6;
+inline constexpr unsigned workflow_api_version = 7;
 
 enum class Branch { positive, negative };
 
