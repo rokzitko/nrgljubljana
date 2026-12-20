@@ -24,6 +24,12 @@ using namespace std::complex_literals;
 
 namespace detail {
 
+// Environment offsets enter populations but cancel from transition energies.
+template<scalar S>
+auto fdm_boltzmann(const Eigen<S> &eig, double T) {
+  return eig.values.all_abs_G() | ranges::views::transform([T](double E) { return std::exp(-E / T); }) | ranges::to_vector;
+}
+
 // Only the kept-row, discarded-column block of rho * op enters the spectrum.
 template<scalar S>
 auto fdm_rho_times_op(const DensMatElements<S> &rho, const Invar &row, const Matrix_traits<S> &op,
@@ -79,9 +85,9 @@ class Algo_FDMls : virtual public Algo<S> {
         const auto rho_op2 = detail::fdm_rho_times_op(rhoFDM, Ij, op2, diagIj, diagIi);
         const auto rho_op1 = this->use_fdm_sqrt ? detail::fdm_rho_times_op(rhoFDM, Ij, op1, diagIj, diagIi) : Matrix{};
         const auto ki = diagIi.Krange().size();
-        const auto absGi   = diagIi.values.all_abs_G() | ranges::to_vector;
-        const auto absGj   = diagIj.values.all_abs_G() | ranges::to_vector;
-        const auto boltzGj = absGj | ranges::views::transform([T](const auto E) { return std::exp(-E / T); }) | ranges::to_vector;
+        const auto absGi   = diagIi.values.all_abs_zero() | ranges::to_vector;
+        const auto absGj   = diagIj.values.all_abs_zero() | ranges::to_vector;
+        const auto boltzGj = detail::fdm_boltzmann(diagIj, T);
         const auto add_exp_weight = [this, &locate, &absGi, &absGj, &boltzGj, &op1, &op2, factor, weight_scale = (-sign) * wnf](const auto i, const auto j) {
           cb->add(locate(*cb, absGj[j] - absGi[i], i, j), conj_me(op1(j, i)) * op2(j, i) * weight_scale * boltzGj[j], factor);
         };
@@ -101,6 +107,7 @@ class Algo_FDMls : virtual public Algo<S> {
       });
     }
     void end([[maybe_unused]] const Step &step) override {
+      if (this->environment_weight) cb->add_elastic(-*this->environment_weight);
       spec.mergeCFS(*cb.get());
       cb.reset();
     }
@@ -132,9 +139,9 @@ class Algo_FDMgt : virtual public Algo<S> {
         const auto op2_rho = detail::fdm_op_times_rho(op2, rhoFDM, Ii, diagIj, diagIi);
         const auto op1_rho = this->use_fdm_sqrt ? detail::fdm_op_times_rho(op1, rhoFDM, Ii, diagIj, diagIi) : Matrix{};
         const auto kj = diagIj.Krange().size();
-        const auto absGi   = diagIi.values.all_abs_G() | ranges::to_vector;
-        const auto absGj   = diagIj.values.all_abs_G() | ranges::to_vector;
-        const auto boltzGi = absGi | ranges::views::transform([T](const auto E) { return std::exp(-E / T); }) | ranges::to_vector;
+        const auto absGi   = diagIi.values.all_abs_zero() | ranges::to_vector;
+        const auto absGj   = diagIj.values.all_abs_zero() | ranges::to_vector;
+        const auto boltzGi = detail::fdm_boltzmann(diagIi, T);
         const auto add_exp_weight = [this, &locate, &absGi, &absGj, &boltzGi, &op1, &op2, factor, wnf](const auto i, const auto j) {
           cb->add(locate(*cb, absGj[j] - absGi[i], i, j), conj_me(op1(j, i)) * op2(j, i) * wnf * boltzGi[i], factor);
         };
@@ -154,6 +161,7 @@ class Algo_FDMgt : virtual public Algo<S> {
       });
     }
     void end([[maybe_unused]] const Step &step) override {
+      if (this->environment_weight) cb->add_elastic(*this->environment_weight);
       spec.mergeCFS(*cb.get());
       cb.reset();
     }
@@ -189,10 +197,10 @@ class Algo_FDM : public Algo_FDMls<S>, public Algo_FDMgt<S> {
         const auto rho_op1 = this->use_fdm_sqrt ? detail::fdm_rho_times_op(rho, I1, op1, diagI1, diagIp) : Matrix{};
         const auto op1_rho = this->use_fdm_sqrt ? detail::fdm_op_times_rho(op1, rho, Ip, diagI1, diagIp) : Matrix{};
         const auto ki = diagIp.Krange().size(), kj = diagI1.Krange().size();
-        const auto absGi   = diagIp.values.all_abs_G() | ranges::to_vector;
-        const auto absGj   = diagI1.values.all_abs_G() | ranges::to_vector;
-        const auto boltzGi = absGi | ranges::views::transform([T](const auto E) { return std::exp(-E / T); }) | ranges::to_vector;
-        const auto boltzGj = absGj | ranges::views::transform([T](const auto E) { return std::exp(-E / T); }) | ranges::to_vector;
+        const auto absGi   = diagIp.values.all_abs_zero() | ranges::to_vector;
+        const auto absGj   = diagI1.values.all_abs_zero() | ranges::to_vector;
+        const auto boltzGi = detail::fdm_boltzmann(diagIp, T);
+        const auto boltzGj = detail::fdm_boltzmann(diagI1, T);
 
         // Each transition contributes to the greater and to the lesser function at the same energy: the bins are
         // located once for both (the two ChainBinning objects have the same grid).
@@ -269,10 +277,10 @@ class Algo_FDMmats : public Algo<S> {
       const auto op1_rho  = this->use_fdm_sqrt ? detail::fdm_op_times_rho(op1, rhoFDM, Ii, diagIj, diagIi) : Matrix{};
       const auto ki = diagIi.Krange().size(), kj = diagIj.Krange().size();
       const auto di = diagIi.Drange().size(), dj = diagIj.Drange().size();
-      const auto absGi    = diagIi.values.all_abs_G() | ranges::to_vector;
-      const auto absGj    = diagIj.values.all_abs_G() | ranges::to_vector;
-      const auto boltzGi  = absGi | ranges::views::transform([T](const auto E) { return std::exp(-E / T); }) | ranges::to_vector;
-      const auto boltzGj  = absGj | ranges::views::transform([T](const auto E) { return std::exp(-E / T); }) | ranges::to_vector;
+      const auto absGi    = diagIi.values.all_abs_zero() | ranges::to_vector;
+      const auto absGj    = diagIj.values.all_abs_zero() | ranges::to_vector;
+      const auto boltzGi  = detail::fdm_boltzmann(diagIi, T);
+      const auto boltzGj  = detail::fdm_boltzmann(diagIj, T);
       const auto dd_factors = [&absGi, &absGj, &boltzGi, &boltzGj, &op1, &op2, wnf, this](const auto i, const auto j) {
         const auto Ei = absGi[i];
         const auto Ej = absGj[j];
@@ -281,7 +289,7 @@ class Algo_FDMmats : public Algo<S> {
         const auto op2ji = op2(j, i);
         const auto weightA = op1ji * op2ji * wnf * boltzGi[i];
         const auto weightB = op1ji * op2ji * (-sign) * wnf * boltzGj[j];
-        return std::make_tuple(energy, weightA, weightB);
+        return std::make_tuple(energy, weightA, weightB, true);
       };
       const auto kd_factors = [&absGi, &absGj, &boltzGi, &op1, &op2, &rho_op1, &rho_op2, wnf, ki, this](const auto i, const auto j) {
         const auto Ei = absGi[i];
@@ -291,7 +299,7 @@ class Algo_FDMmats : public Algo<S> {
         const auto weightA = op1ji * op2(j, i) * wnf * boltzGi[i];
         const auto a = this->use_fdm_sqrt ? conj_me(rho_op1(j, i - ki)) : op1ji;
         const auto weightB = a * rho_op2(j, i - ki) * (-sign);
-        return std::make_tuple(energy, weightA, weightB);
+        return std::make_tuple(energy, weightA, weightB, false);
       };
       const auto dk_factors = [&absGi, &absGj, &boltzGj, &op1, &op2, &op1_rho, &op2_rho, wnf, kj, this](const auto i, const auto j) {
         const auto Ei = absGi[i];
@@ -301,7 +309,7 @@ class Algo_FDMmats : public Algo<S> {
         const auto a = this->use_fdm_sqrt ? conj_me(op1_rho(j - kj, i)) : op1ji;
         const auto weightA = a * op2_rho(j - kj, i);
         const auto weightB = (-sign) * op1ji * op2(j, i) * wnf * boltzGj[j];
-        return std::make_tuple(energy, weightA, weightB);
+        return std::make_tuple(energy, weightA, weightB, false);
       };
       const auto dd_count = dj * di, kd_count = kj * di, dk_count = dj * ki;
       // Traverse DD, KD, DK in order, with i varying fastest in each sector.
@@ -314,13 +322,15 @@ class Algo_FDMmats : public Algo<S> {
           return dk_factors(pair % ki, kj + pair / ki);
         },
         [&](const size_t n, const auto &transition) {
-          const auto &[energy, weightA, weightB] = transition;
-          const t_weight term = gt == gf_type::fermionic || n > 0 || std::abs(energy) > WEIGHT_TOL
-                              ? (weightA + weightB) / (cm->frequency(n) * 1i - energy) : t_weight(-weightA / T);
+          const auto &[energy, weightA, weightB, thermal] = transition;
+          const t_weight term = gt == gf_type::fermionic || n > 0
+                              ? (weightA + weightB) / (cm->frequency(n) * 1i - energy)
+                              : detail::static_boson(energy, T, weightA, -weightB, thermal);
           cm->add(n, term * factor);
         });
     }
     void end([[maybe_unused]] const Step &step) override {
+      if (this->environment_weight && P.mats) cm->add(0, -*this->environment_weight / P.T.value());
       gf.merge(*cm.get());
       cm.reset();
     }

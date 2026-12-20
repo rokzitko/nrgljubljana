@@ -103,9 +103,9 @@ regenerating `adapt` tables.
 
 Physical energies, temperatures, and frequencies are normally expressed in
 units of the half-bandwidth `D`, with `k_B=1`. `keepenergy` is a dimensionless
-shell cutoff. Other degeneracy and patching thresholds act in the current
-eigenspectrum convention: shell-rescaled units normally and unscaled physical
-units when `absolute=true`.
+shell cutoff. Degeneracy thresholds act in the current eigenspectrum
+convention: shell-rescaled units normally and unscaled physical units when
+`absolute=true`. Patching always uses the physical Wilson scale.
 
 ## Initializer Parameters
 
@@ -911,7 +911,7 @@ why this project defaults to the more conservative `betabar=1.0`.
 | `cfsls` | boolean | `false` | Enable CFS lesser correlators. |
 | `fdm` | boolean | `false` | Enable full-density-matrix NRG spectra and thermodynamics. |
 | `fdm_sqrt` | boolean | `false` | **Experimental.** [Square-root FDM](#square-root-fdm) can create spurious peaks. Requires `fdm`, `fdmgt`, `fdmls` or `fdmmats`. Sets unspecified trimming thresholds to zero. |
-| `fdm_cutoff` | number | `1e-16` | Non-negative shell-weight cutoff for FDM energy moments; only shells with `w_n > fdm_cutoff` contribute. |
+| `fdm_cutoff` | number | `1e-16` | Non-negative shell-weight cutoff for FDM thermodynamics. The retained shells (`w_n > fdm_cutoff`) are renormalized. At least one must remain. |
 | `fdmgt` | boolean | `false` | Enable FDM greater correlators. |
 | `fdmls` | boolean | `false` | Enable FDM lesser correlators. |
 | `fdmexpv` | boolean | `false` | Calculate FDM expectation values. |
@@ -1008,8 +1008,14 @@ constructed:
   Delft 2007; Costi & Zlatic 2010; Zhang, Xie & Sun 2010), which builds the
   density matrix from the complete Fock space at a single, fixed physical
   temperature `T`. The complete-basis formulation conserves the zeroth
-  spectral moments before binning, trimming, and broadening. `fdm_cutoff` excludes
-  low-weight shells from the FDM thermodynamic energy moments.
+  spectral moments before binning, trimming, and broadening. `fdm_cutoff` affects
+  thermodynamic functions only. The density matrix, expectation values and
+  spectra use the full distribution of shell weights.
+
+FT and CFS thermal factors, the final DM-NRG density matrix, transport
+moments and CHIT use the same `fixeps`-corrected energies as their partition
+functions. FDM uses the shell eigenvalues before clustering for both its
+discarded-state populations and its transition energies.
 
 See [Output formats](output-formats.md) for how these methods differ in
 what they write to `td`/`tdfdm` and the `spec_*`/`corr_*` families.
@@ -1095,6 +1101,11 @@ interleaved diagonalization adds the four states of one site at a time instead o
 (`pol2x2` in `U1`) require `substeps=false`. The solver checks this combination
 when it reads the symmetry and channel count from `data`.
 
+For global operators the active channel is $N\bmod K$ at substep $N$ of
+a $K$-channel run (zero-based). The added Wilson site has index
+$1+\lfloor N/K\rfloor$. Channel charges change only on their own substeps;
+the staggered transverse isospin sign changes once per physical site.
+
 Direct `nrginit++` generation accepts `substeps=true` at `Ninit=0`.
 Specify the physical chain length in `Nmax`.
 
@@ -1149,7 +1160,7 @@ above.
 | `linstep` | number | `0` | Linear bin width near a nonzero accumulation point. |
 | `discard_trim` | number | `1e-16` | Relative final peak-trimming threshold. Defaults to zero with `fdm_sqrt=true`. |
 | `discard_immediately` | number | `1e-16` | Relative on-the-fly peak-trimming threshold. Defaults to zero with `fdm_sqrt=true`. |
-| `goodE` | number | `2.0` | Lower edge of the FT/DM-NRG patching window as a shell-scale multiplier, or directly in bandwidth units with `absolute=true`. |
+| `goodE` | number | `2.0` | Lower edge of an interior FT/DM-NRG patching window in units of the physical Wilson scale. |
 | `NN1` | boolean | `false` | Use N/N+1 rather than N/N+2 patching. |
 | `NN2even` | boolean | `true` | Use even iterations for N/N+2 patching. |
 | `NN2avg` | boolean | `false` | Average even and odd N/N+2 results. |
@@ -1188,16 +1199,28 @@ summary (see [Output formats](output-formats.md)). The discretization and
 truncation error analysis of Žitko (2011) is the relevant reference for choosing
 these thresholds together with `keep` and `alpha`.
 
-**Patching.** `goodE`, `NN1`, `NN2even`, `NN2avg`, and `NNtanh` control how
-spectral contributions from consecutive NRG shells are stitched ("patched")
-together into one continuous curve, since each shell only resolves energies
-near its own scale reliably. The selected bins lie strictly between
-`goodE * scale` and `goodE * scale * r^2` in frequency magnitude. Here
-`r=Lambda` for one channel with `NN1=false` and `r=sqrt(Lambda)` otherwise.
-In rescaled mode `scale` is the shell energy unit. **With `absolute=true`,
-every shell uses the same window** because `scale=1`. Inspect the window
-before comparing patched spectra across these modes. See Bulla, Costi &
-Pruschke (2008), Sec. IV, for the general patching and broadening procedure.
+**Patching.** FT and DM-NRG combine shells according to the magnitude of
+the frequency. In an interior shell $N$ with physical Wilson scale $\omega_N$,
+let $p=\mathtt{goodE}\times\omega_N$. The weight rises from zero at $p$ to
+one at $pr$ and falls to zero at $pr^2$. The ratio of successive selected
+scales is $r=\Lambda^{s/(2m)}$. The stride $s$ is 1 for `NN1=true` and 2
+otherwise. Simultaneous channels use $m=1$; interleaving uses $m$ equal to
+the number of channels. These scales also apply with `absolute=true`.
+
+The first selected shell extends with unit weight above its peak and the
+last below its peak. Adjacent windows sum to one for both linear and
+normalized tanh interpolation. With stride 2, `NN2even` selects the parity
+or `NN2avg=true` averages the two sequences, each with its own endpoints.
+A single available shell covers all frequencies. `NN1=true` uses every
+shell and ignores the parity options. With `calc0=true`, FT includes the
+seed one step before the first iteration (normally $N=-1$); DM-NRG starts
+at the first iteration.
+
+Real-frequency spectra use the bin centres. `finitemats` and `dmnrgmats`
+weight each unbroadened transition before evaluating the Matsubara sum.
+When no state was truncated, the Matsubara result is the final finite-chain
+Lehmann sum. With truncation, patching is an approximation and need not
+preserve the exact spectral moments.
 
 With the default `resume=false`, `nrg` does not hash `param` or `data`, scan
 files for provenance, look for a prior chain, or generate random checkpoint

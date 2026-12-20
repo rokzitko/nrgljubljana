@@ -43,20 +43,6 @@ inline bool collecting_fdm_expv(const Step &step, const Params &P) {
   return step.dmnrg() && P.fdmexpv && step.N() <= P.fdmexpvn && P.fdmexpvn < P.Nmax;
 }
 
-// Infinite-temperature mean over the entire space represented by a global singlet.
-template<scalar S, typename MF>
-S singlet_mean(const MatrixElements<S> &m, MF mult) {
-  S trace{};
-  size_t dim = 0;
-  for (const auto &[II, block] : m) {
-    const auto d = mult(II.first);
-    add_state_count(dim, d, size1(block));
-    trace += d * block.trace();
-  }
-  my_assert(dim > 0);
-  return trace / double(dim);
-}
-
 template<scalar S, typename MF>
 void measure_singlet_fdm(const Step &step, Stats<S> &stats, const Operators<S> &a, MF mult,
                          const DensMatElements<S> &rhoFDM, const ThermoStore<S> &store, const Params &P) {
@@ -154,42 +140,32 @@ void report_ZnD(Stats<S> &stats, const Params &P) {
     std::cout << "wfactor[" << N << "]=" << HIGHPREC(stats.wnfactor[N]) << std::endl;
 }
 
-// TO DO: use Boost.Multiprecision instead of low-level GMP calls
-// https://www.boost.org/doc/libs/1_72_0/libs/multiprecision/doc/html/index.html
 template<scalar S>
 void fdm_thermodynamics(const ThermoStore<S> &store, Stats<S> &stats, const Symmetry<S> &Sym, const double T,
                         const double fdm_cutoff)
 {
-  stats.Z_fdm = stats.ZZG*std::exp(-stats.GS_energy/T); // this is the true partition function
-  stats.F_fdm = -std::log(stats.ZZG)*T+stats.GS_energy; // F = -k_B*T*log(Z)
-  // We use multiple precision arithmetics to ensure sufficient accuracy in the calculation of
-  // the variance of energy and thus the heat capacity.
-  my_mpf E, E2;
-  mpf_set_d(E, 0.0);
-  mpf_set_d(E2, 0.0);
+  // Weighted, centred moments of x = (E-E_GS)/T. Keep the energy origin out
+  // of both the variance and the entropy, even when T is below one ulp of E_GS.
+  long double mass = 0., mean = 0., variance = 0.;
   for (const auto N : store.Nall())
     if (stats.wn[N] > fdm_cutoff)
       for (const auto &[I, ds] : store[N])
         for (const auto i : ds.all()) {
-          my_mpf weight;
-          mpf_set_d(weight, stats.wn[N] * Sym.mult(I) * std::exp(-ds.eig.values.abs_zero(i)/T));
-          mpf_div(weight, weight, stats.ZnDN[N]);
-          my_mpf e;
-          mpf_set_d(e, ds.eig.values.abs_T(i));
-          my_mpf e2;
-          mpf_mul(e2, e, e);
-          mpf_mul(e, e, weight);
-          mpf_mul(e2, e2, weight);
-          mpf_add(E, E, e);
-          mpf_add(E2, E2, e2);
+          const double x = ds.eig.values.abs_G(i) / T;
+          const long double w = Sym.mult(I) * std::exp(-x) * stats.wnfactor[N];
+          if (w == 0.) continue;
+          const auto delta = x - mean;
+          variance += w * (mass / (mass + w)) * delta * delta;
+          mass += w;
+          mean += (w / mass) * delta;
         }
-  stats.E_fdm = mpf_get_d(E);
-  my_mpf sqrE;
-  mpf_mul(sqrE, E, E);
-  my_mpf varE;
-  mpf_sub(varE, E2, sqrE);
-  stats.C_fdm = mpf_get_d(varE)/std::pow(T,2);
-  stats.S_fdm = (stats.E_fdm-stats.F_fdm)/T;
+  if (!(mass > 0.)) throw std::invalid_argument("fdm_cutoff excludes all FDM thermodynamic weight.");
+  const double logZ = std::log(stats.ZZG) + std::log(mass);
+  stats.Z_fdm = std::exp(logZ - stats.GS_energy / T);
+  stats.F_fdm = stats.GS_energy - T * logZ;
+  stats.E_fdm = stats.GS_energy + T * mean;
+  stats.C_fdm = variance / mass;
+  stats.S_fdm = logZ + mean;
   std::cout << std::endl;
   std::cout << "Z_fdm=" << HIGHPREC(stats.Z_fdm) << std::endl;
   std::cout << "F_fdm=" << HIGHPREC(stats.F_fdm) << std::endl;

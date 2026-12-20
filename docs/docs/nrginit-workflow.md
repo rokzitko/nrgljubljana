@@ -987,11 +987,14 @@ site is retained in the seed.
 
 In QS, SPU1, and SPSU2, `Qtot` sums the charge relative to half filling
 over the retained Wilson and impurity orbitals. `Q1` and `Q2` count the
-electrons in the retained Wilson sites of channels 0 and 1. Use
-`substeps=false` for the global correlations.
+electrons in the retained Wilson sites of channels 0 and 1. With
+`substeps=true` only the charge of the active channel changes. If a
+custom `mtGlobalOp` defines `Qdiff`, use `Q2 - Q1` in the seed to match
+the contributions from subsequent sites.
 SPU1 and SPSU2 also expose `Iztot`, `Ixtot`, `Iptot`, and `Imtot`.
 `Iztot` equals `Qtot/2`. The transverse components use the alternating
-sign from `nnop` on each retained orbital. Local isospin operators such
+sign from `nnop` on each retained orbital, with the same sign for all
+channels at a given Wilson site. Local isospin operators such
 as `isospinx[site, nn]` accept the same explicit site index.
 
 For `SL` and `SL3`, `Qtot` sums $n-1$ over the retained Wilson and

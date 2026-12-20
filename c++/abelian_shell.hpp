@@ -122,6 +122,12 @@ using Operator = std::vector<Term>;
 [[nodiscard]] inline Operator number(const std::size_t ch, const Spin s) { return product(cdag(ch, s), c(ch, s)); }
 [[nodiscard]] inline Operator number(const std::size_t ch) { return number(ch, Spin::up) + number(ch, Spin::down); }
 
+// Physical channels [first, first+count) occupy shell slots [0, count).
+template<typename... Args>
+[[nodiscard]] Operator site_number(std::size_t ch, std::size_t first, std::size_t count, Args... spin) {
+  return ch >= first && ch < first + count ? number(ch - first, spin...) : Operator{};
+}
+
 // Local operators of channel ch (SNEG conventions).
 [[nodiscard]] inline Operator spinz(const std::size_t ch) { return 0.5 * (number(ch, Spin::up) + (-1.0) * number(ch, Spin::down)); }
 [[nodiscard]] inline Operator spinplus(const std::size_t ch) { return product(cdag(ch, Spin::up), c(ch, Spin::down)); }

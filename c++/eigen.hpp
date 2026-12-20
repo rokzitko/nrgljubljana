@@ -68,6 +68,8 @@ class Values {
    double shift = std::numeric_limits<double>::quiet_NaN();
    double T_shift = std::numeric_limits<double>::quiet_NaN();
    double abs_GS_energy = std::numeric_limits<double>::quiet_NaN();
+   // Derived after the forward pass, also on checkpoint replay.
+   double shell_offset = std::numeric_limits<double>::quiet_NaN();
    std::vector<t_eigen> corrected; // these are referenced to Egs in current step (in the same way as rel_zero)
    std::vector<t_eigen> c; // criterion, value of "cost" function for truncation; constrols the sort order of states!!
   public:
@@ -84,8 +86,9 @@ class Values {
    [[nodiscard]] auto rel_zero(const size_t i) const { assert(std::isfinite(shift)); return rel(i)-shift; } // shift subtracted
    [[nodiscard]] auto abs_zero(const size_t i) const { return (rel(i)-shift) * scale; }
    [[nodiscard]] auto abs_T(const size_t i) const { assert(std::isfinite(T_shift)); return abs_zero(i) + T_shift; } // T_shift added
-   [[nodiscard]] auto abs_G(const size_t i) const { assert(std::isfinite(abs_GS_energy)); return abs_T(i) - abs_GS_energy; } // abs_GS_energy subtracted
+   [[nodiscard]] auto abs_G(const size_t i) const { assert(has_abs_G()); return abs_zero(i) + shell_offset; }
    [[nodiscard]] auto corr(const size_t i) const { return corrected[i]; }
+   [[nodiscard]] auto abs_corr(const size_t i) const { return corr(i) * scale; }
    [[nodiscard]] auto size() const noexcept { return v.size(); }
    [[nodiscard]] auto lowest_rel() const { return v.front(); }
    [[nodiscard]] auto lowest_crit() const { return c.front(); }
@@ -111,8 +114,8 @@ class Values {
      return ranges::views::transform(v, [this](const auto x){ return (x-shift) * scale + T_shift; });
    }
    [[nodiscard]] auto all_abs_G() const noexcept {
-     assert(v.size() == 0 || (std::isfinite(shift) && std::isfinite(scale) && std::isfinite(T_shift) && std::isfinite(abs_GS_energy)));
-     return ranges::views::transform(v, [this](const auto x){ return (x-shift) * scale + T_shift - abs_GS_energy; });
+     assert(v.empty() || has_abs_G());
+     return ranges::views::transform(v, [this](const auto x){ return (x-shift) * scale + shell_offset; });
    }
    [[nodiscard]] const auto & all_corr() const noexcept {
      return corrected;
@@ -122,7 +125,8 @@ class Values {
    void set_scale(const double scale_) { scale = scale_; }
    void set_shift(const double shift_) { shift = shift_; }
    void set_T_shift(const double T_shift_) { T_shift = T_shift_; }
-   void set_abs_GS_energy(const double abs_GS_energy_) { abs_GS_energy = abs_GS_energy_; }
+   void set_abs_GS_energy(const double energy) { abs_GS_energy = energy; shell_offset = T_shift - energy; }
+   void set_shell_offset(const double offset) { shell_offset = offset; }
     void set_corr(const std::vector<t_eigen> &in) { corrected = in; }
     void set_corr(std::vector<t_eigen> &&in) { corrected = std::move(in); }
    void do_shift(const double shift_) { shift_inplace(v,shift_); }
@@ -136,7 +140,7 @@ class Values {
    [[nodiscard]] auto has_zero() const noexcept { return std::isfinite(shift); }
    [[nodiscard]] auto has_abs_zero() const noexcept { return has_abs() && has_zero(); }
    [[nodiscard]] auto has_abs_T() const noexcept { return has_abs_zero() && std::isfinite(T_shift); }
-   [[nodiscard]] auto has_abs_G() const noexcept { return has_abs_T() && std::isfinite(abs_GS_energy); }
+   [[nodiscard]] auto has_abs_G() const noexcept { return has_abs_zero() && std::isfinite(shell_offset); }
    [[nodiscard]] auto has_corr() const noexcept { return corrected.size() > 0; }
    [[nodiscard]] auto has_crit() const noexcept { return c.size() > 0; }
    void save(boost::archive::binary_oarchive &oa) const {
@@ -144,6 +148,7 @@ class Values {
    }
    void load(boost::archive::binary_iarchive &ia) {
      ia >> v >> scale >> shift >> T_shift >> abs_GS_energy >> corrected >> c;
+     shell_offset = T_shift - abs_GS_energy;
    }
    void h5save(H5Easy::File &fd, const std::string &name) const {
      h5_dump_vector(fd, name + "/value_orig", all_rel());

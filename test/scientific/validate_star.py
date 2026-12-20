@@ -18,7 +18,7 @@ import numpy as np
 from ed_siam import solve
 from finite_star import FIXTURE, jacobi, load_star, reference_greens, reference_model, star_tables
 from validate_siam import (
-    MATS, case_digest, compare, compare_spectrum, dimensions, file_digest, finite_values,
+    MATS, case_digest, compare, compare_greens, compare_spectrum, dimensions, file_digest, finite_values,
     parameter_text, parse_report, parse_subspaces, read_table, require, run_nrg,
 )
 
@@ -262,11 +262,7 @@ def qualify_solver(nrg, directory, star, backend, D, temperature, checks, runtim
         compare("tdfdm/" + name, thermo[name + "_fdm"], value, checks)
     omega = (2 * np.arange(MATS) + 1) * np.pi * temperature
     expected = reference_greens(star, 1j * omega, nbath)
-    rows = np.loadtxt(directory / "spec_FDMmats_dens_A_d-A_d.dat", ndmin=2)
-    require(rows.shape == (MATS, 3), "wrong Matsubara shape")
-    compare("G/omega", rows[:, 0], omega, checks, atol=1e-14, rtol=1e-14)
-    compare("G/real", rows[:, 1], expected.real, checks)
-    compare("G/imag", rows[:, 2], expected.imag, checks)
+    compare_greens(directory, omega, expected, checks)
 
 
 def initialize_native_star(directory, star, nbath, D, nrgchain, initializer, checks):

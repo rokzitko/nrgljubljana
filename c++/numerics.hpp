@@ -372,24 +372,14 @@ inline auto prod_adj_fit_left(const M &A, const M &B) {
   return matrix_adj_prod<T>(Asub, B);
 }
 
-constexpr double WEIGHT_TOL = 1e-8; // where to switch to l'Hospital rule form
+// Integral of exp(-x*t) for 0 <= t <= 1, x = |Delta E|/T.
+inline double thermal_integral(const double x) {
+  return x == 0. ? 1. : -std::expm1(-x) / x;
+}
 
-// weight=(exp(-beta Em)-exp(-beta En))/(beta En-beta Em). NOTE: arguments En, Em are order omega_N, while beta is
-// order 1/omega_N, thus the combinations betaEn and betaEm are order 1. Also En>0, Em>0, since these are excitation
-// energies !
+// (exp(-beta Em)-exp(-beta En))/(beta En-beta Em), including the degenerate limit.
 inline auto chit_weight(const double En, const double Em, const double beta) {
-  const auto betaEn = beta * En;
-  const auto betaEm = beta * Em;
-  const auto x      = betaEn - betaEm;
-  if (std::abs(x) > WEIGHT_TOL) {
-    // If one of {betaEm,betaEn} is small, one of exp() will have a value around 1, the other around 0, thus the
-    // overall result will be approximately +-1/x.
-    return (std::exp(-betaEm) - std::exp(-betaEn)) / x;
-  } else {
-    // Special case for Em~En. In this case, we are integrating a constant over tau\in{0,\beta}, and dividing this by
-    // beta we get 1. What remains is the Boltzmann weight exp(-betaEm).
-    return std::exp(-betaEm);
-  }
+  return std::exp(-beta * std::min(En, Em)) * thermal_integral(std::abs(En - Em) * beta);
 }
 
 // Note: with dsyevr I have experienced orthogonality between eigenvectors below 1e-12. We thus use a more conservative

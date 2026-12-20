@@ -11,6 +11,7 @@
 #include <ostream>
 
 #include "traits.hpp"
+#include "numerics.hpp"
 
 #if NRG_ENABLE_APP_OPENMP
 #include <omp.h>
@@ -36,6 +37,18 @@ inline int gf_sign(const gf_type gt) { return gt == gf_type::bosonic ? S_BOSONIC
 }
 
 namespace detail {
+
+// A and B here include the (unsigned) initial and final populations.
+// Only a thermal pair obeys detailed balance. For reduced density matrices
+// keep the actual difference quotient; at exact degeneracy integrate A over tau.
+template<typename S>
+S static_boson(double energy, double T, S a, S b, bool thermal) {
+  if (energy == 0.) return -a / T;
+  if (!thermal) return (b - a) / energy;
+  const double x = std::abs(energy) / T;
+  if (x > 1.) return (b - a) / energy;
+  return -(energy > 0. ? a : b) * thermal_integral(x) / T;
+}
 
 // Keep the transition order at each frequency. In parallel, stage one tile at
 // a time so pair factors are evaluated once without storing the full block.

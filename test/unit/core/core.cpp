@@ -43,6 +43,7 @@ TEST(Core, KeepallTrimsEachIterationNumber) { // NOLINT
 TEST(Core, TanhPatchingUsesLinearLimitAtTinySteepness) { // NOLINT
   Params P;
   P.Nmax = 3;
+  P.NN1 = true; // shell 1 must have neighbours on both sides
   Step step(P);
   step.set(1);
 
@@ -58,6 +59,106 @@ TEST(Core, TanhPatchingUsesLinearLimitAtTinySteepness) { // NOLINT
   EXPECT_GT(rising, 0.0);
   EXPECT_LT(rising, 0.25);
   EXPECT_DOUBLE_EQ(rising + falling, 1.0);
+}
+
+TEST(Core, ComplementaryShellWindows) {
+  Params P;
+  P.Nmax = 10;
+  P.Ninit = 1;
+  P.Lambda = 3.;
+  for (size_t channels : {1, 2, 3}) for (bool interleaved : {false, true}) for (bool adjacent : {false, true})
+    for (bool average : {false, true}) for (bool even : {false, true}) for (bool absolute : {false, true})
+      for (double steepness : {0., 4.}) for (auto run : {RUNTYPE::NRG, RUNTYPE::DMNRG}) {
+        P.channels = channels;
+        P.substeps = interleaved;
+        P.NN1 = adjacent;
+        P.NN2avg = average;
+        P.NN2even = even;
+        P.absolute = absolute;
+        P.NNtanh = steepness;
+        Step step(P, run);
+        const int first = step.nrg() ? 0 : 1; // forward run includes the seed
+        for (double e : {0., .03, .17, .42, .71, 1., 1.99, 2.45, 3.7, 5., 100.}) {
+          double sum = 0;
+          for (int n = first; n < int(P.Nmax); ++n) {
+            step.set(n);
+            sum += ShellWindow(step, P)(e);
+          }
+          ASSERT_NEAR(sum, 1., 1e-14) << e;
+        }
+      }
+}
+
+TEST(Core, SeedParityAndSingleShell) {
+  Params P;
+  P.Nmax = 1;
+  P.NN2even = false;
+  Step ft(P), dm(P, RUNTYPE::DMNRG);
+  for (bool average : {false, true}) {
+    P.NN2avg = average;
+    ft.set(-1);
+    EXPECT_DOUBLE_EQ(ShellWindow(ft, P)(100.), average ? .5 : 1.);
+    ft.set(0);
+    EXPECT_DOUBLE_EQ(ShellWindow(ft, P)(100.), average ? .5 : 0.);
+    EXPECT_DOUBLE_EQ(ShellWindow(dm, P)(100.), 1.);
+    EXPECT_DOUBLE_EQ(ShellWindow(dm, P)(0.), 1.);
+  }
+}
+
+TEST(Core, InterleavedGlobalOperators) {
+  for (const std::string name : {"QSZ", "QS", "SPU1", "SPSU2", "NONE", "P", "SPZ4", "QSZ4"}) {
+    if (!find_symmetry_traits(name)->compiled) continue;
+    SCOPED_TRACE(name);
+    Params P;
+    P.substeps = true;
+    const auto sym = set_symmetry<double>(P, name, 2);
+    Step step(P);
+    InvType qns(Invar::invdim, 0);
+    for (const auto i : range0(qns.size()))
+      if (Invar::qntype[i] == multiplicative) qns[i] = 1;
+    if (Invar::names.contains("SS")) qns[Invar::names.at("SS")] = 1;
+    DiagInfo<double> seed, diag;
+    seed[Invar(qns)] = NRG::Eigen<double>(std::vector<double>{0.}, 1.);
+    const SubspaceStructure subs(seed, *sym);
+    for (const auto &[I, sub] : subs) {
+      if (!sub.total()) continue;
+      diag[I] = NRG::Eigen<double>(std::vector<double>(sub.total()), 1.);
+      split_in_blocks_Eigen(diag.at(I), sub, true);
+    }
+    const auto site = [&](int n, const std::string &op) {
+      step.set(n);
+      MatrixElements<double> m;
+      for (const auto &[I, eig] : diag) m[{I, I}] = zero_matrix<double>(eig.getnrall());
+      sym->recalc_global(step, diag, op, m);
+      return m;
+    };
+    const auto norm2 = [&](const auto &m) {
+      double sum = 0;
+      for (const auto &[II, block] : m) sum += sym->mult(II.first) * block.squaredNorm();
+      return sum;
+    };
+    if (name == "QSZ" || name == "QSZ4") {
+      EXPECT_DOUBLE_EQ(norm2(site(0, "Q1u")), 1.);
+      EXPECT_DOUBLE_EQ(norm2(site(1, "Q1u")), 0.);
+      continue;
+    }
+    if (name != "NONE" && name != "P") {
+      EXPECT_DOUBLE_EQ(norm2(site(0, "Q1")), 6.);
+      EXPECT_DOUBLE_EQ(norm2(site(1, "Q1")), 0.);
+      EXPECT_DOUBLE_EQ(norm2(site(0, "Q2")), 0.);
+      EXPECT_DOUBLE_EQ(norm2(site(1, "Q2")), 6.);
+      EXPECT_DOUBLE_EQ(singlet_mean(site(0, "Qdiff"), sym->multfnc()), -1.);
+      EXPECT_DOUBLE_EQ(singlet_mean(site(1, "Qdiff"), sym->multfnc()), 1.);
+    }
+    if (name != "QS") {
+      const auto a = site(0, "Iptot"), b = site(1, "Iptot"), c = site(2, "Iptot");
+      EXPECT_NEAR(norm2(a), 1., 1e-14);
+      for (const auto &[II, block] : a) {
+        EXPECT_EQ(block, b.at(II));
+        EXPECT_EQ(block, -c.at(II));
+      }
+    }
+  }
 }
 
 TEST(Core, FloquetCriterionPreservesExtendedZoneOrdering) { // NOLINT

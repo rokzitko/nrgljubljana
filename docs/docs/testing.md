@@ -53,8 +53,10 @@ including nonzero single-ion anisotropy in the `3 2` partition.
 | Spectral bin files | Native `.bin` widths, bin order, and signed weights have direct checks for both solver scalar types. Adaptive tests check HDF5 metadata, sensitivity and elastic weights, and parity between the ordinary HDF5 bins and actual `.bin` output. |
 
 Coverage is sampled per feature. `NNtanh`, `keepall`, and the shifted bin
-grid have focused unit checks. Nondefault `fdm_cutoff` values that actually
-exclude populated shells lack an independent numerical oracle. The HDF5
+grid have focused unit checks. `fdm_identity` checks the partition function,
+energy, free energy, entropy and heat capacity after `fdm_cutoff` excludes a
+populated shell of a decoupled impurity. It also tests the elastic weight of
+local and global correlators. The HDF5
 regressions check readability and finite datasets, with thinner coverage of
 the exact contents selected by flags such as `h5ops`. The default suite runs
 historical reference cases, while independent exact results exercise a
@@ -199,6 +201,12 @@ temperature and energy-mode checks against the same oracle using fresh
 candidates. The QST and QJ tensor tests also have independently regenerated
 variants when Mathematica is available.
 
+The [truncated-chain tests](https://github.com/rokzitko/nrgljubljana/blob/master/test/scientific/README.md#truncated-chain-spectra-and-thermodynamics)
+compute spin-resolved Lehmann sums independently of the saved references.
+They check real-frequency spectra, signed greater and lesser weights,
+Matsubara responses, FDM thermodynamics and two-channel charge identities.
+`SYM_MORE` adds complex DM-NRG and superconducting charge checks.
+
 The [AutoSym regressions](https://github.com/rokzitko/nrgljubljana/blob/master/test/scientific/AUTOSYM.md)
 start from local model sources and check both the seed and the first complete
 shell against independent occupation-space spectra, thermodynamics and
@@ -208,6 +216,8 @@ Green function against the exact finite chain and flat-band continuum.
 The native tests use the inputs shipped with this repository.
 
 ```sh
+# Prepared inputs and independent shell sums, using only the nrg target:
+ctest --test-dir build -R '^scientific_lehmann_' --output-on-failure --no-tests=error
 # Local models with nrginit++ and each enabled chain algorithm:
 ctest --test-dir build -L '^autosym$' -L '^nrginit-cpp$' \
   --output-on-failure --no-tests=error

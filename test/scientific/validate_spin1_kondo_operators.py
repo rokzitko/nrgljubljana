@@ -105,35 +105,29 @@ def summarize(blocks, energy_grid=None):
     return energy_grid, counts, traces, weights
 
 
-def check_responses(directory, k, shells, disconnected, spin, *, tensors=False, fdm=False):
+def check_responses(directory, shells, disconnected, spin, *, tensors=False, fdm=False):
     mesh = 10. ** (np.arange(9*BINS + 1) / BINS - 8)
     reference = np.zeros((len(OPS), len(mesh)))
     nu = 2*np.pi*TEMP*np.arange(4)
     matsubara = np.zeros((len(OPS), len(nu)))
-    for shell, (levels, counts, _, weights) in enumerate(shells):
-        if fdm and shell != len(shells) - 1:
-            continue  # Untruncated FDM: only the last shell is discarded.
-        boltzmann = np.exp(-levels / TEMP)
-        p = boltzmann / (counts @ boltzmann)
-        frequencies = levels[:, None] - levels
-        positive = frequencies > 1e-9
-        x = (np.log10(frequencies[positive]) + 8) * BINS
-        indices = np.floor(x).astype(int)
-        # calc0 includes the seed. Both steps have patch index zero on this
-        # two-site chain (first and last), but their physical scales differ.
-        lo = GOOD_E * shell_scale(shell, LAMBDA)
-        hi = lo * (LAMBDA**2 if k == 1 else LAMBDA)
-        window = np.ones_like(mesh, dtype=bool) if fdm else (mesh > lo) & (mesh < hi)
-        for n, w in enumerate(weights):
-            strength = (w * (p - p[:, None]))[positive]
-            delta = frequencies[positive]
-            for i, omega in enumerate(nu):
-                matsubara[n, i] -= np.sum(2 * delta * strength / (omega**2 + delta**2))
-            matsubara[n, 0] -= w.diagonal() @ p / TEMP
-            bins = np.zeros_like(mesh)
-            np.add.at(bins, indices, strength * (1 - (x-indices)))
-            np.add.at(bins, indices+1, strength * (x-indices))
-            reference[n, window] += bins[window]
+    # Untruncated two-site chain: the full Lehmann sum is exact. The only
+    # even FT shell is N=0, so its real-frequency window covers both ends.
+    assert len(shells) == 2
+    levels, counts, _, weights = shells[-1]
+    boltzmann = np.exp(-levels / TEMP)
+    p = boltzmann / (counts @ boltzmann)
+    frequencies = levels[:, None] - levels
+    positive = frequencies > 1e-9
+    delta = frequencies[positive]
+    x = (np.log10(delta) + 8) * BINS
+    indices = np.floor(x).astype(int)
+    for n, w in enumerate(weights):
+        strength = (w * (p - p[:, None]))[positive]
+        for i, omega in enumerate(nu):
+            matsubara[n, i] -= np.sum(2 * delta * strength / (omega**2 + delta**2))
+        matsubara[n, 0] -= w.diagonal() @ p / TEMP
+        np.add.at(reference[n], indices, strength * (1 - (x-indices)))
+        np.add.at(reference[n], indices+1, strength * (x-indices))
     family = "spin" if tensors else "corr"
     algorithm = "FDM" if fdm else "FT"
     for op, expected, mats in zip(("S_imp", "Q_imp") if tensors else OPS, reference, matsubara):
@@ -184,9 +178,9 @@ def check_fermions(args, root, k, spin, j, complex_data=False, sites=2):
         delta = a-b
         strengths = weights * ((np.exp(-a/TEMP)+np.exp(-b/TEMP))/np.exp(-levels/TEMP).sum())
         compare(strengths[0].sum(), 1., "one-channel, one-spin fermion sum rule", 1e-12)
-        mats += strengths @ (1/(1j*omega-delta[:, None]))
-        lo = GOOD_E*scale
-        window = (mesh > lo) & (mesh < lo*(LAMBDA**2 if k == 1 else LAMBDA))
+        if shell != sites - 1:
+            continue
+        mats = strengths @ (1/(1j*omega-delta[:, None]))
         for side, sign in enumerate((1, -1)):
             select = sign*delta > 1e-9
             x = (np.log10(sign*delta[select])+8)*BINS
@@ -195,7 +189,7 @@ def check_fermions(args, root, k, spin, j, complex_data=False, sites=2):
                 row = np.zeros_like(mesh)
                 np.add.at(row, idx, strength[select]*(1-(x-idx)))
                 np.add.at(row, idx+1, strength[select]*(x-idx))
-                bins[n, side*len(mesh) + np.flatnonzero(window)] += row[window]
+                bins[n, side*len(mesh):(side+1)*len(mesh)] = row
     for n, pair in enumerate(pairs):
         data = np.loadtxt(directory / f"gt_GT_dens_{pair}.dat")
         compare(data, np.array(gt)[::-1, [0, n+1]], f"{pair} thermal average", 3e-11)
@@ -257,7 +251,7 @@ def check_tensors(args, root, tag, k, coupling, references, spin):
                 factor = dimension(bra[1:]) * bra[0] / (2*rank+1)
                 np.add.at(actual, (rows[:, None], cols[None, :]), factor * matrix**2)
             compare(actual, weights[rank-1], f"{tag} {op} shell {shell} projector weights", 3e-10)
-    check_responses(directory, k, references, coupling == (0, 0, 0), spin, tensors=True)
+    check_responses(directory, references, coupling == (0, 0, 0), spin, tensors=True)
 
 
 def check_case(args, root, tag, k, coupling, field, *, complex_data=False, cutoff=None, seed_only=False, spin=1, d4=0.):
@@ -318,9 +312,9 @@ def check_case(args, root, tag, k, coupling, field, *, complex_data=False, cutof
                 compare(weights.sum(axis=1) @ p, moments, f"{tag} equal-time fluctuations", 1e-11)
                 if coupling[0] == 0:
                     compare(weights.diagonal(axis1=1, axis2=2) @ p, moments, f"{tag} elastic weights", 1e-11)
-    check_responses(native_dir, k, references, coupling == (0, 0, 0), spin)
+    check_responses(native_dir, references, coupling == (0, 0, 0), spin)
     if cutoff is None:
-        check_responses(native_dir, k, references, coupling == (0, 0, 0), spin, fdm=True)
+        check_responses(native_dir, references, coupling == (0, 0, 0), spin, fdm=True)
     if coupling[0] == coupling[1] and not coupling[2] and not field and not d4:
         check_tensors(args, root, tag, k, coupling, references, spin)
 

@@ -520,7 +520,7 @@ class RunNrgTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
-        self.root = Path(temporary.name)
+        self.root = Path(temporary.name).resolve()  # Match getcwd() through symlinks such as /var on macOS.
         self.directory = self.root / "run"
         self.directory.mkdir()
         self.executable = self.root / "fake-nrg"
@@ -593,7 +593,7 @@ class RunCaseTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
-        self.root = Path(temporary.name)
+        self.root = Path(temporary.name).resolve()  # run_case resolves the work root before staging.
         self.fixture = self.root / "fixture"
         self.fixture.mkdir()
         for name in ("model.json", "data", "provenance.json"):

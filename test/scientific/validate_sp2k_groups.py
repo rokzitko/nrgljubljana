@@ -120,6 +120,8 @@ width_custom=26
                 compare(expand(block, groups, charge, m, axial=True), np.linalg.eigvalsh(h), f"{work.name}, shell {n}, {charge}, {m}", 2e-12)
         else:
             compare(expand(block, groups), levels, f"{work.name}, shell {n}", 2e-12)
+        if n != len(flow)-1:
+            continue
         z = np.exp(-(levels-levels.min())/TEMP).sum()
         for i, (_, basis, h) in enumerate(sectors):
             e, u = np.linalg.eigh(h)
@@ -132,14 +134,14 @@ width_custom=26
         check_mats(work, "corr" if axial or i < 3 else "spin", name, responses[i])
     # Permute the two channels so ED always creates the first up electron.
     for group, exchange in zip("AB", (j, j[::-1])):
-        thermal, mats = [], np.zeros(4, complex)
+        thermal = []
         for n in range(2):
             e, transitions = fermion_transitions(2, n+1, exchange, 1, 10, anisotropy=d, field=field, d4=quartic)
             t = shell_scale(n, 10)/2
             thermal.append([t, *thermal_fermions(e, transitions, t)[:2]])
-            a, b, weight = transitions[:3]
-            strength = weight*(np.exp(-a/TEMP)+np.exp(-b/TEMP))/np.exp(-e/TEMP).sum()
-            mats += strength @ (1/(1j*np.pi*TEMP*(2*np.arange(4)+1)-(a-b)[:, None]))
+        a, b, weight = transitions[:3]
+        strength = weight*(np.exp(-a/TEMP)+np.exp(-b/TEMP))/np.exp(-e/TEMP).sum()
+        mats = strength @ (1/(1j*np.pi*TEMP*(2*np.arange(4)+1)-(a-b)[:, None]))
         check_mats(work, "spec", "f0_"+group, mats)
         for i, prefix in enumerate(("f0_", "T_imp_")):
             op = prefix+group

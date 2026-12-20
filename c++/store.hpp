@@ -87,6 +87,11 @@ class ThermoStore : public std::vector<ThermoSubs<S>> {
         for (auto &ds : this->at(N) | ranges::views::values)
           ds.eig.subtract_GS_energy(GS_energy);
    }
+   void set_shell_offsets(const std::vector<double> &offsets) {
+     for (const auto N : Nall())
+       for (auto &ds : this->at(N) | ranges::views::values)
+         ds.eig.values.set_shell_offset(offsets.at(N));
+   }
    void h5save(H5Easy::File &fd, const std::string &name) const {
      const std::vector range = {Nbegin, Nend};
      H5Easy::dump(fd, name + "/range", range);

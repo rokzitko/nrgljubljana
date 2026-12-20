@@ -93,7 +93,6 @@ def anderson(args, root, mode):
     axial = mode == "SP2KSZ"
     settings = "ops=d I\nspecd=d-d\n" + ("specs" if axial else "spect") + "=I-I"
     work, flow = run(args, root, "anderson", mode, text, settings)
-    fermion = charge = 0
     for n, actual in enumerate(flow):
         d, down, *bath = [creation(4+2*n, i) for i in range(4+2*n)]
         identity = np.eye(len(d))
@@ -103,8 +102,9 @@ def anderson(args, root, mode):
             h += wilson_hopping(0, 10)*sum(hopping(bath[i], bath[i+2]) for i in range(2))
         e, u = np.linalg.eigh(h)
         compare(actual, e, f"{mode}: symmetric Anderson shell {n}", 2e-12)
-        fermion += matsubara(e, u, d, odd=True)
-        charge += matsubara(e, u, (up0+down0)/2)
+    # The untruncated final chain supplies the whole Lehmann sum.
+    fermion = matsubara(e, u, d, odd=True)
+    charge = matsubara(e, u, (up0+down0)/2)
     check_mats(work, "spec", "d", fermion)
     check_mats(work, "corr" if axial else "spin", "I", charge)
     if axial:
@@ -139,7 +139,6 @@ def cluster(args, root, mode, count):
         return sum(a @ b for a, b in zip(spins[i], spins[j]))
     h0 = -0.24*dot(0, 1) if count == 2 else 0.2*dot(0, 1)+0.12*dot(1, 2)
     vector, j = (spins[0], 0.2) if count == 2 else (spins[2], 0.23)
-    response = 0
     for n, actual in enumerate(flow):
         up, down, *rest = [creation(2+2*n, i) for i in range(2+2*n)]
         plus = up @ down.T
@@ -149,7 +148,7 @@ def cluster(args, root, mode, count):
             h += wilson_hopping(0, 10)*np.kron(np.eye(len(h0)), hopping(up, rest[0])+hopping(down, rest[1]))
         e, u = np.linalg.eigh(h)
         compare(actual, e, f"{mode}: {name} shell {n}", 2e-12)
-        response += matsubara(e, u, np.kron(vector[2], np.eye(len(up))))
+    response = matsubara(e, u, np.kron(vector[2], np.eye(len(up))))
     check_mats(work, "corr" if axial else "spin", op, response)
     if count == 2:
         # An alternative description of the same exchange using the
@@ -195,7 +194,6 @@ def sp4(args, root):
     parity = np.diag([(-1)**i.bit_count() for i in range(16)])
     link = sum(np.kron(c @ parity, c.T) for c in g)
     second += wilson_hopping(0, 10)*np.kron(np.eye(4), link+link.T)
-    response = 0
     spectra = []
     for h in (seed, second):
         bath = len(h)//4
@@ -212,7 +210,7 @@ def sp4(args, root):
             numerator += norm*matsubara(e, u, np.diag(observable[ix]))
             z += norm
         spectra.append(np.sort(levels))
-        response += numerator/z
+    response = numerator/z
     for mode in MODES:
         settings = "ops=G\n" + ("spect" if mode == "SP2KSU2" else "specs") + "=G-G"
         work, flow = run(args, root, "sp4", mode, (EXAMPLES / "sp4.sp").read_text(), settings)
@@ -236,7 +234,7 @@ block B F F 1 1
     work, _ = run(args, root, "copies", "SP2KSU2", text, settings)
     for names in ("A-A", "B-B", "A-B"):
         data = np.loadtxt(work / f"spin_FTmats_dens_{names}.dat")
-        expected = 0. if names == "A-B" else -2/(10*TEMP)
+        expected = 0. if names == "A-B" else -1/(10*TEMP)
         compare(data[:, 1]+1j*data[:, 2], [expected, 0., 0., 0.], names, 2e-11)
     listing = subprocess.check_output(["h5dump", "-n", work / "raw.h5"], text=True)
     for shell in range(2):
@@ -261,8 +259,8 @@ block O full full 0 1
     settings = "ops=c O\nspecd=c-c\nspect=O-O"
     work, _ = run(args, root, "grading", "SP2KSU2", text, settings)
     omega = np.pi*TEMP*(2*np.arange(4)+1)
-    check_mats(work, "spec", "c", 2/(1j*omega-0.26))
-    check_mats(work, "spin", "O", [-2/(7*TEMP), 0., 0., 0.])
+    check_mats(work, "spec", "c", 1/(1j*omega-0.26))
+    check_mats(work, "spin", "O", [-1/(7*TEMP), 0., 0., 0.])
 
 
 def ordered_products(args, root):
@@ -282,7 +280,7 @@ product BA B A 0 0 0 (0,1)
     work, _ = run(args, root, "ordered", "SP2KSU2", text, settings)
     p = 1/(1+np.exp(-0.26/TEMP))
     for name, prob in (("AB", p), ("BA", 1-p)):
-        check_mats(work, "spin", name, [-2*prob/TEMP, 0., 0., 0.])
+        check_mats(work, "spin", name, [-prob/TEMP, 0., 0., 0.])
     data = np.loadtxt(work / "spin_FTmats_dens_AB-BA.dat")
     compare(data[:, 1]+1j*data[:, 2], np.zeros(4), "orthogonal products", 2e-11)
 

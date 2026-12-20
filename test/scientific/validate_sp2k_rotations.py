@@ -58,12 +58,10 @@ def check(args, root, mode, axis, field, *, spin=1, k=1, sites=2, custom=False):
     flow, td, _ = run_solver(args.nrg, work, sites)
     assert "Tchi_z" not in td and "<Sz>" not in td
     means = np.genfromtxt(work/"custom", names=True, skip_header=1)
-    response = 0
     for n, block in enumerate(flow):
         h, components, total = fock(k, n+1, spin, field, extra)
         e, u = np.linalg.eigh(h)
         probe = components[probe_axis]
-        response += matsubara(e, u, probe)
         p = np.exp(-(e-e.min())/means["T"][n])
         compare(means[op][n], np.dot(p, np.diag(u.conj().T@probe@u).real)/p.sum(), op, 1e-11)
         if axis is None:
@@ -81,7 +79,7 @@ def check(args, root, mode, axis, field, *, spin=1, k=1, sites=2, custom=False):
                 compare(h@basis, basis@projected, "rotation invariance", 2e-12)
                 actual = [v for v, (label, *q) in block if label == r for _ in range(dimension(tuple(q)))]
                 compare(np.sort(actual), np.linalg.eigvalsh(projected), f"{mode}, shell {n}, R4={r}", 1e-11)
-    check_mats(work, "corr", op, response)
+    check_mats(work, "corr", op, matsubara(e, u, probe))
 
 
 def rejected(args, root):

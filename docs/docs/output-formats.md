@@ -310,6 +310,23 @@ interest, or use `finite`/`dmnrg`/`td` where a single-run curve is sufficient.
 `T`, `E_fdm`, and `F_fdm` are in bandwidth units. `C_fdm` and `S_fdm` are in
 units of `k_B`. Formatting uses `width_td` and `prec_td`.
 
+Let $E_0$ be the final ground energy, $x=(E-E_0)/T$ and $Z_0$ the sum of
+$\exp(-x)$ over the retained discarded states, including multiplet and
+environment degeneracies. `fdm_cutoff` selects entire shells for this
+thermodynamic trace. The solver uses the normalized probabilities in that
+trace to report $E_{\rm fdm}=E_0+T\langle x\rangle$,
+$F_{\rm fdm}=E_0-T\ln Z_0$, $S_{\rm fdm}=\ln Z_0+\langle x\rangle$ and
+$C_{\rm fdm}=\langle(x-\langle x\rangle)^2\rangle$. Shell offsets relative
+to $E_0$ are accumulated backwards from the last shell. A ground multiplet
+of degeneracy $g$ thus gives $S_{\rm fdm}\to\ln g$ even when `E_fdm` and
+`F_fdm` agree to machine precision.
+
+With `fdm=true` and `h5raw=true`, `raw-dm.h5` stores these quantities
+under `fdm/E`, `fdm/F`, `fdm/S` and `fdm/C`. The partition function
+`fdm/Z` uses the same retained shells and the absolute energy origin:
+$Z_{\rm fdm}=Z_0\exp(-E_0/T)$. It can overflow at low temperature even
+when the thermodynamic functions are finite.
+
 ### `customfdm`
 
 `customfdm` uses the same two-header grammar and operator ordering as `custom`.
@@ -322,10 +339,10 @@ gives the same thermal trace up to roundoff. In particular, $\langle I\rangle=1$
 even if truncation starts on the first shell. At shell $n$ the solver weights
 the diagonal matrix elements of states discarded through $n$ by their FDM
 probabilities and adds the trace with the reduced density matrix from later
-shells. All states of the final shell count as discarded. The energy-moment
+shells. All states of the final shell count as discarded. The thermodynamic
 cutoff `fdm_cutoff` does not affect `customfdm`.
 
-Global operators extend through the selected shell. For states discarded
+In `customfdm`, global operators extend through the selected shell. For states discarded
 earlier, each subsequent site through `fdmexpvn` contributes its average
 over all local states. For example, each such site adds one electron to
 `Q1` in `QS` and zero to the charge relative to half filling, `Qtot`.
@@ -385,6 +402,27 @@ An annihilation-operator autocorrelator gives the peak at $-\epsilon$.
 The `CFSls` and `FDMls` files already include the factor $-s$. Use the sum of
 the same-method greater and signed lesser weights to combine the two parts.
 Separate trimming of the outputs can affect the sum.
+
+In CFS a nonfinal transition from a kept state to a discarded state
+contributes to `CFSgt`. The reverse contributes to `CFSls` with factor
+$-s$. At the final shell both parts use the thermal trace.
+
+FDM spectra of additive global operators extend through the full chain,
+independently of `fdmexpvn`. For a state discarded at shell $m$, write
+$A=A_m\otimes 1+1\otimes a$ and similarly for $B$. The conventional FDM
+environment is degenerate and maximally mixed. Its extra equal-time weight,
+averaged over the discarded states at $m$, is
+
+$$
+\langle A_m^\dagger\rangle_m\thinspace\overline b
++\overline a^{*}\langle B_m\rangle_m+\overline{a^\dagger b}.
+$$
+
+Bars denote normalized environment traces; a local operator has zero
+environment part. Summing with shell probabilities gives an elastic weight
+added to `FDMgt` and subtracted from `FDMls`. It cancels in the commutator.
+The ordinary logarithmic grid places it in the lowest positive bin;
+adaptive data also record it in `/sensitivity/elastic`.
 
 The operator family selects the bracket. Singlet, spin-triplet, spin-quintet, and
 orbital-triplet requests use the commutator. Doublet and quadruplet requests
@@ -451,8 +489,8 @@ each degenerate energy level when comparing different symmetry bases.
 `f0` creates an electron at site zero. `T_imp` is the [exchange
 vertex](howto-multichannel.md#single-particle-scattering) including $J/2$.
 For each operator pair, `spec_FT_dens_<pair>.bin` holds binned weights per
-spin and channel; `spec_FTmats_dens_<pair>.dat` holds the forward sum over
-shells at fermionic Matsubara frequencies. The first operator is adjointed.
+spin and channel; `spec_FTmats_dens_<pair>.dat` holds the corresponding
+fermionic Matsubara Green function. The first operator is adjointed.
 For `T_imp-T_imp` the density is $A_F=-\operatorname{Im}\mathcal T^R/\pi$,
 in energy units. The `f0-f0` density has units of inverse energy.
 `gt_GT_dens_<pair>.dat` gives the corresponding kept-state integral against
@@ -620,6 +658,17 @@ to that row even when their commutator spectral weight vanishes. In the same
 equilibrium trace $G(i\omega_0)=-\chi_{\mathrm{unconnected}}$, with this
 Green function convention. Match the temperature and ensemble before
 comparing with CHIT.
+
+`FTmats` and `DMNRGmats` use [shell windows](parameter-reference.md#spectral-binning-patching-and-formatting)
+on the original transitions, or just the final Lehmann sum on an untruncated
+chain. `FDMmats` sums the complete-basis sectors. For a thermal bosonic
+pair the static term is $-W_{ij}(p_i-p_j)/\Delta_{ji}$, evaluated using
+`expm1` for small $|\Delta_{ji}|/T$. Its limit is $-W_{ij}p_i/T$.
+Mixed kept–discarded FDM pairs and nonfinal DM-NRG pairs have independent
+density-matrix weights. They use the actual quotient at every nonzero
+splitting and the imaginary-time integral of the greater weight at exact
+degeneracy. The elastic environment weight of a global FDM correlator
+contributes only to the zero-frequency row, multiplied by $-1/T$.
 
 ### Temperature-Dependent `.dat`
 

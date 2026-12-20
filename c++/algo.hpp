@@ -24,6 +24,7 @@ class Algo {
  public:
    const Params &P;
    bool use_fdm_sqrt = false; // set for fermionic FDM spectra when building the spectrum list
+   const S *environment_weight = nullptr; // elastic term for additive global FDM correlators
    Algo() = delete;
    Algo(const Algo&) = delete;
    explicit Algo(const Params &P_) : P(P_) {}

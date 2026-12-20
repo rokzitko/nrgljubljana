@@ -5,6 +5,11 @@ single-impurity Anderson model (SIAM) calculations with a separately
 constructed exact-diagonalization (ED) reference. The saved-output regression
 comparisons are described in [`test/README.md`](../README.md).
 
+The [truncated-chain tests](#truncated-chain-spectra-and-thermodynamics)
+independently calculate spectra and thermodynamics after successive
+multiplet cutoffs. They also check the low-temperature entropy of a doublet
+and the sign convention for two-channel charge correlators.
+
 The [AutoSym model regressions](AUTOSYM.md) run both initialization and
 the solver against occupation-space ED for 18 local models, including
 correlated hopping, a two-channel Hund impurity and two Andreev qubits.
@@ -194,6 +199,55 @@ ctest --test-dir build \
 The direct commands here use the single-config executable path; adjust it for
 multi-config builds. CTest also fixes numerical-library thread counts to one
 and uses `LC_ALL=C`. The adapter applies these settings to each NRG subprocess.
+
+## Truncated-chain spectra and thermodynamics
+
+With `TEST_SCIENTIFIC=ON`, build `nrg` and run:
+
+```sh
+cmake --build build --target nrg --parallel 2
+ctest --test-dir build -R '^scientific_lehmann_' --output-on-failure --no-tests=error
+```
+
+[`validate_lehmann.py`](validate_lehmann.py) copies only `param` and `data`
+into a fresh run directory and requires `DONE`. These tests use NumPy and
+the prepared inputs in the source tree. They need no saved spectra, Git
+history, SciPy or Mathematica.
+
+| Suffix of `scientific_lehmann_` | Comparison |
+| --- | --- |
+| `gt_ls` | `test55_gt_ls`: FT, DM-NRG, CFS and FDM spectra, including the separate signed greater and lesser parts of CFS and FDM. |
+| `mats` | `test65_algorithms_mats`: FT, DM-NRG and FDM on the real axis and at 30 Matsubara frequencies, including the bosonic static limit. |
+| `average` | The same chain at $T=0.4$ with `NN2avg`, `goodE=1.2` and `fdm_cutoff=0.01`. The cutoff removes one populated shell from thermodynamics. All shells still contribute to FDM spectra. |
+| `complex` | With `SYM_MORE`, the `test225_project_SPSU2_trivial` seed with pairing $\Delta_1=0.1i$ on the first added site and $\Delta_n=0.1$ elsewhere. Checks both components of DM-NRG spectra on both axes with `NN1` and `keep=20`. |
+| `doublet` | `legacy_qs_nrg1` at $T=10^{-99}$: $S=\ln 2$, $C=0$ and $F=E$ to output precision. |
+| `charge_qs`, `charge_spsu2` | Channel exchange, oddness of the charge commutator and linearity of the six CFS spectra of `Q1`, `Q2` and `Qdiff` in `legacy_globalop_Q1Q2-*`. The seed and added sites must use `Qdiff = Q2 - Q1`. `charge_spsu2` requires `SYM_MORE`. |
+
+For the first four cases, [`lehmann.py`](lehmann.py) constructs the Anderson
+Hamiltonian with impurity term $\delta n_d+(U/2)(n_d-1)^2$, hybridization
+$V=\sqrt{2\Gamma/\pi}$ and analytic flat-band Wilson hoppings at $D=z=1$.
+It diagonalizes in sectors of fixed $2S_z$. Each spin multiplet contributes
+exactly one state at $2S_z=0$ or $1$ to the cutoff count. The first three
+cases use a five-site bath with `keep=100` and retain the full final shell.
+For `tdfdm` the reference enumerates all 4096 states of the discarded basis,
+including environment copies, before applying the thermal cutoff.
+
+The reference traces out the last site in the occupation basis and evaluates
+the impurity electron, density and longitudinal spin responses. FT and DM-NRG
+interpolate between shell scales at the transition energy for Matsubara
+sums and at the logarithmic bin center for real-frequency broadening.
+The comparison tests the specified NRG approximations. It does not measure
+their error relative to an untruncated chain or the continuum.
+[`test_lehmann.py`](test_lehmann.py) checks the untruncated limit against
+[`ed_siam.py`](ed_siam.py), integrated addition and removal weights, static
+bosonic terms, logarithmic binning and the partition of unity of the shell windows.
+
+Every predicted table must match in shape and have finite entries. Frequency
+and temperature grids use relative tolerance `1e-8` with exact zeros.
+Dependent columns must satisfy both the [strict regression limits](../README.md#built-in-tolerance-policies)
+and `abs(actual - expected) <= 1e-10 + 1e-7 * abs(expected)`, separately
+for real and imaginary parts. The doublet and channel checks use limiting
+values and identities between observables.
 
 ## Discrete self-energy
 
@@ -697,8 +751,9 @@ use local fields $B=\pm0.071$, including a complex solver run and a matched
 seed projection with cutoff $0.25$. A five-channel seed is checked against
 full Fock ED. One-channel isotropic and decoupled cases check the complete
 equal-time sums, including elastic weight. The test compares signed
-unbroadened FT bins to the shell Lehmann sums with the same patch windows,
-and checks four Matsubara frequencies, including zero. A five-site field
+unbroadened FT bins and four Matsubara frequencies, including zero, to
+the final two-site Lehmann sum. Only shell zero belongs to the even
+patching sequence on this chain. A five-site field
 run compares expectations and FT bins with `QSZ` across four matched truncations.
 The isotropic `SP2KSU2` rank-1 and rank-2 reduced matrices are checked against
 the same energy-projector weights and forward spectra. Separate matched-cutoff
@@ -923,13 +978,14 @@ prefix, the no-truncation subspace counts, and final-chain observables:
 
 - `customfdm`: identity, impurity occupancy, and impurity double occupancy.
 - `tdfdm`: full-chain energy, heat capacity, free energy, and entropy.
-- `spec_FDMmats_dens_A_d-A_d*.dat`: real and imaginary parts of the Green
+- `spec_<algorithm>_dens_A_d-A_d*.dat` for `FTmats`, `DMNRGmats` and
+  `FDMmats`: real and imaginary parts of the Green
   function at 64 positive fermionic Matsubara frequencies
   `omega_n=(2*n+1)*pi*T`, `n=0,...,63`.
 
 `parameter_text()` in `validate_siam.py` is the source of the complete runtime
-parameters. It selects direct FDM Matsubara evaluation (`fdmmats=true`) and
-FDM expectations, with `fdm_cutoff=0`. No real-frequency binning, broadening,
+parameters. It selects direct Matsubara evaluation for all three algorithms
+and FDM expectations, with `fdm_cutoff=0`. No real-frequency binning, broadening,
 or subsequent spectral-to-Matsubara transform enters this comparison.
 `rescaled` and `absolute` select `absolute=false` and `absolute=true` execution,
 respectively; both are compared in the same physical units, not by matching
@@ -1114,8 +1170,8 @@ qualification.
 
 ## Validation Limits
 
-This is a finite-chain correctness test, not a validation of general production
-NRG accuracy. In particular:
+The following limits apply to the untruncated flat-SIAM comparisons in
+`validate_siam.py`:
 
 - No states are truncated. The tests do not qualify truncation errors or the
   FDM discarded-kept/kept-discarded (`DK`/`KD`) contributions that require

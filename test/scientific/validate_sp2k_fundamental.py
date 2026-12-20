@@ -123,7 +123,8 @@ def interacting(args, root, k):
     flow, _, kept = run_solver(args.nrg, work, 2)
     assert kept == [2*k*4**(2*k)]
     local = local_operators(k)
-    response = sum(exact_shell(k, n+1, shell, local) for n, shell in enumerate(flow))
+    for n, shell in enumerate(flow):
+        response = exact_shell(k, n+1, shell, local)
     for i, op in enumerate(("G_imp","C_imp","T_imp")):
         check_mats(work, "spin" if i < 2 else "spec", op, response[i])
     mix = np.loadtxt(work/"spec_FTmats_dens_f0-T_imp.dat")

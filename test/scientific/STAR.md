@@ -122,8 +122,9 @@ energies and gaps. The reference includes the bath constant `-sum(zeta)` from
 the centered onsite terms `zeta*(n-1)`.
 
 Final thermodynamics, identity and impurity occupancy are checked with ED.
-Both real and imaginary components of the per-spin Green function are checked
-at 64 Matsubara frequencies. The asymmetric real component is nonzero. Oracle
+The real and imaginary components of the per-spin Green function from
+`FTmats`, `DMNRGmats` and `FDMmats` are checked at 64 Matsubara frequencies.
+The asymmetric real component is nonzero. Oracle
 self-tests additionally compare the full star with direct single-particle
 matrix inversion, full many-body occupation spectra, and finite-temperature
 Lehmann Green functions of each prefix.

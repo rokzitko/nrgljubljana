@@ -134,7 +134,7 @@ class SymmetryCRAN : public Symmetry<SC> {
    void recalc_global(const Step &step, const DiagInfo<SC> &diag, const std::string name, MatrixElements<SC> &cnew) const override {
      using namespace AbelianShell;
      const t_coef one = 1.0;
-     const t_coef iso = psgn(step.getnn() + 1); // transverse isospin components alternate in sign along the chain
+     const t_coef iso = psgn(step.added_site()); // transverse isospin components alternate in sign along the chain
      const auto add = [&](const Operator &op, const t_coef factor) { add_site_operator<SC>(*this, *shell, diag, op, factor, cnew); };
      const auto all = [this](auto op) { return sum_channels(*shell, op); };
      if (name == "SZtot") return add(all(spinz), one);

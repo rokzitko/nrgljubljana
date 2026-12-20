@@ -28,7 +28,7 @@ weight_traits<S> sum_kept_response(const Eigen<S> &ket, const Eigen<S> &bra, con
   weight_traits<S> value{};
   for (const auto j : bra.kept())
     for (const auto i : ket.kept())
-      value += conj_me(op1(j, i)) * op2(j, i) * stat_factor(bra.values.abs_zero(j), ket.values.abs_zero(i));
+      value += conj_me(op1(j, i)) * op2(j, i) * stat_factor(bra.values.abs_corr(j), ket.values.abs_corr(i));
   return value;
 }
 
@@ -54,8 +54,8 @@ class Algo_FT : public Algo<S> {
        return ((-sign) * std::exp(-beta*E1) + std::exp(-beta*Ep))/Z;
      };
      const auto term = [&diagI1, &diagIp, &op1, &op2, &stat_factor](const auto r1, const auto rp) {
-       const auto E1 = diagI1.values.abs_zero(r1);
-       const auto Ep = diagIp.values.abs_zero(rp);
+       const auto E1 = diagI1.values.abs_corr(r1);
+       const auto Ep = diagIp.values.abs_corr(rp);
        return std::make_pair(E1 - Ep, conj_me(op1(r1, rp)) * op2(r1, rp) * stat_factor(E1,Ep));
      };
      for (const auto r1: diagI1.kept())
@@ -83,35 +83,37 @@ class Algo_FTmats : public Algo<S> {
    Algo_FTmats(const std::string &name, const std::string &prefix, const gf_type gt_, const Params &P_) :
      Algo<S>(P_), gf(name, algoname, spec_fn(name, prefix, algoname), gt_, P_), sign(gf_sign(gt_)), gt(gt_) {}
    void begin(const Step &) override { cm = std::make_unique<CM>(P, gt); }
-    void calc([[maybe_unused]] const Step &step, const Eigen<S> &diagIp, const Eigen<S> &diagI1, const Matrix &op1, const Matrix &op2, 
+    void calc(const Step &step, const Eigen<S> &diagIp, const Eigen<S> &diagI1, const Matrix &op1, const Matrix &op2,
               t_coef factor, const Invar &, const Invar &, const DensMatElements<S> &, const Stats<S> &stats) override
     {
       const auto T = P.T.value();
-      const auto beta = 1.0 / T;
+      if (!step.exact_final_shell() && !step.N_for_merging()) return;
+      const ShellWindow window(step, P);
       const auto Z = stats.Zft;
-      const auto pair_factors = [&diagI1, &diagIp, &op1, &op2, beta, Z, T, this](const auto r1, const auto rp) {
-        const auto E1 = diagI1.values.abs_zero(r1);
-        const auto Ep = diagIp.values.abs_zero(rp);
-        const auto matrix_element = conj_me(op1(r1, rp)) * op2(r1, rp);
-        const auto exp_beta_E1 = std::exp(-beta * E1);
-        const auto exp_beta_Ep = std::exp(-beta * Ep);
+      const auto pair_factors = [&](const auto r1, const auto rp) {
+        const auto E1 = diagI1.values.abs_corr(r1);
+        const auto Ep = diagIp.values.abs_corr(rp);
         const auto energy = E1 - Ep;
-        const auto weight = matrix_element * (((-sign) * exp_beta_E1 + exp_beta_Ep) / Z);
-        const auto zero_freq_bosonic_weight = matrix_element * (-exp_beta_E1 / (Z * T));
-        return std::make_tuple(energy, weight, zero_freq_bosonic_weight);
+        const auto patch = step.exact_final_shell() ? 1. : window(energy);
+        const auto matrix_element = conj_me(op1(r1, rp)) * op2(r1, rp) * (patch / Z);
+        const auto a = matrix_element * std::exp(-Ep / T);
+        const auto b = matrix_element * std::exp(-E1 / T);
+        const auto zero = gt == gf_type::bosonic ? detail::static_boson(energy, T, a, b, true) : S{};
+        return std::make_tuple(energy, a - sign * b, zero);
       };
       const auto kept_p = diagIp.kept().size();
       detail::accumulate_matsubara_transitions(P.mats, diagI1.kept().size() * kept_p,
         [&](const size_t pair) { return pair_factors(pair / kept_p, pair % kept_p); },
         [&](const size_t n, const auto &transition) {
           const auto &[energy, weight, zero_freq_bosonic_weight] = transition;
-          const t_weight term = gt == gf_type::fermionic || n > 0 || std::abs(energy) > WEIGHT_TOL
+          const t_weight term = gt == gf_type::fermionic || n > 0
                               ? weight / (cm->frequency(n) * 1i - energy) : t_weight(zero_freq_bosonic_weight);
           cm->add(n, factor * term);
         });
     }
-    void end([[maybe_unused]] const Step &step) override {
-      gf.merge(*cm.get());
+    void end(const Step &step) override {
+      // Only now is it known whether the full finite chain was diagonalised.
+      gf.merge(*cm, step.exact_final_shell());
       cm.reset();
     }
     void save() override { gf.save(); }

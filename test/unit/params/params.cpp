@@ -276,11 +276,16 @@ TEST(params, invalid_discretization) {
 TEST(params, E) {
   Params P;
   P.Nmax = 1;
+  P.channels = 2;
+  EXPECT_EQ(P.getEfactor(), 2.);
+  P.NN1 = true;
   EXPECT_EQ(P.getEfactor(), std::sqrt(2.0));
   EXPECT_EQ(P.getE0(), 2.0);
   EXPECT_EQ(P.getEmin(), 2.0);
   EXPECT_EQ(P.getEx(), 2.0*std::sqrt(2.0));
   EXPECT_LT(std::abs(P.getEmax()-4.0), 1e-10);
+  P.substeps = true;
+  EXPECT_DOUBLE_EQ(P.getEfactor(), std::pow(2., .25));
 }
 
 TEST(params, validate_rejects_invalid_nmax) {

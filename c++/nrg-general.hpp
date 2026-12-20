@@ -227,7 +227,8 @@ private:
     if (step.nrg()) {
       if (P.impurity_entanglement) measure_impurity_entanglement(*input.impurity, diag, operators, Sym->multfnc(), P);
       if (z_derivative) z_derivative->save();
-      store.shift_abs_energies(stats.GS_energy);
+      stats.finish_energy_offsets();
+      store.set_shell_offsets(stats.shell_offsets);
       if (P.dumpabsenergies) store.dump_all_absolute_energies();
       if (P.dumpsubspaces) store.dump_subspaces();
       if (P.h5raw) stats.h5save_nrg(*output.h5raw); // saved in raw.h5

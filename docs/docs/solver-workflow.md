@@ -317,10 +317,9 @@ The test `solver_workflow_routes` runs this route as a third one, with a model
 file that has the Hamiltonian of the SIAM/QS template, and compares it with the
 `mixchain` route: `td`, `custom` and `customfdm` (by column name), and the
 spectral function to 1e-8; `E_fdm` and `F_fdm` to 1e-8 after subtracting the sum
-of $E_n$; `S_fdm` and `C_fdm` to 1e-5. FDM forms these two from the absolute
-energies, whose rounding (1e-10 relative, accumulated with different constants
-in the two routes) it amplifies by $\beta|E|$ and more; `td`, from energies
-relative to each shell, holds S and C to 1e-8.
+of $E_n$; `S_fdm` and `C_fdm` to 1e-5. FDM computes entropy and heat
+capacity from excitation energies relative to the final ground state;
+`td` uses energies relative to each shell's ground state.
 
 The test `solver_workflow_matrix_seed` does the same for the two-orbital model
 of the `two-orbital-qs` template, from a two-channel chain with off-diagonal

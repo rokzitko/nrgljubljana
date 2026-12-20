@@ -76,24 +76,24 @@ MatrixElements<SC> SymmetryQS<SC>::recalc_triplet(const DiagInfo<SC> &diag, cons
 template<typename SC>
 void SymmetryQS<SC>::recalc_global(const Step &step, const DiagInfo<SC> &diag, std::string name, MatrixElements<SC> &cnew) const {
   using namespace AbelianShell;
-  if (P.substeps) throw std::invalid_argument(fmt::format("Global operator {} is not supported with substeps for symmetry QS.", name));
   const auto K = shell->channels();
+  const auto occupation = [&](std::size_t ch) { return site_number(ch, step.first_channel(), K); };
   Operator op;
   if (name == "Qtot") {
     for (std::size_t ch = 0; ch < K; ++ch) op = op + charge(ch);
-  } else if (name == "Q1" && K >= 1) {
-    op = number(0);
-  } else if (name == "Q2" && K >= 2) {
-    op = number(1);
-  } else if (name == "Qdiff" && K >= 2) {
-    op = number(1) + (-1.0) * number(0);
+  } else if (name == "Q1") {
+    op = occupation(0);
+  } else if (name == "Q2" && P.channels >= 2) {
+    op = occupation(1);
+  } else if (name == "Qdiff" && P.channels >= 2) {
+    op = occupation(1) + (-1.0) * occupation(0);
   } else {
-    throw std::invalid_argument(fmt::format("Global operator {} is not supported for symmetry QS with {} channels.", name, K));
+    throw std::invalid_argument(fmt::format("Global operator {} is not supported for symmetry QS with {} channels.", name, P.channels));
   }
   const auto entries = shell->site_scalar(op);
   for (const auto &[I1, eig] : diag) {
     Matrix &cn = cnew[{I1, I1}];
-    const GlobalTerms<SC> terms(*this, diag, I1, cn, psgn(step.getnn() + 1));
+    const GlobalTerms<SC> terms(*this, diag, I1, cn, psgn(step.added_site()));
     for (const auto &[i1, ip, value] : entries) terms.add(i1, ip, value);
   }
 }

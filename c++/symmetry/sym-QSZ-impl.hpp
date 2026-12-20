@@ -186,11 +186,12 @@ class SymmetryQSZ : public SymField<SC> {
    }
 
    // Q1u and Q1d refer to channel 0: n_{0,sigma} - 1/2.
-   void recalc_global(const Step &, const DiagInfo<SC> &diag, const std::string name, MatrixElements<SC> &cnew) const override {
+   void recalc_global(const Step &step, const DiagInfo<SC> &diag, const std::string name, MatrixElements<SC> &cnew) const override {
      using namespace AbelianShell;
      const t_coef one = 1.0;
      const auto add = [&](const Operator &op) { add_site_operator<SC>(*this, *shell, diag, op, one, cnew); };
      if (name == "SZtot") return add(sum_channels(*shell, spinz));
+     if ((name == "Q1u" || name == "Q1d") && step.first_channel() != 0) return;
      if (name == "Q1u") return add(number(0, Spin::up) + (-0.5) * unity());
      if (name == "Q1d") return add(number(0, Spin::down) + (-0.5) * unity());
      my_assert_not_reached();

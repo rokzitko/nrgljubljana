@@ -23,6 +23,7 @@
 #include "step.hpp"
 #include "params.hpp"
 #include "algo.hpp"
+#include "fdm_environment.hpp"
 #include "stats.hpp"
 
 #include <fmt/format.h>
@@ -82,6 +83,7 @@ class Oprecalc {
       }
     };
    SL sl;
+   std::list<FDMEnvironment<S>> environments; // stable addresses shared by gt, ls and Matsubara
  
    // Wrapper routine for recalculations
    template <typename RecalcFnc>
@@ -158,9 +160,10 @@ class Oprecalc {
    // Establish the data structures for storing spectral information [and prepare output files].
    template<typename A, typename M>
      [[nodiscard]] bool prepare_spec_algo(std::string prefix, const Params &P_, FactorFnc ff, CheckFnc cf, M && op1, M && op2, int spin,
-                            std::string name, const gf_type gt) {
+                            std::string name, const gf_type gt, const S *elastic = nullptr) {
        BaseSpectrum<S> spec(std::forward<M>(op1), std::forward<M>(op2), spin, std::make_shared<A>(name, prefix, gt, P_), ff, cf);
        spec.algo->use_fdm_sqrt = P_.fdm_sqrt && gt == gf_type::fermionic && spec.algo->rho_type() == "rhoFDM";
+       spec.algo->environment_weight = elastic;
        sl.push_back(spec);
        return true; // recalculation of operators required
      }
@@ -211,7 +214,10 @@ class Oprecalc {
      for (const auto &[name1, op1] : set1) {
        for (const auto &[name2, op2] : set2) {
          if (const auto name = spectrum_correlator(name1, name2, spin); stringtoken.find(name)) {
-           if (prepare_spec(prefix, ff, cf, op1, op2, spin, name, gt)) {
+           const S *elastic = nullptr;
+           if (runtype == RUNTYPE::DMNRG && prefix == "corr" && (type1 == "g" || type2 == "g") && (P.fdmmats || P.fdmgt || P.fdmls))
+             elastic = &environments.emplace_back(op1, op2, type1 == "g", type2 == "g").elastic;
+           if (prepare_spec(prefix, ff, cf, op1, op2, spin, name, gt, elastic)) {
              ops.insert({type1, name1});
              ops.insert({type2, name2});
           }

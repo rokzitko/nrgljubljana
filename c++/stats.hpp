@@ -45,6 +45,7 @@ class Stats {
    std::vector<double> rel_Egs;        // Values of 'Egs' for all NRG steps.
    std::vector<double> abs_Egs;        // Values of 'Egs' (multiplied by the scale, i.e. in absolute scale) for all NRG steps.
    std::vector<double> energy_offsets; // Values of "total_energy" for all NRG steps.
+   std::vector<double> shell_offsets;  // Ground energy of each shell relative to the final ground state.
 
    // ** Containers related to the FDM-NRG approach
    // Consult A. Weichselbaum, J. von Delft, PRL 99, 076402 (2007).
@@ -63,7 +64,7 @@ class Stats {
 
    explicit Stats(const Params &_P, const std::vector<std::string> &td_fields, const double GS_energy_0,
                   const std::string &filename_td = "td"s, const std::string &filename_tdfdm = "tdfdm"s) :
-      P(_P), td(P, filename_td), total_energy(GS_energy_0), rel_Egs(MAX_NDX), abs_Egs(MAX_NDX), energy_offsets(MAX_NDX),
+      P(_P), td(P, filename_td), total_energy(GS_energy_0), rel_Egs(MAX_NDX), abs_Egs(MAX_NDX), energy_offsets(MAX_NDX), shell_offsets(MAX_NDX),
       ZnDG(make_vmpf(MAX_NDX, FDM_MPF_PRECISION)), ZnDN(make_vmpf(MAX_NDX, FDM_MPF_PRECISION)),
       ZnDNd(MAX_NDX), wn(MAX_NDX), wnfactor(MAX_NDX), td_fdm(P, filename_tdfdm) {
         td.allfields.add(td_fields, 1);
@@ -76,6 +77,16 @@ class Stats {
      rel_Egs[step.ndx()] = Egs;
      abs_Egs[step.ndx()] = Egs * step.scale();
      energy_offsets[step.ndx()] = total_energy;
+   }
+
+   void finish_energy_offsets() {
+     // Subtract only subsequent increments: differences of accumulated total
+     // energies lose the entire low-energy spectrum on a long Wilson chain.
+     double offset = 0.;
+     for (size_t n = P.Nmax; n > P.first_iteration(); --n) {
+       shell_offsets[n - 1] = offset;
+       offset -= abs_Egs[n - 1];
+     }
    }
 
    // Called after first run

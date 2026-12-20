@@ -160,25 +160,25 @@ class SymmetrySPU1 : public SymField<SC> {
   void recalc_global(const Step &step, const DiagInfo<SC> &diag, const std::string name, MatrixElements<SC> &cnew) const override {
     using namespace AbelianShell;
     const t_coef one = 1.0;
-    const t_coef iso = psgn(step.getnn() + 1); // transverse isospin components alternate in sign along the chain
+    const t_coef iso = psgn(step.added_site()); // transverse isospin components alternate in sign along the chain
     const auto add = [&](const Operator &op, const t_coef factor) { add_site_operator<SC>(*this, *shell, diag, op, factor, cnew); };
     const auto all = [this](auto op) { return sum_channels(*shell, op); };
-    const auto channel = [this, &name](const std::size_t ch) {
-      if (ch >= shell->channels()) throw std::invalid_argument(fmt::format("Operator {} requires at least {} channels.", name, ch + 1));
-      return ch;
+    const auto occupation = [&](const std::size_t ch, auto... spin) {
+      if (ch >= P.channels) throw std::invalid_argument(fmt::format("Operator {} requires at least {} channels.", name, ch + 1));
+      return site_number(ch, step.first_channel(), shell->channels(), spin...);
     };
     if (name == "Qtot") return add(all(charge), one);
     if (name == "Iztot") return add(all(isospinz), one);
     if (name == "Ixtot") return add(all(AbelianShell::isospinx), iso);
     if (name == "Iptot") return add(all(isospinplus), iso);
     if (name == "Imtot") return add(all(isospinminus), iso);
-    if (name == "Qdiff") return add(number(channel(1)) + (-1.0) * number(channel(0)), one);
-    if (name == "Q1") return add(number(channel(0)), one);
-    if (name == "Q2") return add(number(channel(1)), one);
-    if (name == "Q1UP") return add(number(channel(0), Spin::up), one);
-    if (name == "Q2UP") return add(number(channel(1), Spin::up), one);
-    if (name == "Q1DO") return add(number(channel(0), Spin::down), one);
-    if (name == "Q2DO") return add(number(channel(1), Spin::down), one);
+    if (name == "Qdiff") return add(occupation(1) + (-1.0) * occupation(0), one);
+    if (name == "Q1") return add(occupation(0), one);
+    if (name == "Q2") return add(occupation(1), one);
+    if (name == "Q1UP") return add(occupation(0, Spin::up), one);
+    if (name == "Q2UP") return add(occupation(1, Spin::up), one);
+    if (name == "Q1DO") return add(occupation(0, Spin::down), one);
+    if (name == "Q2DO") return add(occupation(1, Spin::down), one);
     my_assert_not_reached();
   }
 

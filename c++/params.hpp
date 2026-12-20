@@ -1065,11 +1065,9 @@ class Params {
   // in the parameters file, use the smallest scale from the calculation multiplied by P.broaden_min_ratio.
   double get_broaden_min() const noexcept { return broaden_min <= 0.0 ? broaden_min_ratio * last_step_scale() : broaden_min; }
 
-  // Energy scale factor that is exponentiated. N/N+1 patching is recommended for larger values of Lambda, so as to
-  // reduce the upper limit of the patching window to omega_N*goodE*Lambda, i.e., by a factor of Lambda compared to
-  // the N/N+2 patching where the upper limit is omega_N*goodE*Lambda^2.
+  // Ratio of the physical scales of consecutive shells in a patching sequence.
   double getEfactor() const noexcept {
-    return (channels == 1 && !NN1) ? Lambda : std::sqrt(Lambda);
+    return std::pow(Lambda, (NN1 ? 0.5 : 1.0) / (substeps ? double(channels) : 1.0));
   }
 
   // Energy window for the patching procedure [FT and DMNRG algorithms].

@@ -539,18 +539,23 @@ reference. These complement, rather than replace, ordinary golden regressions.
 
 ## Scientific Validation
 
-The separate [`scientific/` suite](scientific/README.md) compares untruncated
-finite-chain SIAM calculations with a model-driven NumPy ED reference, rather
-than saved NRG outputs. It is opt-in with `-DTEST_SCIENTIFIC=ON` and requires
-Python >=3.10 and NumPy >=1.26,<3 in CMake's selected interpreter. Its 12
-prepared-data comparisons need no Mathematica license and do not exercise
-chain generation. The separately gated `scientific_prepare_*_legacy` and
+The [`scientific/` suite](scientific/README.md) is opt-in with
+`-DTEST_SCIENTIFIC=ON` and requires Python >=3.10 and NumPy >=1.26,<3 in
+CMake's selected interpreter. Its 12 untruncated SIAM comparisons use
+prepared inputs and a model-driven NumPy ED reference. They need no Mathematica
+license and do not exercise chain generation. The separately gated
+`scientific_prepare_*_legacy` and
 `scientific_prepare_*_rkpw` tests each generate a fresh candidate and run all
 four temperature/mode comparisons against the same ED oracle. `--check`
 does not modify committed data or historical provenance.
 
-After following the suite's setup instructions, run its unit-test entry and
-12 temperature/mode comparisons with:
+The [truncated-chain tests](scientific/README.md#truncated-chain-spectra-and-thermodynamics)
+run `nrg` on prepared inputs and compare spectra and thermodynamics with
+independent shell calculations and analytical identities. Select them with
+`-R '^scientific_lehmann_'`.
+
+After following the suite's setup instructions, run all enabled scientific
+tests that do not generate chains with:
 
 ```sh
 ctest --test-dir build -L '^scientific$' -LE '^chain-generation$' \

@@ -11,7 +11,7 @@
 
 namespace NRG {
 
-// Cf. Peters, Pruschke, Anders, Phys. Rev. B 74, 245113 (2006).
+// Cf. Peters, Pruschke, Anders, Phys. Rev. B 74, 245114 (2006).
 // Based on the implementation by Markus Greger.
 
 template<scalar S, typename Matrix = Matrix_traits<S>, typename t_coef = coef_traits<S>, typename t_eigen = eigen_traits<S>>
@@ -37,9 +37,9 @@ class Algo_CFSls : virtual public Algo<S> {
        if (step.last()) {
          //  i-term, Eq. (11).
          const auto term1 = [&diagI1, &diagIp, Z=stats.Zft, &op1, &op2, T = P.T.value(), this](const auto r1, const auto rp) {
-           const auto E1     = diagI1.values.abs_zero(r1);
-           const auto Ep     = diagIp.values.abs_zero(rp);
-           const auto weight = conj_me(op1(r1, rp)) * op2(r1, rp) * myexp(-E1/T) * (-sign)/Z;
+           const auto E1     = diagI1.values.abs_corr(r1);
+           const auto Ep     = diagIp.values.abs_corr(rp);
+           const auto weight = conj_me(op1(r1, rp)) * op2(r1, rp) * std::exp(-E1/T) * (-sign)/Z;
            return std::make_pair(E1-Ep, weight);
          };
          for (const auto r1: diagI1.kept())
@@ -49,19 +49,12 @@ class Algo_CFSls : virtual public Algo<S> {
              cb->add(locate(*cb, energy, rp, r1), weight, factor);
            }
        } else {
-         // iii-term, Eq. (16), positive frequency excitations
-         const auto op2_rho = prod_fit_left(op2, rho.at(Ip));
-         const auto term3 = [&diagI1, &diagIp, &op1, &op2_rho, this](const auto rl, const auto rk) {
-           const auto El     = diagI1.values.abs_zero(rl);
-           const auto Ek     = diagIp.values.abs_zero(rk);
-           const auto weight = conj_me(op1(rl, rk)) * op2_rho(rl, rk) * (-sign);
-           return std::make_pair(El-Ek, weight);
-         };
-         for (const auto rl: diagI1.discarded())
-           for (const auto rk: diagIp.kept())
-           {
-             const auto [energy, weight] = term3(rl, rk);
-             cb->add(locate(*cb, energy, rk, rl), weight, factor);
+         // Eq. (15): the final state is kept; the lesser part includes -s.
+         const auto op1_rho = prod_adj_fit_left(op1, rho.at(I1));
+         for (const auto rk: diagI1.kept())
+           for (const auto rl: diagIp.discarded()) {
+             const auto energy = diagI1.values.abs_corr(rk) - diagIp.values.abs_corr(rl);
+             cb->add(locate(*cb, energy, rl, rk), op1_rho(rl, rk) * op2(rk, rl) * (-sign), factor);
            }
        }
      });
@@ -96,9 +89,9 @@ class Algo_CFSgt : virtual public Algo<S> {
        if (step.last()) {
           // i-term, Eq. (11).
           const auto term1 = [&diagI1, &diagIp, Z=stats.Zft, &op1, &op2, T = P.T.value()](const auto r1, const auto rp) {
-           const auto E1     = diagI1.values.abs_zero(r1);
-           const auto Ep     = diagIp.values.abs_zero(rp);
-           const auto weight = conj_me(op1(r1, rp)) * op2(r1, rp) * myexp(-Ep/T)/Z;
+           const auto E1     = diagI1.values.abs_corr(r1);
+           const auto Ep     = diagIp.values.abs_corr(rp);
+           const auto weight = conj_me(op1(r1, rp)) * op2(r1, rp) * std::exp(-Ep/T)/Z;
            return std::make_pair(E1-Ep, weight);
          };
          for (const auto r1: diagI1.kept())
@@ -108,19 +101,12 @@ class Algo_CFSgt : virtual public Algo<S> {
              cb->add(locate(*cb, energy, rp, r1), weight, factor);
            }
        } else {
-         // ii-term, Eq. (15), negative frequency excitations
-         const auto op1_rho = prod_adj_fit_left(op1, rho.at(I1));
-         const auto term2 = [&diagI1, &diagIp, &op1_rho, &op2](const auto rk, const auto rl) {
-           const auto Ek     = diagI1.values.abs_zero(rk);
-           const auto El     = diagIp.values.abs_zero(rl);
-           const auto weight = op1_rho(rl, rk) * op2(rk, rl);
-           return std::make_pair(Ek-El, weight);
-         };
-         for (const auto rk: diagI1.kept())
-           for (const auto rl: diagIp.discarded())
-           {
-             const auto [energy, weight] = term2(rk, rl);
-             cb->add(locate(*cb, energy, rl, rk), weight, factor);
+         // Eq. (16): the initial state is kept.
+         const auto op2_rho = prod_fit_left(op2, rho.at(Ip));
+         for (const auto rl: diagI1.discarded())
+           for (const auto rk: diagIp.kept()) {
+             const auto energy = diagI1.values.abs_corr(rl) - diagIp.values.abs_corr(rk);
+             cb->add(locate(*cb, energy, rk, rl), conj_me(op1(rl, rk)) * op2_rho(rl, rk), factor);
            }
        }
      });

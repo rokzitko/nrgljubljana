@@ -18,7 +18,21 @@ namespace NRG {
 
 using namespace std::complex_literals;
 
-// OPTIMIZATION NOTE: the inner loop should involve the last index.
+namespace detail {
+
+// Operators have final-state rows and initial-state columns. The two
+// contractions are B rho_i and (A^dagger rho_j)^T in this layout.
+template<scalar S, typename Block>
+auto dm_contractions(const Block &a, const Block &b, const Matrix_traits<S> &rho_i, const Matrix_traits<S> &rho_j) {
+  const auto ni = size2(b), nj = size1(b);
+  Matrix_traits<S> first(nj, ni), second(nj, ni);
+  const Matrix_traits<S> ac = a.conjugate();
+  gemm_nn<S>(S(1), b, submatrix_const(rho_i, {0, ni}, {0, ni}), S(0), first);
+  gemm_rowmajor<S>(S(1), submatrix_const(rho_j, {0, nj}, {0, nj}), GemmTranspose::transpose, ac, GemmTranspose::none, S(0), second);
+  return std::make_pair(std::move(first), std::move(second));
+}
+
+} // namespace detail
 
 template<scalar S, typename Matrix = Matrix_traits<S>, typename t_coef = coef_traits<S>, typename t_eigen = eigen_traits<S>, typename t_weight = weight_traits<S>>
 class Algo_DMNRG : public Algo<S> {
@@ -37,8 +51,7 @@ class Algo_DMNRG : public Algo<S> {
               t_coef factor, const Invar &Ip, const Invar &I1, const DensMatElements<S> &rho, [[maybe_unused]] const Stats<S> &stats) override
     {
       with_transition_slots<S>(step, Ip, I1, [&](auto locate) {
-        const auto Emin = step.scale() * P.getEmin();
-        const auto Emax = step.scale() * P.getEmax();
+        if (!step.N_for_merging()) return;
         const auto &rhoNIp = rho.at(Ip);
         const auto &rhoNI1 = rho.at(I1);
         const auto nrIpKept = diagIp.getnrkept();
@@ -47,21 +60,11 @@ class Algo_DMNRG : public Algo<S> {
 
         const auto op2_kept = submatrix_const(op2, {0, nrI1Kept}, {0, nrIpKept});
         const auto op1_kept = submatrix_const(op1, {0, nrI1Kept}, {0, nrIpKept});
-        const auto rhoNIp_kept = submatrix_const(rhoNIp, {0, nrIpKept}, {0, nrIpKept});
-        const auto rhoNI1_kept = submatrix_const(rhoNI1, {0, nrI1Kept}, {0, nrI1Kept});
-        Matrix sumA(nrI1Kept, nrIpKept);
-        gemm_rowmajor<S>(S(1), op2_kept, GemmTranspose::none, rhoNIp_kept, GemmTranspose::transpose, S(0), sumA);
-        Matrix op1_conj(nrI1Kept, nrIpKept);
-        for (const auto i : range0(nrI1Kept))
-          for (const auto j : range0(nrIpKept))
-            op1_conj(i, j) = conj_me(op1_kept(i, j));
-        Matrix sumB(nrI1Kept, nrIpKept);
-        gemm_nn<S>(S(1), rhoNI1_kept, op1_conj, S(0), sumB);
+        const auto [sumA, sumB] = detail::dm_contractions<S>(op1_kept, op2_kept, rhoNIp, rhoNI1);
 
         for (const auto rj: diagI1.kept())
           for (const auto rm: diagIp.kept()) {
-            const auto energy = diagI1.values.abs_zero(rj) - diagIp.values.abs_zero(rm);
-            if (std::abs(energy) < Emin || std::abs(energy) > Emax) continue;
+            const auto energy = diagI1.values.abs_corr(rj) - diagIp.values.abs_corr(rm);
             const auto weightA = sumA(rj, rm) * conj_me(op1_kept(rj, rm));
             const auto weightB = sumB(rj, rm) * op2_kept(rj, rm);
             cb->add(locate(*cb, energy, rm, rj), weightA + (-sign) * weightB, factor);
@@ -90,9 +93,11 @@ class Algo_DMNRGmats : public Algo<S> {
    Algo_DMNRGmats(const std::string &name, const std::string &prefix, const gf_type gt_, const Params &P_) :
      Algo<S>(P_), gf(name, algoname, spec_fn(name, prefix, algoname), gt_, P_), sign(gf_sign(gt_)), gt(gt_) {}
    void begin(const Step &) override { cm = std::make_unique<CM>(P, gt); }
-    void calc([[maybe_unused]] const Step &step, const Eigen<S> &diagIp, const Eigen<S> &diagI1, const Matrix &op1, const Matrix &op2,
+    void calc(const Step &step, const Eigen<S> &diagIp, const Eigen<S> &diagI1, const Matrix &op1, const Matrix &op2,
               t_coef factor, [[maybe_unused]] const Invar &Ip, [[maybe_unused]] const Invar &I1, const DensMatElements<S> &rho, [[maybe_unused]] const Stats<S> &stats) override
      {
+       if (!step.exact_final_shell() && !step.N_for_merging()) return;
+       const ShellWindow window(step, P);
        const auto &rhoNIp = rho.at(Ip);
        const auto &rhoNI1 = rho.at(I1);
        const auto nrIpKept = diagIp.getnrkept();
@@ -101,35 +106,25 @@ class Algo_DMNRGmats : public Algo<S> {
 
        const auto op2_kept = submatrix_const(op2, {0, nrI1Kept}, {0, nrIpKept});
        const auto op1_kept = submatrix_const(op1, {0, nrI1Kept}, {0, nrIpKept});
-       const auto rhoNIp_kept = submatrix_const(rhoNIp, {0, nrIpKept}, {0, nrIpKept});
-       const auto rhoNI1_kept = submatrix_const(rhoNI1, {0, nrI1Kept}, {0, nrI1Kept});
-        Matrix sumA(nrI1Kept, nrIpKept);
-        gemm_rowmajor<S>(S(1), op2_kept, GemmTranspose::none, rhoNIp_kept, GemmTranspose::transpose, S(0), sumA);
-        Matrix op1_conj(nrI1Kept, nrIpKept);
-        for (const auto i : range0(nrI1Kept))
-          for (const auto j : range0(nrIpKept))
-            op1_conj(i, j) = conj_me(op1_kept(i, j));
-        Matrix sumB(nrI1Kept, nrIpKept);
-        gemm_nn<S>(S(1), rhoNI1_kept, op1_conj, S(0), sumB);
-
-       const auto term = [this](const auto energy, const auto weightA, const auto weightB, const auto n) {
-         if (gt == gf_type::fermionic || n>0 || std::abs(energy) > WEIGHT_TOL) // [[likely]]
-           return (weightA + (-sign) * weightB) / (ww(n, gt, P.T)*1i - energy);
-         else // bosonic w=0 && Em=Ej case
-           return -weightA / t_weight(P.T);
-       };
+       const auto [sumA, sumB] = detail::dm_contractions<S>(op1_kept, op2_kept, rhoNIp, rhoNI1);
        for (const auto rm: diagIp.kept())
          for (const auto rj: diagI1.kept()) {
-           const auto energy = diagI1.values.abs_zero(rj) - diagIp.values.abs_zero(rm);
+           const auto energy = diagI1.values.abs_corr(rj) - diagIp.values.abs_corr(rm);
+           const auto patch = step.exact_final_shell() ? 1. : window(energy);
+           if (patch == 0.) continue;
            const auto weightA = sumA(rj, rm) * conj_me(op1_kept(rj, rm));
            const auto weightB = sumB(rj, rm) * op2_kept(rj, rm);
-           for (size_t n = 0; n < P.mats; n++)
-             cm->add(n, factor * term(energy, weightA, weightB, n));
+           for (size_t n = 0; n < P.mats; n++) {
+             const t_weight term = gt == gf_type::bosonic && n == 0
+               ? detail::static_boson(energy, P.T, weightA, weightB, step.last())
+               : (weightA - sign * weightB) / (cm->frequency(n) * 1i - energy);
+             cm->add(n, factor * patch * term);
+           }
          }
      }
-    void end([[maybe_unused]] const Step &step) override {
-           gf.merge(*cm.get());
-           cm.reset();
+    void end(const Step &step) override {
+      gf.merge(*cm, step.exact_final_shell());
+      cm.reset();
     }
     void save() override { gf.save(); }
     std::string rho_type() override { return "rho"; }

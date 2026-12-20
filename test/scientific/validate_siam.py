@@ -78,7 +78,7 @@ def parameter_text(case, temperature, mode, mmax=80, precision=1000, *, backend=
         "lastall": "true", "lastalloverride": "false", "calc0": "true",
         "T": temperature, "fdmmats": "true", "fdmexpv": "true", "fdmexpvn": 0,
         "fdm_cutoff": 0, "checkrho": "true", "mats": MATS,
-        "finite": "false", "finitemats": "false", "dmnrg": "false", "dmnrgmats": "false",
+        "finite": "false", "finitemats": "true", "dmnrg": "false", "dmnrgmats": "true",
         "cfs": "false", "cfsgt": "false", "cfsls": "false",
         "fdm": "false", "fdmgt": "false", "fdmls": "false",
         "broaden": "false", "savebins": "false", "clip_tol_imag": 0,
@@ -121,6 +121,17 @@ def compare(label, actual, expected, checks, atol=ATOL, rtol=RTOL):
             f"{label} at {worst}: actual={actual[worst]}, expected={expected[worst]}, "
             f"error={errors[worst]:.6g}, limit={limits[worst]:.6g}")
     checks.append({"quantity": label, "count": actual.size, "max_absolute_error": float(errors.max())})
+
+
+def compare_greens(directory, omega, expected, checks, suffix=""):
+    # No truncation: all three methods must reproduce the finite-chain resolvent.
+    for algo in ("FTmats", "DMNRGmats", "FDMmats"):
+        path = directory / f"spec_{algo}_dens_A_d-A_d{suffix}.dat"
+        rows = np.loadtxt(path, ndmin=2)
+        require(rows.shape == (MATS, 3), f"{path.name}: wrong Matsubara table dimensions")
+        compare(f"{algo}{suffix}/omega", rows[:, 0], omega, checks, atol=1e-14, rtol=1e-14)
+        compare(f"{algo}{suffix}/real", rows[:, 1], expected.real, checks)
+        compare(f"{algo}{suffix}/imag", rows[:, 2], expected.imag, checks)
 
 
 def compare_spectrum(sectors, solution, symmetry, label, checks):
@@ -309,12 +320,7 @@ def run_case(nrg, fixture, temperature, mode, work_root, *, backend="legacy"):
         greens = solution.greens(temperature, 1j * omega)
         suffixes = [""] if case["symmetry"] == "QS" else ["-u", "-d"]
         for spin, suffix in enumerate(suffixes):
-            path = directory / f"spec_FDMmats_dens_A_d-A_d{suffix}.dat"
-            rows = np.loadtxt(path, ndmin=2)
-            require(rows.shape == (MATS, 3), f"{path.name}: wrong Matsubara table dimensions")
-            compare(f"Matsubara{suffix}/omega", rows[:, 0], omega, checks, atol=1e-14, rtol=1e-14)
-            compare(f"Matsubara{suffix}/real", rows[:, 1], greens[spin].real, checks)
-            compare(f"Matsubara{suffix}/imag", rows[:, 2], greens[spin].imag, checks)
+            compare_greens(directory, omega, greens[spin], checks, suffix)
         require(checks and sum(check["count"] for check in checks) > 0, "no numerical comparisons performed")
         report["status"] = "passed"
     except Exception as error:

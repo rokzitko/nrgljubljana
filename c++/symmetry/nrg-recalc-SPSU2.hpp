@@ -74,8 +74,8 @@ MatrixElements<SC> SymmetrySPSU2<SC>::recalc_triplet(const DiagInfo<SC> &diag, c
 template<typename SC>
 void SymmetrySPSU2<SC>::recalc_global(const Step &step, const DiagInfo<SC> &diag, const std::string name, MatrixElements<SC> &cnew) const {
   using namespace AbelianShell;
-  if (P.substeps) throw std::invalid_argument(fmt::format("Global operator {} is not supported with substeps for symmetry SPSU2.", name));
   const auto K = shell->channels();
+  const auto occupation = [&](std::size_t ch) { return site_number(ch, step.first_channel(), K); };
   Operator op;
   bool transverse = false;
   if (name == "Qtot") {
@@ -86,19 +86,19 @@ void SymmetrySPSU2<SC>::recalc_global(const Step &step, const DiagInfo<SC> &diag
     transverse = true;
     for (std::size_t ch = 0; ch < K; ++ch)
       op = op + (name == "Ixtot" ? isospinx(ch) : name == "Iptot" ? isospinplus(ch) : isospinminus(ch));
-  } else if (name == "Q1" && K >= 1) {
-    op = number(0);
-  } else if (name == "Q2" && K >= 2) {
-    op = number(1);
-  } else if (name == "Qdiff" && K >= 2) {
-    op = number(1) + (-1.0) * number(0);
+  } else if (name == "Q1") {
+    op = occupation(0);
+  } else if (name == "Q2" && P.channels >= 2) {
+    op = occupation(1);
+  } else if (name == "Qdiff" && P.channels >= 2) {
+    op = occupation(1) + (-1.0) * occupation(0);
   } else {
-    throw std::invalid_argument(fmt::format("Global operator {} is not supported for symmetry SPSU2 with {} channels.", name, K));
+    throw std::invalid_argument(fmt::format("Global operator {} is not supported for symmetry SPSU2 with {} channels.", name, P.channels));
   }
   const auto entries = shell->site_scalar(op);
   for (const auto &[I1, eig] : diag) {
     Matrix &cn = cnew[{I1, I1}];
-    const GlobalTerms<SC> terms(*this, diag, I1, cn, psgn(step.getnn() + 1));
+    const GlobalTerms<SC> terms(*this, diag, I1, cn, psgn(step.added_site()));
     for (const auto &[i1, ip, value] : entries) {
       if (transverse)
         terms.add_iso(i1, ip, value);

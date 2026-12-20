@@ -162,7 +162,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         check_limits(args, Path(tmp))
         for k in (2, 5):
-            grid, weights, mats = exact(k, 1)
+            grid, weights, _ = exact(k, 1)
             work = Path(tmp) / str(k)
             work.mkdir()
             settings = "ops="+" ".join(OPS)+"\nh5raw=true\nh5all=true\nh5ops=true\n"
@@ -176,7 +176,7 @@ def main():
             check_seed(work, flow[0], grid, weights)
             if k == 2:
                 assert kept == [768]
-                energies, full, second = exact(k, 2)
+                energies, full, mats = exact(k, 2)
                 if find_spec("h5py"):
                     shell, = read_flow(work / "raw.h5", OPS, emax=100.)
                     assert shell.states == kept[0]
@@ -188,7 +188,6 @@ def main():
                         compare(actual, expected, f"two-site projector weights: {op}", 3e-11)
                     for (a, b), w in zip(PAIRS, full):
                         compare(shell.gram[OPS[a], OPS[b]], w.sum()/shell.states, "full-shell trace", 2e-12)
-                mats += second
                 for (a, b), expected in zip(PAIRS, mats):
                     name = f"{OPS[a]}-{OPS[b]}"
                     data = np.loadtxt(work / f"spin_FTmats_dens_{name}.dat")

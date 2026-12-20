@@ -154,7 +154,7 @@ auto load_or_compute_diag(const Step &step, const Operators<S> &operators, const
     return diag;
   }
   auto diag = DiagInfo<S>(step.ndx(), P, P.remove_consumed_files());
-  diag.subtract_GS_energy(stats.GS_energy);
+  for (auto &eig : diag.eigs()) eig.values.set_shell_offset(stats.shell_offsets[step.ndx()]);
   return diag;
 }
 
@@ -338,7 +338,14 @@ void recalculate_and_measure(const Step &step, Operators<S> &operators, Stats<S>
     ? std::accumulate(stats.wn.begin() + step.firstndx(), stats.wn.begin() + step.ndx(), 0.0) : 0.0;
   if (earlier_weight != 0.0)
     for (const auto &[name, m] : operators.opsg) previous_mean[name] = singlet_mean(m, Sym.multfnc());
+  for (auto &env : oprecalc.environments) env.before_recalc(Sym.multfnc());
   oprecalc.recalculate_operators(operators, step, diag, substruct, P);
+  if (!oprecalc.environments.empty()) {
+    DensMatDiagonal discarded;
+    if (!step.last() && stats.wn[step.ndx()] != 0.)
+      discarded = init_rho_FDM_diagonal(step.ndx(), store, stats, Sym.multfnc(), P.T, P.checkrho);
+    for (auto &env : oprecalc.environments) env.after_recalc(Sym.multfnc(), discarded);
+  }
   for (const auto &[name, mean] : previous_mean)
     stats.fdmexpv[name] += earlier_weight * (singlet_mean(operators.opsg.at(name), Sym.multfnc()) - mean);
   if (hooks && hooks->operators_recalculated)
@@ -386,7 +393,7 @@ void after_diag(const Step &step, Operators<S> &operators, Stats<S> &stats, Diag
 
 // Perform one iteration step
 template<scalar S>
-auto iterate(const Step &step, Operators<S> &operators, const Coef<S> &coef, Stats<S> &stats, const DiagInfo<S> &diagprev,
+auto iterate(Step &step, Operators<S> &operators, const Coef<S> &coef, Stats<S> &stats, const DiagInfo<S> &diagprev,
              Output<S> &output, ThermoStore<S> &store, BackiterStore &store_all, Oprecalc<S> &oprecalc, const Symmetry<S> &Sym,
              DiagEngine<S> *eng, MemTime &mt, Params &P, ZDerivative<S> *z_derivative = nullptr, const Hooks<S> *hooks = nullptr) {
   SubspaceStructure substruct{diagprev, Sym};
@@ -396,6 +403,9 @@ auto iterate(const Step &step, Operators<S> &operators, const Coef<S> &coef, Sta
   std::optional<DiagInfo<S>> all_values; // all eigenvalues, with partial diagonalisation
   TruncationDecision decision;
   auto diag = do_diag(step, operators, coef, stats, diagprev, output, tasklist, substruct, oprecalc, Sym, eng, mt, P, all_values, hooks ? &decision : nullptr);
+  // Includes partial eigensystems and replayed checkpoints, before symmetry projection.
+  for (const auto &eig : diag.eigs())
+    if (eig.getnrkept() < eig.getdim()) step.mark_truncated();
   if (z_derivative && step.nrg()) z_derivative->propagate(step, operators.opch, substruct, Sym, diag);
   after_diag(step, operators, stats, diag, output, substruct, store, store_all, oprecalc, Sym, mt, P, all_values ? &*all_values : nullptr, hooks, &decision);
   operators.trim_matrices(diag);

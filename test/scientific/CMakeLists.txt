@@ -128,6 +128,20 @@ foreach(fixture IN ITEMS siam_qsz siam_qs siam_u0_qsz)
   endforeach()
 endforeach()
 
+# Independent shell-by-shell calculations and limiting identities on prepared inputs.
+set(lehmann_cases gt_ls mats average doublet charge_qs)
+if(SYM_MORE)
+  list(APPEND lehmann_cases complex charge_spsu2)
+endif()
+foreach(case IN LISTS lehmann_cases)
+  set(test_name "scientific_lehmann_${case}")
+  add_test(NAME ${test_name}
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/validate_lehmann.py"
+      --nrg $<TARGET_FILE:nrg> --case ${case}
+      --work-root "${CMAKE_CURRENT_BINARY_DIR}/runs/$<CONFIG>/${test_name}")
+  list(APPEND scientific_tests ${test_name})
+endforeach()
+
 # AutoSym source models, grouped by the solver build sets in symmetries.def.
 set(autosym_fixtures symmetric symmetric_qsz asymmetric longitudinal assisted parallel hund)
 if(SYM_MORE)

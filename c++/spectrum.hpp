@@ -61,6 +61,10 @@ class ChainBinning {
       const auto & [energy, weight] = p;
       this->add(energy, factor * weight);
    }
+   void add_elastic(const t_weight weight) {
+     if (adaptive) add(locate(0., 0.), weight, 1.);
+     else add(0., weight);
+   }
    // Several weights at the same energy: locate the bins once (valid for all ChainBinning objects with the same Params)
    struct Slot {
      bool positive;
@@ -196,8 +200,8 @@ class SpectrumRealFreq {
 };
 
 inline double windowfunction(const double E, const double Emin, const double Ex, const double Emax, const Step &step, const Params &P) {
-  if (E <= Ex && step.last()) return 1.0;  // Exception 1
-  if (E >= Ex && step.first()) return 1.0; // Exception 2
+  if (E <= Ex && step.last_patch()) return 1.0;
+  if (E >= Ex && step.first_patch()) return 1.0;
   if (E <= Emin || E >= Emax) return 0.0;  // Optimization
   // The normalized tanh window differs from the linear window at order steepness squared.
   const auto window = [steepness = P.NNtanh.value()](const double x) {
@@ -210,19 +214,24 @@ inline double windowfunction(const double E, const double Emin, const double Ex,
   my_assert_not_reached();
 }
 
+// Real-frequency spectra use the bin centre; Matsubara sums use the original transition.
+class ShellWindow {
+  const Step &step;
+  const Params &P;
+  const double lo, peak, hi, factor;
+ public:
+  ShellWindow(const Step &step_, const Params &P_) :
+    step(step_), P(P_), lo(step.energyscale() * P.getEmin()), peak(step.energyscale() * P.getEx()),
+    hi(step.energyscale() * P.getEmax()), factor(step.N_for_merging() ? step.patch_factor() : 0.) {}
+  double operator()(double energy) const { return factor * windowfunction(std::abs(energy), lo, peak, hi, step, P); }
+};
+
 template<scalar S>
 void SpectrumRealFreq<S>::merge_adaptive_NN2(const AdaptiveBins<weight_traits<S>> &shell, const Step &step) {
-  const auto Emin = step.scale() * P.getEmin();
-  const auto Ex = step.scale() * P.getEx();
-  const auto Emax = step.scale() * P.getEmax();
-  const auto factor = P.NN2avg ? 0.5 : 1.0;
-  for (const auto &[key, weight] : shell.cells) {
-    const auto energy = std::abs(key.first);
-    if (Emin < energy && energy < Emax)
-      adaptive->cells[key] += factor * weight * windowfunction(energy, Emin, Ex, Emax, step, P);
-  }
-  if (Emin < 0.0 && 0.0 < Emax)
-    adaptive->elastic += factor * shell.elastic * windowfunction(0.0, Emin, Ex, Emax, step, P);
+  const ShellWindow window(step, P);
+  for (const auto &[key, weight] : shell.cells)
+    if (const auto w = window(key.first); w != 0.) adaptive->cells[key] += w * weight;
+  adaptive->elastic += window(0.) * shell.elastic;
 }
 
 // Here we perform the actual merging of data using the N/N+2 scheme. Note that we use a windowfunction (see above)
@@ -230,17 +239,12 @@ void SpectrumRealFreq<S>::merge_adaptive_NN2(const AdaptiveBins<weight_traits<S>
 // See R. Bulla, T. A. Costi, D. Vollhardt, Phys. Rev. B 64, 045103 (2001)
 template<scalar S>
 void SpectrumRealFreq<S>::mergeNN2half(Bins<S> &fullspec, const Bins<S> &cs, const Step &step) {
-  const auto Emin = step.scale() * P.getEmin(); // p
-  const auto Ex   = step.scale() * P.getEx();   // p Lambda
-  const auto Emax = step.scale() * P.getEmax(); // p Lambda^2
+  const ShellWindow window(step, P);
   const auto len = fullspec.bins.size();
   my_assert(len == cs.bins.size()); // We require equivalent bin sets!!
   for (const auto i: range0(len)) {
     const auto [energy, weight] = cs.bins[i];
-    if (Emin < energy && energy < Emax && weight != 0.0) {
-      const auto factor = P.NN2avg ? 0.5 : 1.0;
-      fullspec.bins[i].second += factor * weight * windowfunction(energy, Emin, Ex, Emax, step, P);
-    }
+    if (weight != 0.0) fullspec.bins[i].second += window(energy) * weight;
   }
 }
 
@@ -392,8 +396,9 @@ class GFMatsubara {
  public:
    GFMatsubara(const std::string &name_, const std::string &algoname_, const std::string &filename_, gf_type gt, const Params &P_) :
      name(name_), algoname(algoname_), filename(filename_), P(P_), results(P_.mats, gt, P_.T) {}
-   void merge(const ChainMatsubara<S> &cm) {
-     results.merge(cm.m);
+   void merge(const ChainMatsubara<S> &cm, bool replace = false) {
+     if (replace) results = cm.m;
+     else results.merge(cm.m);
    }
    void save() {
      color_print(P.pretty_out, fmt::emphasis::bold, "GF Matsubara: {} {} -> {}\n", name, algoname, filename);

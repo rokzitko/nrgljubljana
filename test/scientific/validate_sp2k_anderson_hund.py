@@ -68,9 +68,9 @@ def interacting(args, root):
         "options=COMPLEX\ndiag=zheevd\nops=S2_imp d f0 Orb_imp\nspecd=d-d d-f0\nspect=Orb_imp-Orb_imp\nwidth_custom=27\nprec_custom=17")
     assert kept == [4**6]
     means = np.genfromtxt(work/"custom", names=True, skip_header=1)
-    fermion = np.zeros((2, 4), complex)
-    orbital = np.zeros(4, complex)
     for n, shell in enumerate(flow):
+        fermion = np.zeros((2, 4), complex)
+        orbital = np.zeros(4, complex)
         sites = n+2
         basis, rows, blocks = fock(k, sites, jh, v)
         z = sum(np.exp(-e/TEMP).sum() for e, *_ in blocks.values())
