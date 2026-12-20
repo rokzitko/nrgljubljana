@@ -57,6 +57,14 @@ chains for all 32 registered symmetry types. In both real and complex arithmetic
 it checks many-body energies, thermodynamics, a local expectation value,
 Matsubara correlators, and unbroadened real-frequency spectral weights.
 
+The [self-energy guide](docs/docs/siam-self-energy.md#recommendations-by-observable)
+compares FDM contractions, FG and IFG, broadening and twist averaging.
+For the asymmetric Anderson impurity with conventional FDM, unbroadened
+FG agreed more closely with CT-HYB than IFG over the first eight Matsubara
+frequencies at $T=10^{-3}D$.
+At low temperature, full IFG extracted before broadening gave the more
+stable [Fermi-liquid curvature](docs/docs/siam-fermi-liquid.md).
+
 The [packe](https://github.com/rokzitko/packe) community project collects
 reference data for comparisons across impurity solvers. Each entry specifies
 the model, observables, and numerical uncertainties. For the symmetric

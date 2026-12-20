@@ -14,6 +14,8 @@ nav:
     - Native solver workflow: solver-workflow.md
     - Parallelism: parallelism.md
   - How-To:
+    - Choosing a self-energy estimator: siam-self-energy.md
+    - Fermi-liquid damping of the SIAM: siam-fermi-liquid.md
     - Adaptive spectral broadening: adaptive-broadening.md
     - Superconducting baths: howto-superconducting.md
     - Magnetic anisotropy: howto-anisotropy.md

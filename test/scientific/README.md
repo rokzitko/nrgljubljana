@@ -197,6 +197,13 @@ and uses `LC_ALL=C`. The adapter applies these settings to each NRG subprocess.
 
 ## Discrete self-energy
 
+The [recommendations by observable](../../docs/docs/siam-self-energy.md#recommendations-by-observable)
+summarize the benchmarks. The [pole tests](../../discrete_IFG.md) check
+the extraction algebra and its input requirements. Two optional SIAM
+studies compare [Matsubara self-energies against CT-HYB](#eight-twist-siam-and-ct-hyb)
+and [low-temperature damping against the fixed-point spectrum](#low-temperature-fermi-liquid-coefficient).
+The reports link to the numerical tables for both studies.
+
 `scientific_ifg` (`TEST_CHAIN_RKPW=ON`) generates the four ordered SIAM
 correlators and Hartree term from the supplied QS template. It checks every
 saved bin, greater plus lesser spectra, direct solver Matsubara data, the
@@ -228,6 +235,22 @@ IFG repeats on a doubled grid for these chains and the asymmetric
 square-root FDM case. Timing and peak RSS refer to the postprocessor
 on Unix. The CLI test also checks HDF5 input layout when h5py is available.
 
+For the [real-frequency line shape](../../discrete_IFG.md#real-frequency-line-shape),
+set `orders` to the `ifg-orders-*` directory printed by the sweep. The
+following comparison requires SciPy. It uses the two short-chain cases
+from the sweep, including the unbroadened `poles.dat` files.
+
+```sh
+python3 -B test/scientific/ifg_lineshape.py "$orders" > "$orders/finite-chain.dat"
+```
+
+Use the same `--points` value as in the sweep to locate the pole files.
+The [table](../../docs/docs/data/siam/finite-chain.dat) compares the damping
+with the mean of the two untruncated ED Dyson spectra at Gaussian widths
+$\eta=T,2T,4T$. `relative_error` and `coarse_error` are integrated absolute
+errors divided by the integrated reference on the same interval. The
+last column gives the minimum signed damping on the fine mesh.
+
 For the [semicircular SIAM comparison](https://arxiv.org/html/2605.04974v1),
 use SciPy in addition to the test dependencies. Download
 `Figs1-2_SIAM-low-energy.zip` from [Zenodo](https://zenodo.org/records/22829586).
@@ -244,13 +267,244 @@ results and rejected spectra. It checks the pooling correction on the
 Matsubara grid against the mixed-correlator covariance. The local
 calculation uses $D=1$, $U=2$, $\epsilon_d=-1$, $\Gamma(\omega)=\sqrt{1-\omega^2}/2$,
 $\Lambda=1.7$, four twists, `Nmax=48` and $T=2\times10^{-5}$.
-See the [plan and numerical results](../../discrete_IFG.md) for limitations.
+See the [semicircular SIAM results](../../discrete_IFG.md#semicircular-siam)
+for the sensitivity to truncation, pooling and the fit interval.
 
 For a scalar Jamova snapshot with both mixed correlators, use
 `--fixed-bath /path/to/snapshot --nz 2 --temperature 0.01 --alpha 0.3`
 with `benchmark_ifg.py`, matching `param.loop`. This mode uses the USED
 mesh, `SigmaHd`, the peak-frequency kernel and `broaden_gamma=0.2`.
 It writes results separately from the retained calculation.
+
+### Eight-twist SIAM and CT-HYB
+
+The [finite-temperature comparison](../../docs/docs/siam-self-energy.md)
+uses direct FDM Matsubara data at $T=10^{-3}D$ for the primary FG and IFG
+test. The broadening sweep uses the same saved bins for each processing
+order. Use a fresh `work` path and a build with QS symmetry, the RKPW
+backend and the targets listed above. The scripts use
+Python 3.10 or later with NumPy; plotting also needs Matplotlib >=3.7. For
+Monte Carlo, use a separate environment with `triqs=4.0.2`,
+`triqs_cthyb=4.0.1`, `triqs_ctseg=4.0.1` and NumPy (tested with Python
+3.12). Only the `ifg_cthyb.py` commands require this environment.
+For example, with Conda:
+
+```sh
+conda create -p "$PWD/build/qmc" -c conda-forge python=3.12 numpy \
+  triqs=4.0.2 triqs_cthyb=4.0.1 triqs_ctseg=4.0.1
+qmc="$PWD/build/qmc/bin/python"
+```
+
+Run from the repository root. Set `jobs` to the number of independent
+processes or numerical workers the host can support. Keep the two
+cutoff checks next to `work` with the indicated suffixes. The full
+calculation includes 48 NRG runs, 416 Monte Carlo replicas and a
+separate 48-replica check. The Monte Carlo runs alone took about
+4.1 hours summed over serial workers on the arm64 macOS host.
+
+```sh
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 MKL_NUM_THREADS=1
+work=build/siam8
+jobs=4
+python3 -B test/scientific/ifg_siam.py build "$work" --jobs "$jobs"
+python3 -B test/scientific/ifg_siam.py build "$work-e8" --jobs "$jobs" --cutoff 8
+python3 -B test/scientific/ifg_siam.py build "$work-e12" --jobs "$jobs" --cutoff 12
+python3 -B test/scientific/ifg_axes.py "$work" --raw --cli build/tools/nrg-selfenergy \
+  --jobs "$jobs" --alpha 0.1 0.2 0.3
+python3 -B test/scientific/ifg_axes.py "$work" --alpha 0.1 0.2 --ratio 0.25
+python3 -B test/scientific/ifg_axes.py "$work" --alpha 0.1 0.2 0.3 --points 4096
+python3 -B test/scientific/ifg_axes.py "$work" --alpha 0.2 --span 12
+python3 -B test/scientific/check_ifg_siam.py "$work" --cli build/tools/nrg-selfenergy
+"$qmc" -B test/scientific/ifg_cthyb.py "$work" segment --jobs "$jobs"
+"$qmc" -B test/scientific/ifg_cthyb.py "$work" matrix --jobs "$jobs" \
+  --replicas 16 --cycles 250000 --chain-replicas 8 --chain-cycles 200000
+"$qmc" -B test/scientific/ifg_cthyb.py "$work" segment --jobs "$jobs" --baths 0 \
+  --first 48 --replicas 96 --warmup 60000 --segment-grid 16385
+"$qmc" -B test/scientific/ifg_cthyb.py "$work" segment --jobs "$jobs" --baths 1 2 3 4 5 6 7 8 \
+  --first 12 --chain-replicas 24 --warmup 60000 --segment-grid 16385
+"$qmc" -B test/scientific/ifg_cthyb.py "$work" matrix --jobs "$jobs" --baths 0 \
+  --first 16 --replicas 64 --cycles 250000 --warmup 60000
+check="$work/check-z7"
+mkdir -p "$check/standard/7"
+cp "$work/standard/7/data" "$work/standard/7/instantiate.log" "$check/standard/7/"
+"$qmc" -B test/scientific/ifg_cthyb.py "$check" segment --jobs "$jobs" --baths 7 \
+  --first 24 --chain-replicas 72 --warmup 60000 --segment-grid 16385
+python3 -B test/scientific/ifg_compare.py "$work" "$work/results" --check-z7
+python3 -B test/scientific/plot_ifg_siam.py "$work" "$work/results" "$work/figures"
+```
+
+`standard/` and `sqrt/` retain every solver input, log, `customfdm`,
+four untrimmed spectra and four direct Matsubara files. The cutoff
+calculations use the same eight baths. `poles/` stores raw CLI probes, pole expansions
+and rejections. `axes/` stores direct observables and the independent
+real-frequency quadrature. Its filenames give contraction, mesh size,
+log-Gaussian width, crossover frequency in units of temperature and
+half-width of the frequency interval. `check_ifg_siam.py` checks the
+finite-Hamiltonian sums, bath, normalization, covariance, mesh refinement,
+analytic estimates and the missing term of `ifg-im`. Passing `--cli`
+also runs the slower Steffen KK comparison.
+
+Each `qmc/SOLVER/BATH/NNN.npz` holds one serial TRIQS replica. Bath 0 is
+the continuum, 1 through 8 are the individual `data` files. Keep these
+archives: `config` records the seed and settings; `delta`, `g_tau` and
+`g_iw` retain the input and spin-resolved output. The segment runs also
+store `f_tau` and `f_iw`. The replica limits are exclusive. The second
+batch starts at `--first` with new seeds and longer equilibration.
+The separate `check-z7/` sample uses indices 24–71. To reproduce only the
+main comparison, omit that sample and `--check-z7`. It never contributes
+to the mean over the eight chains.
+
+`ifg_compare.py` requires all 416 main replicas, checks the bath and
+seed identifiers, and writes `reference.json` (jackknife errors and
+independent splits), `truncation.json` (each cutoff, twist and mean),
+`MODE-matched.json`, `MODE-mean.json` and `MODE.json`. Complex numbers are `[real,imag]`;
+the two components of a complex error are separate standard errors.
+`raw` denotes direct Matsubara estimates; keys with a mesh size denote
+estimates after broadening. `sigma_rms` and `g_rms` refer to the first
+eight positive frequencies, with the continuum segment data as reference
+except in the matched and chain-mean results. `fg_rms` uses the ratio of
+the segment measurements of $F$ and $G$ as reference. `sigma_change_se` and `g_change_se`
+give the paired errors of the differences from unbroadened conventional
+per-twist FG. For discrete results, `sigma_order_se` and `g_order_se`
+compare with broadening first at the same width and twist treatment.
+In `cutoff.dat`, `sigma_cutoff_se` and `g_cutoff_se` refer to the
+RMS difference from cutoff 10 at fixed estimator and contraction.
+The four `.dat` tables in `results/` and PNGs in `figures/` reproduce
+the eight-twist results in `docs/docs/data/siam/` and `docs/docs/images/siam/`.
+
+### Low-temperature Fermi-liquid coefficient
+
+The [low-temperature benchmark](../../docs/docs/siam-fermi-liquid.md)
+compares the frequency and thermal slopes of the scattering rate with
+an estimate from the excitation energies. It uses the same model, QS
+build, numerical libraries and TRIQS environment
+as the [eight-twist comparison](#eight-twist-siam-and-ct-hyb). Install
+SciPy in the analysis environment as well. The two sets of raw inputs
+are independent. Use a fresh `fl` directory; analysis scripts also
+require new output directories. Run from the repository root.
+
+```sh
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 MKL_NUM_THREADS=1
+fl=build/siam-fl
+jobs=4
+python3 -B test/scientific/check_ifg_fl.py
+for t in 1 3 10 30 100 250; do
+  python3 -B test/scientific/ifg_siam.py build "$fl/t$t" --jobs "$jobs" \
+    --temperature "${t}e-6" --bins 1200 --flow 48 --mats 3
+done
+python3 -B test/scientific/ifg_siam.py build "$fl/e12/t1" --jobs "$jobs" \
+  --temperature 1e-6 --bins 1200 --flow 48 --mats 3 --cutoff 12
+python3 -B test/scientific/ifg_siam.py build "$fl/e12/t3" --jobs "$jobs" \
+  --temperature 3e-6 --bins 1200 --flow 48 --mats 3 --cutoff 12 --contraction sqrt
+python3 -B test/scientific/ifg_siam.py build "$fl/long/t1" --jobs "$jobs" \
+  --temperature 1e-6 --bins 1200 --flow 48 --mats 3 --contraction sqrt --twists 4 8 --ratio 1e-4
+python3 -B test/scientific/ifg_siam.py build "$fl/fine/t1" --jobs "$jobs" \
+  --temperature 1e-6 --bins 2400 --flow 48 --mats 3 --contraction sqrt --twists 4 8
+python3 -B test/scientific/ifg_siam.py build "$fl/matched/b30000" --jobs "$jobs" \
+  --temperature 3.3333333333333335e-5 --bins 1200 --flow 48 --mats 3
+python3 -B test/scientific/ifg_fl.py "$fl" "$fl/results" --thermal 3 10 30 \
+  --longer "$fl/long" --finer "$fl/fine" --cli build/tools/nrg-selfenergy
+python3 -B test/scientific/ifg_fl.py "$fl/e12" "$fl/results/e12" \
+  --temperatures 1 --cutoff 12 --thermal 3
+python3 -B test/scientific/ifg_fl.py "$fl/matched" "$fl/results/matched" --beta 30000
+python3 -B test/scientific/plot_ifg_fl.py "$fl/results" "$fl/figures"
+```
+
+The first six temperatures require 96 runs, the cutoff and resolution
+checks another 28, and the matched point at $\beta=30000$ another 16.
+These 140 calculations took about 2.6 hours summed over serial workers,
+using up to about 0.8 GB per worker at cutoff 12 on arm64 macOS.
+`--ratio` implements the initializer's
+`Tmin_ratio` convention. `--flow` stores the lowest multiplets on each
+shell for the independent fixed-point calculation. The direct FDM
+files supply three positive Matsubara points. `--cli` checks the
+Gaussian convolution of each discrete estimator against its explicit
+pole expansion for the last twist. `--thermal` selects the higher
+temperatures for the difference from $T=10^{-6}$ at fixed Gaussian
+width. `extrapolated.dat` also gives the frequency slopes after
+extrapolating each temperature pair linearly in $T^2$ to zero.
+The cutoff-12 table includes only the square-root contraction
+at the higher temperature. To reproduce the figures without running
+either solver, use `docs/docs/data/siam-fl` as the first argument of
+`plot_ifg_fl.py`.
+
+To compare [estimates of the quasiparticle weight](../../docs/docs/siam-fermi-liquid.md#quasiparticle-weight)
+from one and three direct Matsubara points, use the public flat-band
+tables or substitute `"$fl/results"` for `docs/docs/data/siam-fl`.
+The first command needs no solver run. To reproduce the combined
+[table](../../docs/docs/data/siam-fl/quasiparticles.dat), set `semi` to
+the directory printed by `ifg_low_energy.py` for `--keep 160 400 800`.
+
+```sh
+python3 -B test/scientific/ifg_qp.py docs/docs/data/siam-fl
+python3 -B test/scientific/ifg_qp.py docs/docs/data/siam-fl --semicircle "$semi" > "$semi/quasiparticles.dat"
+```
+
+`per-z` averages the self-energies before computing $Z$. `averaged`
+uses the estimator on the mean correlators. `negative_twists` counts
+negative $D_0$ before either average. The script retains these cases
+to test the sign even when the fitted slope looks reasonable.
+
+For continuum CT-HYB use the segment solver in the environment above.
+The arguments of `sample_fl` are inverse temperature, first index,
+exclusive upper index, measurement cycles, warm-up cycles, time
+histogram size and updates per cycle, in that order.
+
+```sh
+qmc="$PWD/build/qmc/bin/python"
+sample_fl() {
+  "$qmc" -B test/scientific/ifg_cthyb.py "$fl/b$1" segment --jobs "$jobs" \
+    --beta "$1" --baths 0 --first "$2" --replicas "$3" --cycles "$4" \
+    --warmup "$5" --segment-grid "$6" --length-cycle "$7" --scale 32
+}
+sample_fl 4000  0  8 200000 30000  16385 24
+sample_fl 4000  8 16 100000 30000  32769 96
+sample_fl 10000 0  8  80000 30000  32769 24
+sample_fl 10000 8 16  40000 30000  65537 96
+sample_fl 30000 0  4  20000 25000  65537 24
+sample_fl 30000 4 12  10000 25000 131073 96
+```
+
+The 44 runs took about 3.1 hours summed over serial workers. The
+following single-stream checks stay outside the ensembles. The
+first two commands use identical random numbers in different energy
+units. The last two test equilibration at $\beta=10^5$.
+
+```sh
+"$qmc" -B test/scientific/ifg_cthyb.py "$fl/timing/b4000" segment --beta 4000 \
+  --single 0 900 25000 --warmup 15000 --segment-grid 16385 --length-cycle 24
+"$qmc" -B test/scientific/ifg_cthyb.py "$fl/timing/s32/b4000" segment --beta 4000 \
+  --single 0 900 25000 --warmup 15000 --segment-grid 16385 --length-cycle 24 --scale 32
+"$qmc" -B test/scientific/ifg_cthyb.py "$fl/timing/s32/b100000" segment --beta 100000 \
+  --single 0 900 300 --warmup 12000 --segment-grid 65537 --length-cycle 24 --scale 32
+"$qmc" -B test/scientific/ifg_cthyb.py "$fl/timing/extended/b100000" segment --beta 100000 \
+  --single 0 900 2000 --warmup 80000 --segment-grid 65537 --length-cycle 24 --scale 32
+```
+
+Reduce the ensembles with the analysis interpreter. Omit `--pilots`
+if skipping the four single-stream checks.
+
+```sh
+python3 -B test/scientific/ifg_fl_ct.py "$fl" "$fl/ct" --pilots \
+  --ensemble 4000 0 8 --ensemble 4000 8 8 --ensemble 10000 0 8 \
+  --ensemble 10000 8 8 --ensemble 30000 0 4 --ensemble 30000 4 8
+```
+
+Each `--ensemble` takes the inverse temperature, first index and
+**count**. The odd index uses double the number of bath intervals.
+TRIQS 4.0.2's default generator initializes with `seed | 1`. The
+low-temperature nominal seeds $20000000+1000\beta+j$ thus give one
+stream for each adjacent even/odd grid pair. `ifg_fl_ct.py` checks
+this pairing, omits both runs together and keeps the two cycle lengths
+separate. `cthyb.dat` gives the central estimate, standard error and
+estimated jackknife bias for each quantity, including the paired grid
+difference. The bias is not subtracted. `samples.dat` preserves the
+first three spin-averaged frequencies and local observables of each
+run. `replicas.json` retains the full configurations, Matsubara data
+and effective seeds. `--pilots` compares the measured arrays in the two
+energy units and writes `pilots.dat`. The `.dat` tables under `results/`
+and `ct/`, together with `quasiparticles.dat`, reproduce the files in
+`docs/docs/data/siam-fl/`.
 
 ## Kondo Cross-Symmetry Tests
 

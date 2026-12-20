@@ -1158,6 +1158,10 @@ entire run in this mode. Explicit values take precedence. Trimming entries
 independently can destroy positivity and cause
 [discrete IFG](solver-workflow.md#self-energy-extraction) to reject the data.
 The saved energies still include the effects of binning.
+In the flat-band SIAM, the square root enabled causal IFG extraction
+for the [Fermi-liquid curvature](siam-fermi-liquid.md). Conventional
+FDM gave smaller [Matsubara self-energy errors](siam-self-energy.md#accuracy-on-the-matsubara-axis)
+at $T=10^{-3}D$ for both FG and IFG.
 
 **Patching.** `goodE`, `NN1`, `NN2even`, `NN2avg`, and `NNtanh` control how
 spectral contributions from consecutive NRG shells are stitched ("patched")

@@ -66,6 +66,17 @@ void scalar() {
   const double tail = 1.e-317;
   const CorrelatorSpectrum thermal{1, {0.}, {{0., {tail,std::sqrt(tail),std::sqrt(tail),1.}}, {.012, {1.,0.,0.,0.}}}};
   close(discrete_self_energy(thermal).evaluate(z)[0], evaluate_self_energy(thermal,z)[0]);
+  // The background nearly cancels, but the zero is near the middle of
+  // the gap. A quadratic step with the curvature held fixed oscillates.
+  const double g = 1.050275625e-9;
+  const CorrelatorSpectrum gap{1, {std::sqrt(g)}, {{-1., {.499,0.,0.,0.}}, {0., {g,std::sqrt(g),std::sqrt(g),1.}},
+                                                  {1.e-6, {1.e-20,0.,0.,0.}}, {1., {.501,0.,0.,0.}}}};
+  for (auto method : {Estimator::fg, Estimator::ifg}) {
+    const auto p = discrete_self_energy(gap, method);
+    check(p.poles.size() == 3, "missing interlacing zero");
+    close(p.poles[1].energy/1.e-6, .525, 1.e-9);
+    close(p.evaluate(z)[0], evaluate_self_energy(gap,z,method)[0]);
+  }
   auto bad = atom;
   bad.poles[0].weight[1] = 0.;
   check(diagnose_spectrum(bad).max_nonhermiticity > .5, "missed asymmetry");

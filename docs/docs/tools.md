@@ -145,6 +145,7 @@ These tools are the closest thing in `tools/` to the front-end preparation phase
 - `bw`
 - `hilb`
 - `kk`
+- [`nrg-selfenergy`](solver-workflow.md#self-energy-extraction): FG and IFG from FDM data
 - `resample`
 - `specmoments`
 
@@ -159,6 +160,12 @@ These tools operate on tabulated spectral or response data after the main `nrg` 
 
 ### Spectral Conventions
 
+- `nrg-selfenergy` accepts direct complex-frequency probes, a real-frequency
+  mesh or a request for discrete self-energy poles. Its default `ifg` with
+  `continuous-averaged` broadens the averaged correlators first. See
+  [recommendations by observable](siam-self-energy.md#recommendations-by-observable)
+  for when to reverse this order and the [table formats](output-formats.md#self-energy-tables)
+  for input and output conventions.
 - For [native `.bin` files](output-formats.md#unbroadened-bin), `broaden`
   uses fixed-width broadening and expects two doubles per record by default. For files written with
   `reim=true`, select the real or imaginary weight with `-2` or `-3`,
@@ -167,21 +174,21 @@ These tools operate on tabulated spectral or response data after the main `nrg` 
   selects adaptive broadening from the file flag. Use `--fixed-width`
   to broaden the ordinary bins from the same runs.
 - `binavg` averages ordinary weights from either format and writes native
-  binary pairs.
-  Double-check the record width before trusting the result. The default
-  crossover matches the solver. Use `-n` for the unshifted, area-preserving
-  peak-frequency crossover.
+  binary pairs. Check the record width before use.
+- `broaden` uses the solver's output-frequency crossover by default. Use
+  `broaden -n` with `omega0_ratio=1` to match the area-preserving
+  peak-frequency kernel of `nrg-selfenergy` at $\omega_0=T$.
 - `kk` returns
-  $K[S] (\omega)=\pi^{-1}\operatorname{PV}\int S(\epsilon)/(\epsilon-\omega)\thinspace d\epsilon$
-  on the input grid. **To recover
-  $\operatorname{Re}G^R$ from a real NRG density $\rho=-\operatorname{Im}G^R/\pi$,
-  use $S=-\pi\rho$ as the second input column.** Equivalently, multiply
+  $K[S] (\omega)=\pi^{-1}\mathrm{PV}\int S(\epsilon)/(\epsilon-\omega)\thinspace d\epsilon$
+  on the input grid. To recover
+  $\mathrm{Re}\thinspace G^R$ from a real NRG density $\rho=-\mathrm{Im}\thinspace G^R/\pi$,
+  use $S=-\pi\rho$ as the second input column. Equivalently, multiply
   the output of `kk` on $\rho$ by $-\pi$. In either case supply two columns
   on a symmetric frequency grid.
 - `hilb -G -d DOSFILE` evaluates
   $H_n(z)=\int \epsilon^n\rho(\epsilon)/(z-\epsilon)\thinspace d\epsilon$ and returns
   both components. The default `n=0` is the Green function transform. Use
-  $\operatorname{Im}z>0$ for a retarded Green function. In the DMFT
+  $\mathrm{Im}\thinspace z>0$ for a retarded Green function. In the DMFT
   self-energy file mode without `-G`, **both** components written to the
   output files are divided by $-\pi$. Include `-G` to obtain the Green
   function components in that mode.

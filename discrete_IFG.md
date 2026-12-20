@@ -1,10 +1,40 @@
-# Discrete IFG self-energies in NRG Ljubljana
+# Discrete FG and IFG: pole extraction and validation
 
-## Aim
+**Discrete IFG preserves causality for positive semidefinite joint
+residues.** It also lets us measure the low-energy damping without
+mixing frequencies in a nonlinear estimator. In the flat-band SIAM,
+extracting IFG before Gaussian convolution gave a Fermi-liquid coefficient
+within about 2% of the fixed-point estimate. Convolving the correlators
+first nearly tripled the apparent slope.
 
-Form the self-energy separately for every Wilson discretization twist $z$, before broadening and before averaging over twists. Measure how much this improves cancellation of correlated errors. Keep the existing processing order available as a control. Use one numerical implementation for the installed C++ library, `nrg-selfenergy`, DMFT Jamova and the NRG examples in Struktura.
+The [recommendations by observable](docs/docs/siam-self-energy.md#recommendations-by-observable)
+cover the FDM contraction, estimator, broadening and twist averaging.
+Conventional FG gave the smaller Matsubara error at $T=10^{-3}D$.
+For the [low-temperature curvature](docs/docs/siam-fermi-liquid.md)
+use square-root FDM and `discrete-per-z` IFG. Pooling had little effect
+on that coefficient in the flat-band test, but changed both $C$ and $Z$
+in the [semicircular SIAM](#semicircular-siam). None of the short
+[DMFT comparisons](#dmft) reached convergence.
 
-The starting point is [Zacinskis et al., Sec. III and Appendix B.3](https://arxiv.org/html/2605.04974v1) (Appendix C.3 in [v2](https://arxiv.org/html/2605.04974v2)). For $n$ physical orbitals use the operators $d_i$ and $q_i=[d_i,H_{\mathrm{int}}]$, in that order. Write $\zeta$ for complex frequency and $H_z$ for the static Hartree–Fock matrix. At each twist,
+See the [workflow guide](docs/docs/solver-workflow.md#self-energy-extraction)
+for commands and the [scientific tests](test/scientific/README.md#discrete-self-energy)
+for reproduction. The results below use double precision, macOS arm64,
+Accelerate, one BLAS thread, QS templates and equal twist weights.
+
+## What pole extraction preserves
+
+The initial flat-band sweep gave 215 successes in 280 records. For every
+successful discrete calculation, the pole expansion agreed with direct
+evaluation on the **same bins** within $2.44\times10^{-15}$ on the
+Matsubara grid. Of the remaining records, 48 combined a discrete order
+with a prescription requiring continuous densities and 17 failed
+residue or denominator checks.
+
+Following [Zacinskis et al., Sec. III and Appendix B.3](https://arxiv.org/html/2605.04974v1)
+(Appendix C.3 in [v2](https://arxiv.org/html/2605.04974v2)), order the
+$n$ electron operators $d_i$ before the $n$ commutators
+$q_i=[d_i,H_{\mathrm{int}}]$. At complex frequency $\zeta$ and twist $z$,
+with static Hartree–Fock matrix $H_z$,
 
 $$
 \widetilde G_z(\zeta)=
@@ -14,68 +44,14 @@ $$
 \Sigma_z=H_z+I_z-F_z^L G_z^{-1}F_z^R.
 $$
 
-The target output is a list of self-energy poles and matrix residues. Average the measures with their twist weights, broaden the dynamical part, reconstruct its real part by Kramers–Kronig (KK), and add the averaged static term once. Retain the individual measures for direct complex-frequency evaluation. For normalized scalar inputs with the correct mixed moments, averaging the correlators first adds $\overline{H_z^2}-\overline{H_z}^2$ to the coefficient of $1/\zeta$ in the self-energy.
-
-## Implementation and validation
-
-1. **Establish the FDM benchmark.** Generate finite-chain SIAM calculations with `A_d-A_d`, `self_d-A_d`, `A_d-self_d`, `self_d-self_d`, the Hartree expectation, `savebins=true` and `fdmmats=true`. Include $U=0$, the atomic limit, symmetric and asymmetric interacting cases, and deliberate truncation. For each twist record the spectral moments, Hermiticity defect, negative weights and minimum eigenvalues of the augmented residues. Compare direct Matsubara data with sums over saved bins. Preserve raw spectra separately.
-2. **Consolidate the continuous estimators.** Extend the installed workflow library, using `nrgljubljana::numerics` for loading, broadening and KK. Provide a thin CLI, in-memory and directory inputs, separate static and dynamical outputs, and per-twist diagnostics. Preserve the existing thermal convolution, interpolation, normalization, reciprocity and clipping conventions in compatibility paths. Migrate the scalar and matrix Jamova calculations and the Struktura NRG demos to this common implementation.
-3. **Implement scalar pole extraction.** Merge exactly coincident input energies. Write the two rows of the scalar augmented residue as $(g_j,r_j)$ and $(l_j,i_j)$. For $g_j>0$ the residue remaining at an input pole is $i_j-l_jr_j/g_j$. Retain the independent composite weight for a vanishing electron row. At each zero $x$ of $G$ add the residue $-F^L(x)F^R(x)/G'(x)$. For positive electron weights the zeros interlace the distinct electron poles. Use safeguarded root finding, local energy offsets and accurate summation. Test nearly coincident poles, degeneracies, tiny weights, the physical pole at zero, and exact cancellations. Keep a direct complex-frequency estimator as an independent check.
-4. **Generalize to matrices.** Eliminate physical orbitals successively by scalar Schur complements. Update the remaining residue blocks at input poles and insert rank-one residues at interlacing zeros. Check against a dense reference: factor the augmented residues, stack their factors as $(A,B)$, and restrict the diagonal pole Hamiltonian to the orthogonal complement of the columns of $A$. Test complex amplitudes, rank-deficient residues, changes of basis and elimination order, and interacting multiorbital examples. Measure runtime and memory before optimizing.
-5. **Investigate causal spectral accumulation and binning.** Compare conventional FDM, an explicitly experimental positive construction described below, and exact finite-system references. Increase `bins` and vary `discard_immediately` and `discard_trim` independently. Test joint accumulation with common energy assignments and consistent retention of all matrix entries. Distinguish the saved logarithmically split, trimmed measures from original transitions. Check the effect of binning against direct Matsubara sums. Assess agreement with full-excitation dynamics on a short projected chain using identical retained spaces.
-6. **Compare in DMFT.** First postprocess identical saved twists at a fixed bath. Then compare self-consistency at matched Hamiltonian, filling, mesh, mixing and stopping criteria. Record convergence histories, occupation, causality before any correction, moments, reconstructed Green functions, scattering rates and quasiparticle weights. Preserve restart and replay semantics. Compare the low-energy analysis against [Fig. 1(b) and the published data](https://zenodo.org/records/22829586) with the appropriate semicircular bath and normalization. Keep production defaults until validated.
-
-## Causality experiment
-
-The positivity guarantee requires Hermitian positive-semidefinite augmented residues. Conventional FDM can violate both conditions in the kept–discarded sectors even when the integrated electron spectral weight is exactly one. A zero of $G$ off the real axis need not be cancelled by the mixed correlators. Report these defects and reject invalid inputs in strict discrete IFG. Provide raw direct evaluations for diagnosis. Do not silently clip residues, identify the two mixed correlators, discard physical low-energy poles, or switch the processing order.
-
-For a fixed discarded state let $A$ collect transition amplitudes in the kept subspace, $P_k$ project onto kept state $k$, and $\rho$ be the reduced density matrix. Investigate the replacement
-
-$$
-A^\dagger P_k\rho A
-\quad\longrightarrow\quad
-A^\dagger\sqrt{\rho}\thinspace P_k\sqrt{\rho}\thinspace A
-$$
-
-and the corresponding contraction on the other side. The modified weights are Gram matrices. Summing over $k$ gives the same zeroth moment; the energy-resolved dynamics changes when $\rho$ does not commute with the shell Hamiltonian. Use the positive Hermitian square root and the same contraction for real and Matsubara data. Apply only on explicit request. Check the commuting limit, thermal sum rules, higher moments and equation-of-motion residuals. Compare with [Yang and Tong's full-excitation approach](https://arxiv.org/abs/2006.16488) and exact diagonalization. Positivity alone is insufficient evidence of improved accuracy.
-
-## Comparison matrix
-
-Exercise every cell below. Record mathematically inapplicable combinations explicitly. For the two prescriptions defined on continuous spectral densities there is no unique operation on delta functions. A ratio of individual bin weights loses the poles at zeros of $G$.
-
-| Estimator | Discrete per twist | Discrete averaged | Continuous per twist | Continuous averaged |
-| --- | --- | --- | --- | --- |
-| `fg` ($F^L G^{-1}$) | Compare | Compare | Compare | Compare |
-| `fg-right` ($G^{-1}F^R$) | Compare | Compare | Compare | Compare |
-| `ifg` (full Schur complement) | Compare | Compare | Compare | Compare |
-| `ifg-im` (imaginary parts, then KK) | Inapplicable | Inapplicable | Compare | Compare |
-| `ifg-crossover` (frequency-dependent blend, then KK) | Inapplicable | Inapplicable | Compare | Compare |
-
-1. `discrete-per-z`: extract poles separately, average measures, broaden, KK.
-2. `discrete-averaged`: average the augmented measures, extract poles, broaden, KK.
-3. `continuous-per-z`: broaden and reconstruct each twist, estimate, average self-energies.
-4. `continuous-averaged`: average correlators, broaden, reconstruct, estimate.
-
-Compare all applicable pairs on common inputs and frequency grids. Separate estimator, averaging, broadening and dynamical errors. Scan $N_z$, $\Lambda$, truncation, bin resolution, kernel and width; record parameters, failures, timings and per-twist outliers. Check the peak-frequency crossover kernel for normalization, vary the low-frequency cutoff in estimates of $Z$ and the fitting interval for the scattering coefficient, and report finite-size and continuum comparisons separately. Adaptive widths for newly generated poles require their own twist sensitivities.
-
-## Numerical results
-
-The [workflow API and CLI](docs/docs/solver-workflow.md#self-energy-extraction)
-implement all 16 applicable combinations. The [scientific tests](test/scientific/README.md#discrete-self-energy)
-give the commands, including the optional sweeps. The results below are for
-double precision on macOS arm64 with Accelerate, one BLAS thread, and the QS
-templates. Each twist has equal weight. Quoted mesh damping is the **raw**
-value of $-\mathrm{Im}\thinspace\Sigma$ at the first positive frequency.
-No extrapolation to zero frequency or zero temperature is implied.
-
-The flat-band sweep produced 280 records: 215 successful calculations,
-48 inapplicable combinations and 17 rejected inputs or singular estimates.
-The largest absolute difference between a successful discrete expansion
-and its own rational estimator on the same saved bins was
-$2.44\times10^{-15}$ or less on the Matsubara grid. The fixed-bath DMFT
-comparison below is separate.
-
-### Pole extraction and finite chains
+After merging exactly coincident energies, a scalar residue with rows
+$(g,r)$ and $(l,i)$ contributes $i-lr/g$ at the original energy for
+$g>0$. An empty electron row and column leave $i$ intact. The zeros
+$x$ of $G$ interlace its positive-weight poles and contribute
+$-F^L(x)F^R(x)/G'(x)$. Both contributions are nonnegative for Hermitian
+positive semidefinite residues. Dividing bin weights would miss the
+second contribution entirely. Matrix IFG applies successive scalar
+Schur complements to the electron orbitals.
 
 The atomic test gives $1+1/\zeta$ for $U=2$ at half filling. Independent
 complex one-, two- and three-orbital projections, including basis rotations,
@@ -87,9 +63,14 @@ A sensitive case is $G=\zeta/(\zeta^2-1)+g/\zeta$,
 $F^L=F^R=\sqrt{g}/\zeta$, $I=1/\zeta$. The two zeros are
 $\pm\sqrt{g/(1+g)}$ and each carries weight $1/[2(1+g)]$.
 Evaluating the shifted background by direct subtraction can lose both
-weights. The root finder separates the background at the pole from its
-change with displacement and checks the diagonal zeroth moments after
-each IFG elimination. The regression includes $g=10^{-200}$.
+weights. The [root finder](tools/solver_workflow/poles.cc) works in
+offsets from the nearer endpoint, separates the background from its
+change with displacement and uses a local quadratic step near a weak
+pole. Farther away it uses the full Newton derivative. The
+[regressions](tools/solver_workflow/tests/self_energy.cc) include
+$g=10^{-200}$ and a four-pole case with a zero near mid-gap.
+
+## Finite-chain dynamics
 
 For the short-chain reference take $D=1$, $U=0.7$, $\epsilon_d=-0.17$,
 flat $\Gamma=0.08$, $\Lambda=3$, $T=0.05$, and three bath sites
@@ -101,7 +82,7 @@ residue with common logarithmic bin assignments reproduces the four
 independently saved spectra with both cuts zero. Greater plus lesser
 also agrees bin by bin.
 
-With `keep=8`, compare each contraction with the full Lehmann dynamics
+With `keep=8`, the reference is the [full Lehmann dynamics](https://arxiv.org/abs/2006.16488)
 of the **same projected** Wilson Hamiltonian. The table gives maximum
 absolute differences over the four correlators and Matsubara frequencies,
 over the dynamical IFG values, and over the first moments of the four
@@ -122,25 +103,59 @@ The projected dynamics here uses the original impurity operators. Projection
 also changes the equations of motion, so its IFG value need not equal a
 Dyson estimate using the bare chain.
 
-### What cancellation survives broadening?
+### Real-frequency line shape
 
-Use the mean of the two exact finite-chain self-energies at $z=0.5,1$
-as a common reference. On the untruncated chain the two equations of motion
-and Dyson's equation agree with IFG to within $2\times10^{-14}$ on the
-Matsubara grid. The RMS error of the discrete IFG expansion evaluated
-directly at these 16 frequencies is $1.11\times10^{-6}$ per twist
-(averaging the answers) versus $2.56\times10^{-4}$ when pooling the
-correlators first. FG and right FG give $9.75\times10^{-7}$ versus
-$1.49\times10^{-4}$. The small errors of the per-twist results include
-the logarithmic splitting of the Lehmann weights.
+**Extract and average the self-energies before smoothing** to reproduce
+the mean finite-chain spectrum. For the two untruncated chains this
+gave 0.27% integrated error for IFG at Gaussian width $\eta=T$.
+The other three IFG orders gave 19.6–22.0%.
 
-The table gives RMS errors against the same untruncated reference **after**
-broadening. Reconstruct the Matsubara values by trapezoidal integration
-of $-\mathrm{Im}\thinspace\Sigma/\pi$ divided by $i\omega_n-\omega$,
-adding the static term. Use the 96-point mesh and peak kernel specified
-below, with the short-chain temperature $T=0.05$. The first four rows use
-untruncated data; the last four use `keep=8` and square-root FDM. The two
-FG prescriptions coincide in these tests.
+The reference $R_{\rm ED}$ is the mean of the two exact Dyson damping
+curves $-\mathrm{Im}\thinspace\Sigma^R_z$ convolved with
+$K_\eta(\omega)=\exp[-(\omega/\eta)^2]/(\sqrt{\pi}\eta)$.
+The table gives the integrated absolute error relative to the reference
+weight, $\int\lvert R-R_{\rm ED}\rvert\thinspace d\omega/\int R_{\rm ED}\thinspace d\omega$,
+in percent on $[-1,1]$.
+All comparisons use the same untruncated reference at the indicated
+resolution. The NRG inputs have 150 bins per decade.
+
+| Input | $\eta/T$ | Estimator | Discrete per twist | Discrete pooled | Continuous per twist | Continuous pooled |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| Untruncated | 1 | IFG | 0.27 | 19.63 | 20.03 | 22.01 |
+| Untruncated | 1 | FG | 0.28 | 15.23 | 19.46 | 18.62 |
+| Untruncated | 2 | IFG | 0.047 | 6.56 | 7.24 | 11.13 |
+| `keep=8` | 1 | IFG | 48.01 | 47.33 | 53.04 | 51.05 |
+| `keep=8` | 1 | FG | 53.59 | 55.95 | 58.66 | 57.92 |
+| `keep=8` | 2 | IFG | 33.61 | 30.42 | 35.02 | 32.33 |
+
+With `keep=8` and square-root FDM, truncation dominates and pooling
+slightly improves IFG. Even without truncation, continuous per-twist
+FG gives negative damping at some frequencies for $\eta=T$.
+This tests the shape of a finite spectrum at specified resolution;
+it cannot select a width for a continuum bath.
+
+The [full comparison](docs/docs/data/siam/finite-chain.dat) includes
+$\eta=4T$, `ifg-im` and `ifg-crossover` ($c=3T$, $w=3$).
+We evaluate the ED convolution
+on $\mathrm{Im}\thinspace\zeta=\eta$, checking Dyson against $F^L/G$,
+and use the analytic Gaussian transform for the continuous estimators.
+Doubling the integration grid from 2,048 to 4,096 intervals changed every
+relative error by less than 0.002 percentage points.
+
+### Matsubara comparison after broadening
+
+**Per-twist extraction works particularly well on untruncated chains.**
+Against the mean exact self-energy at $z=0.5,1$, the 16-frequency
+Matsubara RMS error from binned IFG is $1.11\times10^{-6}$ for the
+mean of the two estimates and $2.56\times10^{-4}$ for pooled inputs.
+Both FG orientations give $9.75\times10^{-7}$ and $1.49\times10^{-4}$.
+Before binning, the equations of motion and Dyson inversion agree
+with IFG within $2\times10^{-14}$.
+
+With `keep=8` and square-root FDM the corresponding IFG errors are
+0.01470 and 0.01478. Truncation now dominates. The table shows the
+same comparison **after** broadening and trapezoidal integration back
+to the Matsubara axis (96-point peak kernel below, $T=0.05$).
 
 | Input and estimator | Discrete per twist | Discrete averaged | Continuous per twist | Continuous averaged |
 | --- | ---: | ---: | ---: | ---: |
@@ -153,29 +168,20 @@ FG prescriptions coincide in these tests.
 | Truncated, `ifg-im` | — | — | 0.05636 | 0.05511 |
 | Truncated, `ifg-crossover` | — | — | 0.01860 | 0.01880 |
 
-On doubling the mesh the first IFG row becomes 0.000824, 0.000877,
-0.000879 and 0.000890. Thus a ranking based on the coarser integral
-depends on quadrature. With truncation the corresponding errors are
-0.01487, 0.01494, 0.01490 and 0.01493. Against full-excitation IFG for
-the projected chain they are 0.01261, 0.01235, 0.01250 and 0.01231.
-Even **before** broadening, the two discrete IFG errors with truncation
-are 0.01470 and 0.01478 against ED, or 0.01310 and 0.01285 against the
-projected reference. The difference between orders is small compared
-with the error in the dynamics.
+Doubling the mesh changes the first IFG row to 0.000824, 0.000877,
+0.000879 and 0.000890, reversing the ordering of the first two
+columns. The truncated IFG errors range from 0.01487 to 0.01494, or
+0.01231 to 0.01261 against full-excitation IFG on the projected chain.
 
-### Truncation, binning and averaging
+## An upper-half-plane pole
 
-For the longer flat-band test use the same impurity, `Nmax=7`, `keep=80`,
-$T=0.01$, `bins=150`, and $z=0.5,1$. Conventional FDM at $z=1$ gives a
-zeroth-moment error of only $1.22\times10^{-15}$, yet the negative electron
-weights sum to $-0.001877$ and the sum of absolute differences of the two
-mixed weights is 0.01232. Both defects vanish with the experimental
-contraction. The maximum direct Matsubara Dyson residual grows from
-0.00433 to 0.00545. At particle-hole symmetry ($\epsilon_d=-0.35$)
-it grows from 0.00622 to 0.00751.
+**Conventional FDM can give a self-energy that has no real-pole
+representation.** For the same impurity with `Nmax=7`, `keep=80`,
+$T=0.01$, `bins=150` and $z=1$, the electron zeroth-moment error is
+only $1.22\times10^{-15}$. Yet negative electron weights sum to
+$-0.001877$ and the absolute differences of the mixed weights to 0.01232.
 
-There is a direct causality violation in the conventional asymmetric
-`standard/2` data. At $\epsilon=-0.7244359600749899$, the electron
+In the `standard/2` bins at $\epsilon=-0.7244359600749899$, the electron
 weight is positive, $g=0.00749121$, but $i-lr/g=-6.90942\times10^{-6}$.
 At $\epsilon+10^{-8}i$ the raw IFG imaginary part is **positive**, 690.942,
 compared with $-3771.47$ for square-root FDM (`sqrt/4`).
@@ -203,65 +209,81 @@ The zero therefore produces an uncancelled upper-half-plane pole.
 These checks use the saved double-precision bins, summed at 50 decimal
 digits. A causal real-pole expansion cannot represent this input exactly.
 
-The two conventional truncated cases fail all six applicable discrete
-calculations each. Even with square-root FDM, setting just one of
-`discard_immediately` and `discard_trim` to $10^{-16}$ in the asymmetric
-case breaks positivity in both discrete IFG orders. The remaining
-rejection occurs for continuous per-twist `ifg-im`: the Gaussian kernel
-with width 0.025 gives a zero denominator on twist 2. These failures are
-recorded alongside successful calculations. For example, with conventional
-FDM the continuous averaged FG and right FG give peak positive imaginary
-parts of 0.00428 and 0.00474, respectively. Their mixed correlators differ.
+### Effect of the density contraction and trimming
 
-For square-root FDM the excess IFG pole mass from averaging first is
-$9.61334733\times10^{-7}$, equal to the variance of the measured
-Hartree shifts to the digits shown. At 50, 150 and 600 bins per decade
-the maximum per-twist difference between the pole expansion and IFG from
-the solver's direct Matsubara data falls from $3.51\times10^{-5}$ through
-$4.39\times10^{-6}$ to $2.80\times10^{-7}$. This tests binning separately
-from the algebra on the saved measure.
+For transition amplitudes $A$ to a fixed discarded state, a kept-state
+projector $P_k$ and reduced density matrix $\rho$, the experimental
+`fdm_sqrt=true` contraction replaces
 
-The following damping values use 48 logarithmic frequencies per sign
-from $10^{-4}$ to 4, peak-frequency crossover at $\omega_0=T$, width
-$\alpha=0.3$ and no final thermal pass. The crossover estimator uses
-$c=3T$, $w=3$. The two FG estimates coincide for these real Gram residues.
+$$
+A^\dagger P_k\rho A
+\quad\longrightarrow\quad
+A^\dagger\sqrt{\rho}\thinspace P_k\sqrt{\rho}\thinspace A .
+$$
+
+These Gram matrices preserve the sum over $k$. They change the
+energy-resolved dynamics when $P_k$ and $\rho$ do not commute. Both
+spectral defects above disappear, while the maximum Matsubara Dyson
+residual grows from 0.00433 to 0.00545 (0.00622 to 0.00751 at
+$\epsilon_d=-0.35$).
+
+The 17 rejections in the sweep have three causes:
+
+- Conventional truncated FDM failed all six discrete combinations at
+  both impurity levels. Broadening could still give positive imaginary
+  parts, reaching 0.00428 for pooled FG and 0.00474 for right FG.
+- Setting either `discard_immediately` or `discard_trim` alone to
+  $10^{-16}$ broke positivity in both square-root IFG orders in the
+  asymmetric case. Keep both thresholds at zero.
+- Continuous per-twist `ifg-im` encountered a zero denominator for a
+  Gaussian of width 0.025 on twist 2.
+
+## Binning, averaging and resolution
+
+For the asymmetric case at $z=0.5,1$, 50, 150 and 600 bins per decade
+give maximum per-twist differences of $3.51\times10^{-5}$,
+$4.39\times10^{-6}$ and $2.80\times10^{-7}$ between square-root IFG
+pole sums and direct solver Matsubara data. With normalized electron
+weight and correct mixed moments, pooling adds
+$\overline{H_z^2}-\overline{H_z}^2$ to the IFG mass, here
+$9.61334733\times10^{-7}$.
+
+Here and in the DMFT tables, damping means the **raw**
+$-\mathrm{Im}\thinspace\Sigma$ at the first positive mesh point.
+This test uses 48 logarithmic frequencies per sign from $10^{-4}$ to 4,
+peak-frequency crossover at $\omega_0=T$, $\alpha=0.3$ and no final
+thermal pass. The crossover estimator uses $c=3T$, $w=3$.
 
 | Square-root FDM | Discrete per twist | Discrete averaged | Continuous per twist | Continuous averaged |
 | --- | ---: | ---: | ---: | ---: |
-| `fg` | 0.03710 | 0.05697 | 0.06054 | 0.06944 |
-| `fg-right` | 0.03710 | 0.05697 | 0.06054 | 0.06944 |
+| `fg`, `fg-right` | 0.03710 | 0.05697 | 0.06054 | 0.06944 |
 | `ifg` | 0.03662 | 0.05643 | 0.04391 | 0.05358 |
 | `ifg-im` | — | — | 0.004976 | 0.006257 |
 | `ifg-crossover` | — | — | 0.004976 | 0.006257 |
 
-The mean IFG pole mass before broadening is 0.12012. The trapezoidal area of
-the broadened per-twist IFG density changes from 0.12114 to 0.12037 on
-doubling the mesh. The corresponding damping changes by less than
-$10^{-6}$; continuous per-twist damping changes to 0.04401.
-The imaginary-only estimator gives areas of 0.03154 and 0.03423, while
-the crossover gives 0.11912 and 0.12037. Small low-energy damping alone
-is a poor accuracy criterion.
+- **Mass.** Doubling the mesh brings the integrated discrete per-twist
+  IFG density from 0.12114 to 0.12037 (pole mass 0.12012). `ifg-im`
+  gives 0.03154 and 0.03423; `ifg-crossover` gives 0.11912 and 0.12037.
+- **Resolution.** Discrete per-twist IFG damping is 0.04757, 0.03662
+  and 0.03342 for one, two and four twists. At two twists, widths
+  0.15 and 0.5 give 0.04859 and 0.02859. Using the output-frequency
+  crossover at width 0.3 gives 0.06463. Raising `keep` to 160 gives
+  0.03750; also changing to $\Lambda=2$ and `Nmax=10` gives 0.01415.
+- **Cost.** The 280-record sweep took 375 s of postprocessing with
+  peak memory 19.1 MiB. With three workers the four IFG orders above
+  took 0.48, 0.46, 2.99 and 1.60 s in column order, including I/O.
+  Other tests ran concurrently during part of the sweep. Discrete IFG
+  uses one Kramers–Kronig transform here, continuous IFG four per set of
+  correlators. The root search scales quadratically in the pole count.
 
-For discrete per-twist IFG, changing $N_z$ from 1 to 2 to 4 gives
-0.04757, 0.03662 and 0.03342. At two twists widths 0.15 and 0.5 give
-0.04859 and 0.02859. Moving the crossover to the output frequency at
-the same $\omega_0$ gives 0.06463. Raising `keep` to 160 gives 0.03750;
-also changing to $\Lambda=2$ and `Nmax=10` gives 0.01415. These short
-chains remain sensitive to the Wilson energy scales.
+## Semicircular SIAM
 
-In the 280-record sweep the postprocessors took 375 seconds in total
-with peak resident memory of 19.1 MiB. The three-worker run on the
-96-point asymmetric mesh took 0.48, 0.46, 2.99 and 1.60 seconds for
-IFG in column order. Peak resident memory was 14.3, 13.9, 13.1 and
-12.9 MiB. On the doubled mesh the times were 1.08, 1.03, 7.73 and
-3.92 seconds. These are elapsed times of the CLI including I/O and
-reconstruction, excluding the solver. Other tests ran concurrently
-during part of this sweep. Discrete IFG uses one KK
-transform for this real scalar example, versus four per set of continuous
-correlators. The root search is quadratic in the distinct pole count;
-these timings need not extrapolate to a finer binning or more orbitals.
-
-### Semicircular SIAM
+**The preferred order depends on the observable.** At `keep=800`
+pooling brought the fitted $C$ closer to the published value, while
+per-twist extraction gave a closer $Z_{10^{-4}}$.
+This comparison uses a different bath and a fit constrained to zero
+intercept. The resulting $C$ is an effective coefficient over the
+specified windows at finite temperature.
 
 The [published archive](https://zenodo.org/records/22829586) supplies
 14,165 poles with positive residues for $U=2$, $D=1$, $\Gamma(\omega)=\sqrt{1-\omega^2}/2$,
@@ -270,9 +292,10 @@ and to our four twists with `Nmax=48`, `bins=150`, `emin=1e-11`,
 `xmax=12` and $T=2\times10^{-5}$. The tabulated bath has 4096 nonzero
 frequency knots. The local calculation uses the experimental contraction;
 the conventional per-twist extraction failed the residue checks at all
-three truncations. The paper uses 5,000 multiplets and exploits both
-charge and spin SU(2). Our QS implementation uses charge U(1) and spin
-SU(2), so the retained multiplet counts are not directly comparable.
+three truncations. The [published SIAM calculations](https://arxiv.org/html/2605.04974v2#S4.SS2)
+use zero temperature, up to 4,000 multiplets and both charge and spin
+SU(2). Our QS implementation uses charge U(1) and spin SU(2), so the
+retained multiplet counts are not directly comparable.
 
 For poles $(\epsilon_j,w_j)$ evaluate
 
@@ -308,11 +331,9 @@ the first twist gave 13.138. All twists are retained. The per-twist
 average has unit mass at every truncation, yet the mass below
 $10^{-5}$ in absolute energy at `keep=800` is $4.29\times10^{-11}$
 versus $2.13\times10^{-12}$ for the published poles. This explains
-the sensitivity of $Z_\lambda$ to small cutoffs. The fit has no finite
-temperature intercept; the local $C$ is an effective coefficient in
-the stated windows. Omitting only the first twist as a sensitivity check
-would give $C=4.863$ at `keep=800`. That twist accounts for 88% of the
-weight below $10^{-5}$.
+the sensitivity of $Z_\lambda$ to small cutoffs. Omitting the first twist
+would give $C=4.863$ at `keep=800`. That twist accounts for 88% of
+the weight below $10^{-5}$.
 
 The difference between extraction orders can be isolated exactly. At a
 common complex frequency define $a_z=F_z^L/G_z$, $b_z=F_z^R/G_z$,
@@ -336,7 +357,22 @@ moves it farther from the reference. At $\lambda=10^{-7}$ the per-twist
 and pooled values fall to 0.0740 and 0.1321, respectively. Neither is
 a controlled extrapolation to $T=0$.
 
-### DMFT
+**Direct Matsubara check.** At `keep=800` the
+[one- and three-frequency estimates](docs/docs/siam-fermi-liquid.md#quasiparticle-weight)
+from unbinned square-root IFG are $Z_0=0.36679$ and $Z_{012}=0.38019$.
+Pooling gives 0.37438 and 0.38025, respectively. For FG the mean
+$-\mathrm{Im}\thinspace\Sigma(i\pi T)$ is negative at all three
+truncations with either contraction. The [individual comparisons](docs/docs/data/siam-fl/quasiparticles.dat)
+include both orders and the number of twists with the wrong sign.
+
+## DMFT
+
+**Jamova and `nrg-selfenergy` agreed at all 130 points for all four
+full IFG orders on the same initial bath.** All 16 applicable
+estimator/order combinations ran on these square-root FDM inputs.
+Both FG orientations gave negative damping in every order. The
+explicit raw output is essential for this check because the lattice
+step applies a floor.
 
 The scalar comparison uses the Jamova `tests/ifg.py` reduced Bethe
 fixture: $D=1$, $U=1$, target filling 1, initial $\mu=0.5$, $T=0.01$,
@@ -345,22 +381,17 @@ $\Lambda=2$, two twists, `keep=192`, `keepenergy=8`, `Nmax=22`,
 DOS is tabulated on a uniform grid and normalized per spin. Use the
 peak-frequency kernel, $\alpha=0.3$, and a final thermal width $0.2T$.
 The first USED bath has 130 frequencies, the smallest positive one
-being $1.18859\times10^{-4}$. On these identical square-root FDM data
-all 16 applicable combinations ran. The CLI and the final Jamova runs
-gave identical real and raw imaginary IFG values at all 130 points for
-every order.
+being $1.18859\times10^{-4}$.
 
 | Fixed-bath damping | Discrete per twist | Discrete averaged | Continuous per twist | Continuous averaged |
 | --- | ---: | ---: | ---: | ---: |
-| `fg` | −0.027780 | −0.027605 | −0.118182 | −0.114659 |
-| `fg-right` | −0.027780 | −0.027605 | −0.118182 | −0.114659 |
+| `fg`, `fg-right` | −0.027780 | −0.027605 | −0.118182 | −0.114659 |
 | `ifg` | 0.002560 | 0.002555 | 0.020176 | 0.019742 |
 | `ifg-im` | — | — | 0.000445 | 0.000445 |
 | `ifg-crossover` | — | — | 0.000445 | 0.000445 |
 
-Both FG variants violate causality in every order. On feeding them back
-with the usual lattice floor, all eight runs failed the unchanged weight
-gate (0.9567–0.9599 versus $1\pm0.005$). Both continuous IFG variants
+With feedback all eight FG runs failed the spectral weight check
+(0.9567–0.9599 versus $1\pm0.005$). Both continuous IFG variants
 reached iteration 2. The integrated damping divided by $\pi$ was
 0.0845–0.0855 for `ifg-im` and 0.2516 for `ifg-crossover`, compared
 with the half-filled IFG moment 0.25.
@@ -381,13 +412,11 @@ lattice spectral difference and the lattice–impurity Dyson discrepancy.
 | Continuous averaged | 0.019742, 0.004683, 0.006102, 0.003699 | 1.006875 | 0.940 | 0.01701 | 0.02084 |
 | Conventional, continuous averaged | 0.019333, 0.003636, 0.003705, 0.001241 | 0.999931 | 0.870 | 0.01239 | 0.01989 |
 
-**None converged.** Repeating both discrete runs with the final root
-finder changed the reported damping by at most $4.4\times10^{-19}$ over
-the four iterations. The filling, $Z_{\rm mesh}$ and both spectral
-differences were unchanged. At iteration 4 the conventional control had a maximum
-positive imaginary part of $9.87\times10^{-5}$; the other four had none.
-The difference between discrete and continuous extraction dominates
-the effect of twist averaging on the initial bath.
+None converged in four iterations. At iteration 4 the conventional
+control had a maximum positive imaginary part of $9.87\times10^{-5}$;
+the four square-root runs had none.
+
+### Two-orbital pilot
 
 For the two-orbital test use Struktura's `examples/jamova-matrix/prepare.py`
 with `pam-isotropic --pilot` (template and destination as positional
@@ -408,13 +437,5 @@ iterations. `check_impurity.py --equal-time` finds unit electron moments
 to $2.1\times10^{-15}$, but first-moment errors as large as 0.1263 and
 0.1115, respectively. The small pilot has substantial dynamical errors.
 
-### Assessment
-
-The discrete algebra passes independent checks on admissible inputs.
-Per-twist extraction preserves each twist's moment and can substantially
-change the low-frequency damping. The semicircular test favors pooling for
-$C$ at the largest local truncation and per-twist extraction for
-$Z_{10^{-4}}$. Neither result establishes a general accuracy advantage.
-Keep `fdm_sqrt` experimental and the existing production choices in place.
 The downstream runs used isolated macOS compatibility builds; release
 qualification on Jamova's supported Linux x86-64 platform remains open.

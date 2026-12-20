@@ -62,13 +62,15 @@ struct Pivot {
         t += g[j] * q * q;
       }
       double b = background.value;
-      double next = t > b ? d*((g[p]+t)/(t-b)) : 0.;
+      double next = 0.;
       if (magnitude > 128*(g[p]+t) && d <= 0.5*spacing) {
         // A weak pole near a zero of the background splits it into two
         // zeros. Directly summing the shifted terms can lose the entire
         // shift. Use d/(y+d) = d/y - d^2/(y*(y+d)), y = sign*(e_p-e_j).
         // In u=d/spacing the equation is g_p + B*u - C(u)*u^2 = 0.
-        // C is positive. Solve the local quadratic without cancellation.
+        // C is positive. Near the endpoint, solve the local quadratic
+        // without cancellation. Farther away C can change rapidly, so
+        // use the full Newton derivative with the same stable residual.
         Sum below, above, curvature;
         for (std::size_t j = 0; j < g.size(); ++j) {
           if (j == p) continue;
@@ -80,9 +82,12 @@ struct Pivot {
         const double B = below.value + above.value, C = curvature.value;
         const double u = d/spacing;
         b = u*(B-u*C);
-        const double disc = std::hypot(0.5*B, std::sqrt(g[p])*std::sqrt(C));
-        next = spacing*(B > 0. ? (disc + 0.5*B)/C : g[p]/(disc - 0.5*B));
+        if (u <= 0.25) {
+          const double disc = std::hypot(0.5*B, std::sqrt(g[p])*std::sqrt(C));
+          next = spacing*(B > 0. ? (disc + 0.5*B)/C : g[p]/(disc - 0.5*B));
+        }
       }
+      if (next == 0. && t > b) next = d*((g[p]+t)/(t-b));
       const auto f = g[p] + b;
       // For a subnormal displacement the nearest representable step may
       // already be zero while the relative residual is still appreciable.

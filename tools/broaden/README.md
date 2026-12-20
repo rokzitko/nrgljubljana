@@ -119,11 +119,11 @@ The interpolation between the two kernels is controlled by
 $$
 h(x)=
 \begin{cases}
-1, & |x|\geq\omega_0,\\
+1, & |x|\geq\omega_0,\cr
 \displaystyle
 \exp\left[-\left(
 \frac{\ln(|x|/\omega_0)}{\alpha}
-\right)^2\right], & 0<|x|<\omega_0,\\
+\right)^2\right], & 0<|x|<\omega_0,\cr
 0, & x=0.
 \end{cases}
 $$
@@ -157,9 +157,13 @@ $$
 \left[L_\alpha(\omega,\epsilon)-G_{\omega_0}(\omega,\epsilon)\right]d\omega,
 $$
 
-which is generally not one. This is the historical default because it has
-produced smoother spectra in conjunction with the self-energy trick. Keeping
-this mode as the default preserves existing `broaden` and main-NRG results.
+which can differ from one. The main NRG executable and `broaden` default
+to this crossover. To match the default kernel of
+[`nrg-selfenergy`](../../docs/docs/solver-workflow.md#self-energy-extraction),
+use `broaden -n` with `omega0_ratio=1`. For the
+[Fermi-liquid curvature](../../docs/docs/siam-fermi-liquid.md),
+extract the self-energy first: broadening the correlators before forming
+FG or IFG adds a contribution to the measured slope.
 
 ### Normalization-conserving mode
 
@@ -177,7 +181,7 @@ $$
 \begin{aligned}
 \int_{-\infty}^{\infty}K_{\mathrm{peak}}(\omega,\epsilon)\thinspace d\omega
 &=h(\epsilon)\int L_\alpha\thinspace d\omega
-+[1-h(\epsilon)]\int G_{\omega_0}\thinspace d\omega\\
++[1-h(\epsilon)]\int G_{\omega_0}\thinspace d\omega\cr
 &=h(\epsilon)+[1-h(\epsilon)]=1.
 \end{aligned}
 $$
@@ -213,7 +217,7 @@ with $r$ the value of its `omega0_ratio` parameter,
 $$
 \omega_0=
 \begin{cases}
-\mathtt{omega0}, & \mathtt{omega0}>0,\\
+\mathtt{omega0}, & \mathtt{omega0}>0,\cr
 rT, & \mathtt{omega0}<0,
 \end{cases}
 $$
@@ -258,7 +262,7 @@ $\sigma=\mathtt{gamma}\thinspace T$ with
 $$
 C_{\mathrm{FD}}(x,y;\sigma)=
 \frac{1}{2\sigma[1+\cosh((x-y)/\sigma)]}
-=\frac{1}{4\sigma}\operatorname{sech}^2
+=\frac{1}{4\sigma}\mathrm{sech}^2
 \left(\frac{x-y}{2\sigma}\right).
 $$
 
@@ -277,8 +281,8 @@ log-Gaussian term only, the tool replaces $(\omega,\epsilon)$ by
 $$
 (\widetilde\omega,\widetilde\epsilon)=
 \begin{cases}
-(\omega-a,\epsilon-a), & \omega>a\ \text{and}\ \epsilon>a,\\
-(\omega+a,\epsilon+a), & \omega<-a\ \text{and}\ \epsilon<-a,\\
+(\omega-a,\epsilon-a), & \omega>a\ \text{and}\ \epsilon>a,\cr
+(\omega+a,\epsilon+a), & \omega<-a\ \text{and}\ \epsilon<-a,\cr
 (\omega,\epsilon), & \text{otherwise},
 \end{cases}
 $$
