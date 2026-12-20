@@ -915,7 +915,7 @@ why this project defaults to the more conservative `betabar=1.0`.
 | `fdmgt` | boolean | `false` | Enable FDM greater correlators. |
 | `fdmls` | boolean | `false` | Enable FDM lesser correlators. |
 | `fdmexpv` | boolean | `false` | Calculate FDM expectation values. |
-| `fdmexpvn` | non-negative integer | `0` | Iteration at which FDM expectation values are emitted. |
+| `fdmexpvn` | non-negative integer | `0` | Iteration at which to write [`customfdm`](output-formats.md#customfdm). Global operators extend through this shell. Local observables include all shells. |
 | `finitemats` | boolean | `false` | Enable finite-temperature Matsubara output. |
 | `dmnrgmats` | boolean | `false` | Enable DM-NRG Matsubara output. |
 | `fdmmats` | boolean | `false` | Enable FDM Matsubara output. |

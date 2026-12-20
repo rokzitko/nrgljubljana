@@ -9,6 +9,8 @@
 #include <iostream>
 #include <iterator>
 #include <limits>
+#include <map>
+#include <numeric>
 #include <ostream>
 #include <stdexcept>
 #include <string>
@@ -327,11 +329,21 @@ void archive_iteration_state(const Step &step, const DiagInfo<S> &diag, const Su
 template<scalar S>
 void recalculate_and_measure(const Step &step, Operators<S> &operators, Stats<S> &stats, DiagInfo<S> &diag,
                              Oprecalc<S> &oprecalc, Output<S> &output, const SubspaceStructure &substruct,
-                             const BackiterStore &store_all, const Symmetry<S> &Sym, MemTime &mt, const Params &P, const Hooks<S> *hooks = nullptr) {
+                             const ThermoStore<S> &store, const Symmetry<S> &Sym, MemTime &mt, const Params &P, const Hooks<S> *hooks = nullptr) {
+  // For earlier discards the added site is maximally mixed. Its contribution to
+  // a global operator is the change in normalized trace from K to K x site,
+  // before projection or truncation (e.g. one electron for Q1 in QS).
+  std::map<std::string, S> previous_mean;
+  const double earlier_weight = collecting_fdm_expv(step, P) && !operators.opsg.empty()
+    ? std::accumulate(stats.wn.begin() + step.firstndx(), stats.wn.begin() + step.ndx(), 0.0) : 0.0;
+  if (earlier_weight != 0.0)
+    for (const auto &[name, m] : operators.opsg) previous_mean[name] = singlet_mean(m, Sym.multfnc());
   oprecalc.recalculate_operators(operators, step, diag, substruct, P);
+  for (const auto &[name, mean] : previous_mean)
+    stats.fdmexpv[name] += earlier_weight * (singlet_mean(operators.opsg.at(name), Sym.multfnc()) - mean);
   if (hooks && hooks->operators_recalculated)
     hooks->operators_recalculated({{step, P, Sym, stats, diag, substruct}, operators, P.do_recalc_kept(step.get_runtype())});
-  calculate_spectral_and_expv(step, stats, output, oprecalc, diag, operators, store_all, mt, Sym, P, substruct);
+  calculate_spectral_and_expv(step, stats, output, oprecalc, diag, operators, store, mt, Sym, P, substruct);
 }
 
 [[nodiscard]] inline bool need_recalc_irreducible(const Step &step) {
@@ -354,7 +366,7 @@ void after_diag(const Step &step, Operators<S> &operators, Stats<S> &stats, Diag
     persist_nrg_iteration_outputs(step, stats, diag, output, substruct, Sym, P, all_values);
   }
   if (P.do_recalc_all(step.get_runtype())) { // Either ...
-    recalculate_and_measure(step, operators, stats, diag, oprecalc, output, substruct, store_all, Sym, mt, P, hooks);
+    recalculate_and_measure(step, operators, stats, diag, oprecalc, output, substruct, store, Sym, mt, P, hooks);
   }
   nrglog('@', "truncate_perform()");
   diag.truncate_perform();                               // Actual truncation occurs at this point
@@ -365,7 +377,7 @@ void after_diag(const Step &step, Operators<S> &operators, Stats<S> &stats, Diag
     if (P.dump_f) operators.opch.dump();
   }
   if (P.do_recalc_kept(step.get_runtype())) { // ... or ...
-    recalculate_and_measure(step, operators, stats, diag, oprecalc, output, substruct, store_all, Sym, mt, P, hooks);
+    recalculate_and_measure(step, operators, stats, diag, oprecalc, output, substruct, store, Sym, mt, P, hooks);
   }
   if (step.nrg() && P.checksumrules) operator_sumrules(operators, Sym);
   if (P.h5raw && (P.h5all || (P.h5last && step.last())) && P.h5ops)
@@ -400,7 +412,7 @@ void docalc0(Step &step, const Operators<S> &operators, const DiagInfo<S> &diag0
   std::cout << std::endl << "Before NRG iteration";
   std::cout << " (N=" << step.N() << ")" << std::endl;
   perform_basic_measurements(step, diag0, Sym, stats, output, P);
-  BackiterStore empty_st(0, 0);
+  ThermoStore<S> empty_st(0, 0);
   calculate_spectral_and_expv(step, stats, output, oprecalc, diag0, operators, empty_st, mt, Sym, P);
   if (P.checksumrules) operator_sumrules(operators, Sym);
 }

@@ -294,10 +294,9 @@ chain (the complete-Fock-space construction of `cfs`; Anders & Schiller 2005,
 rigorously sum-rule-conserving and free of the single-shell approximation
 that `finite` (Costi, Hewson & Zlatic 1994) and plain `dmnrg`
 (Hofstetter 2000) make — but it also means a single FDM run only ever
-produces a value at that one `T`, set by the runtime `T` parameter (and, for
-`customfdm`, the shell `fdmexpvn`). To get an FDM-quality thermodynamic
-*curve*, rerun at each temperature of interest, or use `finite`/`dmnrg`/`td`
-where a single-run curve is sufficient.
+produces a value at that one `T`, set by the runtime `T` parameter.
+To get an FDM-quality thermodynamic *curve*, rerun at each temperature of
+interest, or use `finite`/`dmnrg`/`td` where a single-run curve is sufficient.
 
 ### `tdfdm`
 
@@ -317,6 +316,21 @@ units of `k_B`. Formatting uses `width_td` and `prec_td`.
 It is created by `fdmexpv=true` and receives a row when the run reaches
 `fdmexpvn`. If that iteration is outside the executed range, the file can
 contain headers only.
+
+For a local observable, every choice of `fdmexpvn` in the executed range
+gives the same thermal trace up to roundoff. In particular, $\langle I\rangle=1$
+even if truncation starts on the first shell. At shell $n$ the solver weights
+the diagonal matrix elements of states discarded through $n$ by their FDM
+probabilities and adds the trace with the reduced density matrix from later
+shells. All states of the final shell count as discarded. The energy-moment
+cutoff `fdm_cutoff` does not affect `customfdm`.
+
+Global operators extend through the selected shell. For states discarded
+earlier, each subsequent site through `fdmexpvn` contributes its average
+over all local states. For example, each such site adds one electron to
+`Q1` in `QS` and zero to the charge relative to half filling, `Qtot`.
+The text table gives real parts. With `fdm=true` and `h5raw=true`,
+`raw-dm.h5` stores the full values under `fdm/expv/<name>`.
 
 ## Spectral And Response Files
 

@@ -66,9 +66,8 @@ def projected_chain(path, keep, T, U, eps):
     p = np.zeros(len(e))
     p[k:] = weights[n:].reshape(4,-1).sum(axis=0)
     op = u.T @ operators(2) @ u
-    # customfdm is the trace in the first kept space. With a first-shell
-    # discard, account explicitly for the excluded thermal contribution.
-    missing = (p * (U*op[0]@op[0].T).diagonal()).sum()
+    # Report the first discarded shell's share of the full Hartree trace.
+    discarded_h = (p * (U*op[0]@op[0].T).diagonal()).sum()
     mask = np.ones((len(e), len(e)), bool)
     mask[:k, :k] = False
     shell_e, shell_w = lehm(e, op, p, mask)
@@ -82,17 +81,17 @@ def projected_chain(path, keep, T, U, eps):
             w += np.einsum("aji,bji->jiab", transformed if sqrt else op, transformed)[mask]
         return np.r_[shell_e, final_e], np.concatenate((w, final_w))
 
-    return full_e, full_w, missing, e[:k]-e[0], rho, amplitudes, contract
+    return full_e, full_w, discarded_h, e[:k]-e[0], rho, amplitudes, contract
 
 
 def ed_reference(path, keep, T, U, eps, sqrt):
-    full_e, full_w, missing, _, rho, _, contract = projected_chain(path, keep, T, U, eps)
+    full_e, full_w, discarded_h, _, rho, _, contract = projected_chain(path, keep, T, U, eps)
     if sqrt:
         d, v = np.linalg.eigh(rho)
         assert d.min() > -1e-14
         rho = (v*np.sqrt(np.maximum(d, 0.))) @ v.T
     fdm_e, fdm_w = contract(rho, sqrt)
-    return full_e, full_w, fdm_e, fdm_w, missing
+    return full_e, full_w, fdm_e, fdm_w, discarded_h
 
 
 def check_bins(path, energies, weights):
@@ -124,10 +123,15 @@ def validate_case(build, path, z, keep, sqrt, tools, nrg):
     m = generate(build, path, z, nmax=2, keep=keep, T=T, eps=eps, U=U, sqrt=sqrt, emin=1.e-7, separate=True,
                  tools=tools, nrg=nrg)
     e, W, freq, direct = spectra(path)
-    full_e, full_w, fdm_e, fdm_w, missing = ed_reference(path, keep, T, U, eps, sqrt)
+    full_e, full_w, fdm_e, fdm_w, discarded_h = ed_reference(path, keep, T, U, eps, sqrt)
     check_bins(path, fdm_e, fdm_w)
     h = m["hartree"]
-    np.testing.assert_allclose(h+missing, full_w[:, 0, 1].sum(), atol=2e-12, rtol=0)
+    np.testing.assert_allclose(h, full_w[:, 0, 1].sum(), atol=2e-12, rtol=0)
+    # In the exact projected Lehmann sum, the occupied weights of d and
+    # U n_down d_up give the per-spin occupation and U^2 times double occupancy.
+    f = np.exp(-np.logaddexp(full_e/T, 0.))
+    np.testing.assert_allclose(m["occupancy"], 2 * (f @ full_w[:, 0, 0]), atol=2e-12, rtol=0)
+    np.testing.assert_allclose(m["double_occupancy"], (f @ full_w[:, 1, 1])/U**2, atol=2e-12, rtol=0)
     np.testing.assert_allclose(W.sum(axis=0), full_w.sum(axis=0), atol=2e-12, rtol=0)
     expected = resolvent(fdm_e, fdm_w, 1j*freq)
     exact = resolvent(full_e, full_w, 1j*freq)
@@ -151,13 +155,13 @@ def validate_case(build, path, z, keep, sqrt, tools, nrg):
         rows = np.loadtxt(path/"poles.dat", ndmin=2)
         x, w = rows[1:, 2:4].T
         assert w.min() >= 0. and np.all(rows[:,4] == 0.)
-        np.testing.assert_allclose(w.sum(), (h+missing)*(U-h-missing), atol=2e-12, rtol=0)
+        np.testing.assert_allclose(w.sum(), h*(U-h), atol=2e-12, rtol=0)
         reconstructed = rows[0,3] + (1/(1j*freq[:,None]-x))@w
         np.testing.assert_allclose(reconstructed, ifg(h,binned), atol=3e-12, rtol=0)
     else:
         p = subprocess.run(args, cwd=path, text=True, capture_output=True)
         assert p.returncode and "spectral residue" in p.stderr, p
-    return dict(kept=keep, sqrt=sqrt, z=z, hartree=h, missing=missing, min_eigenvalue=m["min_eigenvalue"],
+    return dict(kept=keep, sqrt=sqrt, z=z, hartree=h, discarded_hartree=discarded_h, min_eigenvalue=m["min_eigenvalue"],
                 mats_error=m["mats_error"], fdm_check=np.max(np.abs(direct-expected)),
                 full_error=np.max(np.abs(direct-exact)), sigma_error=np.max(np.abs(ifg(h,direct)-ifg(h,exact))),
                 first_error=np.max(np.abs(np.einsum("e,eij->ij",full_e,full_w)-np.einsum("e,eij->ij",fdm_e,fdm_w))))

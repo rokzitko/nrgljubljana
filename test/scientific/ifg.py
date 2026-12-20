@@ -57,7 +57,7 @@ def generate(build, path, z, *, eps=-0.17, U=0.7, gamma=0.08, T=0.01, Lambda=3, 
     run(path, nrg or build/"c++/nrg")
     if not (path / "DONE").is_file():
         raise RuntimeError(f"Missing DONE: {path}")
-    return inspect(path, U, check_moment=not (trim or immediate or keep < 35))
+    return inspect(path, U, check_moment=not (trim or immediate))
 
 
 def bins(path, algo, op):
@@ -107,7 +107,7 @@ def inspect(path, U, check_moment=True):
     if check_moment:
         np.testing.assert_allclose(W.sum(axis=0), expected, atol=2e-10, rtol=0)
     eig = np.linalg.eigvalsh((W + W.transpose(0, 2, 1))/2)
-    metrics = dict(bins=len(W), occupancy=obs["n_d"], hartree=h,
+    metrics = dict(bins=len(W), occupancy=obs["n_d"], double_occupancy=obs["n_d_ud"], hartree=h,
                    negative_g=W[:, 0, 0].clip(max=0).sum(), min_eigenvalue=eig.min(),
                    negative_mass=-eig.clip(max=0).sum(), asymmetry=np.abs(W[:, 0, 1]-W[:, 1, 0]).sum(),
                    mats_error=np.max(np.abs(binned-direct)), moments=W.sum(axis=0).tolist(),

@@ -107,6 +107,9 @@ add_test(NAME impurity_entanglement_ed COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/impurity_entanglement/check.py $<TARGET_FILE:nrginit++> $<TARGET_FILE:nrg>
   ${CMAKE_CURRENT_BINARY_DIR}/impurity_entanglement_ed ${SYM_MORE})
 set_tests_properties(impurity_entanglement_ed PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77 ENVIRONMENT "${TEST_BUILD_ENV}")
+add_test(NAME fdm_identity COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/c++/check_fdm_identity.py $<TARGET_FILE:nrginit++> $<TARGET_FILE:nrg>)
+set_tests_properties(fdm_identity PROPERTIES TIMEOUT 120 ENVIRONMENT "${TEST_BUILD_ENV}")
 add_test(NAME diagnostics_td_truncation COMMAND ${Python3_EXECUTABLE}
   ${PROJECT_SOURCE_DIR}/diagnostics/td_truncation/test/check_td_truncation.py $<TARGET_FILE:nrg>
   $<TARGET_FILE:nrginit++> ${CMAKE_CURRENT_BINARY_DIR}/diagnostics_td_truncation)

@@ -16,6 +16,7 @@
 #include "store.hpp"
 #include "time_mem.hpp"
 #include "oprecalc.hpp"
+#include "dmnrg.hpp"
 #include "mp.hpp"
 
 namespace NRG {
@@ -38,17 +39,50 @@ void measure_singlet(const double factor, Stats<S> &stats, const Operators<S> &a
   for (const auto &[name, m] : a.opsg) stats.expv[name] = trace_singlet(m) / Z;
 }
 
+inline bool collecting_fdm_expv(const Step &step, const Params &P) {
+  return step.dmnrg() && P.fdmexpv && step.N() <= P.fdmexpvn && P.fdmexpvn < P.Nmax;
+}
+
+// Infinite-temperature mean over the entire space represented by a global singlet.
 template<scalar S, typename MF>
-void measure_singlet_fdm(const size_t ndx, Stats<S> &stats, const Operators<S> &a, MF mult,
-                         const DensMatElements<S> &rhoFDM, const BackiterStore &store_all) {
-  const auto trace_fdm_kept = [&rhoFDM, &store_all, ndx, mult](const auto &n) {
-    return ranges::accumulate(rhoFDM, matel_traits<S>{}, {}, [&n, &s = store_all[ndx], mult](const auto &x) {
-      const auto &[I, rhoI] = x;
-      return mult(I) * trace_contract(rhoI, n.at({I,I}), s.at(I).kept());
-    });
+S singlet_mean(const MatrixElements<S> &m, MF mult) {
+  S trace{};
+  size_t dim = 0;
+  for (const auto &[II, block] : m) {
+    const auto d = mult(II.first);
+    add_state_count(dim, d, size1(block));
+    trace += d * block.trace();
+  }
+  my_assert(dim > 0);
+  return trace / double(dim);
+}
+
+template<scalar S, typename MF>
+void measure_singlet_fdm(const Step &step, Stats<S> &stats, const Operators<S> &a, MF mult,
+                         const DensMatElements<S> &rhoFDM, const ThermoStore<S> &store, const Params &P) {
+  const auto N = step.ndx();
+  // Accumulate each discarded shell while its full operator blocks are available.
+  // On the last shell rhoFDM itself contains all discarded states, even with lastalloverride.
+  DensMatDiagonal discarded;
+  if (!step.last() && stats.wn[N] != 0.0)
+    discarded = init_rho_FDM_diagonal(N, store, stats, mult, P.T, P.checkrho);
+  const auto trace_fdm = [&](const auto &m) {
+    S sum{};
+    for (const auto &[I, w] : discarded) {
+      const auto &op = m.at({I,I});
+      S tr{};
+      for (const auto i : store[N].at(I).all()) tr += w[i] * op(i, i);
+      sum += mult(I) * tr;
+    }
+    // At a nonfinal measurement shell rhoFDM contains only the contribution from
+    // later shells. Its kept sectors can extend outside the current projection.
+    if (N == P.fdmexpvn)
+      for (const auto &[I, rhoI] : rhoFDM)
+        sum += mult(I) * trace_contract(rhoI, m.at({I,I}), size1(rhoI));
+    return sum;
   };
-  for (const auto &[name, m] : a.ops)  stats.fdmexpv[name] = trace_fdm_kept(m);
-  for (const auto &[name, m] : a.opsg) stats.fdmexpv[name] = trace_fdm_kept(m);
+  for (const auto &[name, m] : a.ops)  stats.fdmexpv[name] += trace_fdm(m);
+  for (const auto &[name, m] : a.opsg) stats.fdmexpv[name] += trace_fdm(m);
 }
 
 // Calculate grand canonical partition function at current NRG energy shell. This is not the same as the true
@@ -212,7 +246,7 @@ void calculate_spectral_and_expv_impl(const Step &step,
                                       Oprecalc<S> &oprecalc,
                                       const DiagInfo<S> &diag, // projected!
                                       const Operators<S> &operators,
-                                      const BackiterStore &store_all, MemTime &mt,
+                                      const ThermoStore<S> &store, MemTime &mt,
                                       const Symmetry<S> &Sym, const Params &P, const SubspaceStructure &substruct) {
   // Load the density matrices
   DensMatElements<S> rho, rhoFDM;
@@ -238,23 +272,23 @@ void calculate_spectral_and_expv_impl(const Step &step,
     if (P.reportdiagonal)
       output.reportdiagonal(step, stats, diag, operators, P);
   }
-  if (step.dmnrg() && P.fdmexpv && step.N() == P.fdmexpvn) {
+  if (collecting_fdm_expv(step, P)) {
     const auto section_timing = mt.time_it("singlet fdm");
-    measure_singlet_fdm(step.N(), stats, operators, Sym.multfnc(), rhoFDM, store_all); // store_all required here!
-    output.customfdm->field_values(P.T);
+    measure_singlet_fdm(step, stats, operators, Sym.multfnc(), rhoFDM, store, P);
+    if (step.N() == P.fdmexpvn) output.customfdm->field_values(P.T);
   }
 }
 
 template<scalar S>
 void calculate_spectral_and_expv(const Step &step, Stats<S> &stats, Output<S> &output, Oprecalc<S> &oprecalc,
                                  const DiagInfo<S> &diag_in, const Operators<S> &operators,
-                                 const BackiterStore &store_all,
+                                 const ThermoStore<S> &store,
                                  MemTime &mt, const Symmetry<S> &Sym, const Params &P, const SubspaceStructure &substruct = {}) {
   if (P.project == ""s) {
-     calculate_spectral_and_expv_impl(step, stats, output, oprecalc, diag_in, operators, store_all, mt, Sym, P, substruct);
+     calculate_spectral_and_expv_impl(step, stats, output, oprecalc, diag_in, operators, store, mt, Sym, P, substruct);
    } else {
      auto diag = Sym.project(diag_in, P.project);
-     calculate_spectral_and_expv_impl(step, stats, output, oprecalc, diag, operators, store_all, mt, Sym, P, substruct);
+     calculate_spectral_and_expv_impl(step, stats, output, oprecalc, diag, operators, store, mt, Sym, P, substruct);
    }
 }
 

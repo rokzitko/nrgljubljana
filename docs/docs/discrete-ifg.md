@@ -87,9 +87,9 @@ $\epsilon_d=-0.17$, flat $\Gamma=0.08$, $\Lambda=3$, $T=0.05$,
 $z=1/2,1$ and three bath sites (`Nmax=2`, dimension 256). The reference
 uses the finite-star hybridization and chain coefficients of each run.
 At `keep=8` and $z=1$, first-shell discarded states contribute
-$2.09\times10^{-9}$ to the mixed zeroth moment; `customfdm` measures
-the kept space. With and without truncation, an independent shell
-calculation reproduces all four direct correlators at the first 16
+$2.09\times10^{-9}$ to the mixed zeroth moment. The Hartree term in
+`customfdm` includes this contribution. With and without truncation, an
+independent shell calculation reproduces all four direct correlators at the first 16
 positive Matsubara frequencies within $6.6\times10^{-14}$. With both
 trimming thresholds zero, the four saved spectra agree bin by bin,
 including the decomposition into greater and lesser weights.

@@ -173,7 +173,7 @@ def short(work,c,cache):
     path = c.path(work)
     untruncated = replace(c,keep=10000).path(work)/"standard"
     assert (untruncated/"data").read_bytes() == (path/"standard/data").read_bytes()
-    a,b,missing,energies,rho,mat,contract = projected_chain(path/"standard",c.keep,c.T,c.U,c.eps)
+    a,b,discarded_h,energies,rho,mat,contract = projected_chain(path/"standard",c.keep,c.T,c.U,c.eps)
     np.testing.assert_allclose(mat@mat.T,rho,atol=2.e-15,rtol=0.)
     v,s,_ = np.linalg.svd(mat,full_matrices=False)
     root = (v*s)@v.T
@@ -223,7 +223,7 @@ def short(work,c,cache):
             expected = {"free":(0.,.025498921),"siam":(-.01916784,.00409339)}[c.bath][sqrt]
             assert y[abs(x)<cutoff,0,0].sum() < 1.e-12 and b[abs(a)<cutoff,0,0].sum() < 1.e-12
             np.testing.assert_allclose([w[abs(e)<cutoff].sum(),r[low,0,0].sum()],expected,rtol=0.,atol=1.e-8)
-        yield dict(**row, states=k, comm=comm, edge=edge, missing_H=missing,
+        yield dict(**row, states=k, comm=comm, edge=edge, discarded_H=discarded_h,
                    full_ImG=G[0].imag, proj_ImG=P[0].imag, full_low=y[abs(x)<cutoff,0,0].sum(),
                    proj_low=b[abs(a)<cutoff,0,0].sum(), shell_low=r[low,0,0].sum(),
                    full_nearest=nearest(x,y), proj_nearest=nearest(a,b), shell_nearest=nearest(q,r),

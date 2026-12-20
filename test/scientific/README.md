@@ -210,12 +210,18 @@ saved bin, greater plus lesser spectra, direct solver Matsubara data, the
 unbroadened rational identity and causality failures. The 256-state reference
 uses the finite-star weight from `instantiate.log` and the chain in `data`.
 With truncation it compares shell-local FDM and exact dynamics of the same
-projected Hamiltonian. `customfdm` measures the first kept space; the test
-accounts separately for any first-shell discarded thermal weight.
+projected Hamiltonian. The occupation, double occupancy and Hartree term
+in `customfdm` must agree directly with the complete projected Lehmann sum.
+
+The default `fdm_identity` test uses an isolated Anderson atom with
+zero-energy bath sites. Successive shells discard the doubly occupied
+and empty impurity states. At each `fdmexpvn` it checks $\langle I\rangle=1$,
+the exact atomic occupations and the global charges, including the
+contribution of the maximally mixed environment.
 
 ```sh
-cmake --build build --target nrg adapt instantiate nrg-selfenergy workflow_self_energy workflow_matrix --parallel 2
-ctest --test-dir build -R '^(scientific_ifg|solver_workflow_(self_energy(_cli)?|matrix))$' --no-tests=error --output-on-failure
+cmake --build build --target nrg nrginit++ adapt instantiate nrg-selfenergy workflow_self_energy workflow_matrix --parallel 2
+ctest --test-dir build -R '^(fdm_identity|scientific_ifg|solver_workflow_(self_energy(_cli)?|matrix))$' --no-tests=error --output-on-failure
 ```
 
 For an optional comparison of all processing orders, run:
@@ -602,7 +608,7 @@ Electron weights refer to one spin and $D=1$. The `mode` column uses
   inside 0.01 (free) or 0.05 (interacting). `trunc`, `shell` and
   `total` after an observable name are RMS distances from projected
   to full, solver to projected and solver to full on eight frequencies.
-  `missing_H` accounts for the first discarded shell. Both projected
+  `discarded_H` is the first discarded shell's share of the Hartree term. Both projected
   and shell IFG use the full projected Hartree trace. `check` is
   the maximum absolute difference between solver and independent shell
   correlators (SVD root); `check_eigh` uses a density eigendecomposition
