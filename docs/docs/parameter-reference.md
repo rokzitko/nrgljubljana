@@ -894,7 +894,7 @@ why this project defaults to the more conservative `betabar=1.0`.
 | `cfsgt` | boolean | `false` | Enable CFS greater correlators. |
 | `cfsls` | boolean | `false` | Enable CFS lesser correlators. |
 | `fdm` | boolean | `false` | Enable full-density-matrix NRG spectra and thermodynamics. |
-| `fdm_sqrt` | boolean | `false` | Experimental square-root density contraction for fermionic FDM spectra. Requires `fdm`, `fdmgt`, `fdmls` or `fdmmats`. Changes the default trimming thresholds; see [spectral binning](#spectral-binning-patching-and-formatting). |
+| `fdm_sqrt` | boolean | `false` | **Experimental.** [Square-root FDM](#square-root-fdm) can create spurious peaks. Requires `fdm`, `fdmgt`, `fdmls` or `fdmmats`. Sets unspecified trimming thresholds to zero. |
 | `fdm_cutoff` | number | `1e-16` | Non-negative shell-weight cutoff for FDM energy moments; only shells with `w_n > fdm_cutoff` contribute. |
 | `fdmgt` | boolean | `false` | Enable FDM greater correlators. |
 | `fdmls` | boolean | `false` | Enable FDM lesser correlators. |
@@ -991,8 +991,8 @@ constructed:
 - `fdm`/`fdmgt`/`fdmls`/`fdmexpv` — full-density-matrix NRG (Weichselbaum & von
   Delft 2007; Costi & Zlatic 2010; Zhang, Xie & Sun 2010), which builds the
   density matrix from the complete Fock space at a single, fixed physical
-  temperature `T`. The complete-basis formulation conserves spectral sum
-  rules before output binning, trimming, and broadening. `fdm_cutoff` excludes
+  temperature `T`. The complete-basis formulation conserves the zeroth
+  spectral moments before binning, trimming, and broadening. `fdm_cutoff` excludes
   low-weight shells from the FDM thermodynamic energy moments.
 
 See [Output formats](output-formats.md) for how these methods differ in
@@ -1021,6 +1021,36 @@ computes the full density matrix at `T` and leaves its unitaries and density
 matrices in `DIR`. A local preparation needs no `seed.vec` or second run
 and excludes `tdnrg_initial` and `tdnrg_work`. Real and complex calculations are supported, but not
 `project`, `floquet`, `substeps` or partial diagonalization.
+
+### Square-Root FDM
+
+For transitions from a discarded state to the kept space, conventional
+FDM uses $P_k\rho$, where $P_k$ projects onto a kept energy and $\rho$
+is the reduced density matrix. The experimental fermionic contraction
+(`fdm_sqrt=true`) replaces this product with
+$\sqrt{\rho}\thinspace P_k\sqrt{\rho}$.
+
+> **Warning: `fdm_sqrt=true` can create spurious electron peaks and
+> self-energy poles.** Positive residues and correct normalization
+> can coexist with [large low-energy errors](fdm-sqrt.md#a-positive-peak-inside-an-empty-interval).
+
+The solver forms the positive Hermitian square root once per block
+and shell. Summing over $k$ preserves the integrated weights.
+When $\rho$ mixes states with different energies, the redistribution
+can change higher moments and Matsubara correlators.
+
+This setting affects fermionic `FDM`, `FDMgt`, `FDMls` and `FDMmats`.
+Bosonic contractions, thermodynamics and expectation values use the
+usual density matrices. Changing the contraction requires a new solver run.
+
+For [discrete full IFG](solver-workflow.md#discrete-pole-expansion),
+the square root gives positive semidefinite joint residues in exact
+arithmetic before trimming. Keep `discard_immediately=0` and `discard_trim=0`.
+These are the defaults for the entire run with `fdm_sqrt=true`; explicit
+values take precedence. Trimming entries independently can destroy
+positivity. Even with zero trimming, [underflow](fdm-sqrt.md#underflow-in-saved-residues)
+can cause extraction to fail. Check the saved residues and compare weak
+lines with independent results at several cutoffs and twists.
 
 ### Broadening And Execution Control
 
@@ -1141,27 +1171,6 @@ overly aggressive trimming can shift the zeroth moment reported in the spectral
 summary (see [Output formats](output-formats.md)). The discretization and
 truncation error analysis of Žitko (2011) is the relevant reference for choosing
 these thresholds together with `keep` and `alpha`.
-
-**Experimental fermionic FDM spectra.** With `fdm_sqrt=true`, the kept
-state projector $P_k$ and reduced density matrix $\rho$ enter as
-$\sqrt{\rho}\thinspace P_k\sqrt{\rho}$ in place of the one-sided density
-contraction. The solver forms the positive Hermitian square root once per
-block and shell. Fermionic `FDM`, `FDMgt`, `FDMls` and `FDMmats` use this
-prescription. The bosonic contractions, thermodynamics and expectation
-values retain their usual density matrices. Summing over $k$ preserves
-the zeroth moment. When $\rho$ mixes states with different energies, the
-dynamics, higher moments and equation-of-motion errors can change.
-
-This construction gives Gram matrices for the joint spectral weights
-before trimming. The two trimming thresholds default to zero for the
-entire run in this mode. Explicit values take precedence. Trimming entries
-independently can destroy positivity and cause
-[discrete IFG](solver-workflow.md#self-energy-extraction) to reject the data.
-The saved energies still include the effects of binning.
-In the flat-band SIAM, the square root enabled causal IFG extraction
-for the [Fermi-liquid curvature](siam-fermi-liquid.md). Conventional
-FDM gave smaller [Matsubara self-energy errors](siam-self-energy.md#accuracy-on-the-matsubara-axis)
-at $T=10^{-3}D$ for both FG and IFG.
 
 **Patching.** `goodE`, `NN1`, `NN2even`, `NN2avg`, and `NNtanh` control how
 spectral contributions from consecutive NRG shells are stitched ("patched")
@@ -1296,6 +1305,7 @@ Several declared defaults are sentinels rather than literal runtime values:
 | any DM-NRG/CFS/FDM algorithm | Enable `dm` automatically. |
 | `discarded_weight=true` or `entanglement_flow>0` | Store unitary checkpoints in the workdir without enabling `dm`. |
 | CFS or FDM algorithm | Keep all states at the last step unless `lastalloverride=true`. |
+| [`fdm_sqrt=true`](#square-root-fdm) | Set `discard_immediately` and `discard_trim` to zero unless specified individually. |
 | positive `Tmin_ratio` with explicit positive `T` and no explicit `Tmin` | Regenerate the chain length from `T*Tmin_ratio`, replacing an explicit `Nmax`. |
 | `absolute=true` | Use `data_has_rescaled_energies=false` in both generation and runtime so seed and iterative energies use one convention. |
 

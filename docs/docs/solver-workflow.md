@@ -477,13 +477,13 @@ choose their lattice-specific completion and mixing policies.
 
 ## Self-energy extraction
 
-Start with the [recommendations by observable](siam-self-energy.md#recommendations-by-observable)
-to choose the FDM contraction, estimator, broadening and twist average.
-`nrg-selfenergy` and `SelfEnergyOptions` default to full IFG on the
-averaged, broadened correlators (`ifg`, `continuous-averaged`).
-For [Matsubara data](#matsubara-frequencies) skip broadening. For
-[Fermi-liquid curvature](siam-fermi-liquid.md#measuring-the-two-slopes)
-use `ifg` with `discrete-per-z` and convolve the poles afterwards.
+For a real-frequency spectrum, supply one solver directory per twist.
+By default, `nrg-selfenergy` averages the FDM correlators over twists,
+broadens them and evaluates full IFG. These defaults (`ifg`,
+`continuous-averaged`) also apply to `SelfEnergyOptions`. Use
+[direct solver values](#matsubara-frequencies) on the Matsubara axis.
+See the [recommendations by observable](siam-self-energy.md#recommendations-by-observable)
+for the benchmark results and limits of each method.
 
 ### Correlators and solver settings
 
@@ -498,13 +498,12 @@ $$
 \qquad \Sigma_{\mathrm{IFG}}=H+I-F^LG^{-1}F^R .
 $$
 
-All four blocks are $n\times n$. `fg` uses $F^LG^{-1}$ and `fg-right`
-uses $G^{-1}F^R$. Their constants follow from the input moments. `ifg`
-uses the composite correlator $I$ and adds the measured Hartree–Fock
-term $H$ once. For the spin-symmetric SIAM use one spin,
+All four blocks are $n\times n$. Full IFG uses the composite correlator
+$I$ and adds the measured Hartree–Fock term $H$ once.
+For the spin-symmetric SIAM use one spin,
 $q=U n_{-\sigma}d_\sigma$ and $H=U\langle n_d\rangle/2$. See
 [Kugler](https://arxiv.org/abs/2202.04063) and
-[Zacinskis et al., Appendix B.3](https://arxiv.org/html/2605.04974v1).
+[Zacinskis et al., Appendix C.3](https://arxiv.org/html/2605.04974v2).
 
 For a QS template with `A_d`, `self_d` and `SigmaHartree`, include these
 settings in each twist's `[param]` section:
@@ -514,24 +513,66 @@ ops=n_d SigmaHartree
 specd=A_d-A_d A_d-self_d self_d-A_d self_d-self_d
 fdm=true
 fdmexpv=true
-fdmmats=true
-mats=8
-prec_xy=17
 prec_custom=17
 width_custom=25
 savebins=true
 reim=false
 broaden=false
-discard_immediately=0
-discard_trim=0
 ```
 
-The `specd` entries above give $G,F^R,F^L,I$, respectively. The directory
-reader needs all four even for FG. Use real spin-symmetric weights, one
-completed run per twist. `--nz 2` selects `1/` and `2/`; a single
-calculation defaults to `.`. Use `--hartree SigmaHd` for the Jamova
-Hubbard profile. For two orbitals request all 16 ordered pairs and specify
+The `specd` entries give $G,F^R,F^L,I$, respectively. The directory
+reader needs all four even for FG. Use real spin-symmetric weights.
+To save the [direct correlators](#matsubara-frequencies) at the first
+eight Matsubara frequencies in the same run, add `fdmmats=true`,
+`mats=8` and `prec_xy=17`.
+
+### Real frequencies and poles
+
+For the default spectrum, supply the physical temperature, broadening
+width and a symmetric, strictly increasing mesh with an even number of
+points and no zero. Only the first mesh column is used. For two runs at
+$T=0.001$, the following command writes [the retarded self-energy](output-formats.md#self-energy-tables)
+to `sigma.dat`:
+
+```sh
+nrg-selfenergy --mesh mesh.dat --temperature 0.001 --alpha 0.2 ../z1 ../z2
+```
+
+Add `--diagnostics` to inspect the inputs. `--nz 2` selects `1/` and
+`2/` in place of explicit paths; a single calculation defaults to `.`.
+Use `--hartree SigmaHd` for the Jamova Hubbard profile. For two orbitals
+request all 16 ordered pairs and specify
 `--electron A_d1,A_d2 --interaction self_d1,self_d2 --hartree SigmaHartree11,SigmaHartree12,SigmaHartree21,SigmaHartree22`.
+
+#### Discrete pole expansion
+
+For [Fermi-liquid curvature](siam-fermi-liquid.md#measuring-the-two-slopes),
+extract full IFG at each twist before broadening the self-energy.
+Discrete IFG requires Hermitian positive semidefinite joint residues.
+Conventional truncated FDM can fail this check even with unit electron
+weight.
+
+> **Warning: the experimental [square-root contraction](parameter-reference.md#square-root-fdm)
+> can create spurious peaks even in a causal self-energy.** Compare
+> unbroadened positions and weights at several cutoffs and twists. Check
+> electron lines against excitation energies and [self-energy poles](fdm-sqrt.md#a-spurious-pole-in-the-self-energy)
+> against an independent self-energy calculation.
+
+For a separate square-root calculation, set `fdm_sqrt=true` in each
+twist's `[param]` section and rerun the solver in fresh directories.
+Keep both trimming thresholds at zero (`discard_immediately=0` and
+`discard_trim=0`, the defaults with this contraction). To check the
+saved bins and extract full IFG poles at each twist:
+
+```sh
+nrg-selfenergy --diagnostics --estimator ifg --order discrete-per-z \
+  --save-poles --jobs 2 ../sqrt/z1 ../sqrt/z2
+```
+
+This writes `poles.dat` with one full expansion per twist. Add
+`--mesh mesh.dat --temperature 0.001 --alpha 0.2` to also write
+the broadened mean. See the [table formats](output-formats.md#self-energy-tables)
+for twist weights, constants and `--samples` input.
 
 ### Matsubara frequencies
 
@@ -555,45 +596,19 @@ extraction. Only the `per-z` or `averaged` part of the order matters.
 Signed inputs can give finite probe values even when discrete extraction
 fails. Comparing with the direct solver values tests binning and trimming.
 
-### Real frequencies and poles
-
-For the default spectrum, inspect the inputs and supply the physical
-temperature and a symmetric, strictly increasing mesh with an even number
-of points and no zero. Only the first mesh column is used.
-
-```sh
-nrg-selfenergy --diagnostics ../z1 ../z2
-nrg-selfenergy --mesh mesh.dat --temperature 0.001 --alpha 0.2 ../z1 ../z2
-```
-
-For discrete IFG, check Hermiticity and positivity before broadening.
-Conventional truncated FDM can fail even with unit electron weight.
-To use the experimental [square-root contraction](parameter-reference.md#spectral-binning-patching-and-formatting),
-set `fdm_sqrt=true` **in the solver** and regenerate each twist in a
-separate directory. It preserves the zeroth moments but changes the
-approximate dynamics. Keep both trimming thresholds at zero.
-
-```sh
-nrg-selfenergy --diagnostics --estimator ifg --order discrete-per-z \
-  --save-poles --jobs 2 ../sqrt/z1 ../sqrt/z2
-```
-
-This writes `poles.dat` with one full expansion per twist. Add
-`--mesh mesh.dat --temperature 0.001 --alpha 0.2` to also write
-the broadened mean. See the [table formats](output-formats.md#self-energy-tables)
-for twist weights, constants and `--samples` input.
-
 ### Estimators and order
 
-`fg`, `fg-right` and `ifg` support all four orders. Each directory has
-equal weight. KK denotes Kramers–Kronig reconstruction.
+`ifg`, `fg` and `fg-right` support all four orders. `fg` uses $F^LG^{-1}$
+and `fg-right` uses $G^{-1}F^R$. Their constants follow from the input
+moments. Each directory has equal weight. KK denotes Kramers–Kronig
+reconstruction.
 
 | `--order` | Operations |
 | --- | --- |
+| `continuous-averaged` (default) | Pool correlator bins, broaden, apply KK, form $\Sigma$. |
+| `continuous-per-z` | Broaden and apply KK per twist, form $\Sigma_z$, average. |
 | `discrete-per-z` | Extract poles per twist, average, broaden, apply KK. |
 | `discrete-averaged` | Pool correlator bins, extract poles, broaden, apply KK. |
-| `continuous-per-z` | Broaden and apply KK per twist, form $\Sigma_z$, average. |
-| `continuous-averaged` | Pool correlator bins, broaden, apply KK, form $\Sigma$. |
 
 Two prescriptions require **continuous scalar** densities. Both
 [lost spectral weight](siam-self-energy.md#why-the-imaginary-part-prescriptions-lose-weight)
@@ -613,7 +628,9 @@ Hermitian joint residues after merging exactly equal energies. The tests
 allow roundoff after diagonal scaling. FG checks the electron block and
 the consistency of empty pivots; its self-energy weights can be signed.
 A rejection stops extraction. The tool never switches order or
-contraction automatically.
+contraction automatically. Even with square-root FDM and zero trimming,
+[underflow in a joint residue](fdm-sqrt.md#underflow-in-saved-residues)
+can leave a nonzero mixed term next to a zero diagonal.
 
 At a scalar pole with residue entries $(g,r;l,i)$ and $g>0$ the IFG
 residue is $i-lr/g$. There are also poles at the interlacing zeros $x$
@@ -645,17 +662,19 @@ NRG::Workflow::SelfEnergyResult sigma(const std::vector<double> &mesh) {
   using namespace NRG::Workflow;
   FdmOperators ops{{"A_d"}, {"self_d"}, {"SigmaHartree"}, {}};
   SelfEnergyOptions opt;
-  opt.order = ProcessingOrder::discrete_per_z;
-  opt.broadening.temperature = 0.01;
-  opt.broadening.alpha = 0.3;
-  return calculate_self_energy({read_fdm_spectrum("1", ops),
-                                read_fdm_spectrum("2", ops)}, mesh, opt);
+  opt.broadening.temperature = 0.001;
+  opt.broadening.alpha = 0.2;
+  return calculate_self_energy({read_fdm_spectrum("../z1", ops),
+                                read_fdm_spectrum("../z2", ops)}, mesh, opt);
 }
 ```
 
-`values` contains the retarded self-energy, indexed by frequency and then
-row-major orbital pair. An empty mesh requests only the discrete `expansions`;
-call `expansions.at(k).evaluate(zeta)` for twist index `k` (zero-based).
+The default order requires a nonempty mesh. `values` contains the retarded
+self-energy, indexed by frequency and then row-major orbital pair.
+For [per-twist poles](#discrete-pole-expansion), set
+`opt.order = ProcessingOrder::discrete_per_z` before the call. An empty
+mesh then requests only the `expansions`; call `expansions.at(k).evaluate(zeta)`
+for twist index `k` (zero-based).
 For in-memory complex residues use `CorrelatorSpectrum` with row-major
 matrices. `diagnose_spectrum`, `discrete_self_energy` and `evaluate_self_energy`
 operate on one such spectrum. `estimate_self_energy` takes already reconstructed

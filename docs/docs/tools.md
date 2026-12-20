@@ -160,9 +160,9 @@ These tools operate on tabulated spectral or response data after the main `nrg` 
 
 ### Spectral Conventions
 
-- `nrg-selfenergy` accepts direct complex-frequency probes, a real-frequency
-  mesh or a request for discrete self-energy poles. Its default `ifg` with
-  `continuous-averaged` broadens the averaged correlators first. See
+- On a real-frequency mesh, `nrg-selfenergy` defaults to full IFG on the
+  averaged, broadened correlators (`ifg`, `continuous-averaged`). It also accepts
+  complex-frequency probes or a request for discrete poles. See the
   [recommendations by observable](siam-self-energy.md#recommendations-by-observable)
   for when to reverse this order and the [table formats](output-formats.md#self-energy-tables)
   for input and output conventions.

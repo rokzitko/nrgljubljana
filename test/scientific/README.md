@@ -197,12 +197,12 @@ and uses `LC_ALL=C`. The adapter applies these settings to each NRG subprocess.
 
 ## Discrete self-energy
 
-The [recommendations by observable](../../docs/docs/siam-self-energy.md#recommendations-by-observable)
-summarize the benchmarks. The [pole tests](../../discrete_IFG.md) check
-the extraction algebra and its input requirements. Two optional SIAM
-studies compare [Matsubara self-energies against CT-HYB](#eight-twist-siam-and-ct-hyb)
-and [low-temperature damping against the fixed-point spectrum](#low-temperature-fermi-liquid-coefficient).
-The reports link to the numerical tables for both studies.
+The [pole tests](../../discrete_IFG.md) check extraction on a given
+set of bins. To assess physical accuracy, compare with [CT-HYB on the
+Matsubara axis](#eight-twist-siam-and-ct-hyb), the [low-temperature
+fixed-point spectrum](#low-temperature-fermi-liquid-coefficient) or
+[exact finite-chain dynamics](#square-root-fdm-studies). See the
+[recommendations by observable](../../docs/docs/siam-self-energy.md#recommendations-by-observable).
 
 `scientific_ifg` (`TEST_CHAIN_RKPW=ON`) generates the four ordered SIAM
 correlators and Hartree term from the supplied QS template. It checks every
@@ -216,11 +216,16 @@ accounts separately for any first-shell discarded thermal weight.
 ```sh
 cmake --build build --target nrg adapt instantiate nrg-selfenergy workflow_self_energy workflow_matrix --parallel 2
 ctest --test-dir build -R '^(scientific_ifg|solver_workflow_(self_energy(_cli)?|matrix))$' --no-tests=error --output-on-failure
+```
+
+For an optional comparison of all processing orders, run:
+
+```sh
 python3 -B test/scientific/benchmark_ifg.py build --points 48 --jobs 3
 ```
 
-The optional sweep writes newly created `ifg-orders-*` directories under
-the build tree. `summary.jsonl` includes inapplicable and rejected cases;
+The sweep creates `ifg-orders-*` directories under the build tree.
+`summary.jsonl` includes inapplicable and rejected cases;
 inspect the reasons before comparing results. `points` is the number of
 logarithmic samples per sign. The script retains inputs, solver outputs,
 per-twist `reference.json`, postprocessing logs, pole files and sampled
@@ -251,7 +256,7 @@ $\eta=T,2T,4T$. `relative_error` and `coarse_error` are integrated absolute
 errors divided by the integrated reference on the same interval. The
 last column gives the minimum signed damping on the fine mesh.
 
-For the [semicircular SIAM comparison](https://arxiv.org/html/2605.04974v1),
+For the [semicircular SIAM comparison](https://arxiv.org/html/2605.04974v2),
 use SciPy in addition to the test dependencies. Download
 `Figs1-2_SIAM-low-energy.zip` from [Zenodo](https://zenodo.org/records/22829586).
 The script checks its checksum. Run with `--keep` and no values for the
@@ -505,6 +510,158 @@ and effective seeds. `--pilots` compares the measured arrays in the two
 energy units and writes `pilots.dat`. The `.dat` tables under `results/`
 and `ct/`, together with `quasiparticles.dat`, reproduce the files in
 `docs/docs/data/siam-fl/`.
+
+### Square-root FDM studies
+
+The [four studies](../../docs/docs/fdm-sqrt.md) compare conventional
+and square-root FDM on identical Wilson chains with `discard_immediately=0`
+and `discard_trim=0` for both.
+
+> **Warning:** The experimental `fdm_sqrt=true` contraction can produce
+> [spurious peaks](../../docs/docs/fdm-sqrt.md#a-positive-peak-inside-an-empty-interval)
+> even when the self-energy is causal and the zeroth moments are correct.
+
+To check the published tables and regenerate the figure without a solver,
+use Python 3.10 or later with NumPy, SciPy and Matplotlib:
+
+```sh
+python3 -B test/scientific/check_fdm.py docs/docs/data/fdm --figure build/fdm-figures
+```
+
+#### Finite-chain references
+
+For fresh runs, enable `SYM_MORE` for SPSU2 and install h5py in the
+analysis environment. Use new paths under the build tree. Run from
+the repository root with one BLAS thread per worker. The 315 pairs
+include 80 short chains, 216 longer chains and 19 controls. Allow
+about half an hour of serial computation and 0.25 GB per solver
+process on arm64 macOS. The `resonance` control needs the `power` results.
+
+```sh
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 MKL_NUM_THREADS=1
+cmake -S . -B build -DCMAKE_INSTALL_PREFIX="$HOME/nrgljubljana/" -DSYM_MORE=ON
+cmake --build build --parallel 2 --target nrg adapt instantiate nrginit++ nrg-selfenergy
+raw=build/fdm-runs
+out=build/fdm-results
+jobs=3
+python3 -B test/scientific/fdm_runs.py build "$raw" short flat hard power bcs control resonance --jobs "$jobs"
+python3 -B test/scientific/fdm_benchmark.py "$raw" "$out" short flat hard power bcs control resonance
+python3 -B test/scientific/fdm_poles.py "$raw" "$out" build/tools/nrg-selfenergy
+```
+
+`fdm_runs.py` enumerates the cases. For the QS template, `adapt --integral`
+and `instantiate` supply the actual finite-star hybridization and
+hoppings. The hard gap uses `boundary=0.1`, `mMAX=10` and the complete
+22-site bath. For the superconductor `nrginit++` generates an SPSU2
+flat band with $\Gamma=0.08$ and onsite pairing 0.1 on each bath site.
+The parameters `nmax` and `keep` in the tables denote the last bath
+index and requested multiplet cutoff. Degenerate levels may increase
+the number retained. The short chains use 150 bins per decade and
+`emin=1e-7`; the longer ones use 1,200 and `emin=1e-11` except for
+the doubled-resolution controls. `data` is identical between paired
+runs; the reference reads the actual finite chain.
+
+`fdm_poles.py` measures the IFG weight by contour integration before
+and after binning, then checks the sum of extracted residues. It records
+failed extractions and tests [underflow](../../docs/docs/fdm-sqrt.md#underflow-in-saved-residues)
+on separate copies. The filtered inputs are for diagnosis only.
+
+#### Production convergence
+
+Reuse the eight twists from the
+[$T=10^{-3}D$ benchmark](#eight-twist-siam-and-ct-hyb) (`siam8` and both cutoff
+directories, including all 288 primary CTSEG replicas under `siam8/qmc/segment`)
+and the [low-temperature study](#low-temperature-fermi-liquid-coefficient)
+(`siam-fl/t*` and `siam-fl/e12/t1`). Only the `ifg_siam.py` solver
+runs and the `segment` commands for the primary replicas are required
+from those sections. Add both contractions at `keepenergy=8` and
+$T=10^{-6}D$ for each twist. The 48 forward runs use about 20 GB of
+raw HDF5 output. Keep them separate from the original solver results.
+
+```sh
+work=build/siam8
+fl=build/siam-fl
+python3 -B test/scientific/ifg_siam.py build "$fl/e8/t1" --jobs "$jobs" \
+  --temperature 1e-6 --bins 1200 --flow 48 --mats 3 --cutoff 8
+python3 -B test/scientific/fdm_runs.py build "$raw" forward --warm "$work" --cold "$fl" --jobs "$jobs"
+python3 -B test/scientific/fdm_density.py "$raw" "$work" "$fl" "$out/density.dat" --jobs "$jobs"
+python3 -B test/scientific/fdm_production.py "$work" "$fl" "$out"
+python3 -B test/scientific/check_fdm.py "$out" --figure build/fdm-figures
+```
+
+#### Table definitions
+
+The tables under `$out` correspond to [`docs/docs/data/fdm/`](../../docs/docs/data/fdm/).
+Electron weights refer to one spin and $D=1$. The `mode` column uses
+`standard` for conventional FDM and `sqrt` for square-root FDM.
+
+- `short.dat`: `states` counts physical states kept at the only
+  truncation. `full`, `proj` and `shell` refer to exact, exact projected
+  and unbinned shell dynamics. `nearest` gives the signed nearest
+  transition with absolute residue above $10^{-12}$, `low` the weight
+  inside 0.01 (free) or 0.05 (interacting). `trunc`, `shell` and
+  `total` after an observable name are RMS distances from projected
+  to full, solver to projected and solver to full on eight frequencies.
+  `missing_H` accounts for the first discarded shell. Both projected
+  and shell IFG use the full projected Hartree trace. `check` is
+  the maximum absolute difference between solver and independent shell
+  correlators (SVD root); `check_eigh` uses a density eigendecomposition
+  for the square root.
+- `flat`, `hard`, `power`, `bcs`, `control` and `resonance`: `ref_`
+  denotes one-body ED. `G0` and `G_rel` are absolute first-point and
+  relative eight-point RMS errors. `cdf` integrates the absolute
+  difference of cumulative weights, `dm2_grid` the second-moment
+  excess, both against identically binned ED. `gap` is the smallest
+  absolute one-body energy, `below_gap` the signed weight inside
+  95% of it and `floor` the weight in the two innermost bins.
+  `separation.dat` tests whether a kept–discarded transition could
+  enter these bins. `offpole` and `offpole_abs` give signed and
+  absolute weights inside 0.09 excluding windows of radius 0.005
+  about the exact subgap poles (zero placeholders outside the gapped
+  tests). `offpole_abs004` and `offpole_abs006` vary the exclusion
+  radius to 0.004 and 0.006. `hard-poles.dat`, `bcs-poles.dat` and
+  `control-poles.dat` give exact energies and masses and the corresponding
+  window centroids and areas.
+- In `short.dat` and the six noninteracting tables, `W002`, `W008`,
+  `W01` and `W05` use symmetric windows of radii 0.002, 0.008, 0.01
+  and 0.05. `n_ls` is the integrated lesser weight. `balance` sums
+  $|A_b^{<}-f_b A_b|$ over bins, `dn` is
+  $\sum_b f_b A_b-n_\sigma$, and `bin_max` is the largest change from
+  direct to binned $G$ on eight frequencies. `ref_balance` includes
+  only binning of the equilibrium reference.
+- `ifg-poles.dat`: $T=0.001$, interacting short chains, square-root
+  FDM. `S1` is the full dynamic IFG weight. `projected`, `shell` and
+  `binned` measure the weight in $0.01<\omega<0.05$ by integrating
+  $\Sigma(\zeta)/(2\pi i)$ counterclockwise on the circle of radius
+  0.02 about 0.03. Double the quadrature order until the change is
+  below $10^{-13}$. `keep=10000` gives the untruncated reference for
+  each twist. `cli_sum` is the corresponding sum from the original
+  bins, `cli_pole` and `cli_residue` give the energy and residue of
+  the strongest pole in the interval (zero for no poles). All three
+  are −1 on rejection (`status=residue` or `root`). `subnormal_bins`
+  counts joint matrices with any subnormal entry. `removed` sums
+  the absolute entries of those matrices. `control_sum` repeats
+  extraction on a copy omitting those matrices. `fdm_poles.py`
+  retains both logs, successful pole expansions and control inputs
+  under `$raw/pole-check-*`.
+- `warm.dat` and `cold.dat`: `j` is $8z$. `moved` is half the absolute
+  difference summed over bins, `moved_10T` restricts it to $|\omega|<10T$,
+  `moved600` uses a common 600 bins per decade down to $10^{-10}$.
+  `dn` uses the FDM trace, `dm1` and `dm2` subtract the SIAM sum rules
+  at that charge. `rd` and `rq` are RMS [equation-of-motion residuals](../../docs/docs/siam-self-energy.md#separating-bath-and-solver-errors).
+  `dG`, `dFG` and `dIFG` compare contractions; `Gbin` and `IFGbin`
+  compare direct and binned values. These RMS distances use eight
+  warm or three cold frequencies. The warm `*_error` columns compare
+  each chain with CTSEG; `ctseg.dat` compares twist means with matched
+  or continuum CTSEG using paired delete-one-replica errors.
+- `density.dat`: per-shell kept trace, commutator and upper-edge
+  population. Each discarded Boltzmann factor includes the remaining
+  environment dimension $4^{N_{\max}-N}$. The partial trace uses the
+  ratio of child to parent spin multiplicities. The script checks
+  the running trace and reconstructs the seed charge.
+- `slopes.dat`: at $T=10^{-6}D$, the fixed-point estimate uses shells
+  44, 46 and 48. `C_omega` is the [finite-temperature slope](../../docs/docs/siam-fermi-liquid.md#measuring-the-two-slopes)
+  fitted over widths $16T$ through $48T$; `R_T` uses width $T$.
 
 ## Kondo Cross-Symmetry Tests
 

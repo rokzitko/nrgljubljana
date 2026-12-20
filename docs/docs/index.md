@@ -27,7 +27,7 @@ The input side is centered around the `param` and `data` files. The runtime side
   quantum impurity physics, DMFT, and correlated materials
 - [Getting started](getting-started.md): build, test, and run the code locally
 - [Choosing a self-energy estimator](siam-self-energy.md#recommendations-by-observable):
-  FDM contraction, FG or IFG, broadening and twist averaging by observable
+  real-frequency spectra, Matsubara data and low-temperature damping
 - [Parameter reference](parameter-reference.md): `param` syntax, ownership,
   defaults, constraints, and interactions
 - [Output format reference](output-formats.md): current result filenames,

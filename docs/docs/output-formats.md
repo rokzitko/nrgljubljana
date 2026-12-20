@@ -747,8 +747,10 @@ for a scalar the self-energy spectral density is $-\mathrm{Im}\thinspace\Sigma/\
 Pole records have no factor of $\pi$. The index is 0 for a pooled expansion
 or 1 through `Nz` in directory order for individual expansions. Each expansion
 has its own full weight. Apply $1/N_z$ when averaging individual expansions.
-The experimental `fdm_sqrt` setting leaves solver file names and layouts
-unchanged; retain `param` with each set of bins.
+Retain `param` with each set of bins. File names and layouts are identical
+for conventional and [square-root FDM](parameter-reference.md#square-root-fdm).
+Even a [spurious pole](fdm-sqrt.md#a-spurious-pole-in-the-self-energy)
+can have a positive residue in `poles.dat`.
 
 ## Diagnostic Text Files
 

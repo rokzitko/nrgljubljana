@@ -20,7 +20,7 @@ def ifg(h, a):
     return h + a[:, 1, 1] - a[:, 1, 0]/a[:, 0, 0]*a[:, 0, 1]
 
 
-def ed_reference(path, keep, T, U, eps, sqrt):
+def projected_chain(path, keep, T, U, eps):
     """Exact dynamics in the projected Wilson Hamiltonian, and shell-local FDM.
 
     The first shell contains the impurity plus two bath sites. On adding
@@ -66,22 +66,32 @@ def ed_reference(path, keep, T, U, eps, sqrt):
     p = np.zeros(len(e))
     p[k:] = weights[n:].reshape(4,-1).sum(axis=0)
     op = u.T @ operators(2) @ u
+    # customfdm is the trace in the first kept space. With a first-shell
+    # discard, account explicitly for the excluded thermal contribution.
+    missing = (p * (U*op[0]@op[0].T).diagonal()).sum()
     mask = np.ones((len(e), len(e)), bool)
     mask[:k, :k] = False
     shell_e, shell_w = lehm(e, op, p, mask)
+    amplitudes = (vf*np.sqrt(weights[:n])).reshape(4,k,n).transpose(1,0,2).reshape(k,-1)
+
+    def contract(density, sqrt):
+        r = np.zeros_like(mask, float)
+        r[:k, :k] = density
+        w = shell_w.copy()
+        for transformed in (op@r, r@op):
+            w += np.einsum("aji,bji->jiab", transformed if sqrt else op, transformed)[mask]
+        return np.r_[shell_e, final_e], np.concatenate((w, final_w))
+
+    return full_e, full_w, missing, e[:k]-e[0], rho, amplitudes, contract
+
+
+def ed_reference(path, keep, T, U, eps, sqrt):
+    full_e, full_w, missing, _, rho, _, contract = projected_chain(path, keep, T, U, eps)
     if sqrt:
         d, v = np.linalg.eigh(rho)
         assert d.min() > -1e-14
         rho = (v*np.sqrt(np.maximum(d, 0.))) @ v.T
-    r = np.zeros_like(mask, float)
-    r[:k, :k] = rho
-    for transformed in (op@r, r@op):
-        shell_w += np.einsum("aji,bji->jiab", transformed if sqrt else op, transformed)[mask]
-    fdm_e = np.r_[shell_e, final_e]
-    fdm_w = np.concatenate((shell_w, final_w))
-    # customfdm is the trace in the first kept space. With a first-shell
-    # discard, account explicitly for the excluded thermal contribution.
-    missing = (p * (U*op[0]@op[0].T).diagonal()).sum()
+    fdm_e, fdm_w = contract(rho, sqrt)
     return full_e, full_w, fdm_e, fdm_w, missing
 
 

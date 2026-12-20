@@ -1,60 +1,55 @@
 # Fermi-liquid damping of the Anderson impurity
 
-**Use full IFG to measure the low-temperature curvature.** With the
-experimental square-root FDM contraction, extract the self-energy at
-each twist before broadening and fit the damping with a free intercept.
-For the [flat-band Anderson impurity](siam-self-energy.md#physical-problem)
-this gives $C\simeq1.09\times10^4/D$ in the Fermi-liquid law
+**Fit the damping with a free intercept and check the absolute rate
+separately.** In the Fermi-liquid regime the same coefficient $C$
+controls the frequency and temperature dependence:
 
 $$
 R(\omega,T)=-\mathrm{Im}\thinspace\Sigma^R(\omega,T)
 =C[\omega^2+(\pi T)^2]+o(\omega^2+T^2).
 $$
 
-The frequency and thermal slopes agree closely for IFG. The extrapolated
-frequency slope is 1.8% below the fixed-point estimate at `keepenergy=10`
-and 2.3% below it at 12. For FG the deviations are −11.9% and +14.5%.
-The reference uses excitation energies independently of the correlators.
-Both methods share the Wilson discretization, so the comparison measures
-internal consistency; the continuum error remains unknown.
+For the [flat-band Anderson impurity](siam-self-energy.md#physical-problem),
+the [fixed-point spectrum](#reference-from-the-fixed-point) gives
+$C\simeq1.11\times10^4/D$ from excitation energies alone. Check this
+estimate with full IFG at the [first three Matsubara frequencies](#direct-matsubara-estimates).
+With conventional FDM at `keepenergy=10`, extrapolation to zero
+temperature gives $1.08\times10^4/D$ without broadening.
 
-| `keepenergy` | Fixed point | IFG $C_\omega(0)$ | IFG $C_T$ | FG $C_\omega(0)$ | FG $C_T$ |
-| ---: | ---: | ---: | ---: | ---: | ---: |
-| 10 | 11,080 | 10,877 | 10,866 | 9,764 | 32,884 |
-| 12 | 11,080 | 10,823 | 11,106 | 12,687 | −51,408 |
-
-All coefficients are in $1/D$. We extrapolate the $\omega^2$ slope
-$C_\omega$ linearly in $T^2$ and measure the $(\pi T)^2$ slope $C_T$
-at fixed Gaussian width $32T_1$. Both use $T_1=10^{-6}D$ and $T_2=3T_1$.
-
-FG remains useful for the **real part**. At cutoff 10, conventional
-FG gives $\mathrm{Re}\thinspace\Sigma(i\pi T_1)=0.04532626D$ and
-IFG gives $0.04535311D$. The fixed-point estimate at zero frequency
-and temperature is $0.04532577D$. At cutoff 12 the respective deviations
-are $-0.35\times10^{-6}D$ and $+17.4\times10^{-6}D$. For the
-[quasiparticle weight](#quasiparticle-weight) FG needs a fit that
-allows an offset; IFG works better with just one frequency here.
-
-**Check the absolute rate separately.** At $T_1$ even IFG overestimated
-the [narrow Gaussian average](#how-reliable-is-the-absolute-rate) by
-67% at cutoff 10 and 13% at 12. Broadening the correlators first
-[nearly tripled the fitted curvature](#why-broadening-first-changes-the-slope).
-See [recommendations by observable](siam-self-energy.md#recommendations-by-observable)
-for the choice of contraction, estimator and processing order.
+On the real axis, measure the two slopes independently. Form the
+self-energy at each twist **before** Gaussian broadening and use the
+same widths at both temperatures. The [IFG pole calculation](#measuring-the-two-slopes)
+gives $C\simeq1.09\times10^4/D$. Broadening the correlators first
+[nearly tripled the fitted slope](#why-broadening-first-changes-the-slope).
+All estimates share the Wilson discretization, so the continuum error
+remains unknown. See the [recommendations by observable](siam-self-energy.md#recommendations-by-observable)
+for other uses of the self-energy.
 
 ## Measuring the two slopes
 
 Set $D=1$. The impurity has $U=0.1$, $\epsilon_d=-0.045$ and
 $\Gamma=0.01$ per spin. We use `QS`, Z discretization, $\Lambda=2$,
-$z=j/8$ for $j=1,\ldots,8$, and `keep=10000`. The bath-subtracted
-susceptibility gives $T_K^\chi\simeq5.33\times10^{-4}$ at cutoff 10,
-so $T_1/T_K^\chi\simeq0.0019$.
+$z=j/8$ for $j=1,\ldots,8$, and `keep=10000`. The two temperatures
+are $T_1=10^{-6}$ and $T_2=3T_1$. The bath-subtracted susceptibility
+gives $T_K^\chi\simeq5.33\times10^{-4}$ at cutoff 10, so
+$T_1/T_K^\chi\simeq0.0019$.
 
-1. **Extract at each twist.** With `fdm_sqrt=true` and no trimming, check
-   the joint residues of the [four ordered correlators](siam-self-energy.md#the-self-energy-trick).
-   Form $\Sigma_{\rm IFG}=Un/2+I-F^L F^R/G$ using `ifg` with `discrete-per-z`.
-   The [workflow guide](solver-workflow.md#self-energy-extraction)
-   shows how to save the poles. Compare $\Sigma_{\rm FG}=F^L/G$ on the same input.
+The real-axis calculation requires positive semidefinite joint residues
+for discrete IFG. Conventional FDM gave negative electron weights at
+every twist in this benchmark, so both pole estimators use square-root FDM.
+
+> **Warning: experimental [square-root FDM](fdm-sqrt.md) can create
+> spurious low-energy peaks.** Check peak positions and weights at several
+> cutoffs and twists. A stable slope can coexist with a large error in
+> the [absolute damping](#how-reliable-is-the-absolute-rate).
+
+1. **Extract at each twist.** Set `fdm_sqrt=true`, `discard_immediately=0`
+   and `discard_trim=0` in the solver. Check the joint residues of the
+   [four ordered correlators](siam-self-energy.md#the-self-energy-trick)
+   and [save the poles](solver-workflow.md#discrete-pole-expansion)
+   with `ifg` and `discrete-per-z`. This gives
+   $\Sigma_{\rm IFG}=Un/2+I-F^L F^R/G$. Compare $\Sigma_{\rm FG}=F^L/G$
+   on the same input.
 2. **Average the damping over frequency.** For poles $e_i$ with
    residues $w_i$, the normalized Gaussian
    $K_\eta(\omega)=\exp[-(\omega/\eta)^2]/(\sqrt{\pi}\eta)$ gives
@@ -78,6 +73,21 @@ allows for an $\omega^4$ correction.
 The thermal difference cancels any temperature-independent offset.
 Scaling $\eta$ with the running temperature would mix the two slopes.
 Two temperatures alone cannot test higher powers of $T$.
+
+### Comparison with the fixed point
+
+The extrapolated IFG frequency slope is 1.8% below the fixed-point
+estimate at `keepenergy=10` and 2.3% below it at 12. For FG the
+deviations are −11.9% and +14.5%. The table gives both slopes in $1/D$,
+with $C_T$ measured at fixed Gaussian width $32T_1$.
+
+| `keepenergy` | Fixed point | IFG $C_\omega(0)$ | IFG $C_T$ | FG $C_\omega(0)$ | FG $C_T$ |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | 11,080 | 10,877 | 10,866 | 9,764 | 32,884 |
+| 12 | 11,080 | 10,823 | 11,106 | 12,687 | −51,408 |
+
+The [cutoff-8 calculation](data/fdm/slopes.dat) at $T_1$ alone gives
+$C_\omega(T_1)=10{,}608/D$ for IFG.
 
 ![Damping versus Gaussian variance at the coldest temperature, and the frequency slopes for six fit intervals](images/siam/fl-frequency.png)
 
@@ -104,18 +114,21 @@ errors common to all fits.
 ## How reliable is the absolute rate?
 
 The fixed-point prediction at $\omega=0$, $T=T_1$ is only
-$1.09\times10^{-7}$. Compare the square-root FDM results below with
-the prediction at the same resolution $\eta=T_1$:
+$1.09\times10^{-7}$. The [cutoff comparison](fdm-sqrt.md#production-convergence)
+uses the prediction at the same resolution $\eta=T_1$:
 $C_{\rm fp}[(\pi T_1)^2+T_1^2/2]=1.149\times10^{-7}$.
 
 | Cutoff | IFG $R_{T_1}(T_1)$ | FG $R_{T_1}(T_1)$ | Twists with negative FG damping |
 | ---: | ---: | ---: | ---: |
+| 8 | $1.201\times10^{-7}$ | — | — |
 | 10 | $1.920\times10^{-7}$ | $2.401\times10^{-5}$ | 1 of 8 |
 | 12 | $1.300\times10^{-7}$ | $-9.036\times10^{-6}$ | 7 of 8 |
 
-Dividing a single narrow average by $(\pi T)^2+\eta^2/2$ amplifies
-small residual rates at low $T$. At cutoff 10 with $\eta=T$ the
-apparent IFG coefficient rises from 10,597 to 11,550 to 18,519 as
+The IFG rates exceed the prediction by 4.5%, 67% and 13% at cutoffs
+8, 10 and 12, respectively. At cutoff 8 we computed the narrow average
+only for IFG. Dividing a single narrow average by $(\pi T)^2+\eta^2/2$
+amplifies small residual rates at low $T$. At cutoff 10 with $\eta=T$
+the apparent IFG coefficient rises from 10,597 to 11,550 to 18,519 as
 $T$ falls from $10T_1$ to $3T_1$ to $T_1$.
 
 The sign advantage of IFG follows from the joint correlator matrix
@@ -129,11 +142,9 @@ $$
 \qquad (\mathrm{Im}\thinspace\zeta>0).
 $$
 
-FG lacks this constraint. Conventional truncated FDM had negative
-electron residues at every twist, with mean absolute negative weight
-0.01027 and 0.00644 at the two cutoffs. We used conventional FDM for
-direct Matsubara tests and for broadening the correlators first.
-Discrete extraction used only square-root FDM.
+FG lacks this constraint. With conventional FDM the mean absolute
+negative electron weight was 0.01158, 0.01027 and 0.00644 at cutoffs
+8, 10 and 12.
 
 ## Why broadening first changes the slope
 
@@ -203,6 +214,12 @@ at the common frequency $i3\pi T_1$ uses
 $[D_0(3T_1)-D_1(T_1)]/[8(\pi T_1)^2]$. It gives 10,307, 10,424 and
 10,839 in the same order, without broadening or analytic continuation.
 
+**For the real part, use conventional FDM with FG.** At cutoff 10,
+this gives $\mathrm{Re}\thinspace\Sigma(i\pi T_1)=0.04532626D$,
+compared with $0.04535311D$ for IFG. The fixed-point estimate at zero
+frequency and temperature is $0.04532577D$. At cutoff 12 the respective
+deviations are $-0.35\times10^{-6}D$ and $+17.4\times10^{-6}D$.
+
 ### Quasiparticle weight
 
 **Compare the first point with a three-point fit.** Average $\Sigma_z$
@@ -238,7 +255,7 @@ Removing a fitted offset cannot restore causality.
 
 The [renormalized Anderson model](https://arxiv.org/abs/cond-mat/0312484)
 relates the one- and two-particle excitation energies to the
-[scattering coefficient](https://arxiv.org/html/2605.04974v1). On
+[scattering coefficient](https://arxiv.org/html/2605.04974v2). On
 even shell $N$ let $E_{Q,2S+1}$ denote the lowest excitation energy
 in that sector above the neutral singlet, in physical units. Evaluate
 the continued fraction $\Delta_N$ for the actual bath sites $0,\ldots,N$
@@ -301,10 +318,10 @@ $5.31\times10^{-4}$.
 
 ## Continuum CT-HYB
 
-Continuum CT-HYB resolves **finite-temperature** $C_{01}$ at $\beta=4000$.
+Continuum CT-HYB resolves the finite-temperature $C_{01}$ at $\beta=4000$.
 At $\beta=10000$ the uncertainty reaches about 40%. None of the runs
-determines the limiting coefficient. The table compares the longer
-ensembles with conventional NRG IFG at the **same temperature**, cutoff 10.
+determines the limiting coefficient. The table compares CTSEG with
+conventional NRG IFG at the same temperature and `keepenergy=10`.
 
 | $\beta$ | CTSEG Dyson | CTSEG $F/G$ | NRG IFG |
 | ---: | ---: | ---: | ---: |
@@ -316,8 +333,8 @@ At $\beta=4000$ the two CTSEG estimators agree, but the Dyson
 $C_{01}$ and $C_{02}$ differ by $465\pm60$. The higher frequencies
 already sample departures from quadratic behavior. At $\beta=30000$
 the error in $3D_0-D_1$ is $2.51\times10^{-3}$, nearly four times the
-NRG signal. The short ensemble also showed a zero-field spin imbalance
-of $0.312\pm0.039$. The longer ensemble gave $-0.034\pm0.076$.
+NRG signal. The zero-field spin imbalance at this temperature was
+$0.312\pm0.039$ with 24 updates per cycle and $-0.034\pm0.076$ with 96.
 
 **Sampling.** TRIQS 4.0.2 with CTSEG 4.0.1 uses the continuous finite
 band and spin-averaged ensemble means for Dyson and $F/G$. The 44 runs

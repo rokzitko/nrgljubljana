@@ -58,12 +58,10 @@ it checks many-body energies, thermodynamics, a local expectation value,
 Matsubara correlators, and unbroadened real-frequency spectral weights.
 
 The [self-energy guide](docs/docs/siam-self-energy.md#recommendations-by-observable)
-compares FDM contractions, FG and IFG, broadening and twist averaging.
-For the asymmetric Anderson impurity with conventional FDM, unbroadened
-FG agreed more closely with CT-HYB than IFG over the first eight Matsubara
-frequencies at $T=10^{-3}D$.
-At low temperature, full IFG extracted before broadening gave the more
-stable [Fermi-liquid curvature](docs/docs/siam-fermi-liquid.md).
+explains how to compute real-frequency spectra and Matsubara data.
+For the asymmetric Anderson impurity, it compares FG and IFG with
+CT-HYB and checks the [Fermi-liquid damping](docs/docs/siam-fermi-liquid.md)
+against the fixed-point spectrum.
 
 The [packe](https://github.com/rokzitko/packe) community project collects
 reference data for comparisons across impurity solvers. Each entry specifies

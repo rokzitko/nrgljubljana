@@ -1,90 +1,121 @@
 # Choosing a self-energy estimator
 
-**Use FG for the first few Matsubara points** in the [flat-band Anderson
-model](#physical-problem) at $T=10^{-3}D$. With conventional full-density-matrix
-(FDM) dynamics, the eight-frequency RMS distance from continuum CT-HYB
-was $9.35\times10^{-5}D$ for FG and $2.94\times10^{-4}D$ for IFG.
-FG also came closer on identical Wilson chains.
-
-**Use full IFG for causal poles, the leading moment and Fermi-liquid
-curvature.** With square-root FDM, `discrete-per-z` IFG gave a damping
-curvature within about 2% of the low-temperature fixed-point estimate.
-The absolute damping at zero frequency remains uncertain.
+**For a real-frequency spectrum, start with full IFG.** On the Matsubara
+axis, use the unbroadened correlators directly.
 
 ## Recommendations by observable
 
-The eight-frequency tests of $\Sigma$ and $G$ use $T=10^{-3}D$
-($1.9T_K^\chi$). The tests of the damping curvature $C$, low-temperature
-real part and quasiparticle weight $Z$ reach $10^{-6}D$ ($0.0019T_K^\chi$).
-The mean column shows what to average over twists. For $\Sigma_z$,
-form the estimator at each twist and use the mean self-energy for
-fits, $Z$ and the continuum Dyson reconstruction.
+By default, [`nrg-selfenergy`](solver-workflow.md#self-energy-extraction)
+broadens the full-density-matrix (FDM) spectra and evaluates
+[full IFG](#the-self-energy-trick) (`ifg`, `continuous-averaged`).
+If you supply several twists, it first averages the spectra for each
+operator pair.
 
-| Target | FDM | Estimate | Broaden | Mean | Check |
-| --- | --- | --- | --- | --- | --- |
-| [$\Sigma(i\omega_m)$, 8 points](#accuracy-on-the-matsubara-axis) | Conventional | FG | No | $\Sigma_z$ | Right FG |
-| [$C$ on the real axis](siam-fermi-liquid.md#measuring-the-two-slopes) | Square root | Full IFG | Last | $\Sigma_z$ | Fit intercept |
-| [$C$ from Matsubara](siam-fermi-liquid.md#direct-matsubara-estimates) | Either | Full IFG | No | $\Sigma_z$ | Three points |
-| [Low-$T$ $\mathrm{Re}\thinspace\Sigma(i\pi T)$](siam-fermi-liquid.md) | Conventional | FG | No | $\Sigma_z$ | Energy levels |
-| [$Z$, three points](siam-fermi-liquid.md#quasiparticle-weight) | Either | FG | No | $\Sigma_z$ | Sign and IFG |
-| [$Z$ from $i\pi T$ alone](siam-fermi-liquid.md#quasiparticle-weight) | Either | Full IFG | No | $\Sigma_z$ | Cutoff and $T$ |
-| [Causal poles](#moments-and-causality) | Square root | Full IFG | No | $\Sigma_z$ | Positivity |
-| [Leading moment](#moments-and-causality) | Either | Full IFG | No | $S_{1,z}$ | Charge $n_z$ |
-| [$G(i\pi T)$ or $G(\beta/2)$](#static-observables-and-imaginary-time) | Conventional | Direct $G$ | No | $G_z$ | FG + Dyson |
-| [$G(i\omega_m)$, 8 points](#accuracy-on-the-matsubara-axis) | Conventional | FG + Dyson | No | $\Sigma_z$ | Direct $G$ |
-| [Static averages](#static-observables-and-imaginary-time) | Either | FDM trace | No | Values | Cutoff |
-| [Spectrum (default)](#processing-order) | Conventional | Full IFG | First | Inputs | Sign, width |
+For each twist, [save the unbroadened spectra](solver-workflow.md#correlators-and-solver-settings)
+and the static Hartree–Fock term.
+You can then compare estimators and vary the broadening width and
+averaging order without rerunning NRG. For Matsubara calculations,
+also save the [direct solver values](solver-workflow.md#matsubara-frequencies).
 
-For continuum $G$ at `keepenergy=10`, direct measurement leads at
-$i\pi T$ by only 1.2 Monte Carlo standard errors. FG plus Dyson leads
-over eight frequencies by 1.4. For charge and double occupancy, take
-the trace even when using a reconstructed $G$ for spectroscopy.
+The table summarizes the [flat-band Anderson impurity](#physical-problem)
+benchmarks with conventional FDM. The eight-frequency tests use
+$T=10^{-3}D$ ($1.9T_K^\chi$). The low-temperature tests of the curvature
+$C$, real part and quasiparticle weight $Z$ reach $10^{-6}D$ ($0.0019T_K^\chi$).
+On the Matsubara axis, form the estimator at each twist and average
+the self-energies before fitting.
+
+| Observable | Procedure | Cross-check |
+| --- | --- | --- |
+| [Real-axis spectrum](solver-workflow.md#real-frequencies-and-poles) | Full IFG on averaged, broadened correlators (default) | Damping sign and width dependence |
+| [Static averages](#static-observables-and-imaginary-time) | Take the FDM trace | Cutoff dependence |
+| [Leading self-energy moment](#moments-and-causality) | Average the full IFG moments $S_{1,z}$ | Charge at each twist |
+| [$\Sigma(i\omega_m)$, eight points](#accuracy-on-the-matsubara-axis) | FG | Right FG |
+| [$G(i\pi T)$ or $G(\beta/2)$](#static-observables-and-imaginary-time) | Measure $G$ directly | FG and Dyson |
+| [Continuum $G(i\omega_m)$, eight points](#accuracy-on-the-matsubara-axis) | Insert mean FG self-energy in Dyson's equation | Direct $G$ |
+| [$C$ on the Matsubara axis](siam-fermi-liquid.md#direct-matsubara-estimates) | Use three frequencies with full IFG | Thermal slope |
+| [Low-$T$ $\mathrm{Re}\thinspace\Sigma(i\pi T)$](siam-fermi-liquid.md#direct-matsubara-estimates) | FG | Fixed-point spectrum |
+| [$Z$ from three points](siam-fermi-liquid.md#quasiparticle-weight) | Fit FG with a free offset | Damping sign and IFG |
+| [$Z$ from $i\pi T$ alone](siam-fermi-liquid.md#quasiparticle-weight) | Full IFG | Cutoff and temperature dependence |
+
+**Matsubara self-energy.** At $T=10^{-3}D$, unbroadened FG gave the
+smaller error. Over the first eight frequencies the RMS distance from
+continuum CT-HYB was $9.35\times10^{-5}D$ for FG and $2.94\times10^{-4}D$
+for IFG. FG also agreed better on identical Wilson chains.
+
+**Continuum Green function.** At `keepenergy=10`, direct measurement
+gives a smaller error at $i\pi T$ by only 1.2 Monte Carlo standard errors.
+Over eight frequencies, FG with Dyson reconstruction gives a smaller
+RMS error by 1.4 standard errors.
 
 ### Four independent choices
 
-1. **FDM contraction.** Conventional (`fdm_sqrt=false`, default) gave
-   smaller Matsubara errors at $T=10^{-3}D$. The experimental
-   [square root](parameter-reference.md#spectral-binning-patching-and-formatting)
-   (`fdm_sqrt=true`) makes the joint spectral weights positive semidefinite
-   before trimming. Changing it requires a solver run. For poles, keep
-   `discard_immediately=0` and `discard_trim=0` and run `--diagnostics`.
-2. **Estimator.** [FG](#the-self-energy-trick) uses one mixed correlator:
-   $F^L/G$ (`fg`) or $F^R/G$ (`fg-right`). Full `ifg` uses both, the
-   composite correlator and the Hartree term. It preserves the leading moment and gives
-   nonnegative pole weights on admissible inputs. FG can give signed
-   weights on the same input. Reserve `ifg-im` and `ifg-crossover`
-   for comparisons: these continuous scalar prescriptions
+1. **Estimator.** Full `ifg` uses the electron Green function $G$, both
+   mixed correlators, the composite correlator and the Hartree term.
+   It preserves the leading moment. [FG](#the-self-energy-trick) uses
+   $G$ and one mixed correlator. In the scalar case this gives $F^L/G$
+   (`fg`) or $F^R/G$ (`fg-right`). Reserve `ifg-im` and `ifg-crossover` for
+   comparisons: both continuous scalar prescriptions can
    [lose weight](#why-the-imaginary-part-prescriptions-lose-weight).
-3. **Broadening.** On the imaginary axis use [direct `fdmmats=true`
-   data](solver-workflow.md#matsubara-frequencies); `--probes` evaluates
-   saved bins instead. Both bypass pole extraction and broadening. On the
-   real axis `discrete` extracts poles and broadens last; `continuous`
-   broadens the correlators first. For $C$, use the same Gaussian
-   widths at both temperatures.
-4. **Twist averaging.** Start with `per-z` to average the individual
-   self-energies. Compare with `averaged`, which pools the
-   correlators before estimation. The [difference](#processing-order)
-   depends on the bath and observable.
+2. **Broadening.** On the real axis `continuous` broadens the correlators
+   first; `discrete` extracts poles and broadens last. On the imaginary
+   axis use [direct `fdmmats=true` data](solver-workflow.md#matsubara-frequencies)
+   or evaluate the saved bins with `--probes`. Both bypass pole extraction
+   and broadening.
+3. **Twist averaging.** `averaged` pools the correlators before estimation.
+   `per-z` averages the individual self-energies. The
+   [difference](#processing-order) depends on the bath and observable.
+4. **FDM contraction.** Conventional FDM can give [signed residues](#moments-and-causality)
+   after truncation, even when the integrated electron weight is one.
+   Changing the contraction for [pole extraction](#pole-extraction-and-subgap-spectroscopy)
+   requires a new solver run.
 
-**For a new bath**, [save all four correlators](solver-workflow.md#correlators-and-solver-settings)
-as bins and direct Matsubara values. This lets you change estimator,
-width and averaging order without rerunning NRG. Check the sign of
-$-\mathrm{Im}\thinspace\Sigma$ at each twist before any clipping.
-A negative value beyond roundoff on the real axis or at a positive
-Matsubara frequency rules out a causal scalar self-energy. A positive
-value alone cannot establish causality.
+Check the sign of $-\mathrm{Im}\thinspace\Sigma$ at each twist before
+any clipping. A negative value beyond roundoff on the real axis or at
+a positive Matsubara frequency rules out a causal scalar self-energy.
+A positive value alone cannot establish causality.
 
-For spectra, `nrg-selfenergy` defaults to `ifg` with `continuous-averaged`.
-At fixed width on the same admissible inputs, compare `continuous-per-z`
-with the default to test pooling and with `discrete-per-z` to test
-broadening order. Comparing the latter with `discrete-averaged` tests
-pooling before pole extraction. Vary width and truncation separately.
-These tests leave open the
-[absolute zero-frequency rate](siam-fermi-liquid.md#how-reliable-is-the-absolute-rate)
-and the preferred order for [converged DMFT](https://github.com/rokzitko/nrgljubljana/blob/master/discrete_IFG.md#dmft).
+To isolate the effect of pooling, compare `continuous-per-z` with
+`continuous-averaged` at fixed width on the same data. To isolate
+broadening order, compare `continuous-per-z` with `discrete-per-z`
+on inputs that pass the [discrete checks](solver-workflow.md#discrete-input-checks).
+Vary width and truncation separately. The [DMFT tests](https://github.com/rokzitko/nrgljubljana/blob/master/discrete_IFG.md#dmft)
+did not reach self-consistency and cannot select an order for a converged bath.
+See the [workflow examples](solver-workflow.md#self-energy-extraction)
+for all four orders, complex frequencies and matrix inputs.
 
-[Workflow examples](solver-workflow.md#self-energy-extraction) cover all
-four orders, complex frequencies and matrix inputs.
+### Pole extraction and subgap spectroscopy
+
+For a **causal pole expansion**, use full IFG with a Hermitian static
+term and positive semidefinite joint residues. FG can give signed
+weights on the same input.
+The experimental [square-root FDM contraction](fdm-sqrt.md) gives positive
+semidefinite residues in exact arithmetic before trimming.
+
+> **Warning: square-root FDM can create spurious peaks.** The contraction
+> with $\sqrt{\rho}$ (`fdm_sqrt=true`) preserves integrated weights but
+> redistributes them in frequency. In a strongly truncated example, a
+> causal IFG self-energy placed [4.08% of its dynamic weight](fdm-sqrt.md#a-spurious-pole-in-the-self-energy)
+> in an interval with negligible weight in exact calculations.
+
+- **Self-energy poles.** Keep `discard_immediately=0` and `discard_trim=0`.
+  Check the bins with `nrg-selfenergy --diagnostics` and [extract full IFG
+  at each twist](solver-workflow.md#discrete-pole-expansion) before
+  broadening (`discrete-per-z`). Check weak poles against an independent
+  self-energy calculation at several cutoffs and twists.
+- **Real-axis curvature.** Convolve the IFG poles at the same Gaussian
+  widths at both temperatures and [fit a free intercept](siam-fermi-liquid.md#measuring-the-two-slopes).
+  With square-root FDM the extrapolated curvature was within about 2%
+  of the fixed-point estimate. The [absolute damping](siam-fermi-liquid.md#how-reliable-is-the-absolute-rate)
+  varied nonmonotonically with the cutoff.
+- **Weak or subgap electron lines.** Compare both contractions at several
+  cutoffs and twists. Check unbroadened energies against the excitation
+  spectrum and compare integrated weights. Square-root FDM reduced weight
+  away from the bound states in all 48 [noninteracting gapped tests](fdm-sqrt.md#subgap-spectroscopy).
+  Bound-state energies and weights were comparable. Accuracy at an
+  interacting singlet–doublet crossing remains untested.
+
+The recommendations for static averages, the leading IFG moment,
+Matsubara curvature and $Z$ apply to either contraction in these tests.
 
 ## Physical problem
 
@@ -110,9 +141,15 @@ parameters and observables.
 
 ## The self-energy trick
 
-Measure the interaction commutator $q=[d_\sigma,H_{\rm int}]=U n_{-\sigma}d_\sigma$
-alongside the electron $d_\sigma$. The ordered Green functions of
-$(d_\sigma,q)$ and the two estimators are
+The electron operators and their interaction commutators define a
+[joint Green function](solver-workflow.md#correlators-and-solver-settings).
+In a multiorbital calculation its blocks $G$, $F^R$, $F^L$ and $I$ are
+matrices in the orbital indices.
+
+For one spin of the SIAM, measure the interaction commutator
+$q=[d_\sigma,H_{\rm int}]=U n_{-\sigma}d_\sigma$ alongside the electron
+$d_\sigma$. The ordered Green functions of $(d_\sigma,q)$ and the two
+scalar estimators are
 
 $$
 M=\begin{pmatrix}G&F^R\cr F^L&I\end{pmatrix},
@@ -211,14 +248,13 @@ or pooled inputs failed the residue checks. Direct Matsubara evaluation
 remained possible. A [short-chain example](https://github.com/rokzitko/nrgljubljana/blob/master/discrete_IFG.md#an-upper-half-plane-pole)
 even has an uncancelled IFG pole in the upper half plane.
 
-The [experimental square-root contraction](parameter-reference.md#spectral-binning-patching-and-formatting)
-preserved the trace and produced positive semidefinite joint residues
-to roundoff. All six extractions succeeded. Full IFG gave nonnegative
-weights; FG retained a mean negative weight of magnitude
-$4.43\times10^{-5}$ per twist. Switching to square-root FDM increased
-the unbroadened continuum $10^4 R_\Sigma$ for FG by $0.256\pm0.011$.
-Use it when the spectral representation matters, and check its effect
-on the observable.
+At this cutoff, square-root FDM gave positive semidefinite joint
+residues to roundoff. All six extractions succeeded. Full IFG gave
+nonnegative weights; the mean magnitude of the negative FG weight was
+$4.43\times10^{-5}$ per twist. The square root [redistributed 2.40%](fdm-sqrt.md#production-convergence)
+of the electron weight, 40 times the negative weight in conventional FDM.
+It increased the unbroadened continuum $10^4 R_\Sigma$ for FG by
+$0.256\pm0.011$.
 
 ## Processing order
 
@@ -250,7 +286,7 @@ show the effect of pooling. The crossover uses $c=3T$, $w=3$.
 | `continuous-per-z` | 1.4367 | 4.8549 | 254.63 | 21.47 |
 | `continuous-averaged` | 1.4361 | 4.8542 | 248.62 | 20.73 |
 
-- **Averaging.** Pooling the four correlators before forming IFG
+- **Averaging.** Pooling the correlators before forming IFG
   shifts the raw Matsubara result by at most $1.27\times10^{-7}$ here.
   On the real axis the shift in continuous IFG damping reaches 0.000203.
   In a [semicircular bath](https://github.com/rokzitko/nrgljubljana/blob/master/discrete_IFG.md#semicircular-siam)
@@ -354,10 +390,10 @@ $$
 
 The chain mean of $E_{\rm hyb}$ differs from the continuum by only
 $(0.6\pm9.5)\times10^{-6}$ despite a span of 0.00043 across twists.
-At $z=7/8$ the initial $P_2=0.064899(40)$ was 4.05 standard errors
-below the NRG trace. A separate repeat gave 0.065018(32), 1.34 standard
-errors below it. We selected this twist after seeing the results and
-excluded the repeat from all eight-bath means.
+At $z=7/8$, CTSEG gave $P_2=0.064899(40)$, 4.05 standard errors below
+the NRG trace. An independent repeat gave 0.065018(32), 1.34 standard
+errors below it. This twist was selected for its large discrepancy, so
+the repeat is excluded from all eight-bath means.
 
 ### Truncation and numerical resolution
 
@@ -374,10 +410,13 @@ the mean magnitude of the negative electron weight for conventional FDM.
 | 10 | 1,618–2,407 | 0.935(146) | 2.94(18) | 1.19(15) | 3.64(18) | 0.000600 |
 | 12 | 3,060–4,545 | 0.584(114) | 1.63(18) | 0.667(119) | 1.89(18) | 0.000229 |
 
-At every cutoff and for both contractions, FG had the smaller central
-$R_\Sigma$ on each of the eight chains. Other errors need separate
-checks: $M_2^G$ exceeded $\epsilon_d^2+(2\epsilon_d+U)H+V^2$ by
-1.77%, 1.09% and 1.73% in the three conventional runs.
+On each of the eight chains at all three cutoffs, FG gave a smaller
+$R_\Sigma$ than IFG with either contraction. For a fixed estimator,
+conventional FDM gave smaller [matched-chain errors](fdm-sqrt.md#production-convergence)
+for direct $G$, FG and IFG in all 24 comparisons. The second moment
+$M_2^G$ exceeded $\epsilon_d^2+(2\epsilon_d+U)H+V^2$ by 1.77%, 1.09%
+and 1.73% at the three conventional cutoffs. The square root increased
+the excess at every twist and cutoff.
 
 At cutoff 10:
 

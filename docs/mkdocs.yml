@@ -16,6 +16,7 @@ nav:
   - How-To:
     - Choosing a self-energy estimator: siam-self-energy.md
     - Fermi-liquid damping of the SIAM: siam-fermi-liquid.md
+    - When to use square-root FDM: fdm-sqrt.md
     - Adaptive spectral broadening: adaptive-broadening.md
     - Superconducting baths: howto-superconducting.md
     - Magnetic anisotropy: howto-anisotropy.md
