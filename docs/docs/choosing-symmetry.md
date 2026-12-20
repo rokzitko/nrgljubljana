@@ -17,8 +17,8 @@ diagonalization in separate blocks omits intersector matrix elements.
 | Rhombic anisotropy $E(S_x^2-S_y^2)$, with $D$, $B_z$ | `QSZ4` | `SPZ4` |
 | Arbitrary spin terms (transverse fields, spin-orbit coupling without $J$ conservation) | `U1` | `P` (or `NONE`) |
 | Particle-hole symmetric problems | `ISO`, `ISO2` (with spin SU(2)), `ISOSZ` (with $S_z$), `SU2` (isospin only) | |
-| Kondo model with equivalent half-filled channels | `SP2KSU2` (isotropic), `SP2KSZ` (axial) | |
-| Same bath, [rhombic anisotropy or transverse field](howto-multichannel.md#rhombic-anisotropy-and-transverse-fields) | `SP2KX4`, `SP2KY4`, `SP2KZ4` (one conserved $\pi$ rotation) | `SP2K` for unrestricted spin |
+| Kondo model with equivalent particle-hole-symmetric channels | `SP2KSU2` (isotropic), `SP2KSZ` (axial) | |
+| Same bath, [rhombic anisotropy or transverse field](howto-multichannel.md#rhombic-anisotropy-and-transverse-fields) | `SP2KX4`, `SP2KY4`, `SP2KZ4` (one conserved $\pi$ rotation), `SP2K` (unrestricted spin) | |
 | Kondo model with [group-dependent exchange](howto-multichannel.md#groups-of-equivalent-channels) | `SP2KGSU2` (isotropic), `SP2KGSZ` (axial) | |
 | Two channels with left-right mirror symmetry | `QSLR`, `QSZLR`, `ISOLR`, `ISO2LR`, `ISOSZLR` | `SPSU2LR`, `SPU1LR` |
 | Two channels with separately conserved charges or isospins | `DBLQSZ`, `DBLSU2`, `DBLISOSZ` | `PP` (fermion parity of each channel) |
@@ -26,11 +26,21 @@ diagonalization in separate blocks omits intersector matrix elements.
 | Three channels with total angular momentum $J$ conserved | `QJ` | |
 | Spinless fermions | `SL`, `SL3` | |
 
+For a [spin Kondo impurity with symplectic symmetry](howto-multichannel.md#kondo-model-with-symplectic-symmetry),
+generate `data` with `instantiate --sp2k-kondo`. The `SP2K` family requires
+particle-hole-symmetric normal baths and does not support pairing.
+
 The superconducting types do not conserve charge; their pairing term is described in
 [Superconducting baths](howto-superconducting.md). For anisotropic spins see
 [Magnetic anisotropy](howto-anisotropy.md), and for several bath channels [Multi-channel problems](howto-multichannel.md).
 
 ## Capabilities
+
+For a spinful Anderson impurity, `Q` is the charge relative to half filling.
+`SS` and `II` give the spin and isospin multiplicities $2S+1$ and $2I+1$.
+`SSZ` labels the spin projection $S_z$. In `QSZ4` and `SPZ4`, the conserved
+spin quantum number is $2S_z\bmod 4$. See [quantum-number labels](symmetry-framework.md#quantum-number-labels)
+for the encoding in output files.
 
 The table gives the solver's capabilities. Use the
 [model initialization guide](nrginit-workflow.md) to check which model, bath,
@@ -75,8 +85,6 @@ and initial-cluster choices can generate a seed for each symmetry.
 | `QSZ4` | `Q`, `SSZ` (mod4) | ≥1 | yes | yes |  | yes | `SYM_ALL` |
 | `SPZ4` | `SSZ` (mod4) | ≥1 | yes | yes | yes | yes | `SYM_ALL` |
 
-- **Quantum numbers:** see [Quantum-number labels](symmetry-framework.md#quantum-number-labels) for their meaning
-  and encoding.
 - **Channels** are counted with `substeps=false`. "≥1" indicates any positive channel count. For $K$ channels the added
   sites have $4^K$ states with spin and $2^K$ in the spinless case.
 - **`substeps`:** interleaved diagonalization, one channel per step.

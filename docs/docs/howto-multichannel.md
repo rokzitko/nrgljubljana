@@ -7,12 +7,16 @@ conduction bands, or an impurity in a degenerate orbital.
 ## Model Definition
 
 In `model.m`, call `def1ch[nd]`, `def2ch[nd]`, `def3ch[nd]`, or `def4ch[nd]`
-for the native initializer. This sets the number of impurity orbitals and
-builds `H0` for all channels through `Ninit`. A spinful seed can contain up to
-four retained orbitals, including bath sites. Legacy `nrginit` also accepts
-`def5ch[nd]` and a custom `impuritybasis`. The first site of channel
-$\alpha$ is `f[α]`. The example couples a dot to two leads with different
-hybridizations supplied as `V1` and `V2` in `[extra]`.
+for the native initializer. The argument `nd` counts impurity orbitals
+($0\leq N_{\rm imp}\leq 3$). The declaration builds `H0` for all $K$
+channels from site zero through `Ninit` (0, 1 or 2). A spinful seed
+must satisfy $N_{\rm imp}+K(N_{\rm init}+1)\leq 6$.
+The spinless limit is eight orbitals. Individual models and symmetries can
+impose tighter limits. Mathematica `nrginit` also accepts `def5ch[nd]`.
+
+For example, couple a dot to two identical flat bands with different
+hopping amplitudes. Save the following as `model.m` in a new directory.
+`f[0]` and `f[1]` are the first sites of the two channels.
 
 ```mathematica
 def2ch[1];
@@ -21,6 +25,41 @@ Himp = H1 = eps number[d[]] + U hubbard[d[]];
 Hhyb = Hc = V1 hop[f[0], d[]] + V2 hop[f[1], d[]];
 H = Expand[H0 + Himp + Hc];
 ```
+
+In the same directory, save `param`:
+
+```ini
+[param]
+model=model.m
+symtype=QS
+band=flat
+discretization=Z
+Lambda=2
+Ninit=0
+Nmax=2
+keep=200
+ops=n_d
+
+[extra]
+eps=-0.25
+U=0.5
+V1=0.1
+V2=0.2
+```
+
+```sh
+nrginit++ && nrg
+cat custom
+```
+
+`V1` and `V2` multiply the hopping operators directly. For this `Z`
+discretization of a flat band of half-width $D$ and density per spin
+$\rho=1/(2D)$, the hybridization widths are $\Gamma_i=\pi\rho V_i^2$.
+The second lead thus contributes four times the width of the first.
+For identical bands, only the linear combination proportional to
+$V_1 f_{n0}+V_2 f_{n1}$ couples to the dot. The orthogonal channel is free.
+Since $\epsilon_d=-U/2$ and both baths are particle-hole symmetric,
+`n_d` should be one at every shell.
 
 The bath can also differ between channels: with `band=dmft`, the hybridization function in the `[dmft]` block may
 depend on the coefficient-set index `ch` (1-based; with `polarized=true`, sets $1..K$ are spin up and $K+1..2K$ spin
@@ -192,8 +231,8 @@ supply a conserved-spin susceptibility.
 
 Use `SP2KGSU2` for a spin with isotropic exchange $J_g$ to each channel
 in group $g$. All channels have the same half-filled flat band. With
-$\mathbf{s}_g$ the sum of the site-zero spin densities in group $g$,
-the interaction is $H_{\rm K}=\sum_g J_g\mathbf{S}\cdot\mathbf{s}_g$.
+$\mathbf s_g$ the sum of the site-zero spin densities in group $g$,
+the interaction is $H_{\rm K}=\sum_g J_g\mathbf S\cdot\mathbf s_g$.
 For three channels with exchange $J_A$ and two with $J_B$, use:
 
 ```ini
@@ -379,7 +418,7 @@ At $k=5$ the fundamental branches into $\mathbf 5_{+1}\oplus\overline{\mathbf 5}
 under channel SU(5) and charge U(1). Removing the singlet leaves
 
 $$
-\mathbf{44}=\mathbf{24}_0\oplus\mathbf{10}_{+2}\oplus\overline{\mathbf{10}}_{-2}.
+\mathbf{44}=\mathbf{24} _{0}\oplus\mathbf{10} _{+2}\oplus\overline{\mathbf{10}} _{-2}.
 $$
 
 The neutral exchange difference $A$ and the composite pair

@@ -17,7 +17,7 @@ sidecar supplies the coefficients in
 $$
 \begin{aligned}
 H_{\rm chain}={}&\sum_n f_n^\dagger E_n f_n
-  +\sum_n \left[f_{n+1}^\dagger T_n f_n + \mathrm{H.c.}\right] \\
+  +\sum_n \left[f_{n+1}^\dagger T_n f_n + \mathrm{H.c.}\right] \cr
   &+\sum_n \left[\tfrac12 f_n^\dagger D_n (f_n^\dagger)^T
                      +f_{n+1}^\dagger A_n (f_n^\dagger)^T + \mathrm{H.c.}\right].
 \end{aligned}
@@ -118,8 +118,32 @@ energies of site zero from `E 0`, and for symmetry types with pairing the onsite
 pairing of site zero from `D 0`, each as a matrix over the channels and spins. The same `param` then serves
 `nrginit++` and `nrg`, which read one file.
 
+For a complete example using the installed executables, start in an empty
+directory. A single spin-degenerate channel gives a $1\times1$ matrix with
+$\Gamma_{11}(\omega)=0.5$ on $[-1,1]$. The two columns of `Gamma_11-re.dat`
+are the energy and real part of this matrix element.
+
 ```sh
+cat > param-mixchain <<'PARAM'
+[param]
+Lambda=2
+z=1
+Nmax=20
+mMAX=40
+channels=1
+discretization_files=true
+PARAM
+awk 'BEGIN {for (k=-100; k<=100; k++) printf "%.17g 0.5\n", k/100}' > Gamma_11-re.dat
 mixchain param-mixchain
+grep '^V 0 ' chain.dat
+```
+
+Check the normalization before running the solver. The integral of
+$\Gamma_{11}$ is one, so the last field of the `V 0 1 1` row should be
+close to one in the polar gauge. The hopping in the seed is $1/\sqrt{\pi}$.
+Use the same `Lambda`, `z` and `Nmax` for the Anderson impurity:
+
+```sh
 cat > param <<'PARAM'
 [param]
 symtype=QS
@@ -132,10 +156,16 @@ z=1
 Nmax=20
 tri=none
 chain_file=chain.dat
+ops=n_d
 PARAM
-nrginit++
-nrg
+nrginit++ && nrg
+tail -1 custom
 ```
+
+The last row of `custom` should give $T\simeq 0.000996$ and
+$\langle n_d\rangle\simeq 1.107$. The negative `delta` shifts the
+impurity level below the particle-hole-symmetric point, favoring double occupancy.
+Changing the hybridization requires regenerating both `chain.dat` and `data`.
 
 - The seed takes `V 0`, `E 0` and `D 0` as matrices in the modes of the
   file (channel-major, spin up first): `hybV[i, j]` is $V_{ij}/\sqrt\pi$,

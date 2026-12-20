@@ -78,7 +78,7 @@ To isolate the effect of pooling, compare `continuous-per-z` with
 `continuous-averaged` at fixed width on the same data. To isolate
 broadening order, compare `continuous-per-z` with `discrete-per-z`
 on inputs that pass the [discrete checks](solver-workflow.md#discrete-input-checks).
-Vary width and truncation separately. The [DMFT tests](https://github.com/rokzitko/nrgljubljana/blob/master/discrete_IFG.md#dmft)
+Vary width and truncation separately. The [DMFT tests](discrete-ifg.md#dmft)
 did not reach self-consistency and cannot select an order for a converged bath.
 See the [workflow examples](solver-workflow.md#self-energy-extraction)
 for all four orders, complex frequencies and matrix inputs.
@@ -245,7 +245,7 @@ runs had negative electron bins, despite unit electron weight.
 At cutoff 10 the mean magnitude of the negative weight was 0.000600.
 All six discrete combinations of FG, right FG and IFG with per-twist
 or pooled inputs failed the residue checks. Direct Matsubara evaluation
-remained possible. A [short-chain example](https://github.com/rokzitko/nrgljubljana/blob/master/discrete_IFG.md#an-upper-half-plane-pole)
+remained possible. A [short-chain example](discrete-ifg.md#an-upper-half-plane-pole)
 even has an uncancelled IFG pole in the upper half plane.
 
 At this cutoff, square-root FDM gave positive semidefinite joint
@@ -289,10 +289,10 @@ show the effect of pooling. The crossover uses $c=3T$, $w=3$.
 - **Averaging.** Pooling the correlators before forming IFG
   shifts the raw Matsubara result by at most $1.27\times10^{-7}$ here.
   On the real axis the shift in continuous IFG damping reaches 0.000203.
-  In a [semicircular bath](https://github.com/rokzitko/nrgljubljana/blob/master/discrete_IFG.md#semicircular-siam)
+  In a [semicircular bath](discrete-ifg.md#semicircular-siam)
   pooling improved the fitted curvature but worsened the regularized $Z$
   at $\lambda=10^{-4}D$ and `keep=800`.
-- **Line shape.** On two [untruncated short chains](https://github.com/rokzitko/nrgljubljana/blob/master/discrete_IFG.md#real-frequency-line-shape),
+- **Line shape.** On two [untruncated short chains](discrete-ifg.md#real-frequency-line-shape),
   `discrete-per-z` IFG reproduced the Gaussian-smoothed damping from exact
   diagonalization with 0.27% integrated error at width $T$. Pooling first
   gave 19.6%. With severe truncation both errors exceeded 47%.

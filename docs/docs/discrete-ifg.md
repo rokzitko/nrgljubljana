@@ -2,7 +2,7 @@
 
 For real-frequency spectra, `nrg-selfenergy` evaluates full IFG on the
 averaged, broadened correlators by default. For Matsubara data, use the
-direct solver values. The [recommendations by observable](docs/docs/siam-self-energy.md#recommendations-by-observable)
+direct solver values. The [recommendations by observable](siam-self-energy.md#recommendations-by-observable)
 cover the choice of estimator and processing order.
 
 **For a causal pole expansion, extract full IFG before broadening.**
@@ -10,14 +10,14 @@ This requires a Hermitian static term and positive semidefinite joint
 residues. Check the expansion against direct evaluation on the same
 bins, then test the input spectra against an independent reference.
 
-See the [workflow guide](docs/docs/solver-workflow.md#self-energy-extraction)
-for commands and the [scientific tests](test/scientific/README.md#discrete-self-energy)
+See the [workflow guide](solver-workflow.md#self-energy-extraction)
+for commands and the [scientific tests](https://github.com/rokzitko/nrgljubljana/blob/master/test/scientific/README.md#discrete-self-energy)
 for reproduction. The results below use double precision, macOS arm64,
 Accelerate, one BLAS thread, QS templates and equal twist weights.
 
 ## What pole extraction preserves
 
-For every successful discrete extraction in the [flat-band sweep](test/scientific/benchmark_ifg.py),
+For every successful discrete extraction in the [flat-band sweep](https://github.com/rokzitko/nrgljubljana/blob/master/test/scientific/benchmark_ifg.py),
 the pole expansion agreed with direct Matsubara evaluation on the
 **same bins** within $2.44\times10^{-15}$. This checks the algebra.
 The [finite-chain comparisons](#finite-chain-dynamics) test the input
@@ -55,11 +55,11 @@ A sensitive case is $G=\zeta/(\zeta^2-1)+g/\zeta$,
 $F^L=F^R=\sqrt{g}/\zeta$, $I=1/\zeta$. The two zeros are
 $\pm\sqrt{g/(1+g)}$ and each carries weight $1/[2(1+g)]$.
 Evaluating the shifted background by direct subtraction can lose both
-weights. The [root finder](tools/solver_workflow/poles.cc) works in
+weights. The [root finder](https://github.com/rokzitko/nrgljubljana/blob/master/tools/solver_workflow/poles.cc) works in
 offsets from the nearer endpoint, separates the background from its
 change with displacement and uses a local quadratic step near a weak
 pole. Farther away it uses the full Newton derivative. The
-[regressions](tools/solver_workflow/tests/self_energy.cc) include
+[regressions](https://github.com/rokzitko/nrgljubljana/blob/master/tools/solver_workflow/tests/self_energy.cc) include
 $g=10^{-200}$ and a four-pole case with a zero near mid-gap.
 
 ## Finite-chain dynamics
@@ -68,7 +68,7 @@ $g=10^{-200}$ and a four-pole case with a zero near mid-gap.
 interacting cases, square-root FDM reduced the eight-frequency IFG
 error in 49 cases against [full Lehmann dynamics](https://arxiv.org/abs/2006.16488)
 of the same projected Hamiltonian, but in only 18 against the original
-chain. The [comparison of both references](docs/docs/fdm-sqrt.md#separating-projection-and-shell-dynamics)
+chain. The [comparison of both references](fdm-sqrt.md#separating-projection-and-shell-dynamics)
 shows how projection and shell errors can cancel. Both projected
 calculations use the complete Hartree trace, including discarded thermal
 weight. Projection changes the equations of motion, so the IFG functional
@@ -76,7 +76,7 @@ of the original impurity operators can differ from a Dyson estimate
 using the bare bath.
 
 > **Warning: experimental square-root FDM can produce spurious poles.**
-> In a strongly truncated interacting chain, [causal IFG](docs/docs/fdm-sqrt.md#a-spurious-pole-in-the-self-energy)
+> In a strongly truncated interacting chain, [causal IFG](fdm-sqrt.md#a-spurious-pole-in-the-self-energy)
 > placed 4.08% of its dynamic weight in an interval with negligible weight
 > in both exact references. The error preceded binning and pole extraction.
 > Check the energy and integrated weight of a weak feature at several
@@ -124,7 +124,7 @@ FG gives negative damping at some frequencies for $\eta=T$.
 This tests the shape of a finite spectrum at specified resolution;
 it cannot select a width for a continuum bath.
 
-The [full comparison](docs/docs/data/siam/finite-chain.dat) includes
+The [full comparison](data/siam/finite-chain.dat) includes
 $\eta=4T$, `ifg-im` and `ifg-crossover` ($c=3T$, $w=3$).
 We evaluate the ED convolution
 on $\mathrm{Im}\thinspace\zeta=\eta$, checking Dyson against $F^L/G$,
@@ -215,7 +215,7 @@ parts, reaching 0.00428 for pooled FG and 0.00474 for right FG.
 **Keep `discard_immediately=0` and `discard_trim=0` for pole extraction.**
 Setting either threshold alone to $10^{-16}$ broke positivity in both
 discrete square-root IFG orders in the asymmetric case. Even with
-zero trimming, [subnormal entries](docs/docs/fdm-sqrt.md#underflow-in-saved-residues)
+zero trimming, [subnormal entries](fdm-sqrt.md#underflow-in-saved-residues)
 can cause extraction to fail. Check the saved residues at every twist.
 
 ## Binning, averaging and resolution
@@ -253,7 +253,7 @@ thermal pass. The crossover estimator uses $c=3T$, $w=3$.
   continuous IFG four per set of correlators. The root search scales
   quadratically in the pole count.
 
-For the [flat-band Anderson impurity at low temperature](docs/docs/siam-fermi-liquid.md),
+For the [flat-band Anderson impurity at low temperature](siam-fermi-liquid.md),
 extracting full IFG at each twist before Gaussian convolution
 (`discrete-per-z`) gave a Fermi-liquid curvature within about 2% of
 the fixed-point estimate. Convolving the correlators first nearly
@@ -342,11 +342,11 @@ and pooled values fall to 0.0740 and 0.1321, respectively. Neither is
 a controlled extrapolation to $T=0$.
 
 **Direct Matsubara check.** At `keep=800` the
-[one- and three-frequency estimates](docs/docs/siam-fermi-liquid.md#quasiparticle-weight)
+[one- and three-frequency estimates](siam-fermi-liquid.md#quasiparticle-weight)
 from unbinned square-root IFG are $Z_0=0.36679$ and $Z_{012}=0.38019$.
 Pooling gives 0.37438 and 0.38025, respectively. For FG the mean
 $-\mathrm{Im}\thinspace\Sigma(i\pi T)$ is negative at all three
-truncations with either contraction. The [individual comparisons](docs/docs/data/siam-fl/quasiparticles.dat)
+truncations with either contraction. The [individual comparisons](data/siam-fl/quasiparticles.dat)
 include both orders and the number of twists with the wrong sign.
 
 ## DMFT

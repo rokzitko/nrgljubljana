@@ -197,7 +197,7 @@ and uses `LC_ALL=C`. The adapter applies these settings to each NRG subprocess.
 
 ## Discrete self-energy
 
-The [pole tests](../../discrete_IFG.md) check extraction on a given
+The [pole tests](../../docs/docs/discrete-ifg.md) check extraction on a given
 set of bins. To assess physical accuracy, compare with [CT-HYB on the
 Matsubara axis](#eight-twist-siam-and-ct-hyb), the [low-temperature
 fixed-point spectrum](#low-temperature-fermi-liquid-coefficient) or
@@ -240,7 +240,7 @@ IFG repeats on a doubled grid for these chains and the asymmetric
 square-root FDM case. Timing and peak RSS refer to the postprocessor
 on Unix. The CLI test also checks HDF5 input layout when h5py is available.
 
-For the [real-frequency line shape](../../discrete_IFG.md#real-frequency-line-shape),
+For the [real-frequency line shape](../../docs/docs/discrete-ifg.md#real-frequency-line-shape),
 set `orders` to the `ifg-orders-*` directory printed by the sweep. The
 following comparison requires SciPy. It uses the two short-chain cases
 from the sweep, including the unbroadened `poles.dat` files.
@@ -272,7 +272,7 @@ results and rejected spectra. It checks the pooling correction on the
 Matsubara grid against the mixed-correlator covariance. The local
 calculation uses $D=1$, $U=2$, $\epsilon_d=-1$, $\Gamma(\omega)=\sqrt{1-\omega^2}/2$,
 $\Lambda=1.7$, four twists, `Nmax=48` and $T=2\times10^{-5}$.
-See the [semicircular SIAM results](../../discrete_IFG.md#semicircular-siam)
+See the [semicircular SIAM results](../../docs/docs/discrete-ifg.md#semicircular-siam)
 for the sensitivity to truncation, pooling and the fit interval.
 
 For a scalar Jamova snapshot with both mixed correlators, use

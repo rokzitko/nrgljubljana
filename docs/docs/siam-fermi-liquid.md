@@ -246,7 +246,7 @@ for both contractions. IFG is less sensitive to the fit.
 Check that $5\pi T$ is inside the Fermi-liquid regime. At $T=30T_1$,
 conventional FG already gives $Z_{012}=0.07341$ at cutoff 10.
 Also inspect the sign of each $D_m$. In the
-[semicircular SIAM](https://github.com/rokzitko/nrgljubljana/blob/master/discrete_IFG.md#semicircular-siam),
+[semicircular SIAM](discrete-ifg.md#semicircular-siam),
 conventional FG gives a plausible $Z_{012}=0.383$ at `keep=800` even
 though $D_0<0$ on three of four twists and in the mean.
 Removing a fitted offset cannot restore causality.

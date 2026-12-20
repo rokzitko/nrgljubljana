@@ -13,20 +13,32 @@ described below for workflows that depend on Mathematica.
 
 ## Configuration
 
-A Floquet initialization supplies the mode cutoff, angular frequency, runtime
-switch, and mode operator:
+Use a build with `SYM_MORE=ON` for `SPU1`. The example below drives the
+level of an Anderson impurity as $\epsilon_d(t)=\epsilon_d+2g\cos(\Omega t)$
+in units with $\hbar=1$. In a new directory, save the following as `param`,
+then add the [model](#custom-model-file) and [operators](#mode-operator-export)
+shown below. No basis hook is needed.
 
 ```ini
 [extra]
 Omega=0.234
+g=0.08
+eps=-0.05
+U=0.1
+Gamma=0.05
 
 [param]
 model=model.m
 symtype=SPU1
+band=flat
+bcsgap=0.1
+Lambda=4
+Nmax=1
 floquet=true
 options=Ncut=1
-ops=m
+ops=m m^2
 diagratio=1
+data_has_rescaled_energies=false
 ```
 
 `Ncut` is a non-negative decimal integer. `Omega` must round to a finite,
@@ -54,8 +66,8 @@ hook must leave `bvc` as a canonical occupation-vector basis: occupation
 entries must remain valid, states must be nonzero, and auxiliary factors must
 form one consolidated ket without unresolved `Null` coordinates.
 
-The native initializer supports the zero-cutoff auxiliary factors used in
-the SPU1 example. Its basis hook can convert `bvc` with `bzvc2bzop`, append
+The native initializer supports optional zero-cutoff auxiliary factors.
+A basis hook can convert `bvc` with `bzvc2bzop`, append
 one-state factors with `transformtoPHtensor`, then use `bzop2bzvc` to return
 the occupation-vector basis. Each of these factors acts as the identity in
 the generated seed.
@@ -107,8 +119,8 @@ For `Ncut=1`, in the ordered basis $(|-1\rangle,|0\rangle,|1\rangle)$,
 $$
 \Omega\hat M+g(S_1+S_{-1})=
 \begin{pmatrix}
--\Omega & g & 0\\
-g & 0 & g\\
+-\Omega & g & 0\cr
+g & 0 & g\cr
 0 & g & \Omega
 \end{pmatrix}.
 $$
@@ -119,17 +131,20 @@ $$
 0,\qquad \pm\sqrt{\Omega^2+2g^2}.
 $$
 
-This matrix is also the analytic case used by the Floquet primitive regression
-test.
+This is the mode part of the driven level in the singly occupied impurity
+subspace. For other occupations the off-diagonal entries are $g n_d$.
 
 ## Custom Model File
 
-A model can define the finite-space terms directly:
+Save the following as `model.m`. `def1ch[1]` declares one channel and one
+impurity orbital, and supplies the bath `H0` and hybridization `Hc`.
 
 ```mathematica
+def1ch[1];
 MAKEFLOQUET = 1;
-snegrealconstants[g, Omega];
+snegrealconstants[g, Omega, eps, U];
 
+H1 = eps number[d[]] + U hubbard[d[]];
 Hfl = g floquetlift[number[d[]], 1, ncut] +
       g floquetlift[number[d[]], -1, ncut] +
       Omega floquetnumber[ncut];
@@ -145,7 +160,7 @@ terms act diagonally in the appended mode coordinate.
 ## Mode Operator Export
 
 The runtime truncation path reads exactly one even-parity singlet declaration
-named `m`. A `modeloperators.m` file can export the model-owned definitions as:
+named `m`. Save the following as `modeloperators.m`:
 
 ```mathematica
 Module[{t = {}},
@@ -160,9 +175,26 @@ criterion. The generated `m` declaration contains one Hermitian diagonal block
 for every seed invariant sector. The runtime obtains the allowed mode interval
 from the spectrum of those seed blocks.
 
-The repository example is in
-`test/nrginit+nrgrun/floquet_spu1/`, including its `param`, `model.m`, and
-`modeloperators.m` files.
+Run in the directory containing the three files:
+
+```sh
+nrginit++ && nrg
+head -20 data
+cat custom
+```
+
+In `data`, look for the three-state sectors labeled `-1` and `3`
+(`SSZ` $=2S_z+1$). These correspond to total $S_z=\pm1$: both orbitals
+are singly occupied with parallel spins, so hopping and onsite pairing
+vanish. With `data_has_rescaled_energies=false`, the three energies in
+each sector are $-0.05$ and $-0.05\pm\sqrt{\Omega^2+2g^2}$, with spacing
+about 0.25992. In `custom`, check that
+$-1\leq\langle m\rangle\leq1$ and $0\leq\langle m^2\rangle\leq1$.
+These bounds follow from the three-mode cutoff. This short run checks
+the basis and operator export; it does not establish convergence in `Ncut`.
+
+For an example with an additional basis hook, see the
+[SPU1 model files](https://github.com/rokzitko/nrgljubljana/tree/master/test/nrginit+nrgrun/floquet_spu1).
 
 ## Related Pages
 

@@ -291,7 +291,7 @@ $e^{i\phi}$ from orbital `b` to `a` with the opposite spin.
 For a phase current, take `D[Hc, phi]` with `phi` still symbolic,
 then substitute the numerical `params` in the observable.
 
-To instantiate an archived real, single-channel SPSU2 template, specify
+To instantiate a real, single-channel SPSU2 template, specify
 `band=flat` with a real `bcsgap` or `bcsgap1` and run `instantiate --template-dir DIR`
 with the saved `data.in` and recipes in `DIR`.
 
@@ -317,8 +317,7 @@ conduction channels at `Ninit=0`.
 both channels. With QSZ, SPU1, ISOSZ, their LR variants, SU2, U1, NONE, P,
 QSZ4, or SPZ4, `variant=SIAMFIELD` adds the local field `[extra] B`
 to that model.
-For `model=SIAM`, the archived `variant=MAGFIELD` inputs also work in
-QS and SPSU2 with `[extra] B=0`.
+For `model=SIAM` with `variant=MAGFIELD`, QS and SPSU2 require `[extra] B=0`.
 
 `model=SIDE` hybridizes `d[]` with one conduction channel and couples
 the second dot `a[]` to `d[]` by hopping `t`. Both dots use the same
@@ -356,7 +355,7 @@ channels. Set `Jkondo` in `[extra]` for the one-channel model and
 Use `Ninit=0` for `ONE` and `3CH1`. The exchange uses the Yoshida
 correction factor for `discretization=Y`. For `ISOLR`, set equal
 couplings in `ONE`. Use `substeps=true` for interleaved iteration with
-a symmetry such as `QS`. The archived `ONE` inputs also use `JKONDONEW`.
+a symmetry such as `QS`. `ONE` also accepts `variant=JKONDONEW`.
 
 `model=ONE` with `variant=SDS` prepares a [symmetric superconducting junction](howto-superconducting.md#sds-junction-in-even-and-odd-channels).
 Use an unpolarized flat band, a pairing symmetry such as `SPSU2`, and
@@ -674,8 +673,7 @@ retain a single indexed impurity and use the same `d[index]` in the
 charge rule and the Hamiltonian (see [models and local operators](#models-and-local-operators)
 for `impuritybasis` in general).
 
-The original flat-band regression models can retain their delayed
-replacement on `H0`. The flat band contributes zero to `H0` at
+The flat band contributes zero to `H0` at
 `Ninit=0`. Request `A_d` for `d[]` or register a named doublet for an
 indexed impurity with `mtTzDoubletOp[name, d[index]]` in
 `modeloperators.m`. The impurity charge for a doublet must be
@@ -796,9 +794,10 @@ impurity spin projection to the bath spin projection. Under DBLSU2,
 SU2, U1, NONE, P, and PP, the spin states contribute to each sector's
 dimension. Use `ops=SZ` for the impurity's longitudinal spin component
 in the symmetries listed under [Native observables](#native-observables).
-Archived SPU1LR and total-spin fixtures accept requests for `SZ` and
-`SZ2` as compatibility settings. The archived SPU1LR `ONEKONDO2CH`
-fixture also accepts its indexed spin component requests in this way.
+For a spin ket in SPU1LR or a total-spin symmetry, the initializer accepts
+`SZ` and `SZ2` in `ops` but omits their operator blocks. The same holds
+for `S1X`, `S1Z`, `S1X2`, `S1Y2` and `S1Z2` in SPU1LR `ONEKONDO2CH`.
+Check the column names in `custom` before using a spin expectation value.
 
 QSZ4 and SPZ4 add the impurity spin projection to the bath projection
 modulo four. Use `spect=SX-SX` for the transverse spin response.
@@ -1045,17 +1044,19 @@ Only operators explicitly requested in `ops` appear as observables in
 ### Reusable templates
 
 A template keeps the model parameters symbolic, so one bundle serves many
-parameter sets. Set `Ninit=0` and `options=GENERATE_TEMPLATE` in `[param]`
-(add `COMPLEX` for a complex model),
-with any symmetry type except the symplectic types (which have
-their own seed, `instantiate --sp2k-kondo`), and any model: the built-in
-SIAM (with its variants, including the projected `variant=KONDO`), KONDO,
-TWOKONDO, SIDE, CLEAN, the several-channel ONE, 3CH1 and SL3, or a local
-model file, with any number of impurity orbitals and channels, spin kets, a
-phonon mode, or a basis projector `BASISRULE` (which must not depend on the
-model parameters).
+parameter sets. Set `Ninit=0`, `substeps=false` and `options=GENERATE_TEMPLATE`
+in `[param]`. Add `COMPLEX` to `options` for a complex model.
 Model options such as `Nph=3` follow `GENERATE_TEMPLATE` in `options`.
-Leave `substeps=false`. `instantiate` reads the values of the model parameters
+
+Supported models include SIAM (including the projected `variant=KONDO`),
+KONDO, TWOKONDO, SIDE, CLEAN, ONE, 3CH1 and SL3. Local models can use
+[up to four channels](howto-multichannel.md#model-definition), spin kets,
+a phonon mode or a basis projector `BASISRULE` independent of the model
+parameters. For `model=ONE` with `variant=SDS`, generate `data` directly
+with `nrginit++` so it checks the gap signs. For symplectic spin Kondo
+models use `instantiate --sp2k-kondo`.
+
+`instantiate` reads the values of the model parameters
 (`U`, `delta`, `eps`, `B`, `t`, `Jkondo`, `omega`, `g`, ...) from `[extra]`;
 a parameter of the template missing there is an error.
 The symmetries that admit pairing (SPSU2, SPU1, NONE, P, SPZ4, PP, and the
@@ -1085,8 +1086,7 @@ A complex template keeps phases symbolic: a hopping
 `instantiate` evaluates it in complex arithmetic. The model parameters in
 `[extra]` are real numbers.
 Templates and direct generation give the same solver results; the `data`
-files can differ by rotations within degenerate levels. For the symplectic
-types, use `instantiate --sp2k-kondo`. For other cases excluded by the
+files can differ by rotations within degenerate levels. For cases excluded by the
 [restrictions of `instantiate`](https://github.com/rokzitko/nrgljubljana/blob/master/tools/instantiate/README.md#implementation-gaps),
 generate `data` directly with `nrginit++`.
 Set `band=flat` with `tri=old` or `tri=rkpw` for a flat band, or (QS and QSZ
@@ -1409,9 +1409,8 @@ $O_0=O_z$ and $O_{\pm 1}=\mp O_\pm/\sqrt{2}$. The supplied operator
 `orbsigma_F` uses these callbacks on `F`. Set `ops=orbsigma_F` and
 `specot=orbsigma_F-orbsigma_F` to obtain its one-component bosonic response.
 
-For a reused `data` file, check the name in the solver's `Reading <||...||>`
-line. Older orbital-triplet blocks included an extra leading `t` in the
-stored name. Regenerate `data` to use the name from `ops` directly.
+Use the same operator name in `ops` and `specot`. If the name in the
+solver's `Reading <||...||>` line differs, regenerate `data`.
 [Orbital-triplet output](output-formats.md#qst-orbital-triplets)
 
 ### QJ Basis
@@ -1441,20 +1440,18 @@ its spectrum with `specq=A_q-A_q`.
 
 ### Bundled SNEG
 
-`nrginit/sneg.m` bundles SNEG 2.2.0, including matrix-valued hopping
-and its regression fixes. It filters exact, inexact and complex scalar
-zero records in the fast
-matrix-construction path. Nonzero matrix coefficients, however small, are
-not clipped. Numerical composite operators no longer need rationalization
-merely to avoid `First[0.]`/`ReplacePart` errors; retaining exact coefficients
-can still be useful for symbolic symmetry identities.
+`nrginit/sneg.m` provides SNEG 2.2.0, including matrix-valued hopping.
+Fast matrix construction skips exact, machine-precision and complex
+scalar zeros and retains arbitrarily small nonzero coefficients.
+Numerical composite operators accept inexact coefficients. Use exact
+coefficients when checking symbolic symmetry identities.
 
 <a id="wilson-chain-reconstruction"></a>
 
 ## Legacy Wilson-Chain Reconstruction
 
-The default remains `tri=old`, the existing high-precision recursion in
-`wilson.m`. The runtime method default remains `tridiag_method=lanczos`.
+By default, `nrginit` constructs the chain with the high-precision
+recursion in `wilson.m` (`tri=old`).
 For scalar normal-state chains, select the unsquared
 Rutishauser/Gragg-Harrod (RKPW) backend in the `[param]` block:
 
@@ -1462,9 +1459,8 @@ Rutishauser/Gragg-Harrod (RKPW) backend in the `[param]` block:
 tri=rkpw
 ```
 
-Then run `nrginit` normally. This generates the full requested coefficient
-table in Mathematica using machine arithmetic for reconstruction only.
-There is no C++ reconstruction of that table in this mode.
+Run `nrginit` to generate the full coefficient table in Mathematica.
+Only the reconstruction uses machine arithmetic.
 
 For C++ runtime reconstruction, select both settings:
 
@@ -1476,9 +1472,9 @@ tridiag_method=rkpw
 Here Mathematica uses machine RKPW to generate the coefficients needed by
 the initial cluster, through `Ninit`; the C++ runtime reconstructs its chain
 from the exported star data. With `tri=cpp` and the default
-`tridiag_method=lanczos`, the initializer keeps its old high-precision seed
-recursion. `tri=none` also honors `tridiag_method=rkpw` for the `Ninit` seed,
-without changing its existing coefficient-table output policy.
+`tridiag_method=lanczos`, the initializer uses high-precision recursion for
+the seed. `tri=none` uses `tridiag_method` for the seed through `Ninit`
+and omits the iterative chain coefficients.
 `tridiag_method` does not override an explicit `tri=old` or `rkpw`.
 Unknown `tri` or `tridiag_method` strings are initialization errors, even when
 the runtime-method setting would otherwise be unused.
@@ -1487,18 +1483,16 @@ Deferred `tri=cpp` does not transfer all-site onsite corrections added after
 reconstruction. Both backends reject nonzero `gap`, and reject active
 `globalh` (`polarized=true` with `SPU1`, `SPZ4`, `P`, `PP`, or `NONE`). Omit an
 inactive correction or write a literal numeric zero; expressions such as
-`!1-1` are not part of this portable handoff. The runtime checks these settings
-too, so an old `data` file cannot silently bypass the restriction. Use full
-initializer reconstruction and regenerate `data` when those corrections are
-needed. The initializer can include site-zero `globalB` in the seed and
-encode `bulkh` in the star.
+`!1-1` are not part of this portable handoff. The runtime also checks these
+settings. Use full initializer reconstruction and regenerate `data` when
+those corrections are needed. The initializer can include site-zero
+`globalB` in the seed and encode `bulkh` in the star.
 
 ### Precision and support
 
-RKPW does **not** eliminate upstream arbitrary-precision work. `prec` still
-controls discretization energies, hybridization integrals, and normalized
-initial amplitudes. Its default is 30 for `tri=rkpw`, as for `tri=cpp` and
-`tri=none`; the `tri=old` default stays 1000. Increase upstream precision when
+`prec` controls the precision of discretization energies, hybridization
+integrals and normalized initial amplitudes. It defaults to 30 for
+`tri=rkpw`, `tri=cpp` and `tri=none`, and 1000 for `tri=old`. Increase it when
 the band integration requires it. Increasing `prec` does not turn RKPW
 reconstruction into an arbitrary-precision algorithm.
 

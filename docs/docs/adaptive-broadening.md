@@ -9,6 +9,57 @@ such as a narrow impurity resonance. [Lee and Weichselbaum, Phys. Rev. B 94, 235
 
 ## Run a calculation
 
+To compare the two kernels for an Anderson impurity at zero field, run
+the following from the repository root with `nrginit++`, `nrg` and
+`broaden` on `PATH`:
+
+```sh
+work=$(mktemp -d)
+WORK="$work" NRGINIT=nrginit++ bash broadening/run.sh siam quick 0
+head "$work/adaptive-u.dat" "$work/fixed-u.dat"
+```
+
+The driver copies [the SIAM input](https://github.com/rokzitko/nrgljubljana/blob/master/broadening/siam.param)
+into `1/` through `4/` under `$work`, setting `z` to 0.25, 0.5, 0.75
+and 1, respectively. Here is the input for the last twist:
+
+```ini
+[param]
+model=SIAM
+variant=MAGFIELDEPS
+symtype=QSZ
+band=flat
+discretization=Z
+tri=rkpw
+Lambda=2.5
+z=1
+T=1e-5
+Tmin_ratio=0.01
+keep=256
+bins=2000
+ops=A_d n_d
+specd=A_d-A_d-u A_d-A_d-d
+fdm=true
+fdmexpv=true
+broaden=false
+adaptive_broadening=true
+
+[extra]
+eps=-0.079
+Gamma=0.0052
+U=0.1
+B=0
+```
+
+Each run produces spin-resolved FDM bins. The driver broadens the same
+bins twice on `mesh.dat`, writing `adaptive-u.dat`, `adaptive-d.dat`,
+`fixed-u.dat` and `fixed-d.dat` under `$work`. Plot the second column
+(spectral density per spin) against the first (frequency). Compare the
+two kernels for one spin. At `B=0` the two spin components should agree
+within numerical accuracy for each kernel.
+
+### Preparing other runs
+
 Set `adaptive_broadening=true` and request a real-frequency FDM, CFS, or
 DMNRG spectrum. For a legacy scalar chain, prepare `data` and `dhdz.in`
 with `nrginit`, `nrginit++`, or scalar-template `instantiate`. Run `nrg` in each
@@ -24,11 +75,11 @@ across the nearby twists. The spinless runner prepares these inputs with
 See the [input format](nrginit-workflow.md#matrix-chain-derivatives) and the
 [spinless examples](https://github.com/rokzitko/nrgljubljana/tree/master/discretization/SL).
 
-For a spin-resolved FDM spectrum with eight twists at $T=10^{-5}$, run this
-from the directory containing the numbered runs.
+To repeat just the spin-up adaptive step of the four-twist example, run
+this from the directory containing the numbered runs and `mesh.dat`:
 
 ```sh
-broaden -x 0.3 spec_FDM_dens_A_d-A_d-u.h5 8 1.5 1e-5
+broaden -L mesh.dat -x 0.3 spec_FDM_dens_A_d-A_d-u.h5 4 1.5 1e-5
 ```
 
 `broaden` reads the adaptive flag from the HDF5 input and writes `spec.dat`.

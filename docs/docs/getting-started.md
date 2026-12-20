@@ -200,6 +200,19 @@ ctest --test-dir build --output-on-failure -R '^(test_dmnrg_only|test_fdm_only|t
 Prepare the minimal single-impurity Anderson model with `nrginit++`. The
 initializer constructs the Hamiltonian and Wilson chain from `param`.
 
+The impurity is a single orbital coupled to a flat conduction band. Up to
+an additive constant, its local Hamiltonian is
+
+$$
+H_{\rm imp}=\epsilon_d(n_\uparrow+n_\downarrow)+U n_\uparrow n_\downarrow,
+\qquad \epsilon_d=\delta-U/2.
+$$
+
+Here $n_\sigma$ counts electrons of spin $\sigma$ on the orbital. In units
+of the half-bandwidth, the input below gives $\epsilon_d=-0.4$ and a
+hybridization width $\Gamma=\pi\rho V^2=0.1$, where $\rho$ is the bath
+density of states per spin and $V$ is the real hopping to the bath.
+
 Start in a new directory. The initializers and `nrg` read and write the current
 directory, and optional files left by an older calculation are not cleaned up
 automatically.
@@ -230,8 +243,8 @@ EOF
 Generate the seed Hamiltonian, operators, and Wilson-chain coefficients with
 the native initializer.
 
-To also measure the ground-state entropy of the bare Anderson orbital, add
-`impurity_entanglement=true` to `[param]` **before** running `nrginit++`.
+To measure the von Neumann entropy of the bare Anderson orbital in the
+ground state, add `impurity_entanglement=true` to `[param]` **before** running `nrginit++`.
 The initializer supplies the required operators automatically. After `nrg`
 finishes, read `S_vN` (in nats) and the ground-state degeneracy `g` in
 [`impurity_entanglement.dat`](output-formats.md#bare-impurity-entropy).
@@ -264,10 +277,19 @@ sed -n '1,2p' td
 sed -n '1,3p' custom
 ```
 
-The exact floating-point values can vary with the eigensolver and numerical
-libraries. Use the headers rather than fixed character offsets when parsing the
-tables. See [Output format reference](output-formats.md) for column meanings and
-file lifecycle details.
+The first data row of `custom` should give $T\simeq 1.0201$ and
+$\langle n_d\rangle\simeq 0.9630$ for the total occupation of the two spin
+states. As a check, set `delta=0` and rerun both programs in a fresh directory.
+Particle-hole symmetry then fixes the occupation to one at every shell.
+
+`td` describes the impurity **and** the bath sites included at each shell.
+For the thermodynamic impurity entropy, subtract the `S` column of a
+matching bath-only run from that of the full system at the same shell
+temperatures. For the bath, set `model=CLEAN` and omit `ops=n_d` and
+`impurity_entanglement`. `Nmax=4` suffices to check the installation.
+Studying the low-temperature Kondo regime requires a longer chain and
+checks of convergence with truncation. See [Output formats](output-formats.md)
+for the column definitions.
 
 The runtime also creates a uniquely named temporary workdir for eigenspectra
 and density matrices used between phases. `nrg -w DIR` or `NRG_WORKDIR=DIR`
@@ -517,11 +539,55 @@ before changing these generation inputs; regenerate tables and `data` together.
 
 ## Combining spectra from several z runs
 
-Set `savebins=true` to write unbroadened `.bin` spectra for fixed-width broadening. Put
-the individual runs in directories named `1` through `Nz` and pass the
-spectrum basename, number of runs, broadening parameter, and temperature to
-`broaden`. For example, `broaden spec_FDM_dens_A_d-A_d.bin 4 0.25 0.001`.
-This command can combine `.bin` files written before and after an upgrade.
+To reduce discretization oscillations, sample the same Anderson model at
+four shifts $z$ of the logarithmic mesh. Each shift needs its own Wilson
+chain. The following script runs in a new directory and saves unbroadened
+full-density-matrix (FDM) spectra. `Tmin_ratio=0.1` sets the target chain
+energy scale to one tenth of the physical temperature `T`.
+
+```sh
+(
+  set -e
+  work=$(mktemp -d)
+  cd "$work"
+  echo "Spectra: $work"
+  i=0
+  for z in 0.25 0.5 0.75 1; do
+    i=$((i+1))
+    mkdir "$i"
+    cat > "$i/param" <<EOF
+[param]
+model=SIAM
+symtype=QS
+band=flat
+U=1
+Gamma=0.1
+delta=0.1
+Lambda=2
+discretization=Z
+z=$z
+T=0.001
+Tmin_ratio=0.1
+keep=200
+ops=A_d n_d
+specd=A_d-A_d
+fdm=true
+savebins=true
+broaden=false
+EOF
+    (cd "$i" && nrginit++ && nrg > nrg.log)
+  done
+  broaden -v spec_FDM_dens_A_d-A_d.bin 4 0.25 0.001
+)
+```
+
+`broaden` reads the named spectrum from `1/` through `4/`, averages the
+weights and broadens them with logarithmic width 0.25 at $T=0.001$.
+Check that `Total weight` before broadening is close to one: the fermion
+anticommutator gives unit weight **per spin**. The columns of `spec.dat`
+are frequency $\omega$ and spectral density $A_{d\sigma}(\omega)$.
+The finite output mesh and broadening kernel can change the integrated
+area of this curve.
 
 To compute z derivatives for adaptive broadening in a supported scalar
 calculation, set `adaptive_broadening=true` before preparing the seed.

@@ -1,30 +1,45 @@
 # Parameter Reference
 
-NRG Ljubljana reads a file named `param` from the current working directory.
-The same file is consumed in two stages:
+Save `param` in the calculation directory and run both stages there:
 
-1. `nrginit` reads model, discretization, and Wilson-chain settings and writes
-   `data`.
-2. `nrg` reads runtime, algorithm, and output settings and consumes `data`.
+1. `nrginit++` reads the model, discretization and operator settings and writes
+   the initial Hamiltonian, operators and Wilson chain to `data`. For models
+   requiring Mathematica, use `nrginit` for this step.
+2. `nrg` reads `data` and the solver and output settings in `param`.
 
-This page is the user-facing reference for the current release. Parameters are
-case-sensitive. Defaults in the tables are the values used when a key is
-absent, except where an effective default is described separately.
+Defaults in the tables apply when a key is absent. See
+[what to rerun after an edit](input-and-configuration.md#what-to-rerun-after-an-edit)
+when reusing a calculation.
 
 ## Portable File Syntax
 
-Use this syntax for files that must be accepted by both `nrginit` and `nrg`:
+`[param]` holds the initialization and solver settings. `[extra]` supplies
+model-specific values. For example, a local field term $+B S_z$ on an
+Anderson impurity breaks spin rotation symmetry but preserves total spin
+projection and charge (`QSZ`). Save this as `param` and run `nrginit++`
+followed by `nrg`:
 
-```text
+```ini
 [param]
-# Whole-line comments begin with #.
-symtype=QS
+model=SIAM
+variant=MAGFIELD
+symtype=QSZ
+band=flat
+U=0.5
+delta=0
+Gamma=0.1
 Lambda=2.0
+Nmax=4
 keep=100
+ops=n_d SZd
 
 [extra]
-# Model-specific settings go here.
+B=0.03
 ```
+
+Check `custom` for the occupation `n_d` and spin projection `SZd`. Positive
+`B` favors negative `SZd`. For `U`, `Gamma` and `delta`, a value in `[extra]`
+takes precedence over one in `[param]`. Specify each value in just one place.
 
 - Put one `key=value` assignment on each line.
 - Block names and keys are case-sensitive.
@@ -46,8 +61,9 @@ keep=100
 - List-valued parameters such as `ops` and `specd` use whitespace-separated
   tokens unless their entry below states otherwise.
 
-The legacy `nrginit` launcher evaluates values beginning with `!` as
-Mathematica expressions. `nrginit++` accepts `!` expressions for documented
+Use literal values for solver settings. The `nrginit` launcher evaluates
+initializer values beginning with `!` as Mathematica expressions.
+`nrginit++` accepts `!` expressions for documented
 fields such as `U`, `Gamma`, `delta`, `bcsgap`, and numeric `[extra]`
 bindings, using its [supported Wolfram subset](nrginit-workflow.md#models-and-local-operators).
 The legacy `perturb` expression and initializer hook files are code inputs.
@@ -248,8 +264,8 @@ Set opposite real gaps, e.g. `bcsgap1=0.05`, `bcsgap2=-0.05`, without a scalar
 `bcsgap`. Use `ops=jc2` to request the native current operator.
 [Models and local operators](nrginit-workflow.md#models-and-local-operators)
 
-Local models can declare up to four channels. A four-channel spinful
-seed uses `Ninit=0` and zero impurity orbitals.
+Local models can declare up to four channels. For example, a four-channel
+spinful QS seed requires `Ninit=0` and can include up to two impurity orbitals.
 Spinful models can declare up to three impurity orbitals and include up
 to six orbitals total with Wilson sites zero through `Ninit` in each
 channel. Spinless models can declare up to three impurity orbitals and

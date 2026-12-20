@@ -15,6 +15,7 @@ nav:
     - Parallelism: parallelism.md
   - How-To:
     - Choosing a self-energy estimator: siam-self-energy.md
+    - "Discrete FG and IFG: pole extraction and validation": discrete-ifg.md
     - Fermi-liquid damping of the SIAM: siam-fermi-liquid.md
     - When to use square-root FDM: fdm-sqrt.md
     - Adaptive spectral broadening: adaptive-broadening.md

@@ -91,7 +91,9 @@ and equal hybridization, in the even/odd construction of M.-S. Choi et al. (2004
 phases into the hybridizations, $V e^{\mp i\varphi/4}$, and the even and odd lead combinations couple to the dot with
 $\sqrt{2}V\cos(\varphi/4)$ and $-i\sqrt{2}V\sin(\varphi/4)$. Making the odd coupling real
 ($f_{\text{odd}}\to i f_{\text{odd}}$) reverses the odd channel's gap on every site. The model is therefore the
-junction only with opposite real gaps on every site, including site zero:
+junction only with opposite real gaps on every site, including site zero.
+For a short check of the setup, use a build with `SYM_MORE=ON` for `SPSU2`.
+Save this `param` in a new directory:
 
 ```ini
 [extra]
@@ -102,11 +104,18 @@ symtype=SPSU2
 model=ONE
 variant=SDS
 band=flat
+U=0
+delta=0
+Gamma=0.03847
 bcsgap1=0.0008877
 bcsgap2=-0.0008877
 Nmax=4
+keep=200
 ops=jc2
 ```
+
+Run `nrginit++` followed by `nrg` and inspect the `jc2` column of `custom`.
+Four steps are too few to reach temperatures well below this gap.
 
 Both initializers refuse `variant=SDS` (and, in `nrginit`, `SDSMAGFIELD`) with a superconducting symmetry unless
 `bcsgap2=-bcsgap1`: with equal nonzero gaps the dot couples to one combination of the channels and $\varphi$ drops out.
@@ -121,18 +130,85 @@ See [Karrasch, Oguri and Meden, Appendix A, Eqs. (42), (44), (46) and (48)](http
 for the transformation, gap signs, hopping and current, and
 [Choi et al., Eqs. (5) and (6)](https://doi.org/10.1103/PhysRevB.70.020502) for the Wilson chain and its initial site.
 
-The `supercurrent_SDS_0.3Pi` and `supercurrent_SDS_0.5Pi` tests ($U=0$, $\Gamma=0.03847$, $\Lambda=8$) give
-$j_c/\Delta=0.4251$ and $0.6702$, against $0.4161$ and $0.6556$ for the continuum flat band. At $\varphi=\pi/2$ and
-$\Lambda=4$, $j_c/\Delta=0.6552$; the remaining differences are discretization and truncation errors.
+### Low-temperature current
+
+For the noninteracting benchmark use two new directories, one for each
+phase. Copy the input above, set `phi=!0.3 Pi` or `phi=!0.5 Pi` in `[extra]`,
+and **replace** `Nmax=4` and `keep=200` in `[param]` with:
+
+```ini
+discretization=Z
+z=1
+Lambda=8
+Tmin=1e-10
+keep=2000
+keepenergy=6
+keepmin=200
+strategy=kept
+safeguard=1e-5
+grouptol=1e-6
+fixeps=1e-10
+diag=dsyevd
+```
+
+Run these commands in each directory. With `ops=jc2`, the second column of
+`custom` is the current operator expectation. Divide the last value by the
+positive gap to obtain the current in units of $e\Delta/\hbar$:
+
+```sh
+nrginit++ && nrg > nrg.log
+awk 'END {print $2 / 0.0008877}' custom
+```
+
+| Phase $\varphi$ | NRG, $\Lambda=8$ | Continuum, $D=1$ | Wide-band limit |
+| --- | --- | --- | --- |
+| $0.3\pi$ | 0.42510 | 0.41596 | 0.41610 |
+| $0.5\pi$ | 0.67023 | 0.65537 | 0.65555 |
+
+Compare NRG with the continuum at the same half-bandwidth $D=1$.
+At $\varphi=\pi/2$, reducing $\Lambda$ to 4 gives 0.65520. Check
+truncation separately by increasing the number of kept states.
+
+For this symmetric, noninteracting level at zero temperature, the
+continuum current follows by differentiating the ground-state energy
+after integrating out the leads. Use the **total** normal-state width
+$\Gamma=\Gamma_L+\Gamma_R=0.03847$ and $\Delta=0.0008877$. With imaginary
+frequency $i\Delta x$, define $s=\Delta\sqrt{1+x^2}$ and
+$a(x)=[2\Gamma/(\pi s)]\arctan(D/s)$. Then
+
+$$
+\frac{I(\varphi)}{e\Delta/\hbar}
+=\frac{\sin\varphi}{\pi}\int_0^\infty
+\frac{dx}{x^2[1+1/a(x)]^2+\cos^2(\varphi/2)}.
+$$
+
+For the wide-band column take $D\to\infty$ at fixed $\Gamma$ and $\Delta$,
+so $a(x)=\Gamma/s$.
 
 ## Energy-Dependent Pairing
 
-For pairing amplitudes that vary along the chain, provide the coefficient
-tables yourself. The `manual_nambu_new` initializer reads explicit
-`scdelta` and `sckappa` files for `SPSU2`, `SPU1`, and `SPZ4`.
-The older `manual_nambu` path uses zero anomalous hopping and has separate
-on-site pairing input rules.
-[Discretization and Wilson chain](parameter-reference.md#discretization-and-wilson-chain)
+For pairing that varies along the chain, set `band=manual` and
+`tri=manual_nambu_new` and omit `bcsgap` and its numbered variants.
+Choose the initializer before preparing the tables:
+
+| Initializer | Symmetries with explicit pairing tables |
+| --- | --- |
+| `nrginit++` | `SPSU2`, `SPU1` |
+| `nrginit` (Mathematica) | `SPSU2`, `SPU1`, `SPZ4` |
+
+Supply `theta.dat` (one nonnegative hybridization weight) and four tables in
+units of the half-bandwidth, one entry per index from zero through `Nmax`: `zeta.dat`
+and `scdelta.dat` for normal and pairing terms on site $n$, `xi.dat` and
+`sckappa.dat` for normal and anomalous hopping from $n$ to $n+1$.
+For several coefficient sets, number all five files starting at one,
+e.g. `scdelta1.dat`. See [manual scalar chains](nrginit-workflow.md#manual-scalar-chains)
+for spin ordering and complex values. If `theta.dat` already includes the
+hybridization strength, set `Gamma=-1` to avoid multiplying by `Gamma`
+again. For the native SIAM with `discretization=Z` and `bandrescale=1`,
+this gives an impurity hopping of $\sqrt{\theta/\pi}$.
+
+Mathematica `tri=manual_nambu` sets the anomalous hopping to zero and
+uses [separate onsite pairing rules](parameter-reference.md#discretization-and-wilson-chain).
 
 For a real coefficient $\kappa_{n\alpha}$ the link term on channel $\alpha$ is
 

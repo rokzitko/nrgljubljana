@@ -1,57 +1,58 @@
 # NRG Ljubljana
 
-NRG Ljubljana is a numerical renormalization group framework for quantum
-impurity models. For the [December 2026 release](release-2026-12.md), the
-native `nrginit++` initializer brings model definition, seed construction,
-and Wilson-chain generation into the C++ workflow. Most impurity calculations
-can now start from a built-in model or a local `.m` definition and run end to
-end without Mathematica.
-
-This documentation set provides an end-user path from installation through a
-first calculation, references the supported configuration and current output
-formats, and documents the architecture for contributors and advanced users.
+NRG Ljubljana uses the numerical renormalization group (NRG) to solve
+quantum impurity models. Calculate energy levels, thermodynamic quantities,
+local expectation values and dynamical response functions for an impurity
+coupled to one or more conduction bands.
 
 ## The Big Picture
 
-The project has three major layers:
+For a first calculation, follow the
+[Anderson impurity example](getting-started.md#first-end-to-end-calculation).
 
-1. `nrginit++/` prepares the initial Hamiltonian, basis, operators, and Wilson chain inputs. The legacy `nrginit/` launcher uses Mathematica for specialized models and hooks.
-2. `c++/` runs the iterative NRG calculation, truncation, operator recalculation, and optional DM-NRG or FDM workflows.
-3. `tools/` provides standalone utilities for preprocessing and postprocessing data.
+```text
+param → nrginit++ → data → nrg → thermodynamics and spectra
+```
 
-The input side is centered around the `param` and `data` files. The runtime side revolves around a parameter object, a symmetry backend, eigenspectra for each invariant subspace, operator containers, and iteration history stores.
+1. In a new directory, write `param` to specify the model, bath,
+   [symmetry](choosing-symmetry.md), truncation and observables.
+2. Run `nrginit++` to map the bath onto a Wilson chain and write the
+   initial Hamiltonian, operators and chain coefficients to `data`.
+3. Run `nrg` in the same directory. It reads both files and diagonalizes
+   the system one shell at a time. Look in `td` for shell thermodynamics,
+   `custom` for scalar expectation values and separate files for requested spectra.
+
+The native initializer handles built-in models and local `.m` files in
+the [supported Wolfram Language and SNEG subset](nrginit-workflow.md#models-and-local-operators).
+For model definitions or hooks that require the full Wolfram Language,
+use `nrginit` with Mathematica in step 2.
 
 ## Start Here
 
-- [Research using NRG Ljubljana](publications.md): published applications in
-  quantum impurity physics, DMFT, and correlated materials
 - [Getting started](getting-started.md): build, test, and run the code locally
+- [Input and configuration](input-and-configuration.md): when to regenerate `data` after editing `param`
+- [Model initialization](nrginit-workflow.md): custom Hamiltonians, Wilson chains and local operators
+- [Tools](tools.md): prepare baths, average runs and broaden spectra
 - [Choosing a self-energy estimator](siam-self-energy.md#recommendations-by-observable):
   real-frequency spectra, Matsubara data and low-temperature damping
 - [Parameter reference](parameter-reference.md): `param` syntax, ownership,
   defaults, constraints, and interactions
 - [Output format reference](output-formats.md): current result filenames,
   columns, units, lifecycle, and implementation-dependent formats
+- [Floquet formalism](floquet-formalism.md): periodic-drive notation, model construction, and quasienergy truncation
+- [Research using NRG Ljubljana](publications.md): published applications in
+  quantum impurity physics, DMFT, and correlated materials
+
+## Architecture and development
+
 - [Project structure](project-structure.md): top-level repository map
-- [Input and configuration](input-and-configuration.md): how `param`, `data`, symmetry selection, and seed-state loading fit together
 - [Runtime flow](runtime-flow.md): how execution moves from input to NRG phases and outputs
 - [Iteration engine](iteration-engine.md): one iteration step in terms of the actual coordination functions in `core.hpp`
 - [Data structures](data-structures.md): the central C++ types worth understanding first
 - [State and persistence](state-and-persistence.md): what is stored on disk, what stays in memory, and how phases reuse state
-- [Model initialization](nrginit-workflow.md) covers native and legacy input, custom Hamiltonians, and local operators.
-- [Floquet formalism](floquet-formalism.md): periodic-drive notation, model construction, and quasienergy truncation
 - [Developer guide](developer-guide.md): where to make changes for common tasks
 
 ## Documentation Scope
 
-The goal of this MkDocs tree is to document both the user workflow and the
-codebase as it exists in the repository:
-
-- installation and the first end-to-end calculation
-- user-facing parameters and current output layouts
-- subsystem boundaries
-- execution flow
-- main data structures
-- testing and maintenance workflow
-
-It is not a full introduction to NRG theory.
+The guides assume familiarity with quantum impurity models and the basics
+of NRG. See the [release notes](release-2026-12.md) for version-specific changes.

@@ -17,36 +17,38 @@ target_link_libraries(my_application PRIVATE nrgljubljana::workflow)
 
 The source-tree alias is also `nrgljubljana::workflow`. MPI, solver internals,
 BLAS integer-ABI definitions, Eigen and other implementation headers remain
-private. A consumer needs only the installed workflow header and target.
+private. A consumer needs only the installed workflow headers and target.
 
-The additive API level is independent of the date-based package version.
-Require the diagnostic-routing overloads at compile time as follows.
+Choose the minimum workflow API level by operation. Include the headers
+below from `nrgljubljana/`. The API level is independent of the date-based
+package version.
+
+| Operation | Function | Header | Minimum API |
+| --- | --- | --- | --- |
+| Log [preparation](#preparation) or solver diagnostics to a file | `discretize`, `instantiate`, `solve` with a diagnostic path | `solver_workflow.hpp` | 2 |
+| Parse sections or validate a selected chain source | `read_parameter_sections`, `validate_preparation_parameters` with `ChainSource` | `solver_preparation.hpp` | 3 |
+| Discretize a matrix bath or obtain scalar coefficients | `discretize_hybridization`, `diagonal_coefficients`, `nrgchain_coefficients` | `solver_chain.hpp` | 3 |
+| Instantiate a template with supplied coefficients | `instantiate` with `ChainCoefficients` | `solver_chain.hpp` | 3 for one channel, 4 for two |
+| Read [solver output](output-formats.md) | `read_step_table`, `read_final_values`, `read_energy_flow`, `spectrum_file_name` | `solver_output.hpp` | 3 |
+| Prepare a [two-orbital QS model](#two-orbital-qs-workflows) with channel mixing | `instantiate` with `WilsonChain` | `solver_chain.hpp` | 4 |
+| Collect FDM results or form the symmetric improved estimator | `collect_fdm`, `symmetric_self_energy` | `solver_fdm.hpp` | 4 |
+| Write a [chain file](#chains-for-the-solver) | `write_chain_file` | `solver_chain.hpp` | 5 |
+| Generate a [native seed](#seeds-from-nrginit) | `generate_seed` | `solver_workflow.hpp` | 5 |
+| Query model channels and impurity orbitals | `describe_model` | `solver_workflow.hpp` | 6 |
+| Collect FDM correlators without estimating the self-energy | `collect_fdm_correlators` | `solver_fdm.hpp` | 7 |
+| [Extract a self-energy](#self-energy-extraction) | `calculate_self_energy`, `evaluate_self_energy`, `discrete_self_energy` | `solver_self_energy.hpp` | 7 |
+
+For example, require the diagnostic-routing overloads at compile time:
 
 ```cpp
 #include <nrgljubljana/solver_workflow.hpp>
 static_assert(NRG::Workflow::workflow_api_version >= 2);
 ```
 
-Level 3 adds `read_parameter_sections` and, in `<nrgljubljana/solver_chain.hpp>`,
-`discretize_hybridization`, `diagonal_coefficients`, `nrgchain_coefficients`, an
-`instantiate` overload and `validate_preparation_parameters` with `ChainSource`, and
-the output readers of `<nrgljubljana/solver_output.hpp>` (see output-formats.md).
-
-Level 5 adds `generate_seed`, which runs `nrginit++` in a calculation
-directory (see [Seeds From nrginit++](#seeds-from-nrginit)), and
-`write_chain_file` in `<nrgljubljana/solver_chain.hpp>` (see
-[Chains For The Solver](#chains-for-the-solver)).
-
-Level 6 adds `describe_model`, the channels and impurity orbitals of the model
-in a calculation directory (see [Seeds From nrginit++](#seeds-from-nrginit)).
-
-Level 7 adds [self-energy extraction](#self-energy-extraction) in
-`<nrgljubljana/solver_self_energy.hpp>`, `collect_fdm_correlators` in
-`<nrgljubljana/solver_fdm.hpp>` and the `nrg-selfenergy` executable.
-
-The build-tree and exported `nrgljubljana::workflow` targets also expose the
-custom `WORKFLOW_API_VERSION` property, currently `7`. Read it with `get_target_property` at configure time. Consumers of the
-new overloads must link a library that provides them.
+At configure time, read the `WORKFLOW_API_VERSION` property (currently `7`)
+of the build-tree or installed `nrgljubljana::workflow` target with
+`get_target_property`. Link the matching library. The command-line tool
+`nrg-selfenergy` is available with API 7.
 
 Build in the upstream root using the same configuration as the core, especially
 the BLAS/LAPACK integer ABI and MKL/OpenMP settings. An existing configured build
@@ -125,26 +127,26 @@ that are exactly `[name]` and `key=value` lines inside a section are accepted, a
 a section or key given twice is an error naming the line. What it accepts, `nrg`
 and the tools read the same way.
 
-Full initialization currently supports real, one-channel, unpolarized QS
-templates. It evaluates seed Hamiltonians, diagonalizes them, transforms the
+For the example above, use a real, one-channel, unpolarized QS template.
+For [two-channel QS baths](#two-orbital-qs-workflows), you can supply the
+chain directly. `instantiate` diagonalizes the seed Hamiltonians, transforms the
 operator blocks, writes the ground energy and Wilson coefficients, and validates
 the generated text with the solver's real `InputData<double>` reader before
-publication. Existing linear/Steffen densities, Lanczos/RKPW chain backends,
-analytic flat bands, fixed/adaptive meshes, supported hard gaps, and chain-table
-load/save settings retain their existing tool semantics. Ordinary ungapped
-FSOL interpolation continues to hold its last value beyond the tabulated
-`xmax`; it is not truncated at that point. Existing hard-gap extent checks are
-unchanged.
+publication. The settings for density interpolation, chain reconstruction,
+flat bands, fixed or adaptive meshes, hard gaps and chain tables are the
+same as for the [command-line tools](tools.md). For an ungapped bath,
+FSOL interpolation holds its last value beyond `xmax`. For a nonzero
+[hard gap](nrginit-workflow.md#bounded-hard-gaps), the tables must cover
+all requested representative energies.
 
 Both initializer paths fix each real seed eigenvector's sign by making its
 first largest-magnitude component positive and normalize exact zeros to positive
 zero. All operator blocks use this same basis. This removes arbitrary LAPACK
 sign differences, not backend rounding or rotations within degenerate subspaces.
 
-Unsupported template symmetries, complex or multichannel templates, polarized
-or 2x2 spin coefficients, rungs, substeps, Floquet mode, `tri=cpp`, rescaled
-Wilson coefficients and disabled chain tridiagonalization are rejected with
-exceptions. The CLI's other existing modes remain available through the CLI.
+`instantiate` in the C++ library rejects complex templates, polarized or 2x2 spin coefficients,
+substeps, Floquet mode, `tri=cpp`, rescaled Wilson coefficients and disabled
+chain tridiagonalization. For `rungs=true`, supply a two-channel `WilsonChain`.
 `InitializerResult.data_file` is the absolute published `data` path;
 `ground_energy` is returned directly from seed diagonalization in the same
 absolute units as the generated `e` block, not extracted from stdout.
@@ -219,9 +221,9 @@ otherwise it is an error naming the element; a diagonal Gamma discretized with
 `split_blocks=true` (the default) gives such a chain. The gauge must be polar.
 
 The `instantiate` overload in `<nrgljubljana/solver_chain.hpp>` takes
-`ChainCoefficients` instead of computing the chain with `nrgchain`; everything
-else is shared with the `instantiate` above, including its scope (real,
-one-channel, unpolarized QS). The coefficients must cover the sites `0..nmax`
+`ChainCoefficients` instead of computing the chain with `nrgchain`. It accepts
+real, unpolarized QS templates for one or two uncoupled bath channels.
+The coefficients must cover the sites `0..nmax`
 (a longer chain is cut), match the coefficient channels of the template, and have
 the z, Lambda and bandrescale of the parameter file, to 1e-12 relative. The chain
 keys of the file (`dos`, `band`, `adapt`, `tridiag_method`, ...) are
@@ -443,9 +445,8 @@ production solver calculation.
 
 ## Two-orbital QS workflows
 
-Workflow API 4 adds real, unpolarized two-channel preparation for the
-supplied-coefficient route. Use `diagonal_coefficients(chain)` with the
-existing overload for a diagonal bath, or pass the full two-channel polar
+For a real, unpolarized two-channel bath, use `diagonal_coefficients(chain)`
+with the `ChainCoefficients` overload for a diagonal bath, or pass the full two-channel polar
 `WilsonChain` to `instantiate`. The latter checks that the retained `V`,
 `E`, and `T` blocks are finite and real symmetric. Set `rungs=true` for
 off-diagonal chain hopping or on-site terms. The initializer uses the
@@ -505,8 +506,12 @@ $q=U n_{-\sigma}d_\sigma$ and $H=U\langle n_d\rangle/2$. See
 [Kugler](https://arxiv.org/abs/2202.04063) and
 [Zacinskis et al., Appendix C.3](https://arxiv.org/html/2605.04974v2).
 
-For a QS template with `A_d`, `self_d` and `SigmaHartree`, include these
-settings in each twist's `[param]` section:
+Copy the [single-orbital QS template](https://github.com/rokzitko/nrgljubljana/tree/master/test/mixchain+nrgrun/templates/QS)
+into `template/` in each twist directory. It provides `A_d`, `self_d` and
+`SigmaHartree`. The built-in SIAM in `nrginit++` omits the last two.
+Set `eps1` and `U1` in `[extra]` and `data_has_rescaled_energies=false`
+in `[param]` because the template uses physical energies. Include these
+settings in each twist's `[param]`:
 
 ```ini
 ops=n_d SigmaHartree
@@ -524,7 +529,8 @@ The `specd` entries give $G,F^R,F^L,I$, respectively. The directory
 reader needs all four even for FG. Use real spin-symmetric weights.
 To save the [direct correlators](#matsubara-frequencies) at the first
 eight Matsubara frequencies in the same run, add `fdmmats=true`,
-`mats=8` and `prec_xy=17`.
+`mats=8` and `prec_xy=17`. Once the bath inputs are ready, run
+`instantiate --template-dir template` followed by `nrg` in each directory.
 
 ### Real frequencies and poles
 

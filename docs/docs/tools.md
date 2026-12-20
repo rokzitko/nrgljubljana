@@ -1,68 +1,25 @@
 # Tools
 
-The `tools/` directory is the repository's standalone utility layer. These executables are separate from the main `nrg` runtime, but they are part of the same workflow ecosystem: some prepare discretization-related inputs, some transform intermediate files, and many postprocess spectral or tabulated output.
+Run each command in the directory containing its inputs. For examples
+with numbered directories, run the command in their parent. The examples
+use different inputs; choose the row for your task.
 
-This page documents the tools as a subsystem rather than as a flat command list.
+| Task | Required inputs | Example command | Output |
+| --- | --- | --- | --- |
+| Discretize a tabulated bath on a fixed mesh | `param` with `adapt=false`, density table `Delta.dat` | `adapt --integral P` then `adapt --integral N` | `FSOL.dat`, `FSOLNEG.dat` |
+| Construct a scalar Wilson chain | `param`, density and discretization tables for a tabulated bath, or `band=flat` | `nrgchain param` | `xi.dat`, `zeta.dat`, `theta.dat` |
+| Evaluate a [model template](nrginit-workflow.md#reusable-templates) | `param`, model bundle in `template/`, matching bath inputs | `instantiate --template-dir template` | `data` |
+| Average and broaden [four spectra](getting-started.md#combining-spectra-from-several-z-runs) | Same unbroadened spectrum in `1/` through `4/`, $T=0.001$ | `broaden spec_FDM_dens_A_d-A_d.bin 4 0.25 0.001` | `spec.dat` |
+| Average thermodynamics | `td.dat` made with `cat 1/td 2/td 3/td 4/td > td.dat` | `tdavg -c` | `td-avg.dat` |
+| Extract a [real-frequency self-energy](solver-workflow.md#self-energy-extraction) | Symmetric frequency mesh, `customfdm` and four ordered FDM correlators in each of `1/` and `2/` | `nrg-selfenergy --nz 2 --mesh mesh.dat --temperature 0.001 --alpha 0.2` | `sigma.dat` |
+
+`tdavg` automatically subtracts `td-ref.dat` if present. For impurity
+thermodynamics, assemble this file from matching bath-only `td` blocks
+in the same twist order. For an average without subtraction, run in a
+directory without `td-ref.dat`.
+
 The standalone Python companion [`nrg-bcft`](kondo-bcft.md) analyzes
 symmetry-resolved spin Kondo spectra and is installed separately from the C++ tools.
-
-## Design Pattern
-
-Most tools follow a simple structure:
-
-1. a tiny `main()` in `tools/<name>/<name>.cc`
-2. the actual implementation in `tools/<name>/<name>.hpp` or `.cc`
-3. shared parsing or I/O helpers from `tools/common/` and `c++/`
-4. regression coverage in `test/tools/<name>/`
-
-This keeps each tool easy to build and test in isolation while still reusing the project's numerical and file-format utilities.
-
-Representative examples:
-
-- `tools/adapt/adapt.cc` sets up the sign and parameter filename, then delegates to `NRG::Adapt::Adapt`
-- `tools/broaden/broaden.cc` is a thin wrapper around `NRG::Broaden::Broaden`
-- `tools/h5write/h5write.cc` and `tools/unitary/unitary.cc` follow the same pattern
-
-The main exception is `matrix`, which is parser-driven and includes generated scanner/parser sources.
-
-## Build Integration
-
-All tool executables are declared centrally in `tools/CMakeLists.txt`.
-
-The build logic is intentionally uniform:
-
-- each tool is an `add_executable(...)`
-- all tools link against the same warning target and core dependency stack
-- the tools include the project C++ headers directly
-- the tools use the build-tree runtime path for the core library
-
-This means tool code is not a separate mini-project. It is a thin executable layer built on the same numerics, matrix, HDF5, and helper infrastructure as the main solver.
-
-## Shared Tool Infrastructure
-
-The most important reusable helpers live in `tools/common/`:
-
-- `tools/common/parser.hpp`
-  - block lookup in parameter-like files
-  - simple key/value parsing
-  - `get_or_default(...)` helpers for typed access
-- `tools/common/io.hpp`
-  - small file-opening wrappers
-  - next-data-line handling for comment-heavy text files
-- `tools/common/tabulated.hpp`
-  - parsing and writing of tabulated `(x, y)` data
-  - interval reporting
-  - sign-restricted loaders used by several spectral tools
-
-Many tools also reuse common code from `c++/`, especially:
-
-- `misc.hpp`
-- `basicio.hpp`
-- `io.hpp`
-- `h5.hpp`
-- `traits.hpp`
-
-The practical consequence is that changes to low-level parsing or I/O helpers can affect both the main runtime and multiple standalone tools.
 
 ## Tool Families
 
@@ -109,33 +66,21 @@ budget options as `expectation`.
 
 ### `adapt`
 
-Purpose:
-
-- solve the discretization ODE and generate an adapted mesh for NRG input preparation
-
-Typical inputs:
-
-- `param`
-- discretization-related tabulated input files
-
-Implementation notes:
-
-- `adapt` is a front-end tool with its own parameter parser and calculation object
-- it leans on `tools/common/parser.hpp` and tabulated-data helpers
-- it sits close to the start of the workflow, before the main NRG iteration
+Supply a two-column table of energy and nonnegative hybridization density
+on both sides of the Fermi level (`dos=Delta.dat`). Run both branches,
+`P` for positive and `N` for negative energies. `--integral` computes
+representative energies by integration. For an adaptive mesh set `adapt=true`
+and use `adapt P` and `adapt N` with the default ODE method. This also
+produces `GSOL.dat` and `GSOLNEG.dat`.
 
 ### `nrgchain`
 
-Purpose:
-
-- generate or inspect Wilson-chain-related data derived from the discretization setup
-
-Implementation notes:
-
-- `nrgchain` has its own lightweight parser logic in `tools/nrgchain/parser.h`
-- it is conceptually paired with `adapt`: one computes the discretization mesh, the other translates that information into chain data used downstream
-
-These tools are the closest thing in `tools/` to the front-end preparation phase of the project.
+For a tabulated bath, run `nrgchain param` beside the `adapt` tables,
+using the same density, interpolation and mesh settings. For an analytic
+flat band, `band=flat` needs only `param`. The outputs give hopping (`xi`),
+onsite energy (`zeta`) and hybridization weight (`theta`). See
+[manual scalar chains](nrginit-workflow.md#manual-scalar-chains) to use
+these tables with `nrginit++`.
 
 ## Spectral Postprocessing
 
@@ -344,6 +289,30 @@ Why it matters architecturally:
 ### `matrix`
 
 Although grouped above as a matrix utility, `matrix` also belongs here conceptually because it acts as a parser-driven format conversion and inspection tool.
+
+## Design Pattern
+
+Most C++ tools have an entry point in `tools/<name>/<name>.cc`, an
+implementation in the same file or the corresponding header, and
+regression cases in `test/tools/<name>/`. For example, `adapt.cc` sets
+the branch and parameter filename before calling `NRG::Adapt::Adapt`.
+`broaden.cc` delegates to `NRG::Broaden::Broaden`. The `matrix` tool
+also uses generated scanner and parser sources.
+
+## Build Integration
+
+`tools/CMakeLists.txt` defines `add_tool` for the standalone C++ programs,
+including their warning settings, include paths, dependencies and installation.
+`tools/solver_workflow/CMakeLists.txt` defines `nrg-selfenergy` and links
+it to the workflow library.
+
+## Shared Tool Infrastructure
+
+`tools/common/` provides parameter block and key parsing (`parser.hpp`),
+file opening and data-line handling (`io.hpp`), and two-column table
+readers and branch selection (`tabulated.hpp`). Several tools also use
+the solver's `misc.hpp`, `basicio.hpp`, `io.hpp`, `h5.hpp` and `traits.hpp`
+from `c++/`.
 
 ## Relationship To The Main Runtime
 
