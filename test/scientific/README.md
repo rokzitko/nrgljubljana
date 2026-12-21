@@ -220,10 +220,14 @@ history, SciPy or Mathematica.
 | `mats` | `test65_algorithms_mats`: FT, DM-NRG and FDM on the real axis and at 30 Matsubara frequencies, including the bosonic static limit. |
 | `average` | The same chain at $T=0.4$ with `NN2avg`, `goodE=1.2` and `fdm_cutoff=0.01`. The cutoff removes one populated shell from thermodynamics. All shells still contribute to FDM spectra. |
 | `complex` | With `SYM_MORE`, the `test225_project_SPSU2_trivial` seed with pairing $\Delta_1=0.1i$ on the first added site and $\Delta_n=0.1$ elsewhere. Checks both components of DM-NRG spectra on both axes with `NN1` and `keep=20`. |
+| `parity` | `test213_project_evenQ`: enumerate the 2048 states of even total charge, including the environment of every discarded state. Check `tdfdm`, `customfdm`, transport, static charge response, and spectra including electron addition and removal. |
+| `parity_cold` | With `SYM_MORE`, `test226_project_SPSU2_even` at $T=10^{-5}$ and `betabar=125`. The selected ground state is over $1200T$ above the unrestricted minimum. Check CFS and FDM spectra, the projected trace, and the energy zero in `td`. |
+| `parity_charge` | At high temperature, verify sector counts in `tdfdm` and `td_truncation.dat`. The static FDM correlator of total charge gives $\langle Q^2\rangle=3$ for six spinful orbitals at fixed even parity, including the charge variance of the last environment orbital. |
+| `parity_long` | Extend the same seed to `Nmax=540` with analytic hoppings and `keep=3`. Check the high-temperature entropy $1083\ln 2$, occupation and density traces when environment counts exceed the double-precision range and some shell weights round to zero. |
 | `doublet` | `legacy_qs_nrg1` at $T=10^{-99}$: $S=\ln 2$, $C=0$ and $F=E$ to output precision. |
 | `charge_qs`, `charge_spsu2` | Channel exchange, oddness of the charge commutator and linearity of the six CFS spectra of `Q1`, `Q2` and `Qdiff` in `legacy_globalop_Q1Q2-*`. The seed and added sites must use `Qdiff = Q2 - Q1`. `charge_spsu2` requires `SYM_MORE`. |
 
-For the first four cases, [`lehmann.py`](lehmann.py) constructs the Anderson
+For the first six cases, [`lehmann.py`](lehmann.py) constructs the Anderson
 Hamiltonian with impurity term $\delta n_d+(U/2)(n_d-1)^2$, hybridization
 $V=\sqrt{2\Gamma/\pi}$ and analytic flat-band Wilson hoppings at $D=z=1$.
 It diagonalizes in sectors of fixed $2S_z$. Each spin multiplet contributes

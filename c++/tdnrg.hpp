@@ -533,6 +533,8 @@ class TDNRG {
                 const DensMatElements<S> &rhoFDM) {
      {
        const auto N = step.ndx();
+       const auto scale = step.energyscale();
+       const auto zero_tol = 1e-10 * scale;
        const auto rho_all = projected_density(step, diag, substruct, operators, rhoFDM);
        double shell_trace = 0;
        for (const auto &[I, rho] : rho_all) {
@@ -542,7 +544,6 @@ class TDNRG {
          const auto boundary = static_cast<long>(eig.Krange().size()); // kept states excluded from the sum (none at the last shell)
          const double mult = Sym.mult(I);
          for (long r = boundary; r < static_cast<long>(n_f); r++) shell_trace += mult * std::real(rho(r, r));
-         const auto zero_tol = 1e-10 * step.scale();
          for (const auto &[name, op] : operators.ops) {
            const auto o_it = op.find(Twoinvar(I, I));
            if (o_it == op.end()) continue;
@@ -559,14 +560,14 @@ class TDNRG {
                if (w == S(0)) continue;
                const auto omega = eig.values.abs_zero(r) - eig.values.abs_zero(s);
                const auto c = std::real(w), d = -std::imag(w);
-               spec.add(N, step.scale(), omega, c, d, zero_tol);
-               if (r < boundary || s < boundary) spec_kd.add(N, step.scale(), omega, c, d, zero_tol);
+               spec.add(N, scale, omega, c, d, zero_tol);
+               if (r < boundary || s < boundary) spec_kd.add(N, scale, omega, c, d, zero_tol);
              }
          }
        }
        for (auto &req : spectral) accumulate_spectral(req, step, diag, operators, rho_all);
        trace += shell_trace;
-       shells << fmt::format("{} {:.10e} {:.16e}\n", N, step.scale(), shell_trace);
+       shells << fmt::format("{} {:.10e} {:.16e}\n", N, scale, shell_trace);
        if (step.last()) write();
      }
    }
@@ -583,7 +584,7 @@ class TDNRG {
      const auto &op2 = operators.opd.at(req.op2);
      const auto ff = Sym.SpecdensFactorFnc();
      const auto cf = Sym.SpecdensCheckSpinFnc();
-     const auto zero_tol = 1e-10 * step.scale();
+     const auto zero_tol = 1e-10 * step.energyscale();
      auto &spec = req.weights;
      for (const auto &entry : op1) {
        // Named references, not structured bindings: clang < 16 cannot capture a binding in the lambda below.

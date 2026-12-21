@@ -316,14 +316,10 @@ void persist_nrg_iteration_outputs(const Step &step, Stats<S> &stats, DiagInfo<S
 
 template<scalar S>
 void archive_iteration_state(const Step &step, const DiagInfo<S> &diag, const SubspaceStructure &substruct,
-                             ThermoStore<S> &store, BackiterStore &store_all, const Symmetry<S> &Sym, const Params &P) {
+                             ThermoStore<S> &store, BackiterStore &store_all) {
   store_all[step.ndx()] = BackiterSubs(diag, substruct);
-  if (P.project == ""s) {
-    store[step.ndx()] = ThermoSubs<S>(diag, step.last());
-  } else {
-    const auto projected = Sym.project(diag, P.project);
-    store[step.ndx()] = ThermoSubs<S>(projected, step.last());
-  }
+  // Both parities can enter a fixed total sector through the environment.
+  store[step.ndx()] = ThermoSubs<S>(diag, step.last());
 }
 
 template<scalar S>
@@ -344,7 +340,20 @@ void recalculate_and_measure(const Step &step, Operators<S> &operators, Stats<S>
     DensMatDiagonal discarded;
     if (!step.last() && stats.wn[step.ndx()] != 0.)
       discarded = init_rho_FDM_diagonal(step.ndx(), store, stats, Sym.multfnc(), P.T, P.checkrho);
-    for (auto &env : oprecalc.environments) env.after_recalc(Sym.multfnc(), discarded);
+    // The global QS/SPSU2 site operators are constants plus isospin
+    // components. Their means are parity independent. With just one orbital
+    // left, the covariance is twice its unrestricted value for n=0,2 and
+    // zero for n=1. With more orbitals the parity correction traces to zero.
+    double correction = 0.;
+    if (P.parity_projection() && step.last() && !step.first() && P.combs == 4) {
+      const auto prev = init_rho_FDM_diagonal(step.ndx() - 1, store, stats, Sym.multfnc(), P.T, P.checkrho);
+      for (const auto &[I, weights] : prev) {
+        // Adding an even occupation preserves spin parity but flips Q parity (q = n-1).
+        const bool even = Sym.project_subspace(I, P.project) != (P.symtype == "QS");
+        correction += (even ? 1. : -1.) * Sym.mult(I) * std::accumulate(weights.begin(), weights.end(), 0.);
+      }
+    }
+    for (auto &env : oprecalc.environments) env.after_recalc(Sym.multfnc(), discarded, correction);
   }
   for (const auto &[name, mean] : previous_mean)
     stats.fdmexpv[name] += earlier_weight * (singlet_mean(operators.opsg.at(name), Sym.multfnc()) - mean);
@@ -377,7 +386,7 @@ void after_diag(const Step &step, Operators<S> &operators, Stats<S> &stats, Diag
   }
   nrglog('@', "truncate_perform()");
   diag.truncate_perform();                               // Actual truncation occurs at this point
-  archive_iteration_state(step, diag, substruct, store, store_all, Sym, P);
+  archive_iteration_state(step, diag, substruct, store, store_all);
   if (need_recalc_irreducible(step)) {
     nrglog('@', "recalc_irreducible()");
     recalc_irreducible(step, diag, substruct, operators.opch, Sym, mt, P);

@@ -312,9 +312,10 @@ inline ParameterSection chain_parameters(const ParameterSection &settings, const
 
   const bool prefix = params.tri.value() == "cpp" || params.tri.value() == "none";
   const auto method = prefix ? params.tridiag_method.value() : (params.tri.value() == "rkpw" ? "rkpw" : "lanczos");
-  return {{"band", "flat"}, {"Nmax", std::to_string(prefix ? params.Ninit.value() : nmax)}, {"mMAX", std::to_string(mmax)},
-          {"Lambda", setting(settings, "Lambda", "2.0")}, {"z", setting(settings, "z", "1.0")},
-          {"preccpp", setting(settings, "preccpp", "2000")}, {"tridiag_method", method}};
+  ParameterSection result{{"band", "flat"}, {"Nmax", std::to_string(prefix ? params.Ninit.value() : nmax)}, {"mMAX", std::to_string(mmax)},
+                          {"Lambda", setting(settings, "Lambda", "2.0")}, {"z", setting(settings, "z", "1.0")}, {"tridiag_method", method}};
+  if (settings.contains("preccpp")) result["preccpp"] = settings.at("preccpp");
+  return result;
 }
 
 inline void copy_asymode_settings(const ParameterSection &settings, ParameterSection &parameters) {

@@ -106,7 +106,9 @@ Use `tri=old` for native Lanczos or `tri=rkpw` for native RKPW to write
 the full chain. With `tri=cpp`, `nrginit++` writes the coefficients
 through `Ninit` and the star tables for reconstruction by `nrg` using
 `tridiag_method`. Existing inputs can keep a positive integer `prec`
-for Mathematica. Use `preccpp` to set the native Lanczos precision.
+for Mathematica. Native Lanczos chooses at least 4096 bits from `Lambda`
+and the length of the chain or prefix being generated. `preccpp` overrides
+this choice in bits.
 Use `tri=none` for a seed that will receive Wilson coefficients from an
 external source. `tridiag_method` still selects the backend through `Ninit`.
 Omit `gap` or set `gap=0`. `nrginit++` rejects a nonzero staggered onsite

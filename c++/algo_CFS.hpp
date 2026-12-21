@@ -36,10 +36,10 @@ class Algo_CFSls : virtual public Algo<S> {
        // Convention: k-loops over retained states, l-loop over discarded states.
        if (step.last()) {
          //  i-term, Eq. (11).
-         const auto term1 = [&diagI1, &diagIp, Z=stats.Zft, &op1, &op2, T = P.T.value(), this](const auto r1, const auto rp) {
+         const auto term1 = [&diagI1, &diagIp, &stats, &I1, &op1, &op2, T = P.T.value(), this](const auto r1, const auto rp) {
            const auto E1     = diagI1.values.abs_corr(r1);
            const auto Ep     = diagIp.values.abs_corr(rp);
-           const auto weight = conj_me(op1(r1, rp)) * op2(r1, rp) * std::exp(-E1/T) * (-sign)/Z;
+           const auto weight = conj_me(op1(r1, rp)) * op2(r1, rp) * stats.boltzmann(I1, E1, T) * (-sign)/stats.Zft;
            return std::make_pair(E1-Ep, weight);
          };
          for (const auto r1: diagI1.kept())
@@ -88,10 +88,10 @@ class Algo_CFSgt : virtual public Algo<S> {
        // Convention: k-loops over retained states, l-loop over discarded states.
        if (step.last()) {
           // i-term, Eq. (11).
-          const auto term1 = [&diagI1, &diagIp, Z=stats.Zft, &op1, &op2, T = P.T.value()](const auto r1, const auto rp) {
+          const auto term1 = [&diagI1, &diagIp, &stats, &Ip, &op1, &op2, T = P.T.value()](const auto r1, const auto rp) {
            const auto E1     = diagI1.values.abs_corr(r1);
            const auto Ep     = diagIp.values.abs_corr(rp);
-           const auto weight = conj_me(op1(r1, rp)) * op2(r1, rp) * std::exp(-Ep/T)/Z;
+           const auto weight = conj_me(op1(r1, rp)) * op2(r1, rp) * stats.boltzmann(Ip, Ep, T)/stats.Zft;
            return std::make_pair(E1-Ep, weight);
          };
          for (const auto r1: diagI1.kept())

@@ -17,6 +17,7 @@ class Shell:
     kept: int
     vectors: np.ndarray  # columns in the previous kept space times the new site
     operators: dict[str, np.ndarray]
+    selected: np.ndarray | None = None  # parity of the isolated finite chain
 
 
 def scale(n, Lambda):
@@ -46,7 +47,7 @@ def multiplet_cut(energy, m, keep, safeguard):
     return len(energy)
 
 
-def chain(U, delta, Gamma, Lambda, gaps, keep):
+def chain(U, delta, Gamma, Lambda, gaps, keep, project=None):
     """Append sites f0,...,fN with on-site singlet pairing; keep the full final shell."""
     up, down = (creation_operator(1, i) for i in range(2))
     pair = up @ down
@@ -68,7 +69,13 @@ def chain(U, delta, Gamma, Lambda, gaps, keep):
         energy, u, m = diagonalize(h, (m[:, None] + spin).ravel())
         k = len(m) if n in (0, len(gaps) - 1) else multiplet_cut(energy, m, keep, 1e-5 * scale(n, Lambda))
         rotated = {name: u.conj().T @ np.kron(op, np.eye(4)) @ u for name, op in ops.items()}
-        shells.append(Shell(energy, k, u, rotated))
+        # 2Sz and particle number have the same parity; Q counts relative
+        # to one particle per orbital, including the impurity.
+        selected = None
+        if project:
+            charge = m - (n + 2) if project.endswith("Q") else m
+            selected = charge % 2 == int(project.startswith("odd"))
+        shells.append(Shell(energy, k, u, rotated, selected))
         if n < len(gaps) - 1:
             v = u[:, :k]
             boundary = [v.conj().T @ np.kron(parity, site) @ v for site in (up, down)]
@@ -77,9 +84,39 @@ def chain(U, delta, Gamma, Lambda, gaps, keep):
     return shells
 
 
-def thermal(energy, T):
+def thermal(energy, T, selected=None):
+    if selected is not None:
+        energy = np.where(selected, energy, np.inf)
     p = np.exp(-(energy - energy.min()) / T)
     return p / p.sum()
+
+
+def projected_ensemble(shells, T, cutoff, project):
+    """Append explicit Fock configurations and count those of the target parity."""
+    env = np.array([0])
+    site = np.array([0, 1, 1, 2]) - int(project.endswith("Q"))
+    copies, levels = [], []
+    for shell in reversed(shells):
+        start = 0 if shell is shells[-1] else shell.kept
+        neven = np.count_nonzero(env % 2 == 0)
+        copies.append(np.where(shell.selected[start:], neven, len(env) - neven))
+        levels.append(shell.energy[start:])
+        if shell is not shells[0]:
+            env = (env[:, None] + site).ravel()
+    copies.reverse()
+    levels.reverse()
+    if sum(c.sum() for c in copies) != 4**(len(shells) + 1) // 2:
+        raise ValueError("incomplete parity sector")
+    energy, counts = np.concatenate(levels), np.concatenate(copies)
+    weights = thermal(energy, T, counts > 0) * counts
+    populations = np.split(weights / weights.sum(), np.cumsum([len(x) for x in levels[:-1]]))
+    retained = np.concatenate([w if w.sum() > cutoff else np.zeros_like(w) for w in populations])
+    p = retained / retained.sum()
+    use = p > 0
+    entropy = -p[use] @ np.log(p[use] / counts[use])
+    mean = p @ energy
+    heat = p @ ((energy - mean) / T)**2
+    return populations, np.array([[T, mean, heat, mean - T * entropy, entropy]])
 
 
 def ensemble(shells, T, cutoff):
@@ -112,7 +149,7 @@ def trace_site(vectors, rho):
 
 def densities(shells, T, populations):
     """Conventional DM starts at the last shell; FDM also adds earlier discards."""
-    dm = np.diag(thermal(shells[-1].energy, T))
+    dm = np.diag(thermal(shells[-1].energy, T, shells[-1].selected))
     full = None
     for n in reversed(range(1, len(shells))):
         shell = shells[n]
@@ -147,7 +184,8 @@ def transitions(shell, name, method, T, dm, full, final):
         j, i = j[use], i[use]
     delta = shell.energy[j] - shell.energy[i]
     if method == "FT" or final:
-        p = full.diagonal() if method == "FDM" else thermal(shell.energy[:k], T)
+        selected = None if shell.selected is None else shell.selected[:k]
+        p = full.diagonal() if method == "FDM" else thermal(shell.energy[:k], T, selected)
         weight = abs(op[j, i])**2
         return delta, weight * p[i], sign * weight * p[j]
     if method == "CFS":

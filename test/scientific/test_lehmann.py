@@ -5,7 +5,7 @@ import unittest
 import numpy as np
 
 from ed_siam import flat_band_model, solve
-from lehmann import Broadening, chain, densities, ensemble, matsubara, spectra, thermal, transitions, window
+from lehmann import Broadening, chain, densities, ensemble, matsubara, projected_ensemble, spectra, thermal, transitions, window
 
 
 class LehmannTests(unittest.TestCase):
@@ -26,6 +26,20 @@ class LehmannTests(unittest.TestCase):
         green = ed.greens(T, 1j * np.pi * T * (2 * np.arange(5) + 1))[0]
         for method in methods:
             np.testing.assert_allclose(tables[method + "mats", "A_d"], green, atol=1e-13, rtol=0.)
+
+    def test_projected_ensemble_against_number_sectors(self):
+        # With three orbitals, Q = N_up + N_down - 3 has opposite parity to electron number.
+        T = 0.1
+        ed = solve(flat_band_model(dict(U=1., epsilon_d=-0.4, Gamma=0.1, D=1., Lambda=2., z=1., bath_sites=2)))
+        for project, parity in (("evenQ", 1), ("oddQ", 0), ("even", 0), ("odd", 1)):
+            with self.subTest(project=project):
+                selected = [sum(sector) % 2 == parity for sector in ed.sectors]
+                levels = ed.energies[selected] + 0.5
+                Z = np.exp(-levels / T).sum()
+                shells = chain(1., 0.1, 0.1, 2., [0., 0.], keep=1000, project=project)
+                weights, thermo = projected_ensemble(shells, T, 0., project)
+                np.testing.assert_allclose(thermo[0, 3], -T * np.log(Z), atol=1e-13, rtol=0.)
+                np.testing.assert_allclose(np.sort(weights[-1][weights[-1] > 0]), np.sort(np.exp(-levels / T) / Z), atol=1e-13, rtol=0.)
 
     def test_discarded_basis_and_fermion_sum_rules(self):
         T = 0.4

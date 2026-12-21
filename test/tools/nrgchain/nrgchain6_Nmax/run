@@ -7,4 +7,12 @@ adapt P
 adapt N
 nrgchain -v 2>verbose.txt
 grep -q "^  tridiag_method=$method$" verbose.txt
+if [ "$method" = lanczos ]; then
+  grep -q '^  gmp_precision=4096$' verbose.txt
+  cp param low.param
+  echo 'preccpp=2000' >>low.param
+  if nrgchain low.param >low.log 2>&1; then exit 1; fi
+  grep -q 'Lanczos breakdown.*orthogonality.*preccpp' low.log
+fi
+# A failed calculation must leave the previously computed tables intact.
 "$2/test/compare.pl" --strict "$3/ref"

@@ -104,8 +104,9 @@ The fields have these conventions:
 | `F` | `F/(k_B*T)`, equal to `-ln(Z)`. |
 | `S` | Entropy in units of `k_B`. |
 
-The energy zero for `<E>`, `<E^2>`, and `F` is the ground state of that
-shell. To recover the mean excitation energy in bandwidth units, multiply
+The energy zero for `<E>`, `<E^2>`, and `F` is the unrestricted ground
+state of that shell, including when `project` selects a higher sector.
+To recover the mean excitation energy in bandwidth units, multiply
 `<E>` by the row's temperature. Multiply `<E^2>` by its square to recover
 the second moment. Use the ground-state offset as well when comparing
 absolute energies. `C` and `S` are invariant to the choice of energy zero.
@@ -227,6 +228,9 @@ significant digits.
 
 `custom` is opened for the main phase even when no scalar operators are
 available. In that case it contains the header and temperature column only.
+If truncation leaves no stored states of the selected parity, the solver
+warns and omits that row of `custom`. Increase `keep` or use `strategy=all`
+to include the sector. `td` uses the spectrum before truncation.
 
 ## Bare impurity entropy
 
@@ -310,14 +314,20 @@ interest, or use `finite`/`dmnrg`/`td` where a single-run curve is sufficient.
 `T`, `E_fdm`, and `F_fdm` are in bandwidth units. `C_fdm` and `S_fdm` are in
 units of `k_B`. Formatting uses `width_td` and `prec_td`.
 
-Let $E_0$ be the final ground energy, $x=(E-E_0)/T$ and $Z_0$ the sum of
+Let $E_0$ be the lowest energy in the selected complete basis,
+$x=(E-E_0)/T$ and $Z_0$ the sum of
 $\exp(-x)$ over the retained discarded states, including multiplet and
 environment degeneracies. `fdm_cutoff` selects entire shells for this
 thermodynamic trace. The solver uses the normalized probabilities in that
 trace to report $E_{\rm fdm}=E_0+T\langle x\rangle$,
 $F_{\rm fdm}=E_0-T\ln Z_0$, $S_{\rm fdm}=\ln Z_0+\langle x\rangle$ and
 $C_{\rm fdm}=\langle(x-\langle x\rangle)^2\rangle$. Shell offsets relative
-to $E_0$ are accumulated backwards from the last shell. A ground multiplet
+to the unrestricted ground state are accumulated backwards from the last
+shell. Each shell sum is shifted to its lowest populated energy. The solver
+combines these sums and environment multiplicities logarithmically.
+With `project`, a state discarded before the last shell has half the
+unrestricted environment multiplicity. On the final shell, states outside
+the selected parity have zero population. A ground multiplet
 of degeneracy $g$ thus gives $S_{\rm fdm}\to\ln g$ even when `E_fdm` and
 `F_fdm` agree to machine precision.
 
@@ -326,6 +336,14 @@ under `fdm/E`, `fdm/F`, `fdm/S` and `fdm/C`. The partition function
 `fdm/Z` uses the same retained shells and the absolute energy origin:
 $Z_{\rm fdm}=Z_0\exp(-E_0/T)$. It can overflow at low temperature even
 when the thermodynamic functions are finite.
+
+With `log=w`, `w[N]` is the normalized probability of shell $N$ before
+`fdm_cutoff`. `wfactor[N]` is the probability of one lowest-energy
+discarded state in that shell, summed over its compatible environment
+configurations but excluding the multiplet degeneracy. Both are zero
+for an empty shell. The diagnostic sums `ZG[N]` and `ZN[N]` omit the
+environment and use the unrestricted final and shell ground energies,
+respectively. They can underflow or overflow without affecting `w[N]`.
 
 ### `customfdm`
 
@@ -419,7 +437,11 @@ $$
 $$
 
 Bars denote normalized environment traces; a local operator has zero
-environment part. Summing with shell probabilities gives an elastic weight
+environment part. With `project`, take each trace over the environment
+parity compatible with the discarded state. A single remaining spinful
+orbital has mean occupation one in either sector, but its charge variance
+is one for even occupation and zero for odd occupation.
+Summing with shell probabilities gives an elastic weight
 added to `FDMgt` and subtracted from `FDMls`. It cancels in the commutator.
 The ordinary logarithmic grid places it in the lowest positive bin;
 adaptive data also record it in `/sensitivity/elastic`.
@@ -994,9 +1016,10 @@ if shell $N-1$ was truncated, and the estimates are zero otherwise.
 A summary line on standard output gives the largest values and their
 temperatures. In the tested SIAM runs, `dS` and `dC` exceed the actual
 single-shell errors by a factor of 1.5 to 2. The estimate does not cover the
-symmetry-specific columns of `td` (susceptibilities, charge fluctuations). With
-`project`, the projected-out states are not restored, and the estimate is not
-meaningful. Examples are in
+symmetry-specific columns of `td` (susceptibilities, charge fluctuations).
+For a fixed parity, the estimate counts discarded multiplets of both
+parities at shell $N-1$. Each contributes $d\thinspace m/2$ states with the
+requested parity at shell $N$. Examples are in
 [`diagnostics/td_truncation`](https://github.com/rokzitko/nrgljubljana/tree/master/diagnostics/td_truncation).
 
 ### `tdnrg_<op>.dat`
@@ -1037,8 +1060,10 @@ separately for each shell, so that `tdnrg_alpha` or `tdnrgavg.py --alpha` can
 apply the damping $e^{-\alpha\omega_m t}$. The first row, $\omega=0$, is the
 static part of all shells (with $\omega_m=0$). $O(t)$ at other times is
 $\sum[\text{weight}\cos(\omega t)+\text{sine weight}\sin(\omega t)]\thinspace e^{-\alpha\omega_m t}$.
-`tdnrg_shells.dat` lists, per shell, the energy scale and the contribution to
-the normalized trace. For `tdnrg=local` a second comment line records
+`tdnrg_shells.dat` lists, per shell, the physical Wilson scale and the
+contribution to the normalized trace. The same scale enters the binary
+weights and damping, including with `absolute=true`.
+For `tdnrg=local` a second comment line records
 `tdnrg_state`, `tdnrg_apply` and `p_A` even if no singlet was requested.
 
 ### `tdnrg_work.bin` and `tdnrg_echo.dat`
@@ -1137,6 +1162,9 @@ headers followed by energies relative to the final absolute ground state in
 bandwidth units. Its displayed iteration label is one-based, unlike the labels
 in `energies.nrg`.
 
+`absolute_energies.dat`, `subspaces.dat` and the HDF5 `store` group describe
+the full eigenspectra, including both parities in projected runs.
+
 ### `subspaces.dat`
 
 The current block grammar is:
@@ -1195,6 +1223,11 @@ is not uniform for every seed and runtime group. With `h5all=true`, seed
 operators and eigenspectrum vectors are stored independently of `h5ops` and
 `h5vectors`; those parameters control later iteration saves. Consumers must
 inspect the actual file produced by their release and parameter set.
+
+For `tri=cpp` with Lanczos, `params/preccpp` records the effective precision
+in bits. With automatic precision, the startup parameter list shows the
+4096-bit minimum. The tridiagonalization log reports the chosen precision
+after reading the chain length from `data`.
 
 `h5U=true` stores only ancestor blocks with positive width. Internal
 zero-width combination slots are retained for recalculation indexing but are
@@ -1531,7 +1564,9 @@ hashes of `param` and `data`:
 - `rhoN`, `rhofdmN` and `rhogsN` (v4): the generation UUID of the final unitary in the
   complete chain, not the UUID of shell `N`.
 
-Matrices are stored as their dimensions followed by the row-major elements in
+For `tri=cpp` with automatic Lanczos precision, the `param` hash includes
+the selected bit count. Runs with fixed parity recompute the density matrices
+on restart. Matrices are stored as their dimensions followed by the row-major elements in
 one contiguous block.
 
 The UUIDs identify checkpoint generations, not hashes of archive contents.

@@ -42,8 +42,12 @@ after changing only `tridiag_method`:
 tridiag_method=rkpw
 ```
 
-`preccpp` defaults to `2000` and specifies **GMP precision in bits**, not decimal
-digits. It must be an integer greater than `10` for `lanczos`. With `rkpw`, it
+Lanczos chooses at least 4096 GMP bits, increasing the precision with
+`Nmax` and `Lambda`. `nrgchain -v` reports the chosen `gmp_precision`.
+An explicit `preccpp` overrides this choice in **bits**. It must be an integer
+greater than `10` for `lanczos`. If Lanczos loses orthogonality or encounters
+an invalid coefficient, check the star support and `mMAX`, then increase
+`preccpp` or compare with `rkpw` before using the chain. With `rkpw`, it
 is still parsed as a nonnegative integer but is unused; `0` is allowed and
 verbose diagnostics mark it inactive. The tools accept values through the
 maximum signed C++ `int`. RKPW uses fixed floating-point arithmetic, not GMP,

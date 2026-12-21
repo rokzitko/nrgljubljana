@@ -168,6 +168,25 @@ class DmnrgProfile {
   double save_seconds_{};
 };
 
+// The lowest kept level in a projected ensemble can be many T above the
+// unrestricted ground state. Use the same reference for Z and all populations.
+template<scalar S>
+double thermal_minimum(const DiagInfo<S> &diag) {
+  double minimum = std::numeric_limits<double>::infinity();
+  for (const auto &[I, eig] : diag)
+    for (const auto i : eig.kept()) minimum = std::min(minimum, eig.values.abs_corr(i));
+  if (!std::isfinite(minimum)) throw std::invalid_argument("No kept states in the selected thermal sector.");
+  return minimum;
+}
+
+template<scalar S, typename MF>
+double shifted_partition(const DiagInfo<S> &diag, MF mult, double minimum, double T) {
+  double Z = 0.;
+  for (const auto &[I, eig] : diag)
+    for (const auto i : eig.kept()) Z += mult(I) * std::exp(-(eig.values.abs_corr(i) - minimum) / T);
+  return Z;
+}
+
 // Calculate rho_N, the density matrix at the last NRG iteration. It is
 // normalized to 1. Note: in CFS approach, we consider all states in the
 // last iteration to be "discarded".
@@ -178,7 +197,7 @@ class DmnrgProfile {
 template<scalar S>
 auto init_rho(const Step &step, const DiagInfo<S> &diag_in, const Symmetry<S> &Sym, const Params &P) {
   const auto mult = Sym.multfnc();
-  if (P.project == ""s) {
+  if (!P.parity_projection()) {
     DensMatElements<S> rho;
     const auto Z = grand_canonical_Z(step.scT(), diag_in, mult);
     for (const auto &[I, eig] : diag_in)
@@ -188,9 +207,13 @@ auto init_rho(const Step &step, const DiagInfo<S> &diag_in, const Symmetry<S> &S
   }
   const auto diag = Sym.project(diag_in, P.project);
   DensMatElements<S> rho;
-  const auto Z = grand_canonical_Z(step.scT(), diag, mult);
-  for (const auto &[I, eig] : diag)
-    rho[I] = eig.diagonal_exp(step.scT()) / Z;
+  const auto minimum = thermal_minimum(diag);
+  const auto Z = shifted_partition(diag, mult, minimum, P.T);
+  for (const auto &[I, eig] : diag_in) {
+    auto &block = rho[I] = zero_matrix<S>(eig.getnrstored());
+    if (diag.contains(I))
+      for (const auto i : eig.kept()) block(i, i) = std::exp(-(eig.values.abs_corr(i) - minimum) / P.T) / Z;
+  }
   if (P.checkrho) check_trace_rho(rho, mult);
   return rho;
 }
@@ -275,6 +298,8 @@ auto calc_densitymatrix_iterN(const DiagInfo<S> &diag, const DensMatElements<S> 
 // Returns true if all the required density matrices are already saved on the disk.
 template<scalar S>
 bool already_computed(const std::string &prefix, const Params &P) {
+  // Old projected checkpoints used shell filters and may lack whole blocks.
+  if (P.parity_projection()) return false;
   if (!P.reused_complete_checkpoint_chain()) {
     std::cout << "The unitary checkpoint chain was recomputed. Computing density matrices." << std::endl;
     return false;
@@ -336,11 +361,11 @@ DensMatDiagonal init_rho_FDM_diagonal(const size_t N, const ThermoStore<S> &stor
   DensMatDiagonal rhoFDM;
   for (const auto &[I, ds] : store[N]) {
     auto &w = rhoFDM[I] = std::vector<double>(ds.max(), 0.0);
-    if (stats.ZnDNd[N] != 0.0)
+    if (stats.wnfactor[N] != 0.0 && stats.fdm_selected(N, I))
       for (const auto i: ds.all())
-        w[i] = std::exp(-ds.eig.values.abs_zero(i) / T) * stats.wn[N] / stats.ZnDNd[N];
+        w[i] = stats.fdm_boltzmann(N, ds.eig.values.abs_zero(i), T) * stats.wnfactor[N];
   }
-  if (checkrho && stats.wn[N] != 0.0) { // note: wn \propto ZnDNd, so this is the same condition as above
+  if (checkrho && stats.wn[N] != 0.0) {
     // Trace should be equal to the total weight of the shell-N contribution to the FDM.
     const auto tr = ranges::accumulate(rhoFDM, 0.0, {}, [mult](const auto &z) { const auto &[I, w] = z; return mult(I) * ranges::accumulate(w, 0.0); });
     const auto diff = (tr - stats.wn[N]) / stats.wn[N]; // relative error
@@ -448,7 +473,9 @@ void calc_fulldensitymatrix(const Step &step, DensMatElements<S> &rhoFDM, const 
       timer = DmnrgProfile::now();
       const auto tr          = rhoFDMPrev.trace(Sym.multfnc());
       const auto expected    = std::accumulate(stats.wn.begin() + N, stats.wn.begin() + P.Nmax, 0.0);
-      const auto diff        = (tr - expected) / expected;
+      // Subnormal tails have fixed absolute spacing and can round to zero
+      // when split among individual states. Keep the relative check for normal weights.
+      const auto diff = (tr - expected) / std::max(expected, std::numeric_limits<double>::min());
       nrglog('w', "tr[rhoFDM(" << N << ")]=" << tr << " sum(wn)=" << expected << " diff=" << diff);
       my_assert(num_equal(diff, 0.0));
       profile.add_trace(DmnrgProfile::elapsed(timer));

@@ -473,7 +473,7 @@ hybridization amplitudes when the normalized bath chains coincide.
 | `wilsonchain` | string | `legacy` | Coefficient-table interface. `matrix` is an experimental initializer output not consumed by a normal build. |
 | `prec` | integer | method-dependent | Mathematica decimal precision for discretization and legacy tridiagonalization; RKPW reconstruction always uses machine arithmetic. Defaults to `30` with RKPW. |
 | `tridiag_method` | string | `lanczos` (`rkpw` for structured SP2K baths) | Scalar backend, `lanczos` or `rkpw`; used at runtime for `tri=cpp`, by `nrgchain`/`instantiate`, and for the initializer's `cpp`/`none` seed. |
-| `preccpp` | non-negative integer | `2000` | Legacy C++ Lanczos precision in GMP **bits**, not decimal digits; unused by `rkpw`. |
+| `preccpp` | non-negative integer | automatic, at least `4096` | C++ Lanczos precision in GMP **bits**; unused by `rkpw`. |
 | `mMAX` | integer | derived | Maximum star-shell index, giving `mMAX+1` values per branch. The initializer defaults to `max(80, 2*Nmax)` using the resolved chain length. The supported range is `1..998`. |
 | `dos` | path | `Delta.dat` | Tabulated density of states for methods that require one. |
 | `xmax` | number | `30` | Solver-table extent setting; a nonzero hard gap requires actual FSOL coverage through `z+mMAX+1`, regardless of this value. |
@@ -570,6 +570,21 @@ runtime uses `size_t`. RKPW does not use GMP; increasing `preccpp` has no
 effect. Mathematica's separate `prec` parameter uses decimal digits.
 `nrginit++` accepts a positive integer `prec` in legacy inputs and
 uses `preccpp` for native Lanczos.
+
+When `preccpp` is omitted, the C++ Lanczos routines use the following
+estimate in bits, with $N$ the largest requested hopping index:
+
+$$
+\max\left(4096,\left\lceil N(N+1)\log_2(\Lambda)/4+2(N+1)+256\right\rceil\right).
+$$
+
+The quadratic term estimates error growth from successive divisions by
+$t_n\propto\Lambda^{-n/2}$. An explicit value overrides the estimate.
+The routines stop on a zero vector, nonpositive squared hopping, invalid
+coefficient or absolute overlap above $10^{-8}$ between normalized Lanczos
+vectors. These checks detect breakdown, but cannot certify convergence.
+For long or strongly structured chains, compare the last hoppings and onsite
+energies at higher precision or with `rkpw` on the same star.
 
 In Mathematica `nrginit`, RKPW for superconducting symmetries uses full `tri=rkpw`, `band=flat`,
 and `SPSU2`, `SPU1`, `SPU1LR`, `SPZ4`, `P`, `PP`, or `NONE`, with an explicit finite
@@ -838,7 +853,7 @@ An empty string default means that the feature or list is disabled.
 | `chain_file` | path | empty | Load the iterative Hamiltonian from a [matrix Wilson chain](matrix-wilson-chains.md). |
 | `tri` | string | `old` | Coefficient source; exact `cpp` selects C++ tridiagonalization. |
 | `tridiag_method` | string | `lanczos` | C++ scalar backend for `tri=cpp`: `lanczos` or `rkpw`, case-sensitive; unknown names are always rejected. |
-| `preccpp` | non-negative integer | `2000` | GMP precision in bits for `tri=cpp` with `tridiag_method=lanczos`, where it must exceed `10`; parsed but unused by `rkpw`. |
+| `preccpp` | non-negative integer | automatic, at least `4096` | GMP precision in bits for `tri=cpp` with `tridiag_method=lanczos`, where it must exceed `10`; parsed but unused by `rkpw`. |
 | `diag` | string | `default` | Eigensolver. See [Eigensolvers and backends](#eigensolvers-and-backends). |
 | `saveram` | boolean | `false` | Request minimal documented LAPACK workspace sizes. |
 | `diag_fallback` | boolean | `true` | If `dsyevd` or `zheevd` fail to converge, diagonalize the block again with `dsyev` or `zheev`. See [Eigensolvers and backends](#eigensolvers-and-backends). |
@@ -1016,6 +1031,30 @@ FT and CFS thermal factors, the final DM-NRG density matrix, transport
 moments and CHIT use the same `fixeps`-corrected energies as their partition
 functions. FDM uses the shell eigenvalues before clustering for both its
 discarded-state populations and its transition energies.
+
+**Parity projection.** `project=evenQ` or `oddQ` in `QS` selects the parity
+of the total charge relative to half filling. In `SPSU2`, `even` selects
+integer total spin and `odd` half-integer total spin, corresponding to
+even and odd electron number for an electronic impurity. `trivial` leaves
+the ensemble unrestricted.
+
+The projector acts on the statistical ensemble of the entire chain used
+by each method. For `td`, `custom`, FT and temperature-dependent responses,
+this is the finite chain at the current iteration. DM-NRG and CFS project
+the final thermal density matrix before tracing out sites. FDM counts
+the compatible environment configurations for every discard. With $r>0$
+sites remaining, each shell state has $d^r/2$ compatible copies, where $d$
+is the dimension of one added site. At $r=0$ only the selected sector is
+populated. Projected runs recompute reduced density matrices on resume.
+FT and temperature-dependent responses require kept states of the selected
+parity. Increase `keep` if truncation removes the entire sector.
+
+Intermediate states of both parities enter the spectral sums. For an
+electron operator the two orders of the correlator can no longer be related
+by the usual grand-canonical detailed balance relation. The fermionic
+Matsubara tables evaluate the projected retarded spectral representation
+at imaginary frequencies. Transport moments integrate this spectrum
+against the usual Fermi derivative.
 
 See [Output formats](output-formats.md) for how these methods differ in
 what they write to `td`/`tdfdm` and the `spec_*`/`corr_*` families.
@@ -1239,14 +1278,15 @@ and never recursively removed by `nrg`. Exact checkpoint directories reject
 runs with `resume=false`. Unitary checkpoints must form a contiguous chain
 beginning at `Ninit`; every discovered unitary archive is validated before
 result files are opened. Restart requires the same build and matching 64-bit
-hashes of both `param` and `data`. A resumed run replays cached
+hashes of both `param` and `data`. For `tri=cpp` with automatic Lanczos
+precision, the `param` hash includes the effective bit count. A resumed run replays cached
 shells rather than appending to partial result files, so statistics, operators,
 and outputs are rebuilt consistently. Resumable artifacts are retained after
 both failed and successful runs, independently of `removefiles`; remove the
 checkpoint directory explicitly when it is no longer needed.
 
-Only a complete unitary restart can reuse matching density files; a partial
-restart rebuilds all requested densities. See [State and persistence](state-and-persistence.md#workdir-owned-state)
+Only a complete unitary restart in an unrestricted ensemble can reuse
+matching density files. See [State and persistence](state-and-persistence.md#workdir-owned-state)
 for the chain checks.
 
 ### Logging, Diagnostics, HDF5, And Compatibility
@@ -1285,7 +1325,7 @@ for the chain checks.
 | `h5vectors` | boolean | `false` | Include iteration eigenspectrum vectors in HDF5 output, reconstructing them from blocks after dense-vector release; a seed group written by `h5all` can include vectors independently. |
 | `h5U` | boolean | `false` | Include block transformation matrices in HDF5 output. |
 | `h5struct` | boolean | `false` | Include ancestor/subspace structure in HDF5 output. |
-| `project` | string | empty | Measurement projection. Universal value `trivial` retains everything; other values are symmetry-specific. |
+| `project` | string | empty | Thermal ensemble parity: `evenQ` or `oddQ` in `QS`, `even` or `odd` in `SPSU2`. Empty or `trivial` retains everything. |
 | `data_has_rescaled_energies` | boolean | `true` | Interpret seed energies using the current rescaled convention; set it to `false` during generation and runtime for `absolute=true`. |
 
 Common `log` combinations are `@0` for high-level flow, `is` for

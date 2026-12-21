@@ -223,9 +223,10 @@ class Symmetry {
    // Is an invariant subspace with given quantum numbers allowed?
    [[nodiscard]] virtual bool Invar_allowed([[maybe_unused]] const Invar &I) const { return true; }
 
-   // Project the states before taking measurements. String p defines what kind of projection is performed.
-   virtual bool project_subspace([[maybe_unused]] const Invar &I, [[maybe_unused]] const std::string &p) const {
-     return true; // by default retain all (i.e., no projection)
+   // Selection of the populated sector on a chain with no remaining environment.
+   virtual bool project_subspace([[maybe_unused]] const Invar &I, const std::string &p) const {
+     if (!p.empty() && p != "trivial") throw std::invalid_argument("Unsupported parity projection: " + p);
+     return true;
    }
    virtual DiagInfo<S> project(const DiagInfo<S> &diag, const std::string &p) const {
      my_assert(p != ""s); // for performance reasons, this should never be called if the projection is not specified explicitly

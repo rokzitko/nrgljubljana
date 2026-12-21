@@ -25,6 +25,7 @@
 #include <gmp.h>
 
 #include <star-to-chain.hpp>
+#include <lanczos.hpp>
 
 #include "../common/tabulated_density.hpp"
 
@@ -241,7 +242,8 @@ void set_parameters() {
   tridiag_method = Pstr("tridiag_method", "lanczos");
   if (tridiag_method != "lanczos" && tridiag_method != "rkpw")
     throw std::invalid_argument("Unknown tridiag_method: " + tridiag_method + "; expected lanczos or rkpw.");
-  const auto precision_value = Pint("preccpp", 2000); // GMP precision in bits, unused by RKPW
+  const auto precision_value = params.contains("preccpp") ? Pint("preccpp", 0)
+    : tridiag_method == "lanczos" ? static_cast<int>(NRG::lanczos_precision(Lambda, Nmax)) : 0;
   if (precision_value < 0) throw std::invalid_argument("preccpp must be nonnegative.");
   if (tridiag_method == "lanczos" && precision_value <= 10)
     throw std::invalid_argument("preccpp must be greater than 10 for tridiag_method=lanczos.");
@@ -516,7 +518,7 @@ using vmpf = std::vector<my_mpf>;
 
 // Fix normalization of u_{n,m}, v_{n,m} to 1. IMPORTANT: pass by
 // reference!
-void fix_norm(vmpf &up, vmpf &um, unsigned int mMAX_) {
+void fix_norm(vmpf &up, vmpf &um, unsigned int mMAX_, size_t n = 0) {
   // Constants
   my_mpf mpZERO, mpONE;
   mpf_set_str(mpONE, "1.e0", 10);
@@ -530,6 +532,7 @@ void fix_norm(vmpf &up, vmpf &um, unsigned int mMAX_) {
     mpf_mul(tempsq, um[m], um[m]);
     mpf_add(sum, sum, tempsq);
   }
+  if (mpf_cmp_d(sum, 0.) <= 0) NRG::lanczos_error(n, "zero vector norm");
   mpf_sqrt(temp, sum);
 
   for (unsigned int m = 0; m <= mMAX_; m++) {
@@ -589,13 +592,12 @@ void tridiag(const double coefficient_scale) {
   ofstream XI, ZETA;
   const auto xi_filename = output_path("xi.dat");
   const auto zeta_filename = output_path("zeta.dat");
-  safe_open(XI, xi_filename);     // hopping constants
-  safe_open(ZETA, zeta_filename); // on-site energies
   result_xi.clear();
   result_zeta.clear();
 
   mpf_set_default_prec(preccpp);
-  cout << "Using precision of " << preccpp << " digits." << endl;
+  cout << "Using precision of " << preccpp << " bits." << endl;
+  NRG::LanczosChecks checks;
 
   // Constants
   my_mpf mpZERO;
@@ -620,6 +622,8 @@ void tridiag(const double coefficient_scale) {
   vmpf ep2(mMAX + 1);
   vmpf em2(mMAX + 1);
   for (unsigned int m = 0; m <= mMAX; m++) {
+    if (!isfinite(du_pos[m]) || !isfinite(du_neg[m]) || !isfinite(de_pos[m]) || !isfinite(de_neg[m]))
+      throw invalid_argument("Lanczos: nonfinite star coefficient.");
     mpf_set_d(up_prev[m], du_pos[m]);
     mpf_set_d(um_prev[m], du_neg[m]);
     mpf_set_d(ep1[m], de_pos[m]);
@@ -629,6 +633,7 @@ void tridiag(const double coefficient_scale) {
   }
 
   fix_norm(up_prev, um_prev, mMAX);
+  checks.add(up_prev, um_prev);
 
   for (unsigned int n = 0; n <= Nmax; n++) {
     // Calculate zeta_n, xi2_n and xi_n
@@ -657,9 +662,7 @@ void tridiag(const double coefficient_scale) {
     mpf_mul(tempsq, mpzeta, mpzeta);
     mpf_sub(xi2, xi2, tempsq);
 
-    if (mpf_cmp_d(xi2, 0.0) <= 0) {
-      throw runtime_error("xi2 non-positive, aborting.");
-    }
+    if (mpf_cmp_d(xi2, 0.) <= 0) NRG::lanczos_error(n, "non-positive squared hopping");
 
     mpf_sqrt(mpxi, xi2);
 
@@ -685,7 +688,8 @@ void tridiag(const double coefficient_scale) {
       mpf_div(um[m], um[m], mpxi);
     }
 
-    fix_norm(up, um, mMAX);
+    fix_norm(up, um, mMAX, n);
+    checks.add(up, um);
 
     // Recalculate xi, xi2
     mpf_set(sum, mpZERO);
@@ -709,8 +713,7 @@ void tridiag(const double coefficient_scale) {
     coef_xi = coef_xi * coefficient_scale; // by analogy with initial.m
     coef_zeta = coef_zeta * coefficient_scale;
 
-    XI << coef_xi << endl;
-    ZETA << coef_zeta << endl;
+    NRG::check_lanczos_coefficients(n, dxi, dzeta, coef_xi, coef_zeta);
     result_xi.push_back(coef_xi);
     result_zeta.push_back(coef_zeta);
 
@@ -728,6 +731,10 @@ void tridiag(const double coefficient_scale) {
       mpf_set(up_prev[m], up[m]);
     }
   }
+  safe_open(XI, xi_filename);
+  safe_open(ZETA, zeta_filename);
+  for (const auto x : result_xi) XI << x << '\n';
+  for (const auto x : result_zeta) ZETA << x << '\n';
   close_output_checked(XI, xi_filename);
   close_output_checked(ZETA, zeta_filename);
 }

@@ -1,11 +1,15 @@
 #ifndef _measurements_hpp_
 #define _measurements_hpp_
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <iostream>
+#include <limits>
 #include <ostream>
+#include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "step.hpp"
 #include "eigen.hpp"
@@ -25,18 +29,34 @@ using std::string_literals::operator""s;
 
 // Measure thermodynamic expectation values of singlet operators
 template<scalar S, typename MF>
-void measure_singlet(const double factor, Stats<S> &stats, const Operators<S> &a, MF mult, const DiagInfo<S> &diag, const Params &P) {
-  const auto Z = ranges::accumulate(diag, 0.0, {}, [mult, factor](const auto &d) { const auto &[I, eig] = d;
-                                                   return mult(I) * sum_of_exp(eig.value_corr_msr(), factor); });
-  const auto trace_singlet = [&diag, &mult, factor](const auto &m) {
-    return ranges::accumulate(diag, S{}, {}, [&m, &mult, factor](const auto &x){
+bool measure_singlet(const double factor, Stats<S> &stats, const Operators<S> &a, MF mult, const DiagInfo<S> &diag, const Params &P) {
+  double minimum = 0.;
+  if (P.parity_projection()) {
+    minimum = std::numeric_limits<double>::infinity();
+    for (const auto &[I, eig] : diag)
+      for (const auto e : eig.value_corr_msr()) minimum = std::min(minimum, e);
+    if (!std::isfinite(minimum)) {
+      stats.expv.clear();
+      return false;
+    }
+  }
+  const auto energies = [minimum](const auto &eig) {
+    return eig.value_corr_msr() | ranges::views::transform([minimum](double e) { return e - minimum; });
+  };
+  const auto Z = ranges::accumulate(diag, 0.0, {}, [&](const auto &d) {
+    const auto &[I, eig] = d;
+    return mult(I) * sum_of_exp(energies(eig), factor);
+  });
+  const auto trace_singlet = [&](const auto &m) {
+    return ranges::accumulate(diag, S{}, {}, [&](const auto &x){
       const auto &[I, eig] = x;
-      return mult(I) * trace_exp(eig.value_corr_msr(), m.at({I,I}), factor);
+      return mult(I) * trace_exp(energies(eig), m.at({I,I}), factor);
     });
   };
   nrglog('Z', "Z_expv=" << Z);
   for (const auto &[name, m] : a.ops)  stats.expv[name] = trace_singlet(m) / Z;
   for (const auto &[name, m] : a.opsg) stats.expv[name] = trace_singlet(m) / Z;
+  return true;
 }
 
 inline bool collecting_fdm_expv(const Step &step, const Params &P) {
@@ -82,46 +102,89 @@ auto grand_canonical_Z(const double factor, const DiagInfo<S> &diag, MF mult) {
     return mult(I) * sum_of_exp(eig.value_corr_kept(), factor); }); // over kept states ONLY
 }
 
-// Calculate partial statistical sums, ZnD*, and the grand canonical Z (stats.ZZG), computed with respect to absolute
-// energies. calc_ZnD() must be called before the second NRG run.
+// Normalize the complete discarded basis before the second sweep. Factor out
+// each shell's lowest eligible energy, then combine the shells in log space.
 template<scalar S>
 void calc_ZnD(const ThermoStore<S> &store, Stats<S> &stats, const Symmetry<S> &Sym, const Params &P) {
-  const auto T = P.T;
-  mpf_set_default_prec(FDM_MPF_PRECISION);
+  const double T = P.T;
+  if (!(T > 0. && std::isfinite(T))) throw std::invalid_argument("FDM requires a finite positive T.");
+  const double inf = std::numeric_limits<double>::infinity();
+  std::vector<double> log_weight(store.Nend, -inf);
+  stats.fdm_excluded.clear();
+  stats.fdm_origin = inf;
   for (const auto N : store.Nall()) {
-    my_mpf ZnDG, ZnDN; // arbitrary-precision accumulators to avoid precision loss
-    mpf_set_d(ZnDG, 0.0);
-    mpf_set_d(ZnDN, 0.0);
-    for (const auto &[I, ds] : store[N])
-      for (const auto i : ds.all()) {
-        my_mpf g, n;
-        mpf_set_d(g, Sym.mult(I) * std::exp(-ds.eig.values.abs_G(i)/T));     // abs_G >= 0.0
-        mpf_set_d(n, Sym.mult(I) * std::exp(-ds.eig.values.abs_zero(i)/T)); // abs_zero >= 0.0
-        mpf_add(ZnDG, ZnDG, g);
-        mpf_add(ZnDN, ZnDN, n);
+    stats.fdm_min[N] = stats.fdm_min_G[N] = inf;
+    for (const auto &[I, ds] : store[N]) {
+      if (N + 1 == store.Nend && !Sym.project_subspace(I, P.project)) {
+        stats.fdm_excluded.insert(I);
+        continue;
       }
-    mpf_set(stats.ZnDG[N], ZnDG);
-    mpf_set(stats.ZnDN[N], ZnDN);
-    stats.ZnDNd[N] = mpf_get_d(stats.ZnDN[N]);
+      for (const auto i : ds.all()) {
+        const auto E = ds.eig.values.abs_zero(i);
+        if (!std::isfinite(E)) throw std::invalid_argument("Nonfinite FDM discard energy.");
+        if (E < stats.fdm_min[N]) {
+          stats.fdm_min[N] = E;
+          stats.fdm_min_G[N] = ds.eig.values.abs_G(i);
+          if (!std::isfinite(stats.fdm_min_G[N])) throw std::invalid_argument("Nonfinite FDM shell offset.");
+        }
+      }
+    }
+    stats.fdm_origin = std::min(stats.fdm_origin, stats.fdm_min_G[N]);
   }
-  my_mpf ZZG;
-  mpf_set_d(ZZG, 0.0);
+  if (!std::isfinite(stats.fdm_origin)) throw std::invalid_argument("No discarded states in the selected FDM ensemble.");
+
+  double largest = -inf;
+  my_mpf term(FDM_MPF_PRECISION);
   for (const auto N : store.Nall()) {
-    my_mpf a;
-    mpf_set(a, stats.ZnDG[N]);
-    my_mpf b;
-    mpf_set_ui(b, P.combs); // physical site dimension, including all irrep partners
-    mpf_pow_ui(b, b, store.Nend - N - 1);
-    my_mpf c;
-    mpf_mul(c, a, b);
-    mpf_add(ZZG, ZZG, c);
+    mpf_set_ui(stats.ZnDG[N], 0);
+    mpf_set_ui(stats.ZnDN[N], 0);
+    stats.wnfactor[N] = stats.wn[N] = 0.;
+    if (stats.fdm_min[N] == inf) continue;
+    my_mpf shifted(FDM_MPF_PRECISION);
+    for (const auto &[I, ds] : store[N]) {
+      if (!stats.fdm_selected(N, I)) continue;
+      for (const auto i : ds.all()) {
+        mpf_set_d(term, stats.fdm_boltzmann(N, ds.eig.values.abs_zero(i), T));
+        mpf_mul_ui(term, term, Sym.mult(I));
+        mpf_add(shifted, shifted, term);
+      }
+    }
+    // Keep unshifted diagnostic sums out of the probability calculation.
+    const auto unshift = [&](my_mpf &out, double energy) {
+      const auto factor = std::exp(-energy / T);
+      if (std::isfinite(factor)) {
+        mpf_set_d(term, factor);
+        mpf_mul(out, shifted, term);
+      } else {
+        // GMP cannot take infinity. Preserve overflow on conversion to the
+        // double-precision diagnostic without affecting the shifted trace.
+        mpf_mul_2exp(out, shifted, std::numeric_limits<double>::max_exponent);
+      }
+    };
+    unshift(stats.ZnDN[N], stats.fdm_min[N]);
+    unshift(stats.ZnDG[N], stats.fdm_min_G[N]);
+    const auto remaining = store.Nend - N - 1;
+    // A nonempty environment of spinful orbitals has equally many even
+    // and odd states. At the final shell the projector acts on I itself.
+    const double log_copies = remaining ? remaining * std::log(double(P.combs)) - (P.parity_projection() ? std::log(2.) : 0.) : 0.;
+    const double Z = mpf_get_d(shifted);
+    stats.wnfactor[N] = 1. / Z;
+    log_weight[N] = log_copies - (stats.fdm_min_G[N] - stats.fdm_origin) / T + std::log(Z);
+    largest = std::max(largest, log_weight[N]);
   }
-  stats.ZZG = mpf_get_d(ZZG);
+  my_mpf sum(FDM_MPF_PRECISION);
+  for (const auto N : store.Nall()) {
+    stats.wn[N] = std::exp(log_weight[N] - largest);
+    mpf_set_d(term, stats.wn[N]);
+    mpf_add(sum, sum, term);
+  }
+  const double norm = mpf_get_d(sum);
+  stats.log_ZZG = largest + std::log(norm);
+  stats.ZZG = std::exp(stats.log_ZZG - stats.fdm_origin / T);
   nrglog('Z', "ZZG=" << HIGHPREC(stats.ZZG));
   for (const auto N : store.Nall()) {
-    const double w  = std::pow(P.combs, store.Nend - N - 1) / stats.ZZG; // ZZZ
-    stats.wnfactor[N] = w; // These ratios enter the terms for the spectral function.
-    stats.wn[N] = w * mpf_get_d(stats.ZnDG[N]); // This is w_n defined after Eq. (8) in the WvD paper.
+    stats.wn[N] /= norm;
+    stats.wnfactor[N] *= stats.wn[N];
   }
   const auto sumwn = ranges::accumulate(stats.wn, 0.0);
   nrglog('Z', "sumwn=" << sumwn << " sumwn-1=" << sumwn - 1.0);
@@ -144,26 +207,30 @@ template<scalar S>
 void fdm_thermodynamics(const ThermoStore<S> &store, Stats<S> &stats, const Symmetry<S> &Sym, const double T,
                         const double fdm_cutoff)
 {
-  // Weighted, centred moments of x = (E-E_GS)/T. Keep the energy origin out
+  // Weighted, centred moments of x = (E-E_min)/T. Keep the energy origin out
   // of both the variance and the entropy, even when T is below one ulp of E_GS.
   long double mass = 0., mean = 0., variance = 0.;
   for (const auto N : store.Nall())
     if (stats.wn[N] > fdm_cutoff)
-      for (const auto &[I, ds] : store[N])
+      for (const auto &[I, ds] : store[N]) {
+        if (!stats.fdm_selected(N, I)) continue;
         for (const auto i : ds.all()) {
-          const double x = ds.eig.values.abs_G(i) / T;
-          const long double w = Sym.mult(I) * std::exp(-x) * stats.wnfactor[N];
+          const double E = ds.eig.values.abs_zero(i);
+          const long double w = Sym.mult(I) * stats.fdm_boltzmann(N, E, T) * stats.wnfactor[N];
           if (w == 0.) continue;
+          const double x = ((E - stats.fdm_min[N]) + (stats.fdm_min_G[N] - stats.fdm_origin)) / T;
           const auto delta = x - mean;
           variance += w * (mass / (mass + w)) * delta * delta;
           mass += w;
           mean += (w / mass) * delta;
         }
+      }
   if (!(mass > 0.)) throw std::invalid_argument("fdm_cutoff excludes all FDM thermodynamic weight.");
-  const double logZ = std::log(stats.ZZG) + std::log(mass);
-  stats.Z_fdm = std::exp(logZ - stats.GS_energy / T);
-  stats.F_fdm = stats.GS_energy - T * logZ;
-  stats.E_fdm = stats.GS_energy + T * mean;
+  const double origin = stats.GS_energy + stats.fdm_origin;
+  const double logZ = stats.log_ZZG + std::log(mass);
+  stats.Z_fdm = std::exp(logZ - origin / T);
+  stats.F_fdm = origin - T * logZ;
+  stats.E_fdm = origin + T * mean;
   stats.C_fdm = variance / mass;
   stats.S_fdm = logZ + mean;
   std::cout << std::endl;
@@ -186,20 +253,22 @@ void fdm_thermodynamics(const ThermoStore<S> &store, Stats<S> &stats, const Symm
 // member functions defined in symmetry.h
 template<scalar S>
 void calculate_TD(const Step &step, const DiagInfo<S> &diag, Stats<S> &stats,
-                  const Symmetry<S> &Sym, const Params &P, const double additional_factor = 1.0) {
+                  const Symmetry<S> &Sym, const Params &P, const double additional_factor = 1.0, const double minimum = 0.) {
   // Rescale factor for energies. The energies are expressed in units of omega_N, thus we need to appropriately
   // rescale them to calculate the Boltzmann weights at the temperature scale Teff (Teff=scale/betabar).
   const auto rescale_factor = step.TD_factor() * additional_factor;
   const auto Z  = diag.trace([]([[maybe_unused]] double x) { return 1; }, rescale_factor, Sym.multfnc()); // partition function
   const auto E  = diag.trace([](double x) { return x; },                  rescale_factor, Sym.multfnc()); // Tr[beta H]
   const auto E2 = diag.trace([](double x) { return std::pow(x,2); },      rescale_factor, Sym.multfnc()); // Tr[(beta H)^2]
+  // Restore the unrestricted shell energy zero only for the non-invariant moments.
+  const auto shift = minimum * rescale_factor;
   stats.Z = Z;
   nrglog('Z', "Z_td=" << stats.Z);
   stats.td.set("T",     step.Teff());
-  stats.td.set("<E>",   E/Z);               // beta <H>
-  stats.td.set("<E^2>", E2/Z);              // beta^2 <H^2>
+  stats.td.set("<E>",   E/Z + shift);                      // beta <H>
+  stats.td.set("<E^2>", E2/Z + shift * (2 * E/Z + shift)); // beta^2 <H^2>
   stats.td.set("C",     E2/Z - std::pow(E/Z,2)); // C/k_B=beta^2(<H^2>-<H>^2)
-  stats.td.set("F",     -std::log(Z));           // F/(k_B T)=-ln(Z)
+  stats.td.set("F",     shift - std::log(Z));    // F/(k_B T)=-ln(Z)
   stats.td.set("S",     E/Z+std::log(Z));        // S/k_B=beta<H>+ln(Z)
   Sym.calculate_TD(step, diag, stats, rescale_factor);  // symmetry-specific calculation routine
   stats.td.save_values();
@@ -207,6 +276,13 @@ void calculate_TD(const Step &step, const DiagInfo<S> &diag, Stats<S> &stats,
 
 template<scalar S, typename MF>
 void calc_Z(const Step &step, Stats<S> &stats, const DiagInfo<S> &diag, MF mult, const Params &P) {
+  if (P.parity_projection()) {
+    stats.thermal_min = thermal_minimum(diag);
+    stats.Zft = shifted_partition(diag, mult, stats.thermal_min, P.T);
+    if (P.transport_requested()) stats.Zgt = shifted_partition(diag, mult, stats.thermal_min, P.gtp * step.scale());
+    if (P.susceptibility_requested()) stats.Zchit = shifted_partition(diag, mult, stats.thermal_min, P.chitp * step.scale());
+    return;
+  }
   stats.Zft = grand_canonical_Z(step.scT(), diag, mult);
   nrglog('Z', "Z_ft=" << stats.Zft);
   if (P.transport_requested())
@@ -220,7 +296,7 @@ void calculate_spectral_and_expv_impl(const Step &step,
                                       Stats<S> &stats,
                                       Output<S> &output,
                                       Oprecalc<S> &oprecalc,
-                                      const DiagInfo<S> &diag, // projected!
+                                      const DiagInfo<S> &diag, const DiagInfo<S> &thermal,
                                       const Operators<S> &operators,
                                       const ThermoStore<S> &store, MemTime &mt,
                                       const Symmetry<S> &Sym, const Params &P, const SubspaceStructure &substruct) {
@@ -237,16 +313,19 @@ void calculate_spectral_and_expv_impl(const Step &step,
     if (output.tdnrg) output.tdnrg->measure(step, diag, substruct, operators, rhoFDM);
   }
   // Calculate all spectral functions
-  calc_Z(step, stats, diag, Sym.multfnc(), P); // required for FT and CFS approaches
+  if ((step.nrg() && (!P.parity_projection() || !oprecalc.sl.empty())) || (step.dmnrg() && step.last() && P.cfs_flags()))
+    calc_Z(step, stats, thermal, Sym.multfnc(), P);
   oprecalc.sl.calc(step, diag, rho, rhoFDM, stats, mt, Sym, P);
   // Calculate all expectation values
   if (step.nrg()) {
     const auto section_timing = mt.time_it("singlet");
-    measure_singlet(step.TD_factor(), stats, operators, Sym.multfnc(), diag, P);
-    output.custom->field_values(step.Teff(), !P.silent); // cout_dump = !P.silent
+    if (measure_singlet(step.TD_factor(), stats, operators, Sym.multfnc(), thermal, P))
+      output.custom->field_values(step.Teff(), !P.silent);
+    else
+      std::cerr << "Skipping custom at N=" << step.get_trueN() << ": no stored states of the selected parity. Increase keep or use strategy=all.\n";
     operators.dump_diagonal(P.dumpdiagonal);
     if (P.reportdiagonal)
-      output.reportdiagonal(step, stats, diag, operators, P);
+      output.reportdiagonal(step, stats, thermal, operators, P);
   }
   if (collecting_fdm_expv(step, P)) {
     const auto section_timing = mt.time_it("singlet fdm");
@@ -260,31 +339,26 @@ void calculate_spectral_and_expv(const Step &step, Stats<S> &stats, Output<S> &o
                                  const DiagInfo<S> &diag_in, const Operators<S> &operators,
                                  const ThermoStore<S> &store,
                                  MemTime &mt, const Symmetry<S> &Sym, const Params &P, const SubspaceStructure &substruct = {}) {
-  if (P.project == ""s) {
-     calculate_spectral_and_expv_impl(step, stats, output, oprecalc, diag_in, operators, store, mt, Sym, P, substruct);
-   } else {
-     auto diag = Sym.project(diag_in, P.project);
-     calculate_spectral_and_expv_impl(step, stats, output, oprecalc, diag, operators, store, mt, Sym, P, substruct);
-   }
+  stats.excluded.clear();
+  if (P.parity_projection() && (step.nrg() || (step.last() && P.cfs_flags()))) {
+    const auto thermal = Sym.project(diag_in, P.project);
+    for (const auto &[I, eig] : diag_in)
+      if (!thermal.contains(I)) stats.excluded.insert(I);
+    calculate_spectral_and_expv_impl(step, stats, output, oprecalc, diag_in, thermal, operators, store, mt, Sym, P, substruct);
+  } else {
+    calculate_spectral_and_expv_impl(step, stats, output, oprecalc, diag_in, diag_in, operators, store, mt, Sym, P, substruct);
+  }
 }
 
 // Perform calculations of physical quantities. Called prior to NRG iteration (if calc0=true) and after each NRG
 // step.
 template<scalar S>
-void perform_basic_measurements_impl(const Step &step,
-                                     const DiagInfo<S> &diag, // projected!
-                                     const DiagInfo<S> &td_diag, // eigenvalues for td (projected)
-                                     const Symmetry<S> &Sym,
-                                     Stats<S> &stats,
-                                     Output<S> &output,
-                                     const Params &P) {
+void dump_shell(const Step &step, const DiagInfo<S> &diag, const Symmetry<S> &Sym, Stats<S> &stats, Output<S> &output, const Params &P) {
   const double rescaled_by = P.dumpenergiesunscaled ? step.scale() : 1.0;
   output.dump_energies(step.ndx(), diag, rescaled_by);      // "energies.nrg"
   output.dump_states(step.ndx(), diag, rescaled_by);        // "states.nrg"
   output.annotated.dump(step, diag, stats, Sym.multfnc()); // "annotated.dat"
   output.flow.dump(step, diag, stats, Sym.multfnc());      // "flow.jsonl"
-  calculate_TD(step, td_diag, stats, Sym, P);               // "td"
-  output.tdtrunc.measure(step, diag, td_diag, Sym.multfnc()); // "td_truncation.dat"
 }
 
 // The thermodynamics (td) are computed from all_values if given (all eigenvalues of the step, with partial
@@ -293,15 +367,22 @@ template<scalar S>
 void perform_basic_measurements(const Step &step, const DiagInfo<S> &diag_in, const Symmetry<S> &Sym,
                                 Stats<S> &stats, Output<S> &output, const Params &P, const DiagInfo<S> *all_values = nullptr) {
   const auto &td_in = all_values != nullptr ? *all_values : diag_in;
-  if (P.project == ""s) {
-    perform_basic_measurements_impl(step, diag_in, td_in, Sym, stats, output, P);
+  if (!P.parity_projection()) {
+    dump_shell(step, diag_in, Sym, stats, output, P);
+    calculate_TD(step, td_in, stats, Sym, P);
+    output.tdtrunc.measure(step, diag_in, td_in, Sym.multfnc());
   } else {
-    // In this mode, basic measurements are performed after filtering! Thus all subspaces are retained for
-    // building the new set of Hamiltonians for the NRG iterations, but only a subset is used for evaluating
-    // physical properties.
-    const auto diag = Sym.project(diag_in, P.project);
-    const auto td_diag = Sym.project(td_in, P.project);
-    perform_basic_measurements_impl(step, diag, td_diag, Sym, stats, output, P);
+    dump_shell(step, Sym.project(diag_in, P.project), Sym, stats, output, P);
+    auto td_diag = Sym.project(td_in, P.project);
+    if (td_diag.empty()) throw std::invalid_argument("No states in the selected shell parity sector.");
+    output.tdtrunc.measure(step, diag_in, td_in, Sym.multfnc(), &td_diag);
+    // Only the copy used by td is shifted. The symmetry traces and energy
+    // moments must use the same Boltzmann probabilities.
+    const auto minimum = td_diag.find_Egs();
+    const auto offset = minimum - td_in.find_Egs();
+    td_diag.set_shift_Egs(minimum);
+    for (auto &eig : td_diag.eigs()) eig.values.set_corr(eig.values.all_rel_zero() | ranges::to_vector);
+    calculate_TD(step, td_diag, stats, Sym, P, 1., offset);
   }
 }
 

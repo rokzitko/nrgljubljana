@@ -129,9 +129,9 @@ foreach(fixture IN ITEMS siam_qsz siam_qs siam_u0_qsz)
 endforeach()
 
 # Independent shell-by-shell calculations and limiting identities on prepared inputs.
-set(lehmann_cases gt_ls mats average doublet charge_qs)
+set(lehmann_cases gt_ls mats average parity parity_charge parity_long doublet charge_qs)
 if(SYM_MORE)
-  list(APPEND lehmann_cases complex charge_spsu2)
+  list(APPEND lehmann_cases complex parity_cold charge_spsu2)
 endif()
 foreach(case IN LISTS lehmann_cases)
   set(test_name "scientific_lehmann_${case}")

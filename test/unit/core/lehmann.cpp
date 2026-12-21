@@ -225,6 +225,70 @@ TEST_F(Lehmann, FdmEnergyOrigin) {
   }
 }
 
+TEST_F(Lehmann, ProjectedGroundStateAboveUnrestrictedMinimum) {
+  P.T = 1e-5;
+  P.project = "evenQ";
+  const auto sym = setup_Sym<double>(P);
+  const Invar even(0, 1), odd(1, 2);
+  DiagInfo<double> diag;
+  diag[odd] = NRG::Eigen<double>(std::vector<double>{0.}, 1.);
+  diag[even] = NRG::Eigen<double>({0.012, 0.012 + 2 * P.T}, 1.);
+  ThermoStore<double> store(0, 1);
+  store[0] = ThermoSubs<double>(diag, true);
+  store.set_shell_offsets({0.});
+  Stats<double> stats(P, {}, 0.);
+  calc_ZnD(store, stats, *sym, P);
+  fdm_thermodynamics(store, stats, *sym, P.T, 0.);
+  const double q = std::exp(-2.);
+  EXPECT_NEAR(stats.S_fdm, std::log1p(q) + 2 * q / (1 + q), 1e-12);
+  EXPECT_NEAR(stats.F_fdm, 0.012 - P.T * std::log1p(q), 1e-15);
+  EXPECT_NEAR(stats.C_fdm, 4 * q / std::pow(1 + q, 2), 1e-12);
+  const auto w = init_rho_FDM_diagonal(0, store, stats, sym->multfnc(), P.T, true);
+  EXPECT_NEAR(w.at(even)[0], 1. / (1 + q), 1e-13);
+  EXPECT_EQ(w.at(odd)[0], 0.);
+}
+
+TEST_F(Lehmann, FdmLogarithmicEnvironmentWeight) {
+  P.Nmax = 257;
+  P.T = 1.;
+  const auto sym = setup_Sym<double>(P);
+  P.combs = 16;
+  const Invar I(0, 1);
+  Stats<double> stats(P, {}, 0.);
+  ThermoStore<double> store(0, P.Nmax);
+  DiagInfo<double> diag;
+  diag[I] = NRG::Eigen<double>(std::vector<double>{0.}, 1.);
+  store[0] = ThermoSubs<double>(diag, true);
+  store[256] = ThermoSubs<double>(diag, true);
+  std::vector<double> offsets(P.Nmax);
+  // 16^256 overflows double, even when the normalized weights are 1/2.
+  offsets[0] = 256 * std::log(16.);
+  store.set_shell_offsets(offsets);
+  calc_ZnD(store, stats, *sym, P);
+  EXPECT_NEAR(stats.wn[0], 0.5, 1e-13);
+  EXPECT_NEAR(stats.wn[256], 0.5, 1e-13);
+  fdm_thermodynamics(store, stats, *sym, P.T, 0.);
+  EXPECT_NEAR(stats.C_fdm, std::pow(offsets[0] / 2, 2), 1e-8);
+  offsets[0] = 0.;
+  store.set_shell_offsets(offsets);
+  calc_ZnD(store, stats, *sym, P);
+  fdm_thermodynamics(store, stats, *sym, P.T, 0.);
+  EXPECT_NEAR(stats.S_fdm, 256 * std::log(16.), 1e-12);
+  EXPECT_NEAR(stats.wn[0], 1., 1e-14);
+  // A negative offset can overflow even the no-environment diagnostic.
+  // The excitation of the second level is far below one ulp of the offset.
+  offsets[0] = -1e20;
+  diag[I] = NRG::Eigen<double>({0., 2.}, 1.);
+  store[0] = ThermoSubs<double>(diag, true);
+  store.set_shell_offsets(offsets);
+  calc_ZnD(store, stats, *sym, P);
+  fdm_thermodynamics(store, stats, *sym, P.T, 0.);
+  const double q = std::exp(-2.);
+  EXPECT_NEAR(stats.S_fdm, 256 * std::log(16.) + std::log1p(q) + 2 * q / (1 + q), 1e-12);
+  EXPECT_NEAR(stats.C_fdm, 4 * q / std::pow(1 + q, 2), 1e-14);
+  EXPECT_EQ(stats.wn[256], 0.);
+}
+
 TEST_F(Lehmann, ShellOffsetsBelowThePrecisionOfTheGroundEnergy) {
   P.Nmax = 3;
   Stats<double> stats(P, {}, -1e6);

@@ -52,11 +52,13 @@ struct TDTruncationRow {
 // Estimate from the computed levels and the missing levels of a shell; energies are beta*E.
 inline TDTruncationRow evaluate_td_truncation(const std::vector<std::pair<double, double>> &present,
                                               const std::vector<std::pair<double, double>> &missing) {
+  if (present.empty() || missing.empty()) return {};
+  const auto minimum = std::min_element(present.begin(), present.end())->first;
+  const auto full_min = std::min(minimum, std::min_element(missing.begin(), missing.end())->first);
   TDSums p, f;
-  for (const auto &[e, m] : present) { p.add(e, m); f.add(e, m); }
-  if (missing.empty() || p.Z == 0) return {};
+  for (const auto &[e, m] : present) { p.add(e - minimum, m); f.add(e - full_min, m); }
   TDSums q;
-  for (const auto &[e, m] : missing) { q.add(e, m); f.add(e, m); }
+  for (const auto &[e, m] : missing) { q.add(e - full_min, m); f.add(e - full_min, m); }
   return {q.Z / f.Z, f.S() - p.S(), f.C() - p.C()};
 }
 
@@ -78,19 +80,22 @@ class TDTruncation {
      F << "# N ndx T truncated w dS dC\n";
    }
 
-   // Called after the td of the step are computed. diag: truncation decision (kept states), td_diag: levels used in td.
+   // diag: truncation decision. td_diag: full spectrum. Only the present
+   // levels are projected; keep both parent parities for the next shell.
    template <scalar S, typename MF>
-   void measure(const Step &step, const DiagInfo<S> &diag, const DiagInfo<S> &td_diag, MF mult) {
+   void measure(const Step &step, const DiagInfo<S> &diag, const DiagInfo<S> &td_diag, MF mult, const DiagInfo<S> *selected = nullptr) {
      if (!F.is_open()) return;
      const double factor = step.TD_factor();
      TDTruncationRow row;
      const bool truncated_prev = !discarded.empty();
      if (truncated_prev) {
        std::vector<std::pair<double, double>> present, missing;
-       for (const auto &[I, eig] : td_diag)
+       for (const auto &[I, eig] : selected ? *selected : td_diag)
          for (const auto e : eig.values.all_rel_zero()) present.emplace_back(factor * e, mult(I));
        const double ratio = prev_scale / step.scale(); // omega_{N-1}/omega_N
-       for (const auto &[e, m] : discarded) missing.emplace_back(factor * e * ratio, double(P.combs) * m);
+       // Half of the new site's states combine with each parent to give the selected parity.
+       const double copies = selected ? 0.5 * P.combs : double(P.combs);
+       for (const auto &[e, m] : discarded) missing.emplace_back(factor * e * ratio, copies * m);
        row = evaluate_td_truncation(present, missing);
      }
      F << step.get_trueN() + 1 << " " << step.ndx() << " " << fmt::format("{:.10e}", step.Teff()) << " "

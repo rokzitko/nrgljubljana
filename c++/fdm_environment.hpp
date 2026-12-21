@@ -62,12 +62,12 @@ class FDMEnvironment {
   }
 
   template<typename MF, typename Diagonal>
-  void after_recalc(MF mult, const Diagonal &discarded) {
+  void after_recalc(MF mult, const Diagonal &discarded, double covariance_correction = 0.) {
     elastic = S{};
     if (mass != 0.) {
       const auto full = moments(mult); // before truncation and projection
       const auto a = full.a - kept.a, b = full.b - kept.b;
-      elastic = conj_me(sum_a) * b + conj_me(a) * sum_b + mass * (conj_me(a) * b + full.cov - kept.cov);
+      elastic = conj_me(sum_a) * b + conj_me(a) * sum_b + mass * conj_me(a) * b + (mass + covariance_correction) * (full.cov - kept.cov);
       sum_a += mass * a;
       sum_b += mass * b;
     }

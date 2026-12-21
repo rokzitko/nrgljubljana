@@ -6,17 +6,24 @@
 
 #include <cstddef>
 #include <cmath>
+#include <complex>
 #include <iostream>
 #include <ostream>
 #include <stdexcept>
 #include <vector>
 
 #include "mp.hpp"
+#include "lanczos.hpp"
 #include "coef.hpp"
 #include "params.hpp"
 #include "star-to-chain.hpp"
 
 namespace NRG {
+
+inline size_t effective_lanczos_precision(const Params &P, size_t nmax) {
+  // Direct C++ assignment sets the value without marking an input parameter supplied.
+  return P.preccpp.supplied() || P.preccpp.value() != 4096 ? P.preccpp.value() : lanczos_precision(P.Lambda, nmax);
+}
 
 template<scalar S>
 class Tridiag {
@@ -32,7 +39,7 @@ class Tridiag {
 };
 
 // Fix normalization of u_{n,m}, v_{n,m} to 1. IMPORTANT: pass by reference!
-inline void fix_norm(vmpf &up, vmpf &um, const unsigned int mMAX) {
+inline void fix_norm(vmpf &up, vmpf &um, const unsigned int mMAX, const size_t n = 0) {
   // Constants
   my_mpf mpZERO, mpONE;
   mpf_set_str(mpONE, "1.e0", 10);
@@ -46,6 +53,7 @@ inline void fix_norm(vmpf &up, vmpf &um, const unsigned int mMAX) {
     mpf_mul(tempsq, um[m], um[m]);
     mpf_add(sum, sum, tempsq);
   }
+  if (mpf_cmp_d(sum, 0.) <= 0) lanczos_error(n, "zero vector norm");
   mpf_sqrt(temp, sum);
 
   for (unsigned int m = 0; m <= mMAX; m++) {
@@ -98,8 +106,11 @@ void Tridiag<S>::tridiag_ch(const size_t alpha, Coef<S> &coef) {
     return;
   }
 
-  mpf_set_default_prec(P.preccpp);
-  std::cout << "Using precision of " << P.preccpp << " digits." << std::endl;
+  const auto bits = effective_lanczos_precision(P, Nmax);
+  mpf_set_default_prec(bits);
+  std::cout << "Using precision of " << bits << " bits." << std::endl;
+  LanczosChecks checks;
+  std::vector<double> xi, zeta;
 
   // Constants
   my_mpf mpZERO;
@@ -129,15 +140,21 @@ void Tridiag<S>::tridiag_ch(const size_t alpha, Coef<S> &coef) {
 
   for (unsigned int m = 0; m <= mMAX; m++) {
     // Only real parameters are supported in this code [8.10.2009]
-    mpf_set_d(up_prev[m], real_part_with_check(coef.u0p(m, alpha)));
-    mpf_set_d(um_prev[m], real_part_with_check(coef.u0m(m, alpha)));
-    mpf_set_d(ep1[m], real_part_with_check(coef.ep(m, alpha)));
-    mpf_set_d(em1[m], real_part_with_check(coef.em(m, alpha)));
+    const auto set = [](my_mpf &dest, const S &value) {
+      if (!std::isfinite(std::real(value)) || !std::isfinite(std::imag(value)))
+        throw std::invalid_argument("Lanczos: nonfinite star coefficient.");
+      mpf_set_d(dest, real_part_with_check(value));
+    };
+    set(up_prev[m], coef.u0p(m, alpha));
+    set(um_prev[m], coef.u0m(m, alpha));
+    set(ep1[m], coef.ep(m, alpha));
+    set(em1[m], coef.em(m, alpha));
     mpf_mul(ep2[m], ep1[m], ep1[m]);
     mpf_mul(em2[m], em1[m], em1[m]);
   }
 
   fix_norm(up_prev, um_prev, mMAX);
+  checks.add(up_prev, um_prev);
 
   for (unsigned int n = 0; n <= Nmax; n++) {
     // Calculate zeta_n, xi2_n and xi_n
@@ -166,6 +183,7 @@ void Tridiag<S>::tridiag_ch(const size_t alpha, Coef<S> &coef) {
     mpf_mul(tempsq, mpzeta, mpzeta);
     mpf_sub(xi2, xi2, tempsq);
 
+    if (mpf_cmp_d(xi2, 0.) <= 0) lanczos_error(n, "non-positive squared hopping");
     mpf_sqrt(mpxi, xi2);
 
     // compute u_{n+1,m}, v_{n+1,m}
@@ -190,7 +208,8 @@ void Tridiag<S>::tridiag_ch(const size_t alpha, Coef<S> &coef) {
       mpf_div(um[m], um[m], mpxi);
     }
 
-    fix_norm(up, um, mMAX);
+    fix_norm(up, um, mMAX, n);
+    checks.add(up, um);
 
     // Recalculate xi, xi2
     mpf_set(sum, mpZERO);
@@ -210,9 +229,10 @@ void Tridiag<S>::tridiag_ch(const size_t alpha, Coef<S> &coef) {
     double dzeta     = mpf_get_d(mpzeta);
     double coef_xi   = dxi * P.bandrescale;
     double coef_zeta = dzeta * P.bandrescale;
+    check_lanczos_coefficients(n, dxi, dzeta, coef_xi, coef_zeta);
 
-    coef.xi.set(n, alpha, coef_xi);
-    coef.zeta.set(n, alpha, coef_zeta);
+    xi.push_back(coef_xi);
+    zeta.push_back(coef_zeta);
 
     std::cout << "  xi(" << n << ")=" << HIGHPREC(dxi) << std::endl;
     std::cout << "zeta(" << n << ")=" << HIGHPREC(dzeta) << std::endl;
@@ -227,6 +247,10 @@ void Tridiag<S>::tridiag_ch(const size_t alpha, Coef<S> &coef) {
       mpf_set(um_prev[m], um[m]);
       mpf_set(up_prev[m], up[m]);
     }
+  }
+  for (size_t n = 0; n < xi.size(); ++n) {
+    coef.xi.set(n, alpha, xi[n]);
+    coef.zeta.set(n, alpha, zeta[n]);
   }
 }
 

@@ -48,10 +48,10 @@ class Algo_FT : public Algo<S> {
      Algo<S>(P), spec(name, algoname, spec_fn(name, prefix, algoname), P), sign(gf_sign(gt)) {}
    void begin(const Step &) override { cb = std::make_unique<CB>(P); }
    void calc([[maybe_unused]] const Step &step, const Eigen<S> &diagIp, const Eigen<S> &diagI1, const Matrix &op1, const Matrix &op2, 
-             const t_coef factor, const Invar &, const Invar &, const DensMatElements<S> &, const Stats<S> &stats) override
+             const t_coef factor, const Invar &Ip, const Invar &I1, const DensMatElements<S> &, const Stats<S> &stats) override
    {
-     const auto stat_factor = [beta = 1.0/P.T, Z = stats.Zft, this](const auto E1, const auto Ep) {
-       return ((-sign) * std::exp(-beta*E1) + std::exp(-beta*Ep))/Z;
+     const auto stat_factor = [T = P.T.value(), &stats, &Ip, &I1, this](const auto E1, const auto Ep) {
+       return ((-sign) * stats.boltzmann(I1, E1, T) + stats.boltzmann(Ip, Ep, T))/stats.Zft;
      };
      const auto term = [&diagI1, &diagIp, &op1, &op2, &stat_factor](const auto r1, const auto rp) {
        const auto E1 = diagI1.values.abs_corr(r1);
@@ -84,7 +84,7 @@ class Algo_FTmats : public Algo<S> {
      Algo<S>(P_), gf(name, algoname, spec_fn(name, prefix, algoname), gt_, P_), sign(gf_sign(gt_)), gt(gt_) {}
    void begin(const Step &) override { cm = std::make_unique<CM>(P, gt); }
     void calc(const Step &step, const Eigen<S> &diagIp, const Eigen<S> &diagI1, const Matrix &op1, const Matrix &op2,
-              t_coef factor, const Invar &, const Invar &, const DensMatElements<S> &, const Stats<S> &stats) override
+              t_coef factor, const Invar &Ip, const Invar &I1, const DensMatElements<S> &, const Stats<S> &stats) override
     {
       const auto T = P.T.value();
       if (!step.exact_final_shell() && !step.N_for_merging()) return;
@@ -96,8 +96,8 @@ class Algo_FTmats : public Algo<S> {
         const auto energy = E1 - Ep;
         const auto patch = step.exact_final_shell() ? 1. : window(energy);
         const auto matrix_element = conj_me(op1(r1, rp)) * op2(r1, rp) * (patch / Z);
-        const auto a = matrix_element * std::exp(-Ep / T);
-        const auto b = matrix_element * std::exp(-E1 / T);
+        const auto a = matrix_element * stats.boltzmann(Ip, Ep, T);
+        const auto b = matrix_element * stats.boltzmann(I1, E1, T);
         const auto zero = gt == gf_type::bosonic ? detail::static_boson(energy, T, a, b, true) : S{};
         return std::make_tuple(energy, a - sign * b, zero);
       };
@@ -137,10 +137,16 @@ class Algo_GT : public Algo<S> {
    }
    void begin(const Step &) override { ct = std::make_unique<CT>(); }
    void calc(const Step &step, const Eigen<S> &diagIp, const Eigen<S> &diagI1, const Matrix &op1, const Matrix &op2, 
-             t_coef factor, const Invar &, const Invar &, const DensMatElements<S> &, const Stats<S> &stats) override 
+             t_coef factor, const Invar &Ip, const Invar &I1, const DensMatElements<S> &, const Stats<S> &stats) override
    {
      const double temperature = P.gtp * step.scale(); // in absolute units! stats.Zgt is evaluated for this temperature.
-     const auto stat_factor = [beta = 1.0/temperature, Z = stats.Zgt](const auto E1, const auto Ep) {
+     const auto stat_factor = [&, beta = 1.0/temperature, Z = stats.Zgt](const auto E1, const auto Ep) {
+       if (P.parity_projection()) {
+         // Integrate the projected spectral weight against -df/domega.
+         const auto q = std::exp(-beta * std::abs(E1 - Ep));
+         const auto w = stats.boltzmann(Ip, Ep, temperature) + stats.boltzmann(I1, E1, temperature);
+         return beta * q / ((1 + q) * (1 + q)) * w * std::pow(E1 - Ep, n) / Z;
+       }
        return beta / (std::exp(+beta*E1) + std::exp(+beta*Ep)) * std::pow(E1 - Ep, n)/Z; // n is template parameter
      };
      ct->add(temperature, factor * detail::sum_kept_response(diagIp, diagI1, op1, op2, stat_factor));
@@ -170,11 +176,12 @@ class Algo_CHIT : public Algo<S> {
    }
    void begin(const Step &) override { ct = std::make_unique<CT>(); }
    void calc(const Step &step, const Eigen<S> &diagIp, const Eigen<S> &diagI1, const Matrix &op1, const Matrix &op2,
-             t_coef factor, const Invar &, const Invar &, const DensMatElements<S> &, const Stats<S> &stats) override
+             t_coef factor, const Invar &Ip, const Invar &, const DensMatElements<S> &, const Stats<S> &stats) override
    {
      const double temperature = P.chitp * step.scale(); // in absolute units! stats.Zchit is evaluated for this temperature.
-     const auto stat_factor = [temperature, Z = stats.Zchit](const auto E1, const auto Ep) {
-       return chit_weight(E1, Ep, 1.0/temperature)/Z;
+     if (stats.excluded.contains(Ip)) return; // the susceptibility operators preserve parity
+     const auto stat_factor = [temperature, Z = stats.Zchit, E0 = stats.thermal_min](const auto E1, const auto Ep) {
+       return chit_weight(E1 - E0, Ep - E0, 1.0/temperature)/Z;
      };
      ct->add(temperature, factor * detail::sum_kept_response(diagIp, diagI1, op1, op2, stat_factor));
    }

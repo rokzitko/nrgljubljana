@@ -1,12 +1,15 @@
 #ifndef _stats_hpp_
 #define _stats_hpp_
 
+#include <cmath>
 #include <iostream>
 #include <ostream>
 #include <string>
 #include <map>
+#include <set>
 #include <vector>
 #include "constants.hpp"
+#include "invar.hpp"
 #include "traits.hpp"
 #include "outfield.hpp"
 #include "mp.hpp"
@@ -29,6 +32,11 @@ class Stats {
    double Zft{};   // grand-canonical partition function (at shell n)
    double Zgt{};   // grand-canonical partition function for computing G(T)
    double Zchit{}; // grand-canonical partition function for computing chi(T)
+   double thermal_min{}; // minimum selected kept energy in physical units
+   std::set<Invar> excluded; // zero population in this shell's thermal trace; still valid intermediate states
+   double boltzmann(const Invar &I, double energy, double temperature) const {
+     return excluded.contains(I) ? 0. : std::exp(-(energy - thermal_min) / temperature);
+   }
    TD td;
 
    //  ** Expectation values
@@ -49,12 +57,17 @@ class Stats {
 
    // ** Containers related to the FDM-NRG approach
    // Consult A. Weichselbaum, J. von Delft, PRL 99, 076402 (2007).
-   vmpf ZnDG;                    // Z_n^D=\sum_s^D exp(-beta E^n_s), sum over **discarded** states at shell n
-   vmpf ZnDN;                    // Z'_n^D=Z_n^D exp(beta E^n_0)=\sum_s^D exp[-beta(E^n_s-E^n_0)]
-   std::vector<double> ZnDNd;    //
+   vmpf ZnDG, ZnDN;               // discarded partition sums relative to the final and shell ground energies (diagnostics)
+   std::vector<double> fdm_min;   // minimum eligible discard above each shell's ground energy
+   std::vector<double> fdm_min_G; // same level relative to the unrestricted final ground energy
+   std::set<Invar> fdm_excluded; // final shell only
    std::vector<double> wn;       // Weights w_n. They sum to 1.
-   std::vector<double> wnfactor; // wn/ZnDG
-   double ZZG{};                 // grand-canonical partition function with energies referred to the ground state energy
+   std::vector<double> wnfactor; // per-state weight at fdm_min, including the environment
+   double fdm_origin{};          // lowest eligible energy relative to the unrestricted ground state
+   double log_ZZG{};             // log partition sum relative to fdm_origin
+   double ZZG{};                 // relative to the unrestricted ground state (diagnostic only)
+   bool fdm_selected(size_t N, const Invar &I) const { return N + 1 != P.Nmax || !fdm_excluded.contains(I); }
+   double fdm_boltzmann(size_t N, double energy, double T) const { return std::exp(-(energy - fdm_min[N]) / T); }
    double Z_fdm{};               // grand-canonical partition function (full-shell) at temperature T
    double F_fdm{};               // free-energy at temperature T
    double E_fdm{};               // energy at temperature T
@@ -66,7 +79,7 @@ class Stats {
                   const std::string &filename_td = "td"s, const std::string &filename_tdfdm = "tdfdm"s) :
       P(_P), td(P, filename_td), total_energy(GS_energy_0), rel_Egs(MAX_NDX), abs_Egs(MAX_NDX), energy_offsets(MAX_NDX), shell_offsets(MAX_NDX),
       ZnDG(make_vmpf(MAX_NDX, FDM_MPF_PRECISION)), ZnDN(make_vmpf(MAX_NDX, FDM_MPF_PRECISION)),
-      ZnDNd(MAX_NDX), wn(MAX_NDX), wnfactor(MAX_NDX), td_fdm(P, filename_tdfdm) {
+      fdm_min(MAX_NDX), fdm_min_G(MAX_NDX), wn(MAX_NDX), wnfactor(MAX_NDX), td_fdm(P, filename_tdfdm) {
         td.allfields.add(td_fields, 1);
       }
 

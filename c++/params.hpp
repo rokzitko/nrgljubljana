@@ -232,7 +232,7 @@ class Params {
   // code. In other cases, we make use of external tools or Mathematica.
   param<std::string> tri{"tri", "Tridiagonalisation approach", "old", all};               // N
   param<std::string> tridiag_method{"tridiag_method", "C++ scalar chain backend (lanczos|rkpw)", "lanczos", all}; // N
-  param<size_t> preccpp{"preccpp", "GMP precision in bits for legacy C++ Lanczos (unused by rkpw)", "2000", all}; // N
+  param<size_t> preccpp{"preccpp", "GMP Lanczos bits (automatic minimum 4096; unused by rkpw)", "4096", all}; // N
 
   // ************************
   // NRG iteration parameters
@@ -666,7 +666,7 @@ class Params {
   param<bool> h5U{"h5U", "Store eigenvectors U", "false", all};
   param<bool> h5struct{"h5struct", "Store relations between subspaces", "false", all};
 
-  param<std::string> project{"project", "Project the states before taking measurements", "", all};
+  param<std::string> project{"project", "Parity sector of the thermal ensemble", "", all};
 
   // **********************************
   // Backwards compatibility parameters
@@ -717,6 +717,7 @@ class Params {
   }
 
   bool cfs_flags() const noexcept { return cfs || cfsgt || cfsls; }
+  bool parity_projection() const noexcept { return project != "" && project != "trivial"; }
   bool fdm_flags() const noexcept { return fdm || fdmgt || fdmls || fdmmats || fdmexpv; }
   bool dmnrg_flags() const noexcept { return dmnrg || dmnrgmats; }
   bool cfs_or_fdm_flags() const noexcept { return cfs_flags() || fdm_flags(); }
@@ -774,6 +775,12 @@ class Params {
     if (!resume) return;
     checkpoint_param_fingerprint = checkpoint_file_fingerprint(param_filename);
     checkpoint_data_fingerprint = checkpoint_file_fingerprint(data_filename);
+    if (!matrix_chain_requested() && tri == "cpp" && tridiag_method == "lanczos" && !preccpp.supplied()) {
+      // The same star and param file can yield a different chain after a
+      // change of automatic precision. Do not mix the two eigensystems.
+      checkpoint_param_fingerprint ^= preccpp.value();
+      checkpoint_param_fingerprint *= checkpoint_fingerprint_prime;
+    }
     if (matrix_chain_requested()) {
       checkpoint_data_fingerprint ^= checkpoint_file_fingerprint(chain_file.value());
       checkpoint_data_fingerprint *= checkpoint_fingerprint_prime;

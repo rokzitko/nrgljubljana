@@ -26,8 +26,11 @@ namespace detail {
 
 // Environment offsets enter populations but cancel from transition energies.
 template<scalar S>
-auto fdm_boltzmann(const Eigen<S> &eig, double T) {
-  return eig.values.all_abs_G() | ranges::views::transform([T](double E) { return std::exp(-E / T); }) | ranges::to_vector;
+auto fdm_boltzmann(const Eigen<S> &eig, const Invar &I, const Stats<S> &stats, size_t N, double T) {
+  std::vector<double> weights(eig.getnrall());
+  if (stats.wnfactor[N] != 0. && stats.fdm_selected(N, I))
+    for (const auto i : eig.Drange()) weights[i] = stats.fdm_boltzmann(N, eig.values.abs_zero(i), T);
+  return weights;
 }
 
 // Only the kept-row, discarded-column block of rho * op enters the spectrum.
@@ -87,7 +90,7 @@ class Algo_FDMls : virtual public Algo<S> {
         const auto ki = diagIi.Krange().size();
         const auto absGi   = diagIi.values.all_abs_zero() | ranges::to_vector;
         const auto absGj   = diagIj.values.all_abs_zero() | ranges::to_vector;
-        const auto boltzGj = detail::fdm_boltzmann(diagIj, T);
+        const auto boltzGj = detail::fdm_boltzmann(diagIj, Ij, stats, step.ndx(), T);
         const auto add_exp_weight = [this, &locate, &absGi, &absGj, &boltzGj, &op1, &op2, factor, weight_scale = (-sign) * wnf](const auto i, const auto j) {
           cb->add(locate(*cb, absGj[j] - absGi[i], i, j), conj_me(op1(j, i)) * op2(j, i) * weight_scale * boltzGj[j], factor);
         };
@@ -141,7 +144,7 @@ class Algo_FDMgt : virtual public Algo<S> {
         const auto kj = diagIj.Krange().size();
         const auto absGi   = diagIi.values.all_abs_zero() | ranges::to_vector;
         const auto absGj   = diagIj.values.all_abs_zero() | ranges::to_vector;
-        const auto boltzGi = detail::fdm_boltzmann(diagIi, T);
+        const auto boltzGi = detail::fdm_boltzmann(diagIi, Ii, stats, step.ndx(), T);
         const auto add_exp_weight = [this, &locate, &absGi, &absGj, &boltzGi, &op1, &op2, factor, wnf](const auto i, const auto j) {
           cb->add(locate(*cb, absGj[j] - absGi[i], i, j), conj_me(op1(j, i)) * op2(j, i) * wnf * boltzGi[i], factor);
         };
@@ -199,8 +202,8 @@ class Algo_FDM : public Algo_FDMls<S>, public Algo_FDMgt<S> {
         const auto ki = diagIp.Krange().size(), kj = diagI1.Krange().size();
         const auto absGi   = diagIp.values.all_abs_zero() | ranges::to_vector;
         const auto absGj   = diagI1.values.all_abs_zero() | ranges::to_vector;
-        const auto boltzGi = detail::fdm_boltzmann(diagIp, T);
-        const auto boltzGj = detail::fdm_boltzmann(diagI1, T);
+        const auto boltzGi = detail::fdm_boltzmann(diagIp, Ip, stats, step.ndx(), T);
+        const auto boltzGj = detail::fdm_boltzmann(diagI1, I1, stats, step.ndx(), T);
 
         // Each transition contributes to the greater and to the lesser function at the same energy: the bins are
         // located once for both (the two ChainBinning objects have the same grid).
@@ -279,8 +282,8 @@ class Algo_FDMmats : public Algo<S> {
       const auto di = diagIi.Drange().size(), dj = diagIj.Drange().size();
       const auto absGi    = diagIi.values.all_abs_zero() | ranges::to_vector;
       const auto absGj    = diagIj.values.all_abs_zero() | ranges::to_vector;
-      const auto boltzGi  = detail::fdm_boltzmann(diagIi, T);
-      const auto boltzGj  = detail::fdm_boltzmann(diagIj, T);
+      const auto boltzGi  = detail::fdm_boltzmann(diagIi, Ii, stats, step.ndx(), T);
+      const auto boltzGj  = detail::fdm_boltzmann(diagIj, Ij, stats, step.ndx(), T);
       const auto dd_factors = [&absGi, &absGj, &boltzGi, &boltzGj, &op1, &op2, wnf, this](const auto i, const auto j) {
         const auto Ei = absGi[i];
         const auto Ej = absGj[j];

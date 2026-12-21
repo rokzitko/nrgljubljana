@@ -637,7 +637,7 @@ ResolvedNrgChainConfiguration resolve_nrgchain_configuration(
     .xmax = number("xmax", 30.0),
     .Nmax = integer("Nmax", 0),
     .mMAX = 0,
-    .preccpp = integer("preccpp", 2000),
+    .preccpp = integer("preccpp", 0),
     .tridiag_method = string("tridiag_method", "lanczos"),
     .adapt = boolean("adapt", false),
     .hardgap = boolean("hardgap", false),
@@ -668,6 +668,7 @@ ResolvedNrgChainConfiguration resolve_nrgchain_configuration(
   if (config.mMAX == 0) throw std::invalid_argument("mMAX must be greater than 0.");
   if (config.tridiag_method != "lanczos" && config.tridiag_method != "rkpw")
     throw std::invalid_argument("Unknown tridiag_method: " + config.tridiag_method + "; expected lanczos or rkpw.");
+  if (config.tridiag_method == "lanczos" && !text("preccpp")) config.preccpp = NRG::lanczos_precision(config.Lambda, config.Nmax);
   if (config.tridiag_method == "lanczos" && config.preccpp <= 10)
     throw std::invalid_argument("preccpp must be greater than 10 for tridiag_method=lanczos.");
   config.tables_save = config.requested_tables_save;

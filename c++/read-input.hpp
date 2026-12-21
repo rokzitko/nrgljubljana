@@ -427,7 +427,10 @@ private:
 
   void finalize_coefficients(Params &P, const DataHeader &header) {
     if (P.matrix_chain_requested()) return load_matrix_chain(P);
-    if (std::string(P.tri) == "cpp") Tridiag<S>(coef, header.Nmax, P);
+    if (P.tri == "cpp") {
+      if (P.tridiag_method == "lanczos") P.preccpp = effective_lanczos_precision(P, header.Nmax);
+      Tridiag<S>(coef, header.Nmax, P);
+    }
     validate_pairing_coefficients(coef, *Sym, P);
     validate_equal_bath_chains(coef, P);
     validate_symplectic_chain(coef, P, header.Nmax);

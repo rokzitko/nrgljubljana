@@ -525,8 +525,9 @@ tri=cpp
 tridiag_method=rkpw
 ```
 
-Regenerate `data` after changing the backend. `preccpp` sets the native
-Lanczos precision. Use full chain generation for a nonzero all-site
+Regenerate `data` after changing the backend. Native Lanczos chooses at
+least 4096 bits automatically; `preccpp` overrides the precision in bits.
+Use full chain generation for a nonzero all-site
 `globalh` shift with a compatible symmetry. The native initializer requires
 `gap=0` or omission. See [scalar chain settings](parameter-reference.md#discretization-and-wilson-chain)
 and [legacy chain reconstruction](nrginit-workflow.md#legacy-wilson-chain-reconstruction).

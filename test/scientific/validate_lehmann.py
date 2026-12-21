@@ -8,7 +8,8 @@ import tempfile
 
 import numpy as np
 
-from lehmann import Broadening, chain, ensemble, frequency_grid, scale, spectra
+from ed_siam import wilson_hopping
+from lehmann import Broadening, chain, ensemble, frequency_grid, matsubara, projected_ensemble, scale, spectra, transitions
 from validate_siam import compare, read_table, require, run_nrg
 
 
@@ -17,6 +18,10 @@ FIXTURES = {
     "mats": "c++/test65_algorithms_mats",
     "average": "c++/test65_algorithms_mats",
     "complex": "c++/test225_project_SPSU2_trivial",
+    "parity": "c++/test213_project_evenQ",
+    "parity_cold": "c++/test226_project_SPSU2_even",
+    "parity_charge": "c++/test213_project_evenQ",
+    "parity_long": "c++/test213_project_evenQ",
     "doublet": "c++sym_basic/legacy_qs_nrg1",
     "charge_qs": "c++sym_all/legacy_globalop_Q1Q2-QS",
     "charge_spsu2": "c++sym_all/legacy_globalop_Q1Q2-SPSU2",
@@ -44,7 +49,37 @@ def stage(case, directory):
         p.update(T="0.1", keep="20", options="COMPLEX", NN1="true", lastall="true",
                  specs="n_d-n_d", specd="A_d-A_d", dmnrg="true", dmnrgmats="true", mats="10",
                  cfs="false", fdm="false", fdmexpv="false", fdmmats="false", reim="true", clip_tol_imag="0")
-    if case in ("average", "complex"):
+    if case == "parity_long":
+        # 4**512 overflows, and some normalized shell weights are subnormal.
+        n = 540
+        data = (directory / "data").read_text().split("\nz\n")[0]
+        require("1\t4\t6\n" in data, "unexpected seed header")
+        data = data.replace("1\t4\t6\n", f"1\t{n}\t6\n")
+        xi = "".join(f"{wilson_hopping(i, p.getfloat('Lambda')):.17g}\n" for i in range(n + 1))
+        (directory / "data").write_text(data + f"\nz\n{n}\n{xi}{n}\n" + "0\n" * (n + 1))
+        p.update(Nmax=str(n), keep="3", T="1e12", checkrho="true", prec_td="16", width_td="24",
+                 fdm="false", cfs="false", fdmmats="false", specs="", log="", dumpannotated="0")
+    elif case == "parity_charge":
+        # Q is constant in each seed block. At infinite T the full even
+        # ensemble gives <Q^2>=3 for twelve spin orbitals at half filling.
+        data = (directory / "data").read_text()
+        blocks = ["gQtot", "6"]
+        for q, ss, dim in [(-2, 1, 1), (-1, 2, 2), (0, 1, 3), (0, 3, 1), (1, 2, 2), (2, 1, 1)]:
+            blocks.append(f"{q} {ss} {q} {ss}")
+            blocks.extend(" ".join(map(str, row)) for row in q * np.eye(dim, dtype=int))
+        (directory / "data").write_text(data.replace("sI\n", "\n".join(blocks) + "\nsI\n"))
+        p.update(T="1e12", ops="Qtot", specs="Qtot-Qtot", keep="20", fdmexpvn="3",
+                 cfs="false", broaden="false", prec_xy="17", betabar="1e-12", td_truncation="true")
+    elif case.startswith("parity"):
+        p.update(specs="n_d-n_d", specd="A_d-A_d", spect="sigma_d-sigma_d", savebins="true", checkrho="true",
+                 discard_immediately="0", discard_trim="0")
+        if case == "parity":
+            p.update(finite="true", finitemats="true", dmnrg="true", dmnrgmats="true",
+                     cfsgt="true", cfsls="true", fdmgt="true", fdmls="true",
+                     specgt="A_d-A_d", specchit="n_d-n_d", gtp="0.7", chitp="0.4")
+        else:
+            p.update(T="1e-5", betabar="125")
+    if case in ("average", "complex") or case.startswith("parity"):
         with (directory / "param").open("w") as stream:
             config.write(stream, space_around_delimiters=False)
     return p
@@ -52,20 +87,47 @@ def stage(case, directory):
 
 def predictions(case, p):
     T, Lambda = p.getfloat("T"), p.getfloat("Lambda")
-    if case == "complex":
+    project = p["project"] if case.startswith("parity") else None
+    if case == "parity_cold":
+        gaps = [p.getfloat("bcsgap")] * 11
+        methods = ["CFS", "FDM"]
+    elif case == "complex":
         gaps = [0.1, 0.1j] + [0.1] * 9
         methods = ["DMNRG"]
     else:
         gaps = [0.] * 5
         methods = ["FT", "DMNRG", "FDM"]
-        if case == "gt_ls":
+        if case in ("gt_ls", "parity"):
             methods.append("CFS")
-    shells = chain(p.getfloat("U"), p.getfloat("delta"), p.getfloat("Gamma"), Lambda, gaps, p.getint("keep"))
+    shells = chain(p.getfloat("U"), p.getfloat("delta"), p.getfloat("Gamma"), Lambda, gaps, p.getint("keep"), project)
     require(sum(s.kept < len(s.energy) for s in shells) >= 2, "expected repeated truncation")
+    if case == "parity":
+        gt, chit = [], []
+        for n, shell in enumerate(shells):
+            temp = p.getfloat("gtp") * scale(n, Lambda)
+            delta, g, l = transitions(shell, "A_d", "FT", temp, None, None, False)
+            gt.append([temp, (g + l) @ (1 / (4 * temp * np.cosh(delta / (2 * temp))**2))])
+            temp = p.getfloat("chitp") * scale(n, Lambda)
+            delta, g, l = transitions(shell, "n_d", "FT", temp, None, None, False)
+            chit.append([temp, -temp * matsubara([0.], delta, g, l, temp, True)[0].real])
+        yield "gt_GT_dens_A_d-A_d.dat", np.array(gt[::-1])
+        yield "chit_CHIT_dens_n_d-n_d.dat", np.array(chit[::-1])
+    if case == "parity_cold":
+        gap = shells[-1].energy[shells[-1].selected].min() - shells[-1].energy.min()
+        temp = scale(len(shells) - 1, Lambda) / p.getfloat("betabar")
+        # A nondegenerate singlet dominates; the unrestricted ground state sets the energy zero.
+        x = gap / temp
+        yield "td", np.array([[temp, 0., x, x*x, 0., x, 0.]])
     populations = None
     if "FDM" in methods:
         cutoff = p.getfloat("fdm_cutoff", 1e-16)
-        populations, thermo = ensemble(shells, T, cutoff)
+        if project:
+            populations, thermo = projected_ensemble(shells, T, cutoff, project)
+            occupation = sum(w @ s.operators["n_d"].diagonal()[0 if s is shells[-1] else s.kept:]
+                             for s, w in zip(shells, populations))
+            yield "customfdm", np.array([[T, 1., occupation]])
+        else:
+            populations, thermo = ensemble(shells, T, cutoff)
         if case == "average":
             require(0 < populations[2].sum() < cutoff < populations[3].sum(), "cutoff misses the intended shell")
         yield "tdfdm", thermo
@@ -75,7 +137,7 @@ def predictions(case, p):
                       p.getfloat("broaden_max", 10.))
     scheme = {"average": "NN2avg", "complex": "NN1"}.get(case, "NN2even")
     results = spectra(shells, methods, T, Lambda, mesh, populations, mats=p.getint("mats", 0),
-                      split=case == "gt_ls", scheme=scheme, goodE=p.getfloat("goodE", 2.))
+                      split=case in ("gt_ls", "parity"), scheme=scheme, goodE=p.getfloat("goodE", 2.))
     for (algorithm, name), omega, values in results:
         prefix = {"A_d": "spec", "n_d": "corr", "sigma_d": "spin"}[name]
         both = algorithm.endswith("mats") or case == "complex"
@@ -131,19 +193,49 @@ def main():
     checks = []
     if args.case == "doublet":
         check_doublet(directory, checks)
+    elif args.case == "parity_long":
+        sites = p.getint("Nmax") + 2  # impurity and f0,...,fNmax
+        expected = (2 * sites - 1) * np.log(2.)
+        row = np.loadtxt(directory / "tdfdm")
+        np.testing.assert_allclose(row[-1], expected, atol=2e-12, rtol=0.)
+        check_values("long-chain C, S", row[[2, -1]], [0., expected], checks, thermo=True)
+        check_values("long-chain I, n_d", np.loadtxt(directory / "customfdm")[1:], [1., 1.], checks)
+    elif args.case == "parity_charge":
+        response = np.loadtxt(directory / "corr_FDMmats_dens_Qtot-Qtot.dat")
+        check_values("total charge variance", -p.getfloat("T") * response[0, 1], 3., checks)
+        check_values("sector entropy", np.loadtxt(directory / "tdfdm")[-1], np.log(2048.), checks, thermo=True)
+        # At infinite T restoring the previous discards multiplies the previous
+        # parity dimension by four, including both parities of the parent.
+        entropy = np.loadtxt(directory / "td")[:, -1]
+        trunc = np.loadtxt(directory / "td_truncation.dat")
+        ds = np.log(4.) + entropy[:-1] - entropy[1:]
+        require(np.any(ds > 0.1), "expected a truncated shell")
+        np.testing.assert_allclose(trunc[1:, 4:6], np.c_[-np.expm1(-ds), ds], rtol=6e-7, atol=1e-8)
     elif args.case.startswith("charge_"):
         check_charges(directory, p, checks)
     else:
         tables = dict(predictions(args.case, p))
         outputs = {path.name for path in directory.glob("*_dens_*.dat")}
-        mismatch = outputs ^ (tables.keys() - {"tdfdm"})
+        mismatch = outputs ^ (tables.keys() - {"tdfdm", "customfdm", "td"})
         require(not mismatch, f"missing or unexpected spectral outputs: {mismatch}")
         for name, expected in tables.items():
             actual = np.loadtxt(directory / name, ndmin=2)
+            if name == "td":
+                actual = actual[-1:]
             require(actual.shape == expected.shape, f"{name}: got {actual.shape}, expected {expected.shape}")
             compare(name + "/grid", actual[:, 0], expected[:, 0], checks, atol=1e-12, rtol=1e-5)
             np.testing.assert_allclose(actual[:, 0], expected[:, 0], atol=0., rtol=1e-8, err_msg=name + "/grid")
-            check_values(name, actual[:, 1:], expected[:, 1:], checks, thermo=name == "tdfdm")
+            check_values(name, actual[:, 1:], expected[:, 1:], checks, thermo=name in ("tdfdm", "td"))
+        if args.case.startswith("parity"):
+            for method in ("FDM", "CFS"):
+                bins = np.fromfile(directory / f"spec_{method}_dens_A_d-A_d.bin").reshape(-1, 2)
+                np.testing.assert_allclose(bins[:, 1].sum(), 1., atol=1e-12, rtol=0., err_msg=method)
+        if args.case == "parity_cold":
+            # The last shell temperature also lies far below the parity gap.
+            td = np.loadtxt(directory / "td")
+            custom = np.loadtxt(directory / "custom")
+            require(np.isfinite(td).all() and np.isfinite(custom).all(), "nonfinite projected shell trace")
+            check_values("last shell I, n_d", custom[-1, 1:], tables["customfdm"][0, 1:], checks)
     print(f"PASS: {sum(c['count'] for c in checks)} values, "
           f"largest absolute error {max(c['max_absolute_error'] for c in checks):.3g}")
 

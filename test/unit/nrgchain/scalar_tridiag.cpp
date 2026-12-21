@@ -112,6 +112,43 @@ TYPED_TEST(ScalarTridiag, known_small_star_legacy) { // NOLINT
   EXPECT_EQ(std::imag(actual.zeta(0, 0)), 0.0);
 }
 
+TYPED_TEST(ScalarTridiag, flat_chain_tail_and_loss_of_orthogonality_legacy) { // NOLINT
+  Params P;
+  P.tri = "cpp";
+  P.tridiag_method = "lanczos";
+  P.Lambda = 4.;
+  P.set_channels_and_combs(1);
+  constexpr size_t nmax = 100;
+  const double prefactor = 0.75 / std::log(4.);
+  std::vector<StarPoint> star;
+  for (size_t m = 0; m <= 2 * nmax; ++m) {
+    const double x = std::pow(0.25, m);
+    for (double sign : {1., -1.}) star.push_back({sign * prefactor * x, std::sqrt(0.375 * x)});
+  }
+  auto coef = make_coef<TypeParam>(P, {star});
+  Tridiag<TypeParam>(coef, nmax, P);
+  for (size_t n = 0; n <= nmax; ++n) {
+    const double x = std::pow(0.25, n);
+    const double t = prefactor * std::sqrt(x) * (1 - 0.25*x) / std::sqrt((1 - 0.25*x*x) * (1 - x*x/64));
+    EXPECT_NEAR(std::real(coef.xi(n, 0)) / t, 1., 2e-13) << n;
+  }
+  P.preccpp.set_str("2000");
+  coef.xi.set(0, 0, 42.);
+  EXPECT_THROW(Tridiag<TypeParam>(coef, nmax, P), std::runtime_error);
+  EXPECT_EQ(coef.xi(0, 0), TypeParam(42.));
+  auto empty = make_coef<TypeParam>(P, {{{1., 0.}, {-1., 0.}}});
+  EXPECT_THROW(Tridiag<TypeParam>(empty, 0, P), std::runtime_error);
+  auto single = make_coef<TypeParam>(P, {{{1., 1.}, {-1., 0.}}});
+  EXPECT_THROW(Tridiag<TypeParam>(single, 0, P), std::runtime_error);
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  single.ep.set(0, 0, TypeParam(nan));
+  EXPECT_THROW(Tridiag<TypeParam>(single, 0, P), std::invalid_argument);
+  if constexpr (is_complex<TypeParam>::value) {
+    single.ep.set(0, 0, TypeParam(1., nan));
+    EXPECT_THROW(Tridiag<TypeParam>(single, 0, P), std::invalid_argument);
+  }
+}
+
 TYPED_TEST(ScalarTridiag, matches_explicit_gmp_crosscheck) { // NOLINT
   Params P;
   P.tri = "cpp";
@@ -218,7 +255,12 @@ TEST(ScalarTridiagParams, defaults_validation_and_reporting) { // NOLINT
   const auto default_method = P.tridiag_method.value();
   EXPECT_FALSE(default_tri.empty());
   ASSERT_TRUE(default_method == "lanczos" || default_method == "rkpw");
-  EXPECT_EQ(P.preccpp.value(), 2000U);
+  EXPECT_EQ(P.preccpp.value(), 4096U);
+  EXPECT_EQ(effective_lanczos_precision(P, 20), 4096U);
+  P.Lambda = 4.;
+  EXPECT_GT(effective_lanczos_precision(P, 100), 4096U);
+  P.preccpp.set_str("4096");
+  EXPECT_EQ(effective_lanczos_precision(P, 100), 4096U);
   EXPECT_NO_THROW(P.validate());
   std::ostringstream defaults;
   P.dump(defaults);

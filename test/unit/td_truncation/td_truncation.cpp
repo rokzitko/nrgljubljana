@@ -14,6 +14,10 @@ using Levels = std::vector<std::pair<double, double>>; // (beta*E, multiplicity)
 // Two-level system: computed ground state, missing doublet at beta*E = 1.
 TEST(TDTruncation, TwoLevels) { // NOLINT
   const auto r = evaluate_td_truncation({{0.0, 1.0}}, {{1.0, 2.0}});
+  const auto shifted = evaluate_td_truncation({{1200., 1.}}, {{1201., 2.}});
+  EXPECT_DOUBLE_EQ(r.w, shifted.w);
+  EXPECT_DOUBLE_EQ(r.dS, shifted.dS);
+  EXPECT_DOUBLE_EQ(r.dC, shifted.dC);
   const double q = 2 * std::exp(-1.0), Z = 1 + q;
   EXPECT_NEAR(r.w, q / Z, 1e-15);
   EXPECT_NEAR(r.dS, q / Z + std::log(Z), 1e-15);            // S = <beta E> + ln Z, S(computed) = 0

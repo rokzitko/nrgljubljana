@@ -130,6 +130,28 @@ def main():
                     definition='mtSingletOp["scaled", 10^(-30) projector1[d[]]];')
     np.testing.assert_allclose(q, p * 1e-60, atol=0, rtol=1e-11)
     np.testing.assert_allclose(trace(scaled, "n_d")[1], occupation, atol=1e-11, rtol=0)
+    # Shell scales and damping are physical, independent of the eigensystem units.
+    damped = []
+    for absolute in ("false", "true"):
+        path, _ = run("damped_" + absolute, "P1", "P1 n_d", symtype="QS", absolute=absolute,
+                      data_has_rescaled_energies="false", tdnrg_alpha=0.5)
+        scales = np.loadtxt(path / "tdnrg_shells.dat", ndmin=2)[:, 1]
+        damped.append(np.loadtxt(path / "tdnrg_n_d.dat")[:, 1])
+        np.testing.assert_allclose(scales, np.loadtxt(case / "tdnrg_shells.dat", ndmin=2)[:, 1], rtol=1e-10)
+    np.testing.assert_allclose(damped[0], damped[1], rtol=0, atol=1e-10)
+    # No truncation: only the last shell contributes.
+    static, _ = read_header(case / "tdnrg_n_d.dat")
+    omega = (1 - 1 / BASE["Lambda"]) / np.log(BASE["Lambda"]) / np.sqrt(BASE["Lambda"])
+    expected = static + np.exp(-0.5 * omega * times) * (occupation - static)
+    np.testing.assert_allclose(damped[0], expected, rtol=0, atol=1e-10)
+    # A decoupled level gives one pole. Straddle the physical zero-bin threshold
+    # (5.10e-11); a threshold of 1e-10 in absolute mode would hide both poles.
+    for eps in (4e-11, 7e-11):
+        path, _ = run(f"pole_{eps}", "1", "A_d n_d", symtype="QS", absolute="true", data_has_rescaled_energies="false",
+                      extra=dict(eps=eps, U=0., Gamma=0.), tdnrg_state="thermal", tdnrg_spec="A_d-A_d")
+        x, a, _ = spec_weights(read_spec(path / "tdnrg_spec_A_d-A_d.bin"), 0.)
+        np.testing.assert_allclose(a.sum(), 1., atol=1e-11, rtol=0.)
+        np.testing.assert_allclose(x @ a, eps if eps > 1e-10 * omega else 0., atol=1e-14, rtol=0.)
     spin_ops = "n_d_up n_d_down n_d_ud"
     compare("injection", "A_d-u", "A_d " + spin_ops, spin_ops.split())
     # Two bath sites give a ground doublet: average its partners before conditioning.

@@ -39,7 +39,7 @@ TEST(MixChainReferencePrecision, resolves_a_request_to_the_smallest_rung_that_co
   EXPECT_EQ(resolve_precision(166), 50U);  // 50 digits exactly
   EXPECT_EQ(resolve_precision(167), 200U); // just past the first rung
   EXPECT_EQ(resolve_precision(600), 200U); // 181 digits
-  EXPECT_EQ(resolve_precision(2000), 800U); // the default preccpp of nrgchain, 603 digits
+  EXPECT_EQ(resolve_precision(2000), 800U); // 2000 bits, 603 digits
 }
 
 TEST(MixChainReferencePrecision, converts_between_bits_and_digits) { // NOLINT

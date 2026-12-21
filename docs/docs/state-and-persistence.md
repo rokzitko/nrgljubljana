@@ -32,7 +32,8 @@ Cached shells are replayed without diagonalization to rebuild statistics,
 stores, operators, and result files. If the complete unitary chain is reused,
 each requested density family (`rho` or `rhofdm`) can be reused only if all
 its required files are compatible and name the final unitary's UUID (the
-chain tip). Otherwise that family is rebuilt. A partial restart computes the
+chain tip). A fixed-parity calculation always rebuilds its density matrices.
+Otherwise incompatible families are rebuilt individually. A partial restart computes the
 missing shells with new generation IDs and rebuilds all requested densities.
 Resumable archives remain in the checkpoint directory until the user removes them.
 
@@ -62,7 +63,9 @@ This stores compact eigenspectrum information needed for:
 - FDM weights
 - later backward-style processing
 
-Each iteration contributes a `ThermoSubs<S>` object that stores compact `StoredEigen<S>` snapshots for all relevant invariant subspaces.
+Each iteration contributes a `ThermoSubs<S>` object that stores compact `StoredEigen<S>` snapshots for every invariant subspace.
+For fixed total parity, discards from either sector can combine with a
+nonempty environment to give the selected parity.
 
 ### `BackiterStore`
 

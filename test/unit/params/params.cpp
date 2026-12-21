@@ -592,6 +592,27 @@ TEST(params, persistent_workdir_requires_resume) {
   EXPECT_THROW(P.init_laststored(), std::invalid_argument);
 }
 
+TEST(params, resume_includes_automatic_lanczos_precision) {
+  Workdir parent(".", true);
+  Params P;
+  P.workdir = std::make_unique<Workdir>(parent.get() + "/checkpoint", WorkdirMode::persistent_exact, true);
+  P.resume = true;
+  P.Nmax = 1;
+  P.tri = "cpp";
+  P.tridiag_method = "lanczos";
+  const auto param = parent.get() + "/param", data = parent.get() + "/data";
+  std::ofstream(param) << "[param]\ntri=cpp\n";
+  std::ofstream(data) << "star";
+  P.initialize_checkpointing(param, data);
+  const auto original = P.checkpoint_param_fingerprint;
+  P.preccpp = 8192; // effective precision changed for the same input
+  P.initialize_checkpointing(param, data);
+  EXPECT_NE(P.checkpoint_param_fingerprint, original);
+  P.tridiag_method = "rkpw";
+  P.initialize_checkpointing(param, data);
+  EXPECT_EQ(P.checkpoint_param_fingerprint, checkpoint_file_fingerprint(param));
+}
+
 TEST(params, resume_finds_contiguous_checkpoint_prefix) {
   Workdir parent(".", true);
   Params P;

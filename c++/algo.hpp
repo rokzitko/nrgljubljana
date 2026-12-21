@@ -66,7 +66,7 @@ class BaseSpectrum {
    // The first operator in the correlator is adjointed. For a real spectral density, A = -Im G^R / pi.
    // spin selects the resolved component, with 0 used for spin-independent or spin-reduced operators.
     void calc(const Step &step, const DiagInfo<S> &diag,
-              const DensMatElements<S> &rho, const DensMatElements<S> &rhoFDM, const Stats<S> &stats, const Symmetry<S> &Sym, const Params &P) {
+              const DensMatElements<S> &rho, const DensMatElements<S> &rhoFDM, const Stats<S> &stats, const Symmetry<S> &, const Params &) {
       algo->begin(step);
       const auto & rho_here = algo->rho_type() == "rhoFDM" ? rhoFDM : rho;
       for (const auto copy : range0(std::min(op1.size(),op2.size()))) for (const auto &[II, op1_mat] : op1[copy]) {
@@ -74,7 +74,8 @@ class BaseSpectrum {
         const auto op2_it = op2[copy].find(II);
         if (op2_it == op2[copy].end()) continue;
         if (!cf(Ij, Ii, spin)) continue;
-        if (!Sym.project_subspace(Ii, P.project) || !Sym.project_subspace(Ij, P.project)) continue;
+        // Project the populations only. Even a sector with zero population
+        // can occur between the two operators in the Lehmann sum.
         const auto diagi = diag.find(Ii);
         const auto diagj = diag.find(Ij);
         if (diagi == diag.end() || diagj == diag.end()) continue;

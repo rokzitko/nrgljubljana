@@ -50,5 +50,4 @@ Nmax=100
 # Twist parameter
 z=1.0
 
-# higher precision required here [default=2000]
-preccpp=4000
+# Exercise automatic precision selection through the last hopping.

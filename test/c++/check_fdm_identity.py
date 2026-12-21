@@ -126,7 +126,9 @@ class FDMIdentity(unittest.TestCase):
 
     def test_projected_sectors(self):
         # Half of the zero-energy bath states satisfy either parity constraint.
+        # With four bath orbitals their first and second charge moments are unchanged.
         self.measure(1, project="evenQ")
+        self.measure(2, project="oddQ", complex_run=True, spectra=True)
 
     def test_energy_cutoff_does_not_remove_expectation_weight(self):
         self.measure(2, fdm_cutoff=0.1)  # w[0] is below the thermodynamic cutoff

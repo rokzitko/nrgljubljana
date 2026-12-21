@@ -630,7 +630,10 @@ with $\omega_m$ the energy scale of the shell and $\alpha$ of order one
 (`tdnrg_alpha`, or `tdnrgavg.py --alpha` on the binned weights). The damping
 imitates the continuum of the bath, which a Wilson chain lacks. It also damps
 physical oscillations, such as a precession, and must then be zero. Like the
-smoothing, it changes neither $O(0)$ nor the static part.
+smoothing, it changes neither $O(0)$ nor the static part. In both rescaled
+and `absolute=true` calculations, $\omega_m$ is the physical Wilson scale.
+The zero-frequency bins for observables and spectra include frequencies
+of magnitude at most $10^{-10}\omega_m$.
 
 The $t\to\infty$ limit of TDNRG, the static part, is given by the diagonal
 weights of the discarded states. It differs from the thermodynamic value
