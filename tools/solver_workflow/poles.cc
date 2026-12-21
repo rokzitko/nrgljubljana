@@ -12,6 +12,11 @@ namespace {
 
 constexpr double eps = std::numeric_limits<double>::epsilon();
 
+// On complex matrices Eigen 3.4's /= promotes the divisor to complex.
+// Its vectorized (x*s)/(s*s) can underflow even when x/s is normal.
+// Binary / keeps the divisor real, including for row and column views.
+void divide_by_real(auto &&x, double s) { x = x / s; }
+
 struct Term {
   double energy;
   Matrix weight;
@@ -122,9 +127,10 @@ struct Pivot {
       }
     }
     if (!(derivative > 0.)) throw std::runtime_error("Invalid derivative at a Green function zero.");
-    left /= std::sqrt(derivative);
+    const double scale = std::sqrt(derivative);
+    divide_by_real(left, scale);
     if (symmetric) right = left.adjoint();
-    else right /= std::sqrt(derivative);
+    else divide_by_real(right, scale);
     return {x.origin + x.offset, left * right, true};
   }
 };
@@ -159,8 +165,8 @@ Term gram_update(double energy, const Matrix &w) {
       if (!empty_weight(w.row(i))) throw std::runtime_error("Mixed weight with zero diagonal.");
       continue;
     }
-    scaled.row(i) /= scale[i];
-    scaled.col(i) /= scale[i];
+    divide_by_real(scaled.row(i), scale[i]);
+    divide_by_real(scaled.col(i), scale[i]);
   }
   Eigen::SelfAdjointEigenSolver<Matrix> eig(scaled);
   const auto tol = 32*eps*w.rows();
@@ -295,8 +301,8 @@ PoleExpansion discrete_self_energy(const CorrelatorSpectrum &s, Estimator method
         if (!empty_weight(block.row(i)) || !empty_weight(block.col(i)))
           throw std::runtime_error("Nonzero row at zero diagonal spectral residue at energy " + std::to_string(e));
       } else {
-        scaled.row(i) /= scale;
-        scaled.col(i) /= scale;
+        divide_by_real(scaled.row(i), scale);
+        divide_by_real(scaled.col(i), scale);
       }
     }
     const double tol = 128*eps*block.rows();

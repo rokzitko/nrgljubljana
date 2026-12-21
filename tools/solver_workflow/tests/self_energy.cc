@@ -104,6 +104,31 @@ void scalar() {
   close(calculate_self_energy({a,b}, {}, options).expansions.at(0).evaluate(z)[0], 1.+1./(z-1.));
 }
 
+void weak_complex_pole() {
+  // Both electrons have unit weight at energy 1. At zero energy only the
+  // first orbital contributes, with electron and composite amplitudes f and a.
+  const Complex a{.25,.5};
+  Matrix background = Matrix::Zero(4,4);
+  background.topLeftCorner(2,2).setIdentity();
+  for (double g : {.25, 1.e-240, 1.e-317}) {
+    const double f = std::sqrt(g), total = 1.+g;
+    Matrix w = Matrix::Zero(4,4);
+    w(0,0) = g;
+    w(2,0) = f*a;
+    w(0,2) = std::conj(w(2,0));
+    w(2,2) = std::norm(a);
+    const CorrelatorSpectrum s{2, FdmMatrix(4), {{0., flat(w)}, {1., flat(background)}}};
+    for (auto method : {Estimator::ifg, Estimator::fg, Estimator::fg_right}) {
+      const auto p = discrete_self_energy(s, method);
+      check(p.poles.size() == 1, "weak complex pole count");
+      close(p.poles[0].energy/g, 1./total);
+      const auto residue = p.poles[0].weight[0];
+      if (method == Estimator::ifg) close(residue, std::norm(a)/total);
+      else close(residue/f, -(method == Estimator::fg ? a : std::conj(a))/(total*total));
+    }
+  }
+}
+
 void complex_broadening() {
   // F=0 and I=W/z with an imaginary off-diagonal residue. All four
   // orders must give H plus the same scalar retarded kernel times W.
@@ -184,6 +209,7 @@ void projection(int n) {
 int main() {
   try {
     scalar();
+    weak_complex_pole();
     complex_broadening();
     for (int n : {1,2,3}) projection(n);
   } catch (const std::exception &error) {
