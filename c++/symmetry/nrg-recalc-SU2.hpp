@@ -19,7 +19,7 @@ MatrixElements<SC> SymmetrySU2<SC>::recalc_doublet(const DiagInfo<SC> &diag, con
     for (const auto &[dii, k] : {std::pair{+1, 0}, std::pair{-1, 1}}) {
       const Invar Ip(ii1 + dii);
       this->recalc_table(diag, substruct, cold, I1, Ip, Invar(2), cnew,
-                         [&, &I1 = I1, k = k] { return SU2Shell::recalc_table<SC>(*shells[0], c.doublet[k], I1, Ip); });
+                         [&, &bra = I1, index = k] { return SU2Shell::recalc_table<SC>(*shells[0], c.doublet[index], bra, Ip); });
     }
   }
   return cnew;
@@ -37,7 +37,7 @@ Opch<SC> SymmetrySU2<SC>::recalc_irreduc(const Step &step, const DiagInfo<SC> &d
       for (std::size_t type = 0; type < 2; ++type)
         for (const auto &[dii, k] : {std::pair{+1, 0}, std::pair{-1, 1}}) {
           const Invar I1(iip + dii);
-          this->recalc_f_table(diag, I1, Ip, opch[ch][type], [&, k = k] { return SU2Shell::recalc_ftable<SC>(c.f[ch][type][k]); });
+          this->recalc_f_table(diag, I1, Ip, opch[ch][type], [&, index = k] { return SU2Shell::recalc_ftable<SC>(c.f[ch][type][index]); });
         }
   }
   return opch;

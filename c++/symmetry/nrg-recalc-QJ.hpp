@@ -15,7 +15,7 @@ MatrixElements<SC> SymmetryQJ<SC>::recalc_doublet(const DiagInfo<SC> &diag, cons
     for (const auto &[d, k] : {std::pair{+1, 0}, std::pair{-1, 1}}) {
       const Invar Ip(q1 - 1, jj1 + d);
       this->recalc_table(diag, substruct, cold, I1, Ip, Invar(1, 2), cnew,
-                         [&, &I1 = I1, k = k] { return SU2Shell::recalc_table<SC>(*shell, c.doublet[k], I1, Ip); });
+                         [&, &bra = I1, index = k] { return SU2Shell::recalc_table<SC>(*shell, c.doublet[index], bra, Ip); });
     }
   }
   return cnew;
@@ -31,7 +31,7 @@ MatrixElements<SC> SymmetryQJ<SC>::recalc_quadruplet(const DiagInfo<SC> &diag, c
     for (std::size_t d = 0; d < 4; ++d) {
       const Invar Ip(q1 - 1, jj1 + shifts[d]);
       this->recalc_table(diag, substruct, cold, I1, Ip, Invar(1, 4), cnew,
-                         [&, &I1 = I1] { return SU2Shell::recalc_table<SC>(*shell, c.quadruplet[d], I1, Ip); });
+                         [&, &bra = I1] { return SU2Shell::recalc_table<SC>(*shell, c.quadruplet[d], bra, Ip); });
     }
   }
   return cnew;

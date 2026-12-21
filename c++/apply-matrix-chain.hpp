@@ -20,14 +20,14 @@ void add_quadratic(const Symmetry<S> &sym, const Params &P, const Shell &shell, 
   const auto spins = static_cast<std::size_t>(P.spin);
   const auto begin = active * spins;
   const auto count = P.substeps ? spins : P.channels * spins;
-  const auto apply = [&, n = n, active = active](Term term, std::size_t i, std::size_t j, Complex value, bool bond) {
+  const auto apply = [&, site = n, active_channel = active](Term term, std::size_t i, std::size_t j, Complex value, bool bond) {
     if (value == Complex{}) return;
-    const RowKey key{bond ? sector : std::array<int,3>{}, (n + 1) % 2, i, j, term};
+    const RowKey key{bond ? sector : std::array<int,3>{}, (site + 1) % 2, i, j, term};
     for (const auto &[bra, ket, channel, block, factor] : sym.matrix_shell_cache.rows(shell, P.symtype.value(), key)) {
       if (bond && !qq.offdiag_contributes(bra, ket)) continue;
       const auto coefficient = value_as<S>(value * factor);
       if (bond)
-        sym.offdiag_function_impl(step, bra, ket, P.substeps ? active : channel, block, coefficient, h, qq, anc, opch);
+        sym.offdiag_function_impl(step, bra, ket, P.substeps ? active_channel : channel, block, coefficient, h, qq, anc, opch);
       else if (anc[bra-1] == anc[ket-1])
         sym.diag_offdiag_function(step, bra, ket, coefficient, h, qq);
     }

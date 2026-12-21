@@ -56,14 +56,14 @@ TEST_F(MatrixChainTest, AcceptsAllRegisteredSymmetriesAndRejectsBrokenHermiticit
       const Matrix e = Matrix::Zero(modes, modes);
       const Matrix t = 0.25 * Matrix::Identity(modes, modes);
       write_chain(modes, e, t);
-      EXPECT_NO_THROW(NRG::MatrixChain::read(file.string(), std::string(traits.name), channels, traits.spins, 0, false));
+      EXPECT_NO_THROW(static_cast<void>(NRG::MatrixChain::read(file.string(), std::string(traits.name), channels, traits.spins, 0, false)));
       write_chain(modes, e, t, {}, {}, "T 0 1 1 0 0\n");
-      EXPECT_THROW(NRG::MatrixChain::read(file.string(), std::string(traits.name), channels, traits.spins, 0, false),
+      EXPECT_THROW(static_cast<void>(NRG::MatrixChain::read(file.string(), std::string(traits.name), channels, traits.spins, 0, false)),
                    std::invalid_argument);
       auto broken = e;
       broken(0,0) = Complex(0,0.01);
       write_chain(modes, broken, t);
-      EXPECT_THROW(NRG::MatrixChain::read(file.string(), std::string(traits.name), channels, traits.spins, 0, false),
+      EXPECT_THROW(static_cast<void>(NRG::MatrixChain::read(file.string(), std::string(traits.name), channels, traits.spins, 0, false)),
                    std::invalid_argument);
     }
   }
@@ -108,17 +108,17 @@ TEST_F(MatrixChainTest, ValidatesSymmetryAndInterleavingOnEverySuppliedBlock) {
   EXPECT_EQ(chain.onsite[1](0,0), chain.onsite[1](1,1));
   e(0,0) = 1e-10;
   write_chain(2, e, t);
-  EXPECT_THROW(NRG::MatrixChain::read(file.string(), "QS", 1, 2, 0, false), std::invalid_argument);
+  EXPECT_THROW(static_cast<void>(NRG::MatrixChain::read(file.string(), "QS", 1, 2, 0, false)), std::invalid_argument);
 
   // The terminal hopping does not enter the calculation, but it breaks spin SU(2).
   write_chain(2, Matrix::Zero(2,2), t, {}, {}, "T 1 1 1 0.2 0\nT 1 1 2 0 0\nT 1 2 1 0 0\nT 1 2 2 0.1 0\n");
-  EXPECT_THROW(NRG::MatrixChain::read(file.string(), "QS", 1, 2, 0, false), std::invalid_argument);
+  EXPECT_THROW(static_cast<void>(NRG::MatrixChain::read(file.string(), "QS", 1, 2, 0, false)), std::invalid_argument);
 
   e.setZero();
   t(0,1) = Complex(0.1,0.2); // a reduced two-channel, spin-independent chain
   write_chain(2, e, t);
-  EXPECT_NO_THROW(NRG::MatrixChain::read(file.string(), "QS", 2, 2, 0, false));
-  EXPECT_THROW(NRG::MatrixChain::read(file.string(), "QS", 2, 2, 0, true), std::invalid_argument);
+  EXPECT_NO_THROW(static_cast<void>(NRG::MatrixChain::read(file.string(), "QS", 2, 2, 0, false)));
+  EXPECT_THROW(static_cast<void>(NRG::MatrixChain::read(file.string(), "QS", 2, 2, 0, true)), std::invalid_argument);
 }
 
 Matrix creator(unsigned mode, unsigned modes) {

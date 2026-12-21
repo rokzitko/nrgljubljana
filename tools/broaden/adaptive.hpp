@@ -220,12 +220,12 @@ class AdaptiveSpectrum {
     if (mesh.empty()) return {};
     const auto cutoff = gaussian ? 8.0 : 38.0;
     const auto extent = std::max(std::abs(mesh.front()), std::abs(mesh.back())) + (cutoff + 1.0) * sigma;
-    const auto [source, values] = linear_source(extent, jobs);
+    const auto [source_mesh, source_values] = linear_source(extent, jobs);
     const auto kernel = gaussian ? Core::gaussian_kernel : Core::derfd_kernel;
     constexpr std::array nodes{0.0694318442029737, 0.330009478207572, 0.669990521792428, 0.930568155797026};
     constexpr std::array coefficients{0.173927422568727, 0.326072577431273, 0.326072577431273, 0.173927422568727};
     std::vector<double> result(mesh.size());
-    Tools::for_each_index(mesh.size(), jobs, [&, &source = source, &values = values](size_t i) {
+    Tools::for_each_index(mesh.size(), jobs, [&, &source = source_mesh, &values = source_values](size_t i) {
       const auto x = mesh[i];
       double sum = elastic == 0.0 ? 0.0 : elastic * kernel(x, 0.0, sigma);
       const auto first = std::lower_bound(source.begin(), source.end(), x - cutoff * sigma) - source.begin();

@@ -260,8 +260,8 @@ void add_spin_ket_builtins(WL::Evaluator &evaluator, ModelOrbitals &orbitals) {
     for (const auto i : range0(two_j + 1)) projections.emplace_back(WL::Exact(WL::Exact(two_j - 2 * i) / 2));
     return WL::make_call("List", location, std::move(projections));
   });
-  for (const auto &[name, kind] : std::array{std::pair{"spinket", Kind::ket}, std::pair{"spinbra", Kind::bra}}) {
-    evaluator.add_builtin(name, [name = name, kind = kind](const WL::Location &location, const WL::Arguments args) {
+  for (const auto &[builtin, state_kind] : std::array{std::pair{"spinket", Kind::ket}, std::pair{"spinbra", Kind::bra}}) {
+    evaluator.add_builtin(builtin, [name = builtin, kind = state_kind](const WL::Location &location, const WL::Arguments args) {
       if (args.empty() || args.size() > 2) location.fail(std::string(name) + " expects a spin and optional position");
       const auto position = spin_ket_position(args, location);
       const auto two_j = twice_spin(args[0], location);
@@ -272,12 +272,12 @@ void add_spin_ket_builtins(WL::Evaluator &evaluator, ModelOrbitals &orbitals) {
   }
   constexpr std::array components{std::pair{"I", SpinComponent::identity}, std::pair{"X", SpinComponent::x}, std::pair{"Y", SpinComponent::y},
                                   std::pair{"Z", SpinComponent::z}, std::pair{"P", SpinComponent::raising}, std::pair{"M", SpinComponent::lowering}};
-  for (const auto &[suffix, component] : components) {
-    evaluator.add_builtin(std::string("spinmatrix") + suffix, [component = component](const WL::Location &location, const WL::Arguments args) {
+  for (const auto &[suffix, spin_kind] : components) {
+    evaluator.add_builtin(std::string("spinmatrix") + suffix, [component = spin_kind](const WL::Location &location, const WL::Arguments args) {
       if (args.size() != 1) location.fail("spinmatrix expects one spin");
       return matrix_list(spin_matrix(twice_spin(args[0], location), component), location);
     });
-    evaluator.add_builtin(std::string("spinketbra") + suffix, [&orbitals, component = component](const WL::Location &location,
+    evaluator.add_builtin(std::string("spinketbra") + suffix, [&orbitals, component = spin_kind](const WL::Location &location,
                                                                                                   const WL::Arguments args) -> WL::Value {
       if (args.size() != 1 && args.size() != 2) location.fail("spinketbra expects a spin and optional position");
       const auto position = spin_ket_position(args, location);
@@ -346,8 +346,8 @@ void add_phonon_builtins(WL::Evaluator &evaluator, ModelOrbitals &orbitals) {
   enum class Component { identity, number, raising, lowering };
   constexpr std::array functions{std::pair{"phononnumber", Component::number}, std::pair{"phononplus", Component::raising},
                                  std::pair{"phononminus", Component::lowering}, std::pair{"phononid", Component::identity}};
-  for (const auto &[name, component] : functions) {
-    evaluator.add_builtin(name, [&orbitals, component = component](const WL::Location &location, const WL::Arguments args) -> WL::Value {
+  for (const auto &[name, phonon_op] : functions) {
+    evaluator.add_builtin(name, [&orbitals, component = phonon_op](const WL::Location &location, const WL::Arguments args) -> WL::Value {
       if (args.empty() || args.size() > 2) location.fail("Expected a phonon cutoff or a mode index and cutoff list");
       const auto set_cutoff = [&](const std::size_t factor, const WL::Value &value) {
         const auto cutoff = checked_integer(value, 0, std::numeric_limits<int>::max() - 1, location, "Expected a nonnegative phonon cutoff");
@@ -431,8 +431,8 @@ int set_charge_cutoff(SeedLayout &layout, const WL::Location &location, const WL
 }
 
 void add_charge_builtins(WL::Evaluator &evaluator, ModelOrbitals &orbitals) {
-  for (const auto &[name, step] : std::array{std::pair{"chargenumber", 0}, std::pair{"chargeplus", 1}, std::pair{"chargeminus", -1}}) {
-    evaluator.add_builtin(name, [&orbitals, step = step](const WL::Location &location, const WL::Arguments args) -> WL::Value {
+  for (const auto &[name, shift] : std::array{std::pair{"chargenumber", 0}, std::pair{"chargeplus", 1}, std::pair{"chargeminus", -1}}) {
+    evaluator.add_builtin(name, [&orbitals, step = shift](const WL::Location &location, const WL::Arguments args) -> WL::Value {
       const auto cutoff = set_charge_cutoff(orbitals.layout, location, args);
       const auto dimension = 2 * cutoff + 1;
       WL::TensorTerm term{AbelianShell::unity(), {}};
@@ -1131,8 +1131,8 @@ WL::Evaluator make_model_evaluator(ModelOrbitals &orbitals, const std::string_vi
                                        "Expected an integer isospin site index");
     return WL::Exact(index % 2 == 0 ? 1 : -1);
   });
-  for (const auto &[name, component] : std::array{std::pair{"creation", &cdag}, std::pair{"annihilation", &c}})
-    evaluator.add_builtin(name, [name = name, component = component](const WL::Location &location, const WL::Arguments args) -> WL::Value {
+  for (const auto &[builtin, op] : std::array{std::pair{"creation", &cdag}, std::pair{"annihilation", &c}})
+    evaluator.add_builtin(builtin, [name = builtin, component = op](const WL::Location &location, const WL::Arguments args) -> WL::Value {
       if (args.size() != 2) location.fail(std::string(name) + " expects an orbital and UP or DO");
       return component(orbital(args[0], location), spin_argument(args[1], location));
     });
@@ -1501,10 +1501,10 @@ std::variant<Model, ModelDescription> evaluate(const ParameterSection &settings,
     });
     for (const auto &[name, block] : std::array{std::pair{"hybV", &SeedMatrices::coupling}, std::pair{"E0", &SeedMatrices::onsite},
                                                 std::pair{"D0", &SeedMatrices::pairing}}) {
-      evaluator.add_builtin(name, [&, mode, name = name, block = block](const WL::Location &location, const WL::Arguments args) -> WL::Value {
-        if (args.size() != 2) location.fail(std::string(name) + " expects two mode indices [i, j]");
+      evaluator.add_builtin(name, [&, mode, builtin = name, member = block](const WL::Location &location, const WL::Arguments args) -> WL::Value {
+        if (args.size() != 2) location.fail(std::string(builtin) + " expects two mode indices [i, j]");
         const auto &m = matrices();
-        return WL::machine_number((m.*block).at(mode(args[0], location) * m.modes + mode(args[1], location)), location);
+        return WL::machine_number((m.*member).at(mode(args[0], location) * m.modes + mode(args[1], location)), location);
       });
     }
   }
@@ -1536,9 +1536,9 @@ std::variant<Model, ModelDescription> evaluate(const ParameterSection &settings,
   });
   if (params.rungs) {
     for (const auto &[name, table] : std::array{std::pair{"coefxiR", &MixingTables::xi}, std::pair{"coefrung", &MixingTables::zeta}}) {
-      evaluator.add_builtin(name, [&, table = table](const WL::Location &location, const WL::Arguments args) -> WL::Value {
+      evaluator.add_builtin(name, [&, member = table](const WL::Location &location, const WL::Arguments args) -> WL::Value {
         const auto [channel, site] = coefficient_index(args, layout, spin_blocks, location);
-        return WL::machine_number((chain_for(layout.channels).rungs.at(channel).*table).at(site), location);
+        return WL::machine_number((chain_for(layout.channels).rungs.at(channel).*member).at(site), location);
       });
     }
   }
@@ -1837,12 +1837,12 @@ std::vector<Observable> prepare_observables(const std::string &requested, ModelO
     const auto *name = std::get_if<std::string>(&value);
     return !name || names.contains(*name);
   };
-  for (const auto &[head, rank, global] : registrations) {
+  for (const auto &[head, tensor_rank, is_global] : registrations) {
     const bool tz = head == tz_doublet;
     if (tz && !SIAM::has_orbital_projection(symtype)) continue;
-    if (rank == TensorRank::orbital_triplet && symtype != "QST") continue;
+    if (tensor_rank == TensorRank::orbital_triplet && symtype != "QST") continue;
     evaluator.add_builtin(
-        head, [&names, &observables, &orbitals, &evaluator, symtype, rank = rank, global = global, tz](
+        head, [&names, &observables, &orbitals, &evaluator, symtype, rank = tensor_rank, global = is_global, tz](
                   const WL::Location &location, const WL::Arguments args) -> WL::Value {
           const bool indexed_doublet = args.size() == 3 && rank == TensorRank::doublet && !tz;
           if ((args.size() != 2 && !indexed_doublet) || !std::holds_alternative<std::string>(args[0]))

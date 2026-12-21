@@ -99,14 +99,14 @@ void run(const fs::path &work) {
       std::cout << where << ": " << file << ' ' << d << (d <= 1e-8 ? "" : " FAILED") << '\n';
       passed = passed && d <= 1e-8;
       const std::string name = file;
-      const auto from_chain_file = read(c / file), from_mixchain = read(m / file);
+      const auto from_chain_file = read(c / file), mixchain_output = read(m / file);
       if (name == "tdfdm") {
-        passed = tdfdm_agrees(from_chain_file, from_mixchain, onsite, where + " chain_file tdfdm") && passed;
+        passed = tdfdm_agrees(from_chain_file, mixchain_output, onsite, where + " chain_file tdfdm") && passed;
         continue;
       }
       const auto e = name == "custom" || name == "customfdm"
-                       ? custom_difference(from_chain_file, from_mixchain, where + " chain_file " + name)
-                       : difference(from_chain_file, from_mixchain, 1e-10, where + " chain_file " + name);
+                       ? custom_difference(from_chain_file, mixchain_output, where + " chain_file " + name)
+                       : difference(from_chain_file, mixchain_output, 1e-10, where + " chain_file " + name);
       std::cout << where << ": chain_file " << file << ' ' << e << (e <= 1e-8 ? "" : " FAILED") << '\n';
       passed = passed && e <= 1e-8;
     }

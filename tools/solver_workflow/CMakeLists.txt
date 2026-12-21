@@ -8,6 +8,7 @@ target_compile_options(nrgljubljana_workflow PRIVATE ${NRG_CXX_OPT})
 nrgljubljana_apply_strict_floating_point(nrgljubljana_workflow)
 target_include_directories(nrgljubljana_workflow
   PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+  INTERFACE $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/tools/numerics/include>
   PRIVATE ${PROJECT_BINARY_DIR}/tools/generated ${CMAKE_CURRENT_SOURCE_DIR}/../nrgchain)
 # Resolve LAPACK through the solver core before numerics' GSL CBLAS dependency:
 # on macOS, Conda's libcblas also exports dsyev_ and zheev_.

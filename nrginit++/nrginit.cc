@@ -426,17 +426,17 @@ std::string initialize() {
     file.open("seed.vec");
     file << out.str();
   };
-  const auto stage_seed = [&, &model = model, &chain = chain](SeedDerivatives *derivatives) {
+  const auto stage_seed = [&, &seed_model = model, &seed_chain = chain](SeedDerivatives *derivatives) {
     auto out = std::ofstream{};
     out.exceptions(std::ios::failbit | std::ios::badbit);
     out.open(staged);
-    if (model.impurity) out << '#' << ImpuritySubsystem::header << model.impurity->description() << '\n';
-    write_seed(out, model.hamiltonian, scale, symtype, model.layout, chain, model.pairing, model.observables, complex_data, derivatives,
-               seed_vectors ? &*seed_vectors : nullptr);
+    if (seed_model.impurity) out << '#' << ImpuritySubsystem::header << seed_model.impurity->description() << '\n';
+    write_seed(out, seed_model.hamiltonian, scale, symtype, seed_model.layout, seed_chain, seed_model.pairing, seed_model.observables, complex_data,
+               derivatives, seed_vectors ? &*seed_vectors : nullptr);
     out.close();
 
     // Solver validation applies when the initializer writes a chain to iterate.
-    if (nmax != 0 && !chain.omit_coefficients) {
+    if (nmax != 0 && !seed_chain.omit_coefficients) {
       std::ifstream input(staged);
       if (!input) throw std::runtime_error("Can't validate " + staged.string());
       if (complex_data) {

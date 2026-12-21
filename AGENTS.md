@@ -18,7 +18,7 @@ ctest --test-dir build --output-on-failure --timeout 3600 --no-tests=error
 ## C++ And Toolchain Compatibility
 
 - Use `.github/workflows/build.yml` and `.github/workflows/conda.yml` as the compatibility baseline. Check the compiler, C++ standard library, and dependency versions together. For macOS, also check the SDK and package deployment target.
-- When a lambda uses a structured-binding name, use an init-capture such as `[&, &name = name]` for a reference or `[name = name]` for a copy. Apply this in solver code, tools, and tests.
+- In solver code, tools, and tests, use init-captures for structured bindings to support Clang 15. Give each capture a distinct name to avoid `-Wshadow`, e.g. `[&, &bra = I1]` for a reference or `[index = k]` for a copy.
 - Reuse `range0`, `range1`, or `boost::irange` for integer ranges and range-v3's `ranges::views::keys` and `ranges::views::values` for map views. Before replacing these with `std::views`, compile the exact use with Ubuntu 22.04 Clang 15 and libstdc++ 12.
 - When introducing a language feature, library API, or platform-dependent behavior, use a separate build directory with the flags from the oldest relevant CI job. Build the affected targets, including test executables and consumers of changed headers, then run the focused CTests. For macOS-sensitive changes, check the relevant macOS or Conda job. If a configuration is unavailable locally, record that gap and check its CI result for the changed revision.
 

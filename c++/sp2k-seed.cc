@@ -481,8 +481,8 @@ void grouped(std::ostream &out, Params &P, const size_t nmax, const SP2KKondo &m
     h.template triangularView<::Eigen::StrictlyLower>().setZero();
     auto raw = diagonalise(h,dp,-1);
     Spawn::canonicalize_seed_eigenvectors(raw.vec);
-    const auto save = [&, &sector = sector](const std::string &name, const Matrix_traits<S> &m) {
-      if (requested.find(name)) scalars[name][{sector,sector}] = raw.vec*m*raw.vec.adjoint();
+    const auto save = [&, &key = sector](const std::string &name, const Matrix_traits<S> &m) {
+      if (requested.find(name)) scalars[name][{key,key}] = raw.vec*m*raw.vec.adjoint();
     };
     for (const auto g : range0(count)) save("E_"+suffix(g),exchange[g]);
     if (axial && (requested.find("Sz_imp") || requested.find("Qzz_imp"))) {

@@ -443,7 +443,7 @@ TEST(MixChainStar, a_split_diagonal_gamma_is_exactly_the_scalar_problem_per_chan
     for (const auto &[density, channel] : {std::pair{std::function<double(double)>(first_density), 0},
                                            std::pair{std::function<double(double)>(second_density), 1}}) {
       const auto alone =
-        build_star(make_input<double>([&density = density](const double omega) { return scalar<double>(density(omega)); }),
+        build_star(make_input<double>([&rho = density](const double omega) { return scalar<double>(rho(omega)); }),
                    options);
       for (const auto sign : {Sign::POS, Sign::NEG}) {
         const auto joint_levels = select(joint, sign, channel);
