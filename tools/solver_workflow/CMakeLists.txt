@@ -208,6 +208,10 @@ if(NRGLJUBLJANA_BUILD_TESTS_ENABLED)
     $<$<BOOL:${ASAN}>:asan> $<$<BOOL:${UBSAN}>:ubsan>)
   add_test(NAME solver_workflow_three_orbital_seed COMMAND workflow_three_orbital_seed ${CMAKE_CURRENT_BINARY_DIR}/three-orbital-seed)
   set_tests_properties(solver_workflow_three_orbital_seed PROPERTIES TIMEOUT 300 ENVIRONMENT "${workflow_test_env}")
+  if(ASAN OR UBSAN)
+    # Instrumented generation of both seeds and the 4096-state exact spectrum can exceed five minutes.
+    set_tests_properties(solver_workflow_three_orbital_seed PROPERTIES TIMEOUT 900)
+  endif()
 
   # the readers of solver_output.hpp on the stored outputs of the regression tests
   add_executable(workflow_output tests/output.cc)
