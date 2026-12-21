@@ -46,11 +46,13 @@ The flow is:
    `prepare_floquet_for_truncation(...)`
 8. prepare retained-state counts with `truncate_prepare(...)`
 
-With partial diagonalization, step 3 gives the number of states that the truncation retains in each subspace. Step 4
-computes in each subspace the fraction `diagratio` of the eigenpairs, or that number if it is larger, so every state
-below the truncation cutoff has been computed. The thermodynamics (`td`) are computed from the eigenvalues of step 3,
-so they include all states of the step. The eigenvalue pass costs one more reduction of each Hamiltonian to
-tridiagonal form. Resuming from a checkpoint also runs the eigenvalue pass to reproduce `td`.
+With partial diagonalization, step 3 determines the minimum number of eigenvectors in each subspace.
+This covers the retained states and, on shells that start a discarded-weight or entanglement-flow
+trace, the entire ground space within `grouptol`. Step 4 computes at least this many eigenpairs and
+at least the fraction `diagratio`. Step 8 still applies the physical truncation cutoff.
+All thermodynamic traces in `td` use the shifted eigenvalues from step 3 before `fixeps` clustering.
+The eigenvalue pass costs one more reduction of each Hamiltonian to tridiagonal form. Resuming
+also runs this pass to reproduce `td` and rejects a checkpoint with too few eigenvectors.
 
 ## Hamiltonian Construction
 

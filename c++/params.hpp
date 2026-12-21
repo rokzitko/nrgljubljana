@@ -918,6 +918,8 @@ class Params {
       throw std::invalid_argument("discarded_weight_n0 must be at least 1.");
     if (discarded_weight_sweep() && !(discarded_weight_chi > 0.0 && discarded_weight_chi < 1.0))
       throw std::invalid_argument("discarded_weight_chi must lie in (0, 1).");
+    if (discarded_weight_sweep() && (!std::isfinite(grouptol.value()) || grouptol < 0))
+      throw std::invalid_argument("discarded_weight and entanglement_flow require finite non-negative grouptol.");
     if (impurity_entanglement) {
       if (symtype != "QS" && symtype != "QSZ" && symtype != "SPSU2" && symtype != "SPU1")
         throw std::invalid_argument("impurity_entanglement requires QS, QSZ, SPSU2 or SPU1.");
@@ -1089,8 +1091,8 @@ class Params {
 
 // Parameters of the diagonalisation of one NRG step. A partial diagonalisation (dsyevr, zheevr with diagratio < 1) is
 // done in two passes. The first computes the eigenvalues only (values_only), from which the truncation determines
-// the number of states it requires in each subspace (min_states). The second computes, in each subspace, the
-// fraction diagratio of the eigenpairs, or the number required by the truncation if that is larger.
+// the number of states it requires in each subspace, extended for ground-space diagnostics (min_states). The second
+// computes, in each subspace, the fraction diagratio of the eigenpairs, or min_states if that is larger.
 class DiagParams {
  public:
    std::string diag{};

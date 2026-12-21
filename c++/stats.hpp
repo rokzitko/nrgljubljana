@@ -44,6 +44,7 @@ class Stats {
    std::map<std::string, t_expv> fdmexpv; // Expectation values computed using the FDM algorithm
 
    // ** Energies
+   t_eigen seed_energy{}; // initial ground energy, before accumulating shell shifts
    // "total_energy" is the total energy of the ground state at the current iteration. This is the sum of all the
    // zero state energies (eigenvalue shifts converted to absolute energies) for all the iteration steps so far.
    t_eigen total_energy{};
@@ -77,7 +78,8 @@ class Stats {
 
    explicit Stats(const Params &_P, const std::vector<std::string> &td_fields, const double GS_energy_0,
                   const std::string &filename_td = "td"s, const std::string &filename_tdfdm = "tdfdm"s) :
-      P(_P), td(P, filename_td), total_energy(GS_energy_0), rel_Egs(MAX_NDX), abs_Egs(MAX_NDX), energy_offsets(MAX_NDX), shell_offsets(MAX_NDX),
+      P(_P), td(P, filename_td), seed_energy(GS_energy_0), total_energy(GS_energy_0),
+      rel_Egs(MAX_NDX), abs_Egs(MAX_NDX), energy_offsets(MAX_NDX), shell_offsets(MAX_NDX),
       ZnDG(make_vmpf(MAX_NDX, FDM_MPF_PRECISION)), ZnDN(make_vmpf(MAX_NDX, FDM_MPF_PRECISION)),
       fdm_min(MAX_NDX), fdm_min_G(MAX_NDX), wn(MAX_NDX), wnfactor(MAX_NDX), td_fdm(P, filename_tdfdm) {
         td.allfields.add(td_fields, 1);

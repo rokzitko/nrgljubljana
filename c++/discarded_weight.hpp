@@ -114,7 +114,7 @@ DiscardedWeightShell evaluate_discarded_weight(const DensMatElements<S> &rho, co
   return res;
 }
 
-// The fully mixed ground-state space of a shell, Eq. (10): states within grouptol (rescaled units) of the shell ground
+// The fully mixed ground-state space of a shell, Eq. (10): states within grouptol (eigenspectrum units) of the shell ground
 // state, each with weight 1/g, where g counts the states including multiplicity.
 template<scalar S, typename MF>
 DensMatElements<S> ground_state_projector(const DiagInfo<S> &diag, MF mult, const double tol, size_t *degeneracy = nullptr) {
@@ -305,12 +305,13 @@ DiscardedWeightSummary calc_discarded_weight(const BackiterStore &store_all, con
       std::vector<std::pair<double, Invar>> spectrum;
       row.w = evaluate_discarded_weight<S>(it->rho, energies, mult, P.discarded_weight_chi,
                                            want_entanglement ? &spectrum : nullptr);
+      if (P.absolute) row.w.Emax /= P.SCALE(N + 1); // report in units of omega_N; the relative window is unchanged
       if (want_entanglement) entanglement.emplace_back(N, entanglement_levels(spectrum));
       rows.push_back(row);
       it = active.erase(it);
     }
     if (N == first) break;
-    if (N >= first + n0) {
+    if (N - first >= n0) {
       size_t g = 0;
       auto rho = ground_state_projector<S>(diag, mult, P.grouptol, &g);
       active.push_back({N - n0, std::move(rho), g});

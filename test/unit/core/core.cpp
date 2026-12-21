@@ -1,4 +1,5 @@
 #include <limits>
+#include <cstdio>
 #include <string>
 #include <sstream>
 #include <vector>
@@ -11,6 +12,47 @@
 #include <truncation.hpp>
 
 using namespace NRG;
+
+TEST(Core, ThermodynamicTracesUseTheSameUnroundedLevels) {
+  for (const std::string name : {"QS", "SL"}) {
+    if (!find_symmetry_traits(name)->compiled) continue;
+    SCOPED_TRACE(name);
+    Params P;
+    P.absolute = true;
+    const auto sym = set_symmetry<double>(P, name, 1);
+    const Step step(P);
+    const double gap = 5e-16;
+    P.betabar = step.energyscale() / gap;
+    P.fixeps = 2 * gap;
+    DiagInfo<double> diag;
+    const auto I = name == "SL" ? Invar(1) : Invar(1, 2);
+    diag[I] = NRG::Eigen<double>(std::vector<double>{0., gap}, 1.);
+    fix_diag_splittings(diag, P);
+    ASSERT_EQ(diag.at(I).values.corr(1), 0.);
+    Stats<double> stats(P, sym->get_td_fields(), 0., "td_two_levels");
+    calculate_TD(step, diag, stats, *sym, P);
+    EXPECT_NEAR(stats.Z, sym->mult(I) * (1. + std::exp(-1.)), 1e-15);
+    std::ostringstream out;
+    stats.td.allfields.save_values(out);
+    std::istringstream row(out.str());
+    double T, spin, q, q2, variance, E;
+    ASSERT_TRUE(row >> T);
+    if (name == "QS") {
+      ASSERT_TRUE(row >> spin);
+      EXPECT_DOUBLE_EQ(spin, 0.25);
+    }
+    ASSERT_TRUE(row >> q >> q2);
+    EXPECT_DOUBLE_EQ(q, 1.);
+    EXPECT_DOUBLE_EQ(q2, 1.);
+    if (name == "SL") {
+      ASSERT_TRUE(row >> variance);
+      EXPECT_DOUBLE_EQ(variance, 0.);
+    }
+    ASSERT_TRUE(row >> E);
+    EXPECT_NEAR(E, 1. / (1. + std::exp(1.)), 1e-10);
+  }
+  std::remove("td_two_levels");
+}
 
 TEST(Core, HighestRetainedUsesSafeguardWithoutFullSort) { // NOLINT
   Params P;

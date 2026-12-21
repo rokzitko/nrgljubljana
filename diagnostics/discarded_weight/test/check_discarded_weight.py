@@ -137,10 +137,10 @@ def same_rows(name, a, b, rel, floor):
                 fail(f"{name}: {key} differs at n={ra['n']}: {ra[key]} vs {rb[key]}")
 
 
-def read_entanglement(name, d):
+def read_entanglement(name, d, n0=6):
     header = json.loads((d / "entanglement" / "flow.json").read_text())
     records = [json.loads(l) for l in (d / "entanglement" / "flow.jsonl").read_text().splitlines() if l.strip()]
-    if header.get("quantity") != "entanglement" or header.get("format") != "nrgljubljana-flow" or header.get("n0") != 6:
+    if header.get("quantity") != "entanglement" or header.get("format") != "nrgljubljana-flow" or header.get("n0") != n0:
         fail(f"{name}: entanglement/flow.json header {header.get('quantity')} {header.get('format')} {header.get('n0')}")
     for r in records:
         E = [l[0] for l in r["levels"]]
@@ -154,12 +154,49 @@ def expanded(levels, cutoff):
     return sorted(e for e, _I, m, _k in levels if e < cutoff for _ in range(m))
 
 
+def check_partial(nrg, init, work):
+    # A deliberately wide ground-space window straddles the physical cutoff. The first
+    # reduced density matrix needs all 16 states in the window, including discarded ones.
+    settings = dict(Nmax="4", keep="5", keepenergy="-1", safeguard="0", delta="0.037",
+                    discarded_weight_n0="1", grouptol="1.2", diag="dsyevr", entanglement_flow="10")
+    full, _ = run(nrg, init, work, "full", settings)
+    if full[1][0]["rank_bound"] != 16 * 4 or full[1][0]["kept"] != 10:
+        fail(f"unexpected ground space or truncation: {full[1][0]}")
+    ref = read_entanglement("full", work / "full", 1)
+    for name, options in (("partial", {}), ("complex", dict(options="COMPLEX", diag="zheevr")),
+                          ("flow_only", dict(discarded_weight="false"))):
+        data, _ = run(nrg, init, work, name, dict(settings, diagratio="0.01", **options))
+        if name != "flow_only":
+            same_rows(name, full[1], data[1], rel=1e-9, floor=1e-14)
+            if [r["rank_bound"] for r in data[1]] != [r["rank_bound"] for r in full[1]]:
+                fail(f"{name}: incomplete ground space")
+        records = read_entanglement(name, work / name, 1)
+        if len(records) != len(ref):
+            fail(f"{name}: missing entanglement shells")
+        for a, b in zip(ref, records):
+            ea, eb = expanded(a["levels"], 15), expanded(b["levels"], 15)
+            if len(ea) != len(eb) or any(abs(x - y) > 1e-8 for x, y in zip([a["xi0"]] + ea, [b["xi0"]] + eb)):
+                fail(f"{name}: different entanglement spectrum at N={a['N']}")
+
+    # Use a narrow tolerance so both conventions select only the ground multiplet.
+    settings["grouptol"] = "1e-8"
+    scaled, _ = run(nrg, init, work, "scaled", settings)
+    absolute, _ = run(nrg, init, work, "absolute", dict(settings, absolute="true", data_has_rescaled_energies="false"))
+    same_rows("absolute", scaled[1], absolute[1], rel=1e-9, floor=1e-14)
+    for a, b in zip(scaled[1], absolute[1]):
+        if not math.isclose(a["Emax"], b["Emax"], rel_tol=1e-9) or a["window"] != b["window"]:
+            fail(f"absolute: Emax or window differs: {a} vs {b}")
+    run(nrg, init, work, "bad_grouptol", dict(settings, grouptol="-1"), expect_ok=False)
+    print("ok partial diagonalization, entanglement flow and shell energy units")
+
+
 def main():
     if len(sys.argv) != 4:
         sys.exit(__doc__)
     nrg, init, work = str(Path(sys.argv[1]).resolve()), str(Path(sys.argv[2]).resolve()), Path(sys.argv[3]).resolve()
     work.mkdir(parents=True, exist_ok=True)
     nmax = int(BASE["Nmax"])
+    check_partial(nrg, init, work)
 
     base, log = run(nrg, init, work, "qs_ek6", {})
     check_layout("qs_ek6", base, 6, nmax)

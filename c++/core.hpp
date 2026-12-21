@@ -142,6 +142,10 @@ auto load_or_compute_diag(const Step &step, const Operators<S> &operators, const
       for (const auto &[dim, I] : tasklist.get())
         static_cast<void>(hamiltonian(step, I, operators.opch, coef, diagprev, output, substruct.at(I), Sym, P));
     DiagInfo<S> diag(step.ndx(), P, false);
+    for (const auto &[I, required] : DP.min_states)
+      if (required && (!diag.contains(I) || diag.at(I).getnrstored() < required))
+        throw std::runtime_error(fmt::format("Checkpoint for iteration {} has too few eigenvectors in sector {}; "
+                                             "start with a fresh checkpoint directory", step.ndx(), I.str()));
     if (Sym.uses_explicit_fusion()) {
       if (diag.size() != tasklist.get().size())
         throw std::runtime_error("Checkpoint sectors disagree with the current fusion layout");
@@ -232,7 +236,11 @@ DiagInfo<S> required_states_for_truncation(const Step &step, const Operators<S> 
   }();
   values.set_shift_Egs(values.find_Egs());
   fix_diag_splittings(values, P);
-  const auto Cmax = highest_retained(step, values, P);
+  auto Cmax = highest_retained(step, values, P);
+  // The backward diagnostic starts from the entire ground space, including discarded states.
+  // Request their vectors here without raising the physical cutoff in truncate_prepare().
+  if (P.discarded_weight_sweep() && step.ndx() - step.firstndx() >= P.discarded_weight_n0)
+    Cmax = std::max(Cmax, double(P.grouptol));
   for (const auto &[I, eig] : values)
     DP.min_states[I] = ranges::count_if(eig.values.all_crit(), [Cmax](const double c) { return c <= Cmax; });
   return values;

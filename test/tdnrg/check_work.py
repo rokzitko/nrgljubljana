@@ -25,12 +25,12 @@ OPTIONS = "tdnrg_work=true\ntdnrg_bins=10000000\ntdnrg_tmax=37\ntdnrg_ppd=6\ntdn
 
 def results(root):
     final = Path(root) / "f"
-    w, p = read_work(final / "tdnrg_work.bin")
+    w, p, parts = read_work(final / "tdnrg_work.bin", split=True)
     t, re, im, echo = np.loadtxt(final / "tdnrg_echo.dat").T
     G = re + 1j * im
     assert t[0] == 0 and np.all(np.diff(t) > 0) and np.all(np.diff(w) >= 0)
     assert abs(p.sum() - 1) < 1e-11 and abs(G[0] - 1) < 1e-11
-    np.testing.assert_allclose(G, loschmidt(w, p, t), atol=1e-11, rtol=0)
+    np.testing.assert_allclose(G, loschmidt(w, p, t, parts), atol=1e-11, rtol=0)
     np.testing.assert_allclose(echo, np.abs(G)**2, atol=1e-14, rtol=0)
     assert np.max(echo) <= 1 + 1e-11
     print(f"{Path(root).name}: {len(p)} lines, sum p={p.sum():.14g}, mean work={p @ w:.12g}, min L={echo.min():.7g}")
@@ -78,12 +78,66 @@ def offset_final(directory):
         seed.write_text("".join(f"data {fp}\n" if line.startswith("data ") else line for line in seed.read_text().splitlines(True)))
 
 
+def check_small_splitting(tools, work, split_run):
+    # Give the 16 seed states four equally populated energies on one side of the quench.
+    # Decoupled sites leave the spectrum unchanged. Only the split run truncates, so the
+    # three excited levels must travel as distinct projectors to the other run's last shell.
+    gap = 2.**-57
+    time = np.pi / gap
+    common = cq.COMMON.format(symtype="QS", variant="EPS", ops="n_d", band="flat", tri="old",
+                              Lambda=2., Nmax=2, keep=2, keepmin=0, keepenergy=-1, T=1.)
+    common += "absolute=true\ndata_has_rescaled_energies=false\nfixeps=0\nsafeguard=0\n"
+
+    def prepare(directory):
+        d = Path(directory)
+        data, seed = d / "data", d / "seed.vec"
+        lines, vec = data.read_text().splitlines(), seed.read_text().splitlines()
+        for sector, k in {"-2 1": 0, "-1 2": 1, "0 1": 0, "0 3": 2, "1 2": 3, "2 1": 2}.items():
+            idx = lines.index(sector)
+            levels = [str(k * gap if d.name == split_run else 0.)] * int(lines[idx + 1])
+            lines[idx + 2] = vec[vec.index(sector) + 2] = " ".join(levels)
+        lines[lines.index("e") + 1] = "-1.375" if d.name == "f" else "-1"
+        data.write_text("\n".join(lines) + "\n")
+        seed.write_text("\n".join(vec) + "\n")
+        cq.cut_chain(directory, 0)  # also refresh the seed fingerprint
+
+    options = f"tdnrg_work=true\ntdnrg_tmin={time}\ntdnrg_tmax={time}\n"
+    root = cq.direct_case(tools, work, f"split_{split_run}", common, cq.INITIAL, cq.INITIAL, options, prepare)
+    w, p, _, G = results(root)
+    np.testing.assert_array_equal(w, [-0.375] * 4)
+    np.testing.assert_allclose(p, 0.25, atol=1e-13, rtol=0)
+    assert abs(G[-1]) < 1e-13
+    _, _, parts = read_work(Path(root) / "f/tdnrg_work.bin", split=True)
+    sign = 1 if split_run == "f" else -1
+    np.testing.assert_allclose(parts[:, 2] / gap, np.sort(sign * np.arange(4)), atol=1e-13, rtol=0)
+
+
+def check_initial_replay(nrg, root):
+    # Older two-column scale files suffice for singlets. Work needs the increments, which
+    # replaying the initial checkpoints must reproduce without rediagonalization.
+    initial, final = Path(root) / "i", Path(root) / "f"
+    scales = initial / "ckpt/tdnrg_scales"
+    original = scales.read_text()
+    scales.write_text("".join(" ".join(line.split()[:2]) + "\n" for line in original.splitlines()))
+    r = cq.run([nrg], final, expect_ok=False)
+    assert r.returncode != 0 and "rerun the tdnrg=initial" in r.stdout
+    param = (final / "param").read_text()
+    (final / "param").write_text(param.replace("tdnrg_work=true", "tdnrg_work=false"))
+    cq.run([nrg], final)
+    (final / "param").write_text(param)
+    r = cq.run([nrg, "--checkpoint-dir", "ckpt"], initial)
+    assert "Loading checkpoint for iteration 0" in r.stdout and scales.read_text() == original
+    cq.run([nrg], final)
+
+
 def main():
     tools = tuple(os.path.abspath(a) for a in sys.argv[1:4])
     work = Path(sys.argv[4]).resolve()
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
     exact = dict(Lambda=2.0, Nmax=1, keep=1000, keepmin=0, keepenergy=-1, T=T)
+    for split_run in ("i", "f"):
+        check_small_splitting(tools, work, split_run)
 
     def h(p, field=(0, 0, 0)):
         model = flat_band_model(dict(D=1.0, Lambda=2.0, z=1.0, bath_sites=2, epsilon_d=p["eps"], U=p["U"], Gamma=p["Gamma"]))
@@ -91,6 +145,7 @@ def main():
 
     Hi, Hf = h(cq.INITIAL), h(cq.FINAL)
     root = cq.quench_case(tools, work, "exact", exact, cq.FINAL, OPTIONS)
+    check_initial_replay(tools[0], root)
     compare_ed(root, Hi, Hf)
     cq.run([sys.executable, str(HERE.parent.parent / "tdnrg/diagnostics/check_run.py"), os.path.join(root, "f")], work)
 

@@ -56,17 +56,24 @@ namespace NRG {
 inline const auto fn_tdnrg_scales {"tdnrg_scales"s}; // energy scales omega_N of the shells, written by tdnrg=initial
 
 // The shells of the initial and final runs must describe the same energy windows (same Lambda, z, discretization and
-// bandrescale), also when the chain coefficients differ (bath quench). The initial run records omega_N, N = 0..Nmax.
-inline void write_tdnrg_scales(const std::string &filename, const Params &P) {
+// bandrescale), also when the chain coefficients differ (bath quench). Work also needs the seed energy and
+// the individual ground-state shifts in physical units, before they are added to the total energy.
+template<scalar S>
+void write_tdnrg_scales(const std::string &filename, const Params &P, const Stats<S> &stats) {
   std::ofstream F(filename);
-  F << "# N omega_N of the tdnrg=initial run\n";
-  for (size_t N = 0; N <= P.Nmax; N++) F << fmt::format("{} {:.17e}\n", N, P.SCALE(static_cast<int>(N)));
+  F << "# N omega_N ground_energy_increment (seed energy at Ninit) of the tdnrg=initial run\n";
+  for (size_t N = 0; N <= P.Nmax; N++) {
+    const auto shift = N < P.first_iteration() ? 0. : N == P.first_iteration() ? stats.seed_energy : stats.abs_Egs[N - 1];
+    F << fmt::format("{} {:.17e} {:.17e}\n", N, P.SCALE(static_cast<int>(N)), shift);
+  }
+  F.close();
   if (!F) throw std::runtime_error(fmt::format("Error writing {}", filename));
 }
 
-inline void check_tdnrg_scales(const std::string &filename, const Params &P) {
+inline std::vector<double> check_tdnrg_scales(const std::string &filename, const Params &P) {
   std::ifstream F(filename);
   if (!F) throw std::runtime_error(fmt::format("Can't open {}: rerun the tdnrg=initial calculation", filename));
+  std::vector<double> shifts;
   size_t count = 0;
   for (std::string line; std::getline(F, line);) {
     if (line.empty() || line[0] == '#') continue;
@@ -78,9 +85,16 @@ inline void check_tdnrg_scales(const std::string &filename, const Params &P) {
     if (std::abs(scale - own) > 1e-12 * std::abs(own))
       throw std::runtime_error(fmt::format("The energy scale of shell {} is {} in the initial run and {} in the final run: both runs "
                                            "need the same Lambda, z, discretization and bandrescale", N, scale, own));
+    if (P.tdnrg_work) {
+      double shift;
+      if (N != count || !(in >> shift) || !std::isfinite(shift))
+        throw std::runtime_error(fmt::format("TDNRG work needs the ground-state shifts in {}: rerun the tdnrg=initial calculation", filename));
+      shifts.push_back(shift);
+    }
     count++;
   }
   if (count != P.Nmax + 1) throw std::runtime_error(fmt::format("{} does not list all shells of the final run", filename));
+  return shifts;
 }
 
 // Seed eigenvectors written by instantiate --seed-vectors or by nrginit++ (tdnrg=initial or final): one eigenvector per row, in
@@ -383,7 +397,7 @@ class TDNRG {
 
    void initialize_overlap() {
      initial.dir = P.tdnrg_initial;
-     check_tdnrg_scales(initial.dir + "/" + fn_tdnrg_scales, P);
+     const auto shifts = check_tdnrg_scales(initial.dir + "/" + fn_tdnrg_scales, P);
      const auto own = read_seed_vectors<S>("seed.vec");
      if (own.data != checkpoint_file_fingerprint("data"))
        throw std::runtime_error("seed.vec does not belong to the current data file");
@@ -402,9 +416,10 @@ class TDNRG {
      if (P.tdnrg_work) {
        if (spectra.contains("work") || spectra.contains("echo"))
          throw std::invalid_argument("tdnrg_work: operator name 'work' or 'echo' conflicts with a TDNRG output file");
-       work.emplace(P, Sym, initial);
+       DiagInfo<S>().load_foreign(P.Nmax - 1, P, initial); // identify the checkpoint for the seed check
        if (other.data != initial.data_fingerprint)
          throw std::runtime_error("Initial seed.vec does not belong to the initial TDNRG checkpoint");
+       work.emplace(P, Sym, initial, shifts, stats);
      }
    }
 
@@ -572,8 +587,8 @@ class TDNRG {
      }
    }
 
-   // Retarded Green function at the reference time t = t2 > 0 [Nghiem and Costi, PRL 119, 156601 (2017); PRB 101,
-   // 075118 (2020), Eq. (20)], with the operator op = d^dag of the doublet list (matrix elements <j|op|i>, j in Ij):
+   // Retarded Green function at the reference time t = t2 > 0 [Nghiem and Costi, PRL 119, 156601 (2017); Nghiem, Dang
+   // and Costi, PRB 101, 115117 (2020), Eq. (20)], with op = d^dag of the doublet list (matrix elements <j|op|i>, j in Ij):
    //   G(omega, t) = sum_m sum_{(a,b,c) not KKK} rho_ca e^{-i(E_c - E_a)t} [ <a|op1^dag|b><b|op2|c> / (omega - (E_b - E_a) + i eta)
    //                                                                       + <a|op2|b><b|op1^dag|c> / (omega - (E_c - E_b) + i eta) ].
    // In the first term a, c lie in Ii and b in Ij; in the second a, c lie in Ij and b in Ii. The factor of the symmetry

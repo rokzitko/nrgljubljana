@@ -166,24 +166,83 @@ TEST(TDNRG, SpectrumSineWeights) { // NOLINT
 
 // A negative ground-state shift must not fold the two sides of the edge or spoil resolution near W=0.
 TEST(TDNRG, WorkDistribution) { // NOLINT
-  WorkDistribution work(10, -1.0);
-  work.add(-1.0, 0.1);
-  work.add(-1.0001, 0.1);
-  work.add(-0.9999, 0.1);
-  work.add(0, 0.1);
-  work.add(-0.01, 0.1);
-  work.add(0.01, 0.1);
-  work.add(1.0, 0.1);
-  work.add(1.2, 0.3);
-  work.add(-5.0, 0);
+  const WorkOrigins origins{{-1.0}, {}};
+  WorkDistribution work(10, origins.zero);
+  work.add(origins, 0, 0, 0.1);
+  work.add(origins, 0, 0.0001, 0.1);
+  work.add(origins, 0.0001, 0, 0.1);
+  work.add(origins, 1, 0, 0.1);
+  work.add(origins, 1, 0.01, 0.1);
+  work.add(origins, 1.01, 0, 0.1);
+  work.add(origins, 2.0, 0, 0.1);
+  work.add(origins, 2.2, 0, 0.3);
+  work.add(origins, 0, 4.0, 0);
   const auto lines = work.lines();
   const std::vector<double> expected{-1.0001, -1.0, -0.9999, -0.01, 0.0, 0.01, 1.15};
   ASSERT_EQ(lines.size(), expected.size());
   for (const auto i : range0(lines.size())) {
-    EXPECT_NEAR(lines[i].first, expected[i], 1e-15);
-    EXPECT_NEAR(lines[i].second, i + 1 == lines.size() ? 0.4 : 0.1, 1e-15);
+    EXPECT_NEAR(lines[i].W, expected[i], 1e-15);
+    EXPECT_NEAR(lines[i].p, i + 1 == lines.size() ? 0.4 : 0.1, 1e-15);
   }
-  EXPECT_THROW(work.add(0.5, -1.0), std::runtime_error);
+  EXPECT_THROW(work.add(origins, 1.5, 0, -1.0), std::runtime_error);
+}
+
+TEST(TDNRG, WorkResolvesBothOrigins) {
+  const double gap = std::ldexp(1., -55);
+  const double t = std::acos(-1.) / gap;
+  for (const double shift : {0., -0.375, -1.}) {
+    const WorkOrigins origins{{shift}, {}};
+    WorkDistribution work(100, origins.zero);
+    work.add(origins, gap, 0., 0.5);
+    work.add(origins, 0., 0., 0.5);
+    const auto lines = work.lines();
+    ASSERT_EQ(lines.size(), 2u);
+    EXPECT_EQ(lines[0].x, 0.);
+    EXPECT_EQ(lines[1].x, gap);
+    EXPECT_LT(std::norm(work.amplitude(lines, t)), 1e-30);
+    EXPECT_LT(std::abs(work.amplitude(lines, 1.) - std::polar(1., -shift)), 1e-15);
+  }
+  // Cancellation between an order-one excitation and the ground-energy difference near W=0.
+  const WorkOrigins origins{{-1.}, {}};
+  WorkDistribution work(100, origins.zero);
+  work.add(origins, 1., gap, 0.5);
+  work.add(origins, 1., 0., 0.5);
+  const auto lines = work.lines();
+  ASSERT_EQ(lines.size(), 2u);
+  EXPECT_EQ(lines[0].W, -gap);
+  EXPECT_EQ(lines[1].W, 0.);
+  EXPECT_LT(std::norm(work.amplitude(lines, t)), 1e-30);
+}
+
+TEST(TDNRG, WorkShellShifts) {
+  const double gap = std::ldexp(1., -55);
+  Params P;
+  P.Ninit = 1;
+  P.Nmax = 3;
+  Stats<double> stats(P, {}, -1.375);
+  stats.abs_Egs[1] = -1.;
+  stats.abs_Egs[2] = -2 * gap;
+  const auto origins = work_origins(P, {0., -1., -1., -gap}, stats);
+  EXPECT_EQ(origins[1].zero.hi, -0.375);
+  EXPECT_EQ(origins[1].edge.hi, gap);
+  EXPECT_EQ(origins[2].zero.hi, -0.375);
+  EXPECT_EQ(origins[2].zero.lo, -gap);
+  EXPECT_EQ(origins[2].edge.hi, 0.);
+  auto to_final = origins[1], to_initial = origins[1];
+  to_final.shift(-2 * gap);
+  to_initial.shift(gap);
+  EXPECT_EQ(to_final.edge.hi, -gap);
+  EXPECT_EQ(to_initial.edge.hi, 2 * gap);
+}
+
+TEST(TDNRG, WorkEdgePhaseAtLongTimes) {
+  // The exact product is t + 12. Rounding the product of the two leading doubles gives t + 16.
+  const double t = std::ldexp(1.5, 55);
+  const WorkOrigins origins{{std::nextafter(1., 2.)}, {}};
+  WorkDistribution work(100, origins.zero);
+  work.add(origins, 0., 0., 1.);
+  const auto expected = std::polar(1., -t) * std::polar(1., -12.);
+  EXPECT_LT(std::abs(work.amplitude(work.lines(), t) - expected), 1e-14);
 }
 
 TEST(TDNRG, SeedVectorsFile) { // NOLINT

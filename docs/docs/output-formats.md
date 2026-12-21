@@ -104,7 +104,9 @@ The fields have these conventions:
 | `F` | `F/(k_B*T)`, equal to `-ln(Z)`. |
 | `S` | Entropy in units of `k_B`. |
 
-The energy zero for `<E>`, `<E^2>`, and `F` is the unrestricted ground
+All `td` fields use the same Boltzmann weights, calculated from the
+shell eigenvalues before the `fixeps` correction. The energy zero for
+`<E>`, `<E^2>`, and `F` is the unrestricted ground
 state of that shell, including when `project` selects a higher sector.
 To recover the mean excitation energy in bandwidth units, multiply
 `<E>` by the row's temperature. Multiply `<E^2>` by its square to recover
@@ -424,6 +426,12 @@ Separate trimming of the outputs can affect the sum.
 In CFS a nonfinal transition from a kept state to a discarded state
 contributes to `CFSgt`. The reverse contributes to `CFSls` with factor
 $-s$. At the final shell both parts use the thermal trace.
+
+**Warning:** `lastalloverride=true` permits truncation of the final shell
+when `lastall=false`. CFS then omits transitions involving the excluded
+states. Even if the retained states carry almost all the thermal probability,
+the integrated spectrum can lose substantial weight before any trimming or
+broadening. Keep the default `lastalloverride=false` for CFS sum rules.
 
 FDM spectra of additive global operators extend through the full chain,
 independently of `fdmexpvn`. For a state discarded at shell $m$, write
@@ -951,12 +959,15 @@ the iteration number of the log and of `flow.jsonl`, and `omega_N` =
 | `truncated` | 1 if truncation discarded states at this shell. |
 | `kept`, `total` | Kept and all states of the shell, multiplicity included. |
 | `trace` | $\operatorname{Tr}\hat\rho^{[n;n_0]}$, 1 up to round-off. |
-| `Emax` | Largest $E_r = \langle r\vert H_n\vert r\rangle$ of the eigenvectors of $\hat\rho^{[n;n_0]}$, in units of $\omega_N$ above the shell ground state. |
+| `Emax` | Largest $E_r = \langle r\vert H_n\vert r\rangle$ of the eigenvectors of $\hat\rho^{[n;n_0]}$, in units of $\omega_N$ above the shell ground state, also with `absolute=true`. |
 | `window` | Number of states with $E_r \ge (1-\chi) E_\mathrm{max}$, $\chi$ = `discarded_weight_chi`. |
 | `eps_chi` | Average $\rho_r$ over the window, $\varepsilon^{K}_{\chi}$ (Eq. 19a). |
 | `eps_min` | Smallest $\rho_r$, $\varepsilon^{K}$ (Eq. 19b). |
 | `rank_bound` | $g d^{n_0}$, an upper bound on the rank of $\hat\rho^{[n;n_0]}$ ($g$ ground states of shell $n+n_0$, $d$ states per site). |
 
+The initial projector includes all states within `grouptol` of the ground
+state at shell $n+n_0$, including discarded states. The tolerance is in
+shell units by default and in physical energy units with `absolute=true`.
 Each eigenvalue of a symmetry block stands for all states of the multiplet, so
 the averages and counts include the multiplicity, and the values do not depend
 on the symmetry type. The header gives the discarded weight of the run,
@@ -1080,14 +1091,21 @@ when this option is enabled.
   The solver bins each line logarithmically in its distance from the nearer
   of $0$ and $\Delta E_0$, separately on either side (`tdnrg_bins` per
   decade). Lines exactly at either reference have separate bins. The bin
-  position is the probability-weighted mean work.
+  position is the probability-weighted mean work. Near the edge, a comment
+  `# W_parts hi lo x` immediately before a row gives $\Delta E_0$ as the
+  sum of `hi` and its rounding residual `lo`, and the signed distance
+  $x=W-\Delta E_0$. Distinct bins can have identical rounded `W` columns.
+  Keep the comments for long-time echoes. `tdnrgavg.py --work` preserves
+  them for each twist; `--echo` evaluates the ground-state phase separately
+  from the phase of the splitting.
+  Rows without this comment use `W` directly.
 - `tdnrg_echo.dat`: $t,\mathrm{Re}\thinspace G(t),\mathrm{Im}\thinspace G(t),L(t)$, with
   $G(t)=\sum_j p_j e^{-iW_jt}$ and $L(t)=|G(t)|^2$. The first row is
   $t=0$, followed by the same logarithmic times as for singlets, in
   $\hbar/\text{energy unit}$. Increase `tdnrg_bins` to check convergence
   at long times: the phase error of a line displaced by $\delta W$ is
-  $t\thinspace\delta W$. The energy differences also inherit the double-precision
-  resolution of the two absolute energies, even with arbitrarily fine bins.
+  $t\thinspace\delta W$. The same estimate applies to numerical errors in
+  the shell energies. Increasing the bin count cannot correct these errors.
 
 See [work distribution and Loschmidt echo](tdnrg.md#work-distribution-and-loschmidt-echo)
 for the conventions and the `tdnrgavg.py --work` and `--echo` commands.

@@ -32,6 +32,7 @@ Needs only NumPy.
 """
 
 import argparse
+import math
 import os
 import sys
 
@@ -301,17 +302,62 @@ def spec_main(args, times):
     return 0
 
 
-def read_work(path):
-    """Signed work and probability mass (not density) for each line of tdnrg_work.bin."""
+def read_work(path, *, split=False):
+    """Signed work and probability mass. With split=True also return (origin, residual, distance) for each phase."""
     data = np.loadtxt(path, ndmin=2)
     if data.shape[1] != 2 or not np.isfinite(data).all() or np.any(data[:, 1] < 0) or abs(data[:, 1].sum() - 1) > 1e-8:
         raise ValueError(f"{path}: expected finite W and nonnegative probabilities summing to one")
-    return data.T
+    if not split:
+        return data.T
+    work, p = data.T
+    # A W_parts comment gives the full precision of the following line near Delta E0.
+    # Lines near zero and older two-column files use W directly.
+    parts = np.zeros((len(work), 3))
+    parts[:, 2] = work
+    row = 0
+    pending = False
+    with open(path) as f:
+        for line in f:
+            line = line.strip()
+            if line.startswith("# W_parts"):
+                fields = line.split()
+                if pending or row >= len(work) or len(fields) != 5:
+                    raise ValueError(f"{path}: malformed W_parts comment")
+                parts[row] = list(map(float, fields[2:]))
+                if not np.isfinite(parts[row]).all() or abs(math.fsum(parts[row]) - work[row]) > math.ulp(work[row]):
+                    raise ValueError(f"{path}: W_parts disagrees with work at row {row + 1}")
+                pending = True
+            elif line and not line.startswith("#"):
+                row += 1
+                pending = False
+    return work, p, parts
 
 
-def loschmidt(work, probability, times):
-    """Thermal Loschmidt amplitude, with hbar = 1."""
-    return np.array([np.sum(probability * np.exp(-1j * t * work)) for t in times])
+def _origin_phase(hi, lo, times):
+    """Keep the product rounding error too: for large t it can be many radians."""
+    if hi == lo == 0:
+        return 1.
+    angle = hi * times
+    if hasattr(math, "fma"):
+        error = [math.fma(hi, t, -a) for t, a in zip(times, angle)]
+    else:  # Python < 3.13: only one product per origin and time needs the exact residual.
+        from fractions import Fraction
+        energy = Fraction(float(hi))
+        error = [float(energy * Fraction(float(t)) - Fraction(float(a))) for t, a in zip(times, angle)]
+    return np.exp(-1j * angle) * np.exp(-1j * (lo * times + error))
+
+
+def loschmidt(work, probability, times, parts=None):
+    """Thermal Loschmidt amplitude, with hbar = 1. Keep the phase of each energy origin when averaging twists."""
+    if parts is None:
+        return np.array([np.sum(probability * np.exp(-1j * t * work)) for t in times])
+    times = np.asarray(times, dtype=float)
+    result = np.zeros(len(times), dtype=complex)
+    for hi, lo in np.unique(parts[:, :2], axis=0):
+        mask = (parts[:, 0] == hi) & (parts[:, 1] == lo)
+        phase = _origin_phase(hi, lo, times)
+        result += phase * loschmidt(parts[mask, 2], probability[mask], times)
+    return result
 
 
 def work_main(args, times):
@@ -321,22 +367,29 @@ def work_main(args, times):
         if not os.path.isfile(path):
             sys.exit(f"tdnrgavg: missing {path}")
         try:
-            runs.append(read_work(path))
+            runs.append(read_work(path, split=True))
         except ValueError as exc:
             sys.exit(f"tdnrgavg: {exc}")
     if args.work:
         out = args.out or "tdnrg_work-avg.dat"
-        work, p = np.concatenate(runs, axis=1)
-        order = np.argsort(work)
-        data = np.column_stack((work[order], p[order] / len(runs)))
-        columns = "W probability"
+        work, p, parts = (np.concatenate(column) for column in zip(*runs))
+        # Two distinct distances from the edge can round to the same signed work.
+        residual = [math.fsum((*terms, -w)) for terms, w in zip(parts, work)]
+        order = np.lexsort((parts[:, 2], residual, work))
+        with open(out, "w") as f:
+            f.write(f"# TDNRG z-average of {len(runs)} runs\n# W probability\n")
+            for i in order:
+                hi, lo, x = parts[i]
+                if hi or lo:
+                    f.write(f"# W_parts {hi:.16e} {lo:.16e} {x:.16e}\n")
+                f.write(f"{work[i]:.16e} {p[i] / len(runs):.16e}\n")
     else:
         out = args.out or "tdnrg_echo-avg.dat"
-        amplitudes = np.array([loschmidt(w, p, times) for w, p in runs])
+        amplitudes = np.array([loschmidt(w, p, times, parts) for w, p, parts in runs])
         G = amplitudes.mean(axis=0)
         data = np.column_stack((times, G.real, G.imag, np.abs(G)**2, (np.abs(amplitudes)**2).mean(axis=0)))
         columns = "t Re_mean_G Im_mean_G |mean_G|^2 mean_L"
-    np.savetxt(out, data, fmt="%.16e", header=f"TDNRG z-average of {len(runs)} runs\n{columns}")
+        np.savetxt(out, data, fmt="%.16e", header=f"TDNRG z-average of {len(runs)} runs\n{columns}")
     print(f"tdnrgavg: {len(runs)} runs, written {out}")
     return 0
 

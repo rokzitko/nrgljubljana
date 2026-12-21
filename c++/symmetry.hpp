@@ -214,7 +214,8 @@ class Symmetry {
    [[nodiscard]] virtual size_t mult(const Invar &) const { return 1; };
    auto multfnc() const { return [this](const Invar &I) { return this->mult(I); }; }
    auto calculate_Z(const Invar &I, const Eigen<S> &eig, const double rescale_factor) const {
-     return mult(I) * ranges::accumulate(eig.value_corr_msr(), 0.0, {}, [rf=rescale_factor](const auto &x) { return std::exp(-rf*x); });
+     // Use the same shifted eigenvalues as the partition function and energy moments in td.
+     return mult(I) * eig.trace([](double) { return 1; }, rescale_factor);
    }
    // Does the combination of subspaces I1 and I2 contribute to the spectral function corresponding to spin SPIN?
    [[nodiscard]] virtual bool check_SPIN([[maybe_unused]] const Invar &I1, [[maybe_unused]] const Invar &I2, [[maybe_unused]] const int &SPIN) const { return true; }

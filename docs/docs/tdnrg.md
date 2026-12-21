@@ -325,7 +325,8 @@ $$
 
 is evaluated for $t>0$, where both operators evolve with $H^f$. This is the
 reference time $t=t_2$ of H. T. M. Nghiem and T. A. Costi, Phys. Rev. Lett.
-119, 156601 (2017) and Phys. Rev. B 101, 075118 (2020), Eq. (20). Writing
+119, 156601 (2017) and H. T. M. Nghiem, H. T. Dang and T. A. Costi,
+[Phys. Rev. B 101, 115117 (2020)](https://doi.org/10.1103/PhysRevB.101.115117), Eq. (20). Writing
 $d(t+t')d^\dagger(t)=e^{iH^f(t+t')}de^{-iH^ft'}d^\dagger e^{-iH^ft}$, three
 copies of the final-Hamiltonian basis are inserted: before $d$, between $d$
 and $d^\dagger$, and after $d^\dagger$. For each copy, the telescoping
@@ -448,6 +449,15 @@ The shift multiplies $G(t)$ by $e^{-iCt}$ and leaves $L(t)$ invariant.
 For a pure initial eigenstate the echo is its return probability. At finite
 temperature the thermal trace is taken **before** squaring the amplitude.
 
+On a long chain, a shell excitation can be smaller than the rounding error
+in the total ground-state energy. The solver keeps the excitation relative
+to the shell ground state separate from the ground-state shifts. It sums
+the shifts forward from the seed for work near zero and backward from the
+last shell for work near $\Delta E_0=E_0^f-E_0^i$. For a line near the
+edge, it evaluates the phase as
+$e^{-i\Delta E_0 t}e^{-i(W-\Delta E_0)t}$. The first factor matters for
+the complex amplitude and for interference between different twists.
+
 ### Transitions between shells
 
 Use the NRG approximation for the energies of **discarded** states of both
@@ -516,6 +526,9 @@ In the exact model the initial level is particle-hole symmetric, so
 $\langle n_d\rangle_i=1$ and $\langle W\rangle=0.2\langle n_d\rangle_i=0.2$.
 This short, truncated example gives about $0.203$. `--work` writes the
 combined lines with weights divided by $N_z$ to `tdnrg_work-avg.dat`.
+For a Python calculation, use `w, p, parts = read_work(path, split=True)`
+and `loschmidt(w, p, times, parts)` from `tdnrgavg` to retain the
+edge splittings recorded in the [work file](output-formats.md#tdnrg_workbin-and-tdnrg_echodat).
 `--echo` writes $t,\mathrm{Re}\thinspace\bar G,\mathrm{Im}\thinspace\bar G,|\bar G|^2,\bar L$
 to `tdnrg_echo-avg.dat`. The fourth column is the echo from the averaged
 distribution; the fifth averages the echoes of the individual chains.
@@ -538,7 +551,7 @@ Crooks and Jarzynski relations on a truncated chain.
 | $d$ | the dimension of the site space; $d^{N-m}$ enters `wnfactor` |
 | $O_{rs}(m)$ | singlet operators (`ops`) recalculated with all states (`do_recalc_all`) |
 | $d_{ab}(m)$, spectral weights | doublet operators (`opd`, requested by `tdnrg_spec`); `TDNRG::accumulate_spectral`, `TDNRGSpectral` |
-| $P(W),G(t),L(t)$ | `TDNRGWork`, `WorkDistribution` in `c++/tdnrg_work.hpp`; `Eigen::values.abs_T` for both energies |
+| $P(W),G(t),L(t)$ | `TDNRGWork`, `WorkDistribution` in `c++/tdnrg_work.hpp`; `Eigen::values.abs_zero` and the ground-state shifts of both runs |
 
 ## Running a Quench
 
@@ -593,6 +606,12 @@ initial run (`tdnrg_scales`: same $\Lambda$, $z$, discretization and
 `bandrescale`), that
 its own `seed.vec` matches its `data`, and that all files read from the
 checkpoint directory belong to one calculation.
+
+For work calculations, `tdnrg_scales` also supplies the initial seed energy
+at `Ninit` and the physical ground-state increment at each subsequent
+iteration (third column). If this column is missing, rerun `tdnrg=initial`
+with its existing resumable checkpoints to export the increments. Other
+TDNRG observables need only the shell indices and energy scales.
 
 ## Averaging Over z, Smoothing and the Long-Time Limit
 

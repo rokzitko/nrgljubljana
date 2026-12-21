@@ -859,7 +859,7 @@ An empty string default means that the feature or list is disabled.
 | `diag_fallback` | boolean | `true` | If `dsyevd` or `zheevd` fail to converge, diagonalize the block again with `dsyev` or `zheev`. See [Eigensolvers and backends](#eigensolvers-and-backends). |
 | `cuda_min_dim` | non-negative integer | `512` | With `diag=cuda`, `cuda_dsyevd`, or `cuda_zheevd`, blocks of smaller dimension are diagonalized on the CPU with `dsyevd` or `zheevd`. |
 | `mult` | string | `blas` | Matrix multiplication backend, `blas` or `cuda`; case-insensitive. |
-| `diagratio` | number | `1.0` | Fraction of eigenpairs computed by `dsyevr` and `zheevr` in each subspace, or more if the truncation needs them; must be finite and in `(0,1]`. |
+| `diagratio` | number | `1.0` | Fraction of eigenpairs computed by `dsyevr` and `zheevr` in each subspace, or more if truncation or ground-state diagnostics require them; must be finite and in `(0,1]`. |
 | `keep` | non-negative integer | `100` | Maximum retained states; must be greater than `1`. |
 | `keepenergy` | number | `-1.0` | Positive values enable a shell-rescaled energy cutoff; retention extends through the first state above the cutoff, subject to `keep`. |
 | `keepmin` | non-negative integer | `0` | Minimum retained states with energy-cutoff truncation; cannot exceed `keep`. |
@@ -1027,10 +1027,18 @@ constructed:
   thermodynamic functions only. The density matrix, expectation values and
   spectra use the full distribution of shell weights.
 
+**Warning: CFS sum rules.** Keep `lastalloverride=false` for ordinary CFS
+calculations. With `lastalloverride=true` and `lastall=false`, truncation
+can remove final-shell transitions from `cfs`, `cfsgt` and `cfsls`. Even
+states with negligible Boltzmann weight can carry appreciable spectral
+weight as transition endpoints. Reserve the override for calculations
+that deliberately restrict the last shell.
+
 FT and CFS thermal factors, the final DM-NRG density matrix, transport
 moments and CHIT use the same `fixeps`-corrected energies as their partition
 functions. FDM uses the shell eigenvalues before clustering for both its
-discarded-state populations and its transition energies.
+discarded-state populations and its transition energies. All `td` traces
+also use the shell eigenvalues before clustering, including symmetry moments.
 
 **Parity projection.** `project=evenQ` or `oddQ` in `QS` selects the parity
 of the total charge relative to half filling. In `SPSU2`, `even` selects
@@ -1184,7 +1192,7 @@ above.
 | `dumpprecision` | non-negative integer | `8` | Significant digits in `annotated.dat`. |
 | `dumpgroups` | boolean | `true` | Group degenerate entries in `annotated.dat`. |
 | `dumpflow` | non-negative integer | `0` | Write at least this many low-energy levels per iteration to `flow.jsonl` (and the metadata to `flow.json`) for the RG flow viewer; `0` disables the output. |
-| `grouptol` | number | `1e-6` | Degeneracy tolerance in current eigenspectrum units for diagnostic grouping and ground-state selection with `tdnrg=local` or `impurity_entanglement=true`. Ground-state selection requires a finite, non-negative value. |
+| `grouptol` | number | `1e-6` | Degeneracy tolerance in current eigenspectrum units for diagnostic grouping and ground-state selection with `discarded_weight`, `entanglement_flow`, `tdnrg=local` or `impurity_entanglement`. Ground-state selection requires a finite, non-negative value. |
 | `dumpdiagonal` | non-negative integer | `0` | Print diagonal singlet matrix elements to standard output. |
 | `reportdiagonal` | non-negative integer | `0` | Emit this many states per sector to `report.nrg`. |
 | `reportdiagonallast` | boolean | `true` | Limit `report.nrg` to the final iteration. |
@@ -1299,7 +1307,7 @@ for the chain checks.
 | `done` | boolean | `true` | Create `DONE` after requested phases return. |
 | `calc0` | boolean | `true` | Calculate observables for the seed iteration. |
 | `lastall` | boolean | `false` | Keep all last-step states for DM-NRG. |
-| `lastalloverride` | boolean | `false` | Prevent CFS/FDM from automatically enabling last-step retention. |
+| `lastalloverride` | boolean | `false` | Prevent CFS/FDM from automatically enabling last-step retention. **Warning:** truncating the last shell can violate CFS spectral sum rules. |
 | `dumpsubspaces` | boolean | `false` | Write `subspaces.dat`. |
 | `dump_f` | boolean | `false` | Print irreducible Wilson-chain `f` matrix elements after recalculation on nonfinal forward NRG steps. |
 | `dumpenergies` | boolean | `false` | Write all diagonalized energies to `energies.nrg`. |
@@ -1363,7 +1371,10 @@ stops the calculation. Invalid-argument errors (`INFO<0`) are never retried.
 `diagratio<1`, each step first computes all eigenvalues (without eigenvectors)
 to determine the truncation, then computes in each subspace the fraction
 `diagratio` of the eigenpairs, or all states that the truncation retains if
-there are more. The thermodynamics in `td` use all eigenvalues from the first
+there are more. For `discarded_weight` and `entanglement_flow` the solver
+also computes all eigenvectors within `grouptol` of the ground state on
+shells that initialize the backward trace. These extra vectors do not
+raise the truncation cutoff. The thermodynamics in `td` use all eigenvalues from the first
 pass, so they are the same as with full diagonalization. CFS, FDM, and
 Floquet calculations require `diagratio=1`; the Floquet runtime sequence is
 described in [Floquet truncation](floquet-truncation.md).

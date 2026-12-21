@@ -43,8 +43,8 @@ NRG parameters: QS symmetry, $\Lambda=4$, $N_{\max}=42$, $E_{\rm cut}=18$
 (`keepenergy`), at most 1200 multiplets. The broadening is log-Gaussian with
 $b=0.3$ plus the Hilbert transform of the same kernel for the
 principal-value part. The height at the Fermi level is also given with
-Lorentzians of width $|x|/N_z$, the scheme of Nghiem and Costi, PRB 101,
-075118 (2020).
+Lorentzians of width $|x|/N_z$, the scheme of Nghiem, Dang and Costi,
+[Phys. Rev. B 101, 115117 (2020)](https://doi.org/10.1103/PhysRevB.101.115117).
 
 Differences from the paper:
 

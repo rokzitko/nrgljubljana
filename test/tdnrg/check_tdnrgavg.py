@@ -134,14 +134,50 @@ def main():
                    check=True, stdout=subprocess.DEVNULL)
     check(np.allclose(np.loadtxt(out), [[0, 1, 0, 1, 1], [np.pi, 0.125, 0.125, 0.03125, 0.8125]], rtol=0, atol=1e-14),
           "--echo uses exp(-i W t) at explicit times")
+    # All three W values round to -1. The second twist's edge lies between the first
+    # twist's two lines. Their individual echoes and the coherent average differ.
+    gap = 2.**-57
+    for z, rows in ((z1, [(0., 2 * gap, 0.5), (0., 0., 0.5)]), (z2, [(gap, 0., 1.)])):
+        with open(os.path.join(z, "tdnrg_work.bin"), "w") as f:
+            for lo, x, p in rows:
+                f.write(f"# W_parts -1 {lo} {x}\n-1 {p}\n")
+    times = np.array([np.pi / (2 * gap), np.pi / gap])
+    subprocess.run([sys.executable, SCRIPT, "--echo", "--out", out, z1, z2, "--times", *map(str, times)],
+                   check=True, stdout=subprocess.DEVNULL)
+    _, re, im, coherent, mean_echo = np.loadtxt(out).T
+    np.testing.assert_allclose(re + 1j * im, [-0.5j * np.exp(1j * times[0]), 0.], atol=1e-14, rtol=0)
+    np.testing.assert_allclose([coherent, mean_echo], [[0.25, 0.], [0.5, 1.]], atol=1e-14, rtol=0)
+    check(np.array_equal(run(work, ["--work"])[:, 1], [0.25, 0.5, 0.25]), "--work resolves lines closer than one ulp")
+    with open(os.path.join(work, "avg.dat")) as f:
+        offsets = [sum(map(float, s.split()[3:])) for s in f if s.startswith("# W_parts")]
+    check(offsets == [0., gap, 2 * gap], "--work preserves the split energies")
+    # Distinct leading doubles just across a rounding boundary can have nearly identical phases.
+    half = np.nextafter(2.**-53, 0.)
+    for z, hi, lo in ((z1, 1., half), (z2, np.nextafter(1., 2.), -half)):
+        with open(os.path.join(z, "tdnrg_work.bin"), "w") as f:
+            f.write(f"# W_parts {hi} {lo} 0\n{hi} 1\n")
+    t = 1.5 * 2**55
+    subprocess.run([sys.executable, SCRIPT, "--echo", "--out", out, z1, z2, "--times", str(t)],
+                   check=True, stdout=subprocess.DEVNULL)
+    _, re, im, coherent, _ = np.loadtxt(out)
+    np.testing.assert_allclose(re + 1j * im, np.exp(-1j * t) * np.exp(-6j), atol=1e-14, rtol=0)
+    check(abs(coherent - 1.) < 1e-14, "--echo retains the rounding residual of the ground-state phase")
     np.savetxt(os.path.join(z2, "tdnrg_work.bin"), [[0, -0.5], [0.5, 1.5]])
     for opts, expected in ((["--work", z2], "nonnegative"), (["--echo", z1, "--times", "inf"], "finite times"),
                            (["--echo", z1, "--alpha", "1"], "undamped")):
         r = subprocess.run([sys.executable, SCRIPT, "--out", out, *opts], capture_output=True, text=True)
         check(r.returncode != 0 and expected in r.stderr, f"reject invalid work data or options: {expected}")
 
-    # Spectral functions after a quench.
     sys.path.insert(0, os.path.dirname(SCRIPT))
+    from tdnrgavg import read_work
+    path = os.path.join(z2, "tdnrg_work.bin")
+    for comment in ("# W_parts 1 0\n", "# W_parts 1 0 nan\n", "# W_parts 2 0 0\n", "# W_parts 1 0 0\n" * 2):
+        with open(path, "w") as f:
+            f.write(comment + "1 1\n")
+        with np.testing.assert_raises_regex(ValueError, "W_parts"):
+            read_work(path, split=True)
+
+    # Spectral functions after a quench.
     from tdnrgavg import hilbert, spec_broadened, spec_lorentzian, spec_weights
     eta = 0.3
     g = np.linspace(-200, 200, 400001)

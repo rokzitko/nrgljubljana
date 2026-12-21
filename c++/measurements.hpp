@@ -376,12 +376,10 @@ void perform_basic_measurements(const Step &step, const DiagInfo<S> &diag_in, co
     auto td_diag = Sym.project(td_in, P.project);
     if (td_diag.empty()) throw std::invalid_argument("No states in the selected shell parity sector.");
     output.tdtrunc.measure(step, diag_in, td_in, Sym.multfnc(), &td_diag);
-    // Only the copy used by td is shifted. The symmetry traces and energy
-    // moments must use the same Boltzmann probabilities.
+    // Shift only the copy used by td to avoid underflow in a higher sector.
     const auto minimum = td_diag.find_Egs();
     const auto offset = minimum - td_in.find_Egs();
     td_diag.set_shift_Egs(minimum);
-    for (auto &eig : td_diag.eigs()) eig.values.set_corr(eig.values.all_rel_zero() | ranges::to_vector);
     calculate_TD(step, td_diag, stats, Sym, P, 1., offset);
   }
 }
