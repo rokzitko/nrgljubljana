@@ -908,7 +908,7 @@ case 13:
 YY_RULE_SETUP
 #line 55 "matrix.ll"
 {
-         system(yytext);
+         [[maybe_unused]] const int command_status = system(yytext); // A ! command does not set the parser's exit status.
          BEGIN(INITIAL);
        }
 	YY_BREAK

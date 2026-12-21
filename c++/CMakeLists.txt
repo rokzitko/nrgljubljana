@@ -65,7 +65,7 @@ target_link_libraries(nrgljubljana_c
     $<BUILD_INTERFACE:cuda_solver>
     $<BUILD_INTERFACE:blas_lapack>
     $<BUILD_INTERFACE:gmp>
-    $<BUILD_INTERFACE:dl>
+    "$<BUILD_INTERFACE:${CMAKE_DL_LIBS}>"
     $<BUILD_INTERFACE:hdf5>
     $<BUILD_INTERFACE:HighFive>
     $<BUILD_INTERFACE:fmt::fmt-header-only>

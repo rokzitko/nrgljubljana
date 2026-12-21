@@ -774,7 +774,7 @@ std::vector<std::string> iso_compare(const Iso kind, const std::size_t channels,
                     return mi < mj && ok(J, J, Qn{0, 0}, false)(i, j);
                   }, errors);
           for (std::size_t k = 0; k < 4; ++k)
-            compare("f" + std::to_string(k) + where, e.f.at(ch)[k], to_values(SU2Shell::ISO::recalc_f(shell, ch, p, iso2, add(J, dshift[k]), J)), perm,
+            compare('f' + std::to_string(k) + where, e.f.at(ch)[k], to_values(SU2Shell::ISO::recalc_f(shell, ch, p, iso2, add(J, dshift[k]), J)), perm,
                     gauge, ok(add(J, dshift[k]), J, Qn{1, 1}, false), errors);
         }
         if (kind == Iso::ISOSZ) {
@@ -1040,7 +1040,7 @@ std::vector<std::string> qslr_compare(const bool charge, const SU2Shell::Shell &
         const std::vector<SU2Shell::Component> comps{{Qn{1, 0}, shell.cdag(ch, Spin::up)}, {Qn{-1, 0}, shell.cdag(ch, Spin::down)}};
         for (std::size_t k = 0; k < 4; ++k) {
           const Qn J1{twoS + (k % 2 == 0 ? 1 : -1), k < 2 ? p : -p};
-          compare("f" + std::to_string(k) + where, e.f.at(ch)[k], to_values(shell.recalc_site(comps, Qn{1, 0}, J1, J)), perm, gauge,
+          compare('f' + std::to_string(k) + where, e.f.at(ch)[k], to_values(shell.recalc_site(comps, Qn{1, 0}, J1, J)), perm, gauge,
                   ok(J1[0], twoS, 1, false), errors);
         }
       }
@@ -1319,14 +1319,14 @@ std::vector<std::string> isolr_compare(const bool sz, const bool iso2, const std
               const auto &d = dshift[k % 4];
               const Qn J1{J[0] + d[0], J[1] + d[1], k < 4 ? p : -p};
               if (!iso2) {
-                compare("f" + std::to_string(k) + where, e.f.at(ch)[k], to_values(SU2Shell::ISO::recalc_f(shell, ch, pp, false, J1, J)), perm, gauge,
+                compare('f' + std::to_string(k) + where, e.f.at(ch)[k], to_values(SU2Shell::ISO::recalc_f(shell, ch, pp, false, J1, J)), perm, gauge,
                         ok(J1, J, Qn{1, 1}, false), errors);
               } else if (k < 4) { // both parities of I1
                 const Qn J1o{J1[0], J1[1], -p};
                 Values math = e.f.at(ch)[k], runtime = to_values(SU2Shell::ISO::recalc_f(shell, ch, pp, true, J1, J));
                 for (const auto &[key, x] : e.f.at(ch)[k + 4]) math[key] += x;
                 for (const auto &[key, x] : to_values(SU2Shell::ISO::recalc_f(shell, ch, pp, true, J1o, J))) runtime[key] += x;
-                compare("f" + std::to_string(k) + where, math, runtime, perm, gauge, ok(J1, J, Qn{1, 1}, false), errors);
+                compare('f' + std::to_string(k) + where, math, runtime, perm, gauge, ok(J1, J, Qn{1, 1}, false), errors);
               }
             }
           }
@@ -1417,7 +1417,7 @@ std::vector<std::string> qszlr_compare(const SU2Shell::Shell &shell, const QslrT
         const std::vector<SU2Shell::Component> comps{{Qn{1, 0}, shell.cdag(ch, Spin::up)}, {Qn{-1, 0}, shell.cdag(ch, Spin::down)}};
         for (std::size_t k = 0; k < 4; ++k) {
           const Qn J1{ssz + (k % 2 == 0 ? 1 : -1), k < 2 ? p : -p};
-          compare("f" + std::to_string(k) + where, f.at(ch)[k], to_values(shell.recalc_site(comps, Qn{}, J1, J)), perm, gauge, all, errors);
+          compare('f' + std::to_string(k) + where, f.at(ch)[k], to_values(shell.recalc_site(comps, Qn{}, J1, J)), perm, gauge, all, errors);
         }
       }
     }
@@ -1573,7 +1573,7 @@ std::vector<std::string> spu1lr_compare(const std::size_t K, const SU2Shell::She
         const std::vector<SU2Shell::Component> comps{{Qn{1, 0}, shell.cdag(ch, Spin::up)}, {Qn{-1, 0}, shell.cdag(ch, Spin::down)}};
         for (std::size_t k = 0; k < 4; ++k) {
           const Qn J1{ssz + (k % 2 == 0 ? 1 : -1), k < 2 ? p : -p};
-          compare("f" + std::to_string(k) + where, f[ch][k], to_values(shell.recalc_site(comps, Qn{}, J1, J)), perm, gauge, all, errors);
+          compare('f' + std::to_string(k) + where, f[ch][k], to_values(shell.recalc_site(comps, Qn{}, J1, J)), perm, gauge, all, errors);
         }
         q = q + AbelianShell::charge(ch);
         iz = iz + AbelianShell::isospinz(ch);
@@ -1718,7 +1718,7 @@ std::vector<std::string> su2_compare(const std::size_t K, const std::array<SU2Sh
                   }, errors);
           for (std::size_t k = 0; k < 2; ++k) {
             const int J1 = twoI + (k == 0 ? 1 : -1);
-            compare("f" + std::to_string(type) + std::to_string(k) + where, f[ch][std::size_t(2 * (type - 1)) + k],
+            compare('f' + std::to_string(type) + std::to_string(k) + where, f[ch][std::size_t(2 * (type - 1)) + k],
                     to_values(SU2Shell::ISO::recalc_f_type(shell, ch, pp, type, J1, twoI)), perm, gauge, ok(J1, twoI, 1, false), errors);
           }
         }
@@ -1843,7 +1843,7 @@ std::vector<std::string> dblsu2_compare(const std::array<SU2Shell::Shell, 2> &sh
             for (std::size_t d = 0; d < 2; ++d) {
               Qn J1 = J;
               J1[ch] += d == 0 ? 1 : -1;
-              compare("f" + std::to_string(type) + std::to_string(d) + where, f[ch][std::size_t(2 * (type - 1)) + d],
+              compare('f' + std::to_string(type) + std::to_string(d) + where, f[ch][std::size_t(2 * (type - 1)) + d],
                       to_values(SU2Shell::ISO::recalc_f_isospinor(shell, ch, pp, type, ch, -1, J1, J)), perm, gauge, ok(J1, J, k, false), errors);
             }
           }
@@ -1979,7 +1979,7 @@ std::vector<std::string> dblisosz_compare(const std::array<SU2Shell::Shell, 2> &
               Qn J1 = J;
               J1[ch] += q < 2 ? 1 : -1;
               J1[2] += q % 2 == 0 ? 1 : -1;
-              compare("f" + std::to_string(q) + where, f[ch][q], to_values(SU2Shell::ISO::recalc_f_isospinor(shell, ch, pp, 0, ch, 2, J1, J)), perm, gauge,
+              compare('f' + std::to_string(q) + where, f[ch][q], to_values(SU2Shell::ISO::recalc_f_isospinor(shell, ch, pp, 0, ch, 2, J1, J)), perm, gauge,
                       ok(J1, J, k, false), errors);
             }
           }
@@ -2060,7 +2060,7 @@ std::vector<std::string> dblqsz_compare(const SU2Shell::Shell &shell, const Qslr
           const std::vector<SU2Shell::Component> comps{{up, shell.cdag(ch, Spin::up)}, {down, shell.cdag(ch, Spin::down)}};
           for (std::size_t k = 0; k < 2; ++k) {
             const auto &d = k == 0 ? up : down;
-            compare("f" + std::to_string(k) + where, f[ch][k], to_values(shell.recalc_site(comps, Qn{}, Qn{q1 + d[0], q2 + d[1], ssz + d[2]}, J)), perm, gauge, all,
+            compare('f' + std::to_string(k) + where, f[ch][k], to_values(shell.recalc_site(comps, Qn{}, Qn{q1 + d[0], q2 + d[1], ssz + d[2]}, J)), perm, gauge, all,
                     errors);
           }
         }

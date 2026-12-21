@@ -1957,7 +1957,7 @@ void load_discretization()
     for (int i = 1; i <= 2; i++) {
       V[ch-1][i-1].resize(2);
       for (int j = 1; j <= 2; j++)
-        if (load_scalar("V" + to_string(i) + to_string(j) + suffix, V[ch-1][i-1][j-1])) found++;
+        if (load_scalar('V' + to_string(i) + to_string(j) + suffix, V[ch-1][i-1][j-1])) found++;
     }
     if (found != 0 && found != 4) {
       cerr << "matrix: channel " << ch << " has " << found << " of the four V{i}{j}" << suffix

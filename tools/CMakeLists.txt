@@ -33,7 +33,7 @@ macro(add_tool exec_name)
     # The core supplies the solver dependencies, including LAPACK before GSL's CBLAS.
     target_link_libraries(instantiate PRIVATE nrgljubljana_c gsl Threads::Threads)
   else()
-    target_link_libraries(${exec_name} PRIVATE openmp Threads::Threads Boost::boost Boost::mpi Boost::serialization blas_lapack gmp gsl dl hdf5 HighFive fmt::fmt-header-only range-v3 Eigen3::Eigen
+    target_link_libraries(${exec_name} PRIVATE openmp Threads::Threads Boost::boost Boost::mpi Boost::serialization blas_lapack gmp gsl ${CMAKE_DL_LIBS} hdf5 HighFive fmt::fmt-header-only range-v3 Eigen3::Eigen
           $<$<BOOL:${ASAN}>:asan>
           $<$<BOOL:${UBSAN}>:ubsan>
     )

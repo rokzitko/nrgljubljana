@@ -70,8 +70,8 @@ void run(const fs::path &work) {
 
   bool passed = true;
   for (std::size_t i = 0; i < twists.size(); i++) {
-    const auto n = work / ("N" + std::to_string(i + 1)), m = work / ("M" + std::to_string(i + 1)),
-               c = work / ("C" + std::to_string(i + 1));
+    const auto suffix = std::to_string(i + 1);
+    const auto n = work / ("N" + suffix), m = work / ("M" + suffix), c = work / ("C" + suffix);
 
     discretize({n.string(), "param", Branch::positive}, "discretize-P.log");
     discretize({n.string(), "param", Branch::negative}, "discretize-N.log");

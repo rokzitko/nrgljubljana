@@ -481,7 +481,7 @@ class Adapt {
        if (fd == -1)
          throw std::system_error(errno, std::generic_category(), "Failed to create temporary output for " + filename);
        try {
-         std::unique_ptr<std::FILE, decltype(&std::fclose)> file(::fdopen(fd, "w"), &std::fclose);
+         std::unique_ptr<std::FILE, int (*)(std::FILE *)> file(::fdopen(fd, "w"), &std::fclose);
          if (!file) {
            const int error = errno;
            ::close(fd);

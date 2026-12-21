@@ -343,6 +343,12 @@ else()
     GIT_TAG 0.12.0
     EXCLUDE_FROM_ALL YES
   )
+
+  # Give dependency headers system-header diagnostics in Clang while keeping
+  # the same include precedence as the hook SDK.
+  add_compile_options(
+    $<$<COMPILE_LANG_AND_ID:CXX,Clang,AppleClang>:--system-header-prefix=Eigen/>
+    $<$<COMPILE_LANG_AND_ID:CXX,Clang,AppleClang>:--system-header-prefix=range/v3/>)
 endif()
 
 # MPFR

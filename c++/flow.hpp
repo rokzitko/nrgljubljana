@@ -58,7 +58,7 @@ inline std::string str(const std::string_view s) {
 inline std::string num(const double x) { return std::isfinite(x) ? fmt::format("{}", x) : "null"; }
 // Complex numbers with a vanishing imaginary part are written as real numbers, otherwise as [re, im].
 inline std::string num(const std::complex<double> z) {
-  return z.imag() == 0.0 ? num(z.real()) : "[" + num(z.real()) + "," + num(z.imag()) + "]";
+  return z.imag() == 0.0 ? num(z.real()) : fmt::format("[{},{}]", num(z.real()), num(z.imag()));
 }
 // Level energies: 12 significant digits are well below the accuracy of the diagonalization.
 inline std::string energy(const double x) { return std::isfinite(x) ? fmt::format("{:.12g}", x) : "null"; }

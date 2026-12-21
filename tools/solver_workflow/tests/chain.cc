@@ -158,7 +158,10 @@ void compare(const WilsonChain &chain, const fs::path &file) {
   std::string blocks;
   for (const auto &block : chain.blocks) {
     blocks += blocks.empty() ? "{" : " {";
-    for (std::size_t k = 0; k < block.size(); k++) blocks += (k ? "," : "") + std::to_string(block[k] + 1);
+    for (std::size_t k = 0; k < block.size(); k++) {
+      if (k) blocks += ',';
+      blocks += std::to_string(block[k] + 1);
+    }
     blocks += "}";
   }
   check(f.blocks == (chain.blocks.size() > 1 ? blocks : ""), where + ": blocks " + blocks);

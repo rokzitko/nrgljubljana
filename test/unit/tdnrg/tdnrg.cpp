@@ -298,7 +298,9 @@ TEST(TDNRG, SpectralCells) { // NOLINT
       EXPECT_NEAR(ac * std::cos(o * t) + as * std::sin(o * t), z.real(), 1e-14);
       EXPECT_NEAR(bs * std::sin(o * t) + bc * std::cos(o * t), -z.imag(), 1e-14);
     }
-    if (x == 0.0) EXPECT_NEAR(o, 0.11, 1e-15); // x below the tolerance: zero bin of x
+    if (x == 0.0) { // x below the tolerance: zero bin of x
+      EXPECT_NEAR(o, 0.11, 1e-15);
+    }
   }
   EXPECT_EQ(rows, 4u);
 }

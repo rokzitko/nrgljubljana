@@ -105,7 +105,10 @@ inline std::string blocks_name(const Blocks &blocks) {
   for (const auto &block : blocks) {
     if (!text.empty()) text += ' ';
     text += '{';
-    for (std::size_t k = 0; k < block.size(); k++) text += (k ? "," : "") + std::to_string(block[k] + 1);
+    for (std::size_t k = 0; k < block.size(); k++) {
+      if (k) text += ',';
+      text += std::to_string(block[k] + 1);
+    }
     text += '}';
   }
   return text;

@@ -1054,12 +1054,12 @@ class Hilb {
               (static_cast<long double>(z.real()) - extended_left) - extended_width * extended_unit);
             value = robust_complex_divide_scaled({numerator, 0.0}, denominator_real, z.imag());
           } else {
-            const auto scale = std::max({std::abs(z.real()), std::abs(narrow_energy), std::abs(z.imag())});
+            const auto denominator_scale = std::max({std::abs(z.real()), std::abs(narrow_energy), std::abs(z.imag())});
             const auto quotient = robust_complex_divide_scaled({numerator, 0.0},
-                                                                 z.real() / scale - narrow_energy / scale,
-                                                                 z.imag() / scale);
-            value = scaled_complex_value{scale_value(quotient.real, 1.0, scale),
-                                         scale_value(quotient.imaginary, 1.0, scale)};
+                                                                 z.real() / denominator_scale - narrow_energy / denominator_scale,
+                                                                 z.imag() / denominator_scale);
+            value = scaled_complex_value{scale_value(quotient.real, 1.0, denominator_scale),
+                                         scale_value(quotient.imaginary, 1.0, denominator_scale)};
           }
           return scaled_to_double(scale_value(imaginary ? value.imaginary : value.real, width));
         };

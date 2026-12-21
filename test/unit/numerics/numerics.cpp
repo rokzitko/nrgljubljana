@@ -600,7 +600,9 @@ TEST(numerics, transform_dispatch_blas) {
 TEST(numerics, recalc_f_CUDA_budget) {
   EXPECT_EQ(cuda_recalc_f_cache_budget(0), 0u);
   EXPECT_EQ(cuda_recalc_f_cache_budget(1024), 512u);
-  if constexpr (sizeof(size_t) >= 8) EXPECT_EQ(cuda_recalc_f_cache_budget(12ULL << 30), 4ULL << 30);
+  if constexpr (sizeof(size_t) >= 8) {
+    EXPECT_EQ(cuda_recalc_f_cache_budget(12ULL << 30), 4ULL << 30);
+  }
 }
 
 template<scalar S>

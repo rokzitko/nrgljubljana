@@ -155,10 +155,14 @@ class SymmetrySP2KG : public Symmetry<S> {
     }
   }
 
+  static std::vector<TDTrace> traces(const bool axial) {
+    if (axial) return {td::sz("<Sz>"),td::sz_square("<Sz^2>"),{"Tchi_z",[](const Invar &I) { return spin(I)/2.; },true}};
+    return {td::su2_z_square("<Sz^2>","SS"),td::su2_z_square("Tchi_z","SS")};
+  }
+
  protected:
   SymmetrySP2KG(const Params &P, const bool axial_)
-    : Symmetry<S>(P,axial_ ? std::vector<TDTrace>{td::sz("<Sz>"),td::sz_square("<Sz^2>"),{"Tchi_z",[](const Invar &I) { return spin(I)/2.; },true}}
-                           : std::vector<TDTrace>{td::su2_z_square("<Sz^2>","SS"),td::su2_z_square("Tchi_z","SS")},init(P,axial_)), axial(axial_) {
+    : Symmetry<S>(P,traces(axial_),init(P,axial_)), axial(axial_) {
     size_t offset = 0;
     for (int rank : P.sp_groups) {
       groups.push_back({rank,offset,std::make_unique<Symplectic::Coefficients>(rank),{}});

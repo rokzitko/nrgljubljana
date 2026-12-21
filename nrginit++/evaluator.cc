@@ -298,8 +298,11 @@ OrderedFermionTerms append_fermion(const OrderedFermionTerms &terms, const Abeli
     }
     const auto position = std::lower_bound(ops.begin(), ops.end(), factor, fermion_before);
     if (position != ops.end() && same_fermion(*position, factor)) continue;
-    auto product = ops;
-    product.insert(product.begin() + (position - ops.begin()), factor);
+    FermionProduct product;
+    product.reserve(ops.size() + 1);
+    product.insert(product.end(), ops.begin(), position);
+    product.push_back(factor);
+    product.insert(product.end(), position, ops.end());
     result[std::move(product)] += (ops.end() - position) % 2 == 0 ? coefficient : -coefficient;
   }
   return result;
@@ -944,7 +947,7 @@ Value Evaluator::evaluate_function(const PureFunction &function, const Arguments
     if (arguments.size() < parameters.size()) function.body.location.fail("Too few arguments for Function");
     for (std::size_t i = 0; i < parameters.size(); ++i) locals.insert_or_assign(parameters[i], arguments[i]);
   } else {
-    for (std::size_t i = 0; i < arguments.size(); ++i) locals.emplace("#" + std::to_string(i + 1), arguments[i]);
+    for (std::size_t i = 0; i < arguments.size(); ++i) locals.emplace('#' + std::to_string(i + 1), arguments[i]);
   }
   return evaluate(function.body, locals, depth);
 }

@@ -46,7 +46,9 @@ TEST(Symplectic, AdjointContraction) {
     const Branch b{f,1,0};
     EXPECT_NEAR(coefficients.contract({},b,b,adj,0,0),-1.,1e-12);
     EXPECT_NEAR(coefficients.contract(adj,b,b,adj,0,0),1./(2*k+1),1e-12);
-    if (k > 1) EXPECT_NEAR(coefficients.contract({1,1},b,b,adj,0,0),-1./(2*k+1),1e-12);
+    if (k > 1) {
+      EXPECT_NEAR(coefficients.contract({1,1},b,b,adj,0,0),-1./(2*k+1),1e-12);
+    }
   }
 }
 

@@ -147,7 +147,9 @@ TEST(recalc, SP2KSU2_stretched_spin_tensors_preserve_fusion_copies) {
     for (const size_t row : {1, 2}) {
       EXPECT_TRUE((cg_child * result.block(2*row, 2*row, 2, 2)).isApprox(cg_parent * block, 1e-14));
       for (const auto other : range0(layout.combs()))
-        if (row != other) EXPECT_TRUE(result.block(2*row, 2*other, 2, 2).isZero(1e-14));
+        if (row != other) {
+          EXPECT_TRUE(result.block(2*row, 2*other, 2, 2).isZero(1e-14));
+        }
     }
   }
 }

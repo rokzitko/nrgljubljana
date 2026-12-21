@@ -76,7 +76,7 @@ struct TemporaryRoot {
 struct HostStreams {
   const int out = ::dup(STDOUT_FILENO), err = ::dup(STDERR_FILENO);
   const int out_flags = ::fcntl(STDOUT_FILENO, F_GETFD), err_flags = ::fcntl(STDERR_FILENO, F_GETFD);
-  std::unique_ptr<std::FILE, decltype(&std::fclose)> output{std::tmpfile(), &std::fclose}, error{std::tmpfile(), &std::fclose};
+  std::unique_ptr<std::FILE, int (*)(std::FILE *)> output{std::tmpfile(), &std::fclose}, error{std::tmpfile(), &std::fclose};
   HostStreams() {
     require(out != -1 && err != -1 && output && error, "Cannot save host streams");
     flush();

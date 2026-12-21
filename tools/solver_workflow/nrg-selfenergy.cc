@@ -138,9 +138,9 @@ int calculate(int argc, char **argv) {
   for (std::size_t k = 0; k < nz; ++k) dirs.push_back(std::to_string(k+1));
   const bool discrete = opt.order == ProcessingOrder::discrete_per_z || opt.order == ProcessingOrder::discrete_averaged;
   namespace fs = std::filesystem;
-  const auto same_file = [](const fs::path &a, const fs::path &b) {
-    return fs::weakly_canonical(fs::absolute(a)) == fs::weakly_canonical(fs::absolute(b)) ||
-           (fs::exists(a) && fs::exists(b) && fs::equivalent(a, b));
+  const auto same_file = [](const fs::path &lhs, const fs::path &rhs) {
+    return fs::weakly_canonical(fs::absolute(lhs)) == fs::weakly_canonical(fs::absolute(rhs)) ||
+           (fs::exists(lhs) && fs::exists(rhs) && fs::equivalent(lhs, rhs));
   };
   if (save && (!discrete || !probes.empty() || same_file(output, "poles.dat")))
     throw std::invalid_argument("--save-poles requires a discrete order, no --probes and a separate output.");

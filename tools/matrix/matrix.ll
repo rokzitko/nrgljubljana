@@ -53,7 +53,7 @@ parse      { BEGIN(incl); }
 
 <sys>[ \t]* ;
 <sys>[^ \t\n]+ {
-         system(yytext);
+         [[maybe_unused]] const int command_status = system(yytext); // A ! command does not set the parser's exit status.
          BEGIN(INITIAL);
        }
 
