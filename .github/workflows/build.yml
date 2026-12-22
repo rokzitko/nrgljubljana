@@ -285,6 +285,16 @@ jobs:
           printf '%s\n' 'No usable CUDA device detected; compile and runtime linkage checks completed.'
         fi
 
+    - &openmpi-session-dir
+      name: Prepare Open MPI 4 session directory
+      if: runner.os == 'Linux'
+      run: |
+        # Open MPI 4 removes its session root when empty. Keep a subdirectory
+        # so this cleanup cannot race with MPI_Init in another CTest process.
+        session_dir=$(mktemp -d "$RUNNER_TEMP/ompi.XXXXXXXX")
+        mkdir "$session_dir/keep"
+        echo "OMPI_MCA_orte_top_session_dir=$session_dir" >> "$GITHUB_ENV"
+
     - name: Test NRG Ljubljana
       run: |
         ctest_args=()
@@ -382,6 +392,8 @@ jobs:
       run: |
         cmake -S . -B build -DCMAKE_INSTALL_PREFIX=$HOME/install -DASAN=ON -DUBSAN=ON -DCMAKE_BUILD_TYPE=Debug -DBLA_VENDOR=OpenBLAS
         cmake --build build --parallel 2
+
+    - *openmpi-session-dir
 
     - name: Test with sanitizers
       env:
