@@ -28,8 +28,9 @@ initial run (tdnrg=initial) keeps its checkpoints; the final run (tdnrg=final) c
    without truncation, with truncation only after a cut of the chain (as in case 4, which tests the
    kept-discarded, discarded-weight and forward terms in complex arithmetic), and the exact
    identities with truncation.
-Also checks that tdnrg=initial needs a checkpoint directory, and that a final run with other energy
-scales of the shells (here another z), or with another model, is rejected. Needs NumPy (exit 77 without it).
+Also checks that tdnrg=initial needs a checkpoint directory and that a final run with a mismatched
+initial seed, other energy scales of the shells (here another z), or another model is rejected.
+Needs NumPy (exit 77 without it).
 """
 
 import dataclasses
@@ -193,6 +194,22 @@ def main():
         deviation = np.max(np.abs(data[:, 1] - ed))
         check(deviation < 1e-8, f"exact {name}: max |O(t) - ED| = {deviation:.2e} for t <= {data[-1, 0]:.3g}")
         check(np.ptp(ed) > 1e-2, f"exact {name}: the quench changes O(t) by {np.ptp(ed):.3f}")
+
+    # Same template basis, different Hamiltonian: the final seed cannot stand
+    # in for the seed associated with the initial density matrices.
+    initial_seed = os.path.join(root, "i", "ckpt", "seed.vec")
+    saved_seed = open(initial_seed, "rb").read()
+    try:
+        shutil.copyfile(os.path.join(root, "f", "seed.vec"), initial_seed)
+        done = os.path.join(root, "f", "DONE")
+        if os.path.exists(done):
+            os.unlink(done)
+        result = run([nrg], os.path.join(root, "f"), expect_ok=False)
+        check(result.returncode != 0 and "Initial seed.vec does not belong" in result.stdout and not os.path.exists(done),
+              "ordinary TDNRG rejects a substituted initial seed with the same basis")
+    finally:
+        with open(initial_seed, "wb") as f:
+            f.write(saved_seed)
 
     # 2. Truncation: exact identities.
     truncated = dict(Lambda=3.0, Nmax=14, keep=200, keepenergy=5.0, keepmin=20, T=1e-4)

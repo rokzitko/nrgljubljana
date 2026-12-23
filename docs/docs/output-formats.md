@@ -1312,6 +1312,9 @@ channel, and `f 1 0` and `f 2 0` have zero blocks. When
 `data_has_rescaled_energies=true`, seed energies
 are divided by `SCALE(Ninit)`. For Floquet seeds, the stored energies
 retain their quasi-energy origin and the `e` block is zero.
+For static native seeds, explicit scalar Hamiltonian contributions enter
+the physical ground-state energy in the `e` block separately from
+diagonalization, so uniform energy shifts preserve the excitation energies.
 The `z` block stores the `xi` tables for
 all coefficient sets followed by the `zeta` tables. The tabulated
 `asymode` and Yoshida `dmft` bands use the same layout for their hoppings
@@ -1542,6 +1545,11 @@ A complex template has a `# COMPLEX` header line. Its recipes write complex
 numbers as `Complex[re, im]` and split each term with a symbolic coefficient
 `f` that can be complex into `Re[f]` and `Im[f]` parts with Hermitian
 matrices; its inline operator matrices use `(re,im)` entries, as in `data`.
+Native templates can contain an `ENERGY_OFFSET` scalar recipe following
+`# SCALE`. It contributes to the physical ground energy in the `e` block
+but is evaluated separately from the Hamiltonian matrices, preserving
+small excitation energies in the presence of a large uniform shift.
+Such templates require an `instantiate` version supporting this directive.
 With `--seed-vectors`, `seed.vec` then has a `values complex` line and lists
 the real and imaginary part of each component. The inline `f`, `s`,
 `d`, and `t` blocks use the basis before diagonalization. Each `op.NAME`

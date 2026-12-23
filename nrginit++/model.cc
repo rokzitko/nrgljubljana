@@ -1837,12 +1837,13 @@ std::vector<Observable> prepare_observables(const std::string &requested, ModelO
     const auto *name = std::get_if<std::string>(&value);
     return !name || names.contains(*name);
   };
+  bool custom_operators = false;
   for (const auto &[head, tensor_rank, is_global] : registrations) {
     const bool tz = head == tz_doublet;
     if (tz && !SIAM::has_orbital_projection(symtype)) continue;
     if (tensor_rank == TensorRank::orbital_triplet && symtype != "QST") continue;
     evaluator.add_builtin(
-        head, [&names, &observables, &orbitals, &evaluator, symtype, rank = tensor_rank, global = is_global, tz](
+        head, [&names, &observables, &orbitals, &evaluator, &custom_operators, symtype, rank = tensor_rank, global = is_global, tz](
                   const WL::Location &location, const WL::Arguments args) -> WL::Value {
           const bool indexed_doublet = args.size() == 3 && rank == TensorRank::doublet && !tz;
           if ((args.size() != 2 && !indexed_doublet) || !std::holds_alternative<std::string>(args[0]))
@@ -1857,7 +1858,8 @@ std::vector<Observable> prepare_observables(const std::string &requested, ModelO
               index = checked_integer(args[2], std::numeric_limits<int>::min(), std::numeric_limits<int>::max(), location,
                                       "Expected an integer sublattice index");
             }
-            observables.push_back({name, rank, tensor_components(rank, args[1], location, orbitals, symtype, evaluator, index), global});
+            observables.push_back({name, rank, tensor_components(rank, args[1], location, orbitals, symtype, evaluator, index), global, {},
+                                   custom_operators && rank == TensorRank::singlet});
           }
           return WL::make_call("List", location, {});
         }, WL::Evaluator::BuiltinArguments::symbolic, requested_operator);
@@ -1920,6 +1922,7 @@ std::vector<Observable> prepare_observables(const std::string &requested, ModelO
   evaluator.evaluate(WL::parse("<nrginit++ observables>", model_observables));
   constexpr auto local_operators = "modeloperators.m";
   if (!names.empty() && std::filesystem::exists(local_operators)) {
+    custom_operators = true;
     const auto script = WL::parse(local_operators, read_text(local_operators));
     auto exported = evaluator.evaluate(script);
     if (evaluator.has_value("texportable")) exported = *evaluator.lookup("texportable");

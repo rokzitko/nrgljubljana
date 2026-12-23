@@ -15,6 +15,7 @@
 #include <iomanip>
 #include <limits>
 #include <map>
+#include <numeric>
 #include <optional>
 #include <ostream>
 #include <set>
@@ -511,7 +512,7 @@ void write_matrix(std::ostream &out, const M &matrix) {
 
 template <typename M>
 void validate_symmetry(const M &normalized, const SU2Shell::Shell &shell, const std::string_view symtype, const SeedLayout &,
-                       const SU2Shell::Spec &spec, const std::string_view subject = "H") {
+                       const SU2Shell::Spec &spec, const std::string_view subject = "H", const bool su2_only = false) {
   const auto base = Tools::FlatSIAM::without_mirror(symtype);
   const auto quantity = base == "QS" ? "charge and SU(2) spin"
       : base == "QSZ" ? "charge and spin projection"
@@ -528,7 +529,8 @@ void validate_symmetry(const M &normalized, const SU2Shell::Shell &shell, const 
       : base == "DBLQSZ" ? "the charge of each channel and spin projection"
                         : "isospin and SU(2) spin";
   const bool orbital_projection = Tools::FlatSIAM::has_orbital_projection(symtype);
-  const auto error = std::string(subject) + " does not conserve " + quantity + " for symtype=" + std::string(symtype);
+  const auto error = std::string(subject) + " does not conserve " + (su2_only ? "the SU(2) quantum numbers" : quantity)
+                   + " for symtype=" + std::string(symtype);
   const auto check = [&](const AbelianShell::Operator &op) {
     const auto generator = in_basis<typename M::Scalar>(op, shell);
     if ((normalized * generator - generator * normalized).cwiseAbs().maxCoeff() > symmetry_tolerance)
@@ -538,6 +540,7 @@ void validate_symmetry(const M &normalized, const SU2Shell::Shell &shell, const 
     check(group.z);
     check(group.raise);
   }
+  if (su2_only) return;
   const auto abelian = std::span(spec.abelian);
   for (const auto &op : orbital_projection ? abelian.first(abelian.size() - 1) : abelian) check(op);
   if (spec.charge) {
@@ -579,6 +582,82 @@ void validate_symmetry(const M &normalized, const AbelianShell::Shell &shell, co
         throw std::invalid_argument(std::string(subject) + " does not conserve " + quantity + " for symtype=" + std::string(symtype));
 }
 
+// A uniform real energy origin must not set the tolerance for conservation or Hermiticity.
+template <typename M>
+M centered(const M &matrix) {
+  M result = matrix;
+  const auto diagonal = matrix.diagonal().real();
+  result.diagonal().array() -= std::midpoint(diagonal.minCoeff(), diagonal.maxCoeff());
+  return result;
+}
+
+// Remove explicit identity terms before adding any matrix elements in floating-point arithmetic.
+template <scalar S>
+Complex extract_scalar(WL::Operator &op) {
+  Complex offset{};
+  std::erase_if(op, [&](const auto &term) {
+    if (!term.ops.empty()) return false;
+    if (!std::isfinite(term.coef.real()) || !std::isfinite(term.coef.imag()))
+      throw std::invalid_argument("H must have finite coefficients");
+    if constexpr (!is_complex<S>::value)
+      if (term.coef.imag() != 0.0) throw std::invalid_argument("H with imaginary coefficients requires options=COMPLEX");
+    offset += term.coef;
+    return true;
+  });
+  if (!std::isfinite(offset.real()) || !std::isfinite(offset.imag()))
+    throw std::invalid_argument("H identity contribution must be finite");
+  return offset;
+}
+
+template <typename Bath>
+Complex extract_scalar(WL::TensorOperator &op, const TensorSeed<Bath> &seed) {
+  Complex offset{};
+  for (auto &term : op) {
+    Complex local_scalar = 1.0;
+    bool identity = true;
+    for (const auto i : range0(term.local.size())) {
+      const auto &factor = term.local[i];
+      // Leave malformed factors in place so in_uncoupled_basis diagnoses them.
+      if (term.spaces[i] != WL::LocalSpace::unspecified &&
+          (term.spaces[i] == WL::LocalSpace::oscillator) != (seed.oscillator_dimensions[i] != 0)) {
+        identity = false;
+        break;
+      }
+      if (factor.size() == 0) continue;
+      const auto dimension = seed.local_dimension(i);
+      if (factor.rows() != dimension || factor.cols() != dimension || !factor.allFinite() ||
+          !factor.isDiagonal(0.0) || !(factor.diagonal().array() == factor(0, 0)).all()) {
+        identity = false;
+        break;
+      }
+      local_scalar *= factor(0, 0);
+    }
+    if (identity) offset += local_scalar * extract_scalar<Complex>(term.fermions);
+  }
+  if (!std::isfinite(offset.real()) || !std::isfinite(offset.imag()))
+    throw std::invalid_argument("H identity contribution must be finite");
+  return offset;
+}
+
+template <scalar S, typename Shell>
+double extract_energy_offset(WL::Value &value, const Shell &shell) {
+  Complex offset{};
+  if constexpr (is_tensor_seed<Shell>) {
+    if (auto *op = std::get_if<WL::TensorOperator>(&value)) offset = extract_scalar(*op, shell);
+    else offset = extract_scalar<Complex>(std::get<WL::Operator>(value));
+  } else {
+    offset = extract_scalar<S>(std::get<WL::Operator>(value));
+  }
+  // Keep the imaginary part in H so Hermiticity is checked on the complete
+  // operator, including cancellations with fermionic or local terms.
+  if (offset.imag() != 0.0) {
+    const WL::Operator imaginary{{Complex(0.0, offset.imag()), {}}};
+    if (auto *op = std::get_if<WL::Operator>(&value)) *op = std::move(*op) + imaginary;
+    else std::get<WL::TensorOperator>(value).push_back({imaginary, {}});
+  }
+  return offset.real();
+}
+
 template <scalar S = double, typename Shell, typename... Generators>
 Matrix_traits<S> represent_hamiltonian(const AbelianShell::Operator &op, const Shell &shell, const std::string_view symtype,
                                        const SeedLayout &layout, const Generators &...generators) {
@@ -590,9 +669,11 @@ Matrix_traits<S> represent_hamiltonian(const AbelianShell::Operator &op, const S
 
   auto represented = in_basis<S>(op, shell, layout);
   if (!represented.allFinite()) throw std::invalid_argument("H has nonfinite matrix elements");
-  const auto magnitude = represented.cwiseAbs().maxCoeff();
+  const auto variation = centered(represented);
+  const auto magnitude = variation.cwiseAbs().maxCoeff();
+  if (!std::isfinite(magnitude)) throw std::invalid_argument("H has nonfinite matrix variation");
   if (magnitude == 0.0) return represented;
-  const Matrix_traits<S> normalized = represented.unaryExpr([magnitude](const S value) { return value / magnitude; });
+  const Matrix_traits<S> normalized = variation.unaryExpr([magnitude](const S value) { return value / magnitude; });
   if ((normalized - normalized.adjoint()).cwiseAbs().maxCoeff() > symmetry_tolerance)
     throw std::invalid_argument("H is not Hermitian");
   validate_symmetry(normalized, shell, symtype, layout, generators...);
@@ -611,45 +692,52 @@ Matrix_traits<S> project_tensor_operator(const Matrix_traits<Complex> &uncoupled
   }
 }
 
+template <typename Bath>
+void validate_tensor_generators(const Matrix_traits<Complex> &normalized, const TensorSeed<Bath> &seed, const SU2Shell::Spec &spec,
+                                const std::string_view symtype, const SeedLayout &layout, const std::string_view subject) {
+  const auto check = [&](const WL::TensorOperator &op) {
+    const auto generator = in_uncoupled_basis(op, seed);
+    if ((normalized * generator - generator * normalized).cwiseAbs().maxCoeff() > symmetry_tolerance)
+      throw std::invalid_argument(std::string(subject) + " does not conserve the coupled quantum numbers for symtype=" + std::string(symtype));
+  };
+  for (const auto g : range0(spec.groups.size())) {
+    const auto &group = spec.groups[g];
+    if (layout.has_spin_kets() && spin_ket_total_spin(symtype) && !layout.spectator_spin) {
+      WL::TensorTerm local{AbelianShell::unity(), {}};
+      local.local[g] = spin_matrix(seed.two_j[g], SpinComponent::z);
+      check({{group.z, {}}, local});
+      local.local[g] = spin_matrix(seed.two_j[g], SpinComponent::raising);
+      check({{group.raise, {}}, std::move(local)});
+    } else {
+      // Isospin acts on the bath only.
+      check({{group.z, {}}});
+      check({{group.raise, {}}});
+    }
+  }
+}
+
 template <scalar S, typename Bath>
 Matrix_traits<S> represent_tensor_hamiltonian(const WL::Value &value, const TensorSeed<Bath> &seed, const SU2Shell::Spec &spec,
                                              const std::string_view symtype, const SeedLayout &layout, const std::string_view subject = "H",
                                              const bool hermitian = true) {
   const auto represented = in_uncoupled_basis(WL::as_tensor_operator(value, {}), seed, layout);
   if (!represented.allFinite()) throw std::invalid_argument(std::string(subject) + " has nonfinite matrix elements");
-  const auto magnitude = represented.cwiseAbs().maxCoeff();
+  const auto variation = centered(represented);
+  const auto magnitude = variation.cwiseAbs().maxCoeff();
+  if (!std::isfinite(magnitude)) throw std::invalid_argument(std::string(subject) + " has nonfinite matrix variation");
   if (magnitude != 0.0) {
-    const Matrix_traits<Complex> normalized = represented.unaryExpr([magnitude](const Complex z) { return z / magnitude; });
+    const Matrix_traits<Complex> normalized = variation.unaryExpr([magnitude](const Complex z) { return z / magnitude; });
     if (hermitian && (normalized - normalized.adjoint()).cwiseAbs().maxCoeff() > symmetry_tolerance)
       throw std::invalid_argument(std::string(subject) + " is not Hermitian");
-    const auto check = [&](const WL::TensorOperator &op) {
-      const auto generator = in_uncoupled_basis(op, seed);
-      if ((normalized * generator - generator * normalized).cwiseAbs().maxCoeff() > symmetry_tolerance)
-        throw std::invalid_argument(std::string(subject) + " does not conserve the coupled quantum numbers for symtype=" + std::string(symtype));
-    };
-    for (const auto g : range0(spec.groups.size())) {
-      const auto &group = spec.groups[g];
-      if (layout.has_spin_kets() && spin_ket_total_spin(symtype) && !layout.spectator_spin) {
-        WL::TensorTerm local{AbelianShell::unity(), {}};
-        local.local[g] = spin_matrix(seed.two_j[g], SpinComponent::z);
-        check({{group.z, {}}, local});
-        local.local[g] = spin_matrix(seed.two_j[g], SpinComponent::raising);
-        check({{group.raise, {}}, std::move(local)});
-      } else {
-        // Isospin acts on the bath only.
-        check({{group.z, {}}});
-        check({{group.raise, {}}});
-      }
-    }
-  }
-  auto projected = project_tensor_operator<S>(represented, seed, subject);
-  // After verifying SU(2) conservation, the highest weights suffice to check the other labels.
-  if (magnitude != 0.0) {
+    validate_tensor_generators(normalized, seed, spec, symtype, layout, subject);
+    // After verifying SU(2) conservation, the highest weights suffice to check the other labels.
+    const auto projected = project_highest_weights<Complex>(normalized, seed);
     for (const auto i : range0(seed.sectors.size()))
-      for (const auto j : range0(i)) {
+      for (const auto j : range0(seed.sectors.size())) {
+        if (j == i) continue;
         const auto &bra = seed.sectors[i];
         const auto &ket = seed.sectors[j];
-        if (std::abs(projected(i, j) / magnitude) <= symmetry_tolerance) continue;
+        if (std::abs(projected(i, j)) <= symmetry_tolerance) continue;
         if (!seed.retained.empty() && seed.retained[i] != seed.retained[j])
           throw std::invalid_argument(std::string(subject) + " changes the matched local parity");
         if (bra == ket) continue;
@@ -659,7 +747,7 @@ Matrix_traits<S> represent_tensor_hamiltonian(const WL::Value &value, const Tens
         throw std::invalid_argument(std::string(subject) + " does not conserve the coupled quantum numbers for symtype=" + std::string(symtype));
       }
   }
-  return projected;
+  return project_tensor_operator<S>(represented, seed, subject);
 }
 
 template <typename WriteElement>
@@ -962,17 +1050,45 @@ void write_fermion(std::ostream &out, const Shell &shell, const Subspaces<S> &su
 
 template <typename Shell, scalar S>
 void write_observable(std::ostream &out, const Observable &observable, const Shell &shell, const Subspaces<S> &subspaces,
-                      const std::string_view symtype, const SeedLayout &layout, std::ostream *companion = nullptr) {
+                      const std::string_view symtype, const SeedLayout &layout, const SU2Shell::Spec &spec, std::ostream *companion = nullptr) {
   const auto tag = observable.global ? 'g' : operator_tag(observable.rank);
   const auto header = tag + observable.name;
+  const auto subject = "Operator " + observable.name;
+  // Validate custom singlet declarations in the full multiplet space, before taking highest weights.
+  const auto validate = [&](WL::Value value) {
+    if constexpr (is_tensor_seed<Shell>) {
+      auto op = WL::as_tensor_operator(value, {});
+      extract_scalar(op, shell);
+      const auto variation = centered(in_uncoupled_basis(op, shell, layout));
+      const auto magnitude = variation.cwiseAbs().maxCoeff();
+      if (magnitude != 0.0) {
+        const Matrix_traits<Complex> normalized = variation.unaryExpr([magnitude](const Complex z) { return z / magnitude; });
+        validate_tensor_generators(normalized, shell, spec, symtype, layout, subject);
+      }
+    } else if constexpr (std::is_same_v<Shell, SU2Shell::Shell>) {
+      auto &op = std::get<WL::Operator>(value);
+      extract_scalar<Complex>(op);
+      const auto variation = centered(in_basis<Complex>(op, shell, layout));
+      const auto magnitude = variation.cwiseAbs().maxCoeff();
+      if (magnitude != 0.0) {
+        const Matrix_traits<Complex> normalized = variation.unaryExpr([magnitude](const Complex z) { return z / magnitude; });
+        validate_symmetry(normalized, shell, symtype, layout, spec, subject, true);
+      }
+    }
+  };
+  const bool validate_singlet = observable.declared_singlet && !spec.groups.empty();
   if (const auto *ops = std::get_if<std::vector<WL::Operator>>(&observable.components)) {
+    if (validate_singlet)
+      for (const auto &op : *ops) validate(op);
     write_operator(out, header, observable.rank, *ops, shell, subspaces, symtype, layout, companion == nullptr, companion, observable.spin_transfer);
     return;
   }
   if constexpr (is_tensor_seed<Shell>) {
     std::vector<Matrix_traits<S>> components;
-    for (const auto &op : std::get<std::vector<WL::TensorOperator>>(observable.components))
+    for (const auto &op : std::get<std::vector<WL::TensorOperator>>(observable.components)) {
+      if (validate_singlet) validate(op);
       components.push_back(project_tensor_operator<S>(in_uncoupled_basis(op, shell, layout), shell, "Operator " + header));
+    }
     write_tensor<Shell, S>(out, header, observable.rank, components, subspaces, symtype, companion == nullptr, companion, observable.spin_transfer);
   } else {
     throw std::logic_error("Local tensor observables require a local tensor seed basis");
@@ -1185,7 +1301,8 @@ void write_diagonalized_seed(std::ostream &out, const Matrix_traits<S> &represen
                              const SeedLayout &layout, const SeedChain &chain, const PairingTables &pairing,
                              const std::vector<Observable> &observables, const Shell &shell,
                              const std::optional<Matrix_traits<S>> &tangent, SeedDerivatives *derivatives,
-                             const std::optional<Matrix_traits<S>> &projector, SeedVectorsOutput *vectors) {
+                             const std::optional<Matrix_traits<S>> &projector, SeedVectorsOutput *vectors,
+                             const double scalar_offset, const SU2Shell::Spec &spec) {
   auto subspaces = make_subspaces<S>(shell, symtype, layout);
   const auto diagonalise = [](Matrix_traits<S> &matrix) {
     if constexpr (is_complex<S>::value) return diagonalise_zheev(matrix);
@@ -1264,7 +1381,8 @@ void write_diagonalized_seed(std::ostream &out, const Matrix_traits<S> &represen
     out << sector << '\n' << subspace.energies.size() << '\n';
     for (std::size_t index = 0; index < subspace.energies.size(); ++index) {
       if (index != 0) out << ' ';
-      const auto relative = (subspace.energies[index] - energy_origin) / scale;
+      const auto relative = (layout.floquet_cutoff ? subspace.energies[index] + scalar_offset
+                                                 : subspace.energies[index] - energy_origin) / scale;
       if (!std::isfinite(relative)) throw std::runtime_error("Nonfinite scaled seed energy");
       out << relative;
     }
@@ -1273,8 +1391,10 @@ void write_diagonalized_seed(std::ostream &out, const Matrix_traits<S> &represen
 
   for (const auto channel : range0(layout.channels))
     write_fermion(out, shell, subspaces, symtype, layout, channel, true);
-  out << "e\n" << energy_origin << '\n';
-  for (const auto &observable : observables) write_observable(out, observable, shell, subspaces, symtype, layout);
+  const auto absolute_origin = layout.floquet_cutoff ? 0.0 : energy_origin + scalar_offset;
+  if (!std::isfinite(absolute_origin)) throw std::runtime_error("Nonfinite seed ground energy");
+  out << "e\n" << absolute_origin << '\n';
+  for (const auto &observable : observables) write_observable(out, observable, shell, subspaces, symtype, layout, spec);
 
   if (chain.omit_coefficients) return;
   out << "z\n";
@@ -1315,17 +1435,24 @@ void write_seed_impl(std::ostream &out, const WL::Value &hamiltonian, const doub
                      const SeedLayout &layout, const SeedChain &chain, const PairingTables &pairing,
                      const std::vector<Observable> &observables, SeedDerivatives *derivatives, SeedVectorsOutput *vectors) {
   const auto write = [&](const auto &shell, const auto &represent, const SU2Shell::Spec &spec) {
-    const auto represented = represent(hamiltonian);
+    auto physical = hamiltonian;
+    const auto offset = extract_energy_offset<S>(physical, shell);
+    const auto represented = represent(physical);
     std::optional<Matrix_traits<S>> tangent;
     if (derivatives) {
-      const auto first = represent(derivatives->first);
-      const auto second = represent(derivatives->second);
+      auto first_op = derivatives->first;
+      auto second_op = derivatives->second;
+      const auto first_offset = extract_energy_offset<S>(first_op, shell);
+      const auto second_offset = extract_energy_offset<S>(second_op, shell);
+      const auto first = represent(first_op);
+      const auto second = represent(second_op);
       const auto &stencil = derivatives->stencil;
       tangent.emplace(stencil.weight_first * (first - represented) + stencil.weight_second * (second - represented));
+      tangent->diagonal().array() += stencil.weight_first * (first_offset - offset) + stencil.weight_second * (second_offset - offset);
     }
     const auto projector = represent_basis_projection<S>(shell, symtype, layout, spec);
     write_diagonalized_seed<S>(out, represented, scale, symtype, layout, chain, pairing, observables, shell, tangent, derivatives, projector,
-                               vectors);
+                               vectors, offset, spec);
   };
   if (uses_su2_shell(symtype)) {
     const auto spec = seed_spec(layout, symtype);
@@ -1435,24 +1562,39 @@ std::vector<std::string> write_template_seed(const fs::path &directory, const WL
   collect_template_operators(hamiltonian, {}, operators);
   std::vector<TemplateTerm<S>> terms;
   std::set<std::string> fixed;
+  std::ostringstream energy_offset;
+  energy_offset << std::setprecision(std::numeric_limits<double>::max_digits10) << '0';
   // A complex template writes each term f O as Re(f) (O + O^+)/2 + Im(f) i (O - O^+)/2, the same Hermitian H, so that
   // each term is Hermitian (with a real f only the first). H itself must be Hermitian: checked for generic parameters.
   Matrix_traits<Complex> generic;
+  Complex generic_offset{};
   for (auto &[factor, entry] : operators) {
     try {
+      const auto offset = extract_scalar(entry.op, seed);
+      const auto append_offset = [&](const double value, const std::string &coefficient) {
+        if (value == 0.0) return;
+        energy_offset << " + (" << value << ')';
+        if (!coefficient.empty()) energy_offset << " * " << coefficient;
+      };
       if constexpr (is_complex<S>::value) {
         const auto represented = represent_tensor_hamiltonian<S>(std::move(entry.op), seed, spec, symtype, layout, "H", false);
         generic = generic.size() ? (generic + generic_value(entry.factor) * represented).eval() : (generic_value(entry.factor) * represented).eval();
+        generic_offset += generic_value(entry.factor) * offset;
         const Matrix_traits<S> even = (represented + represented.adjoint()) * 0.5;
         const Matrix_traits<S> odd = (represented - represented.adjoint()) * Complex(0.0, 0.5);
         if (entry.factor.real) {
           terms.push_back({factor, even});
+          append_offset(offset.real(), factor);
         } else {
           terms.push_back({"Re[" + factor + "]", even});
           if (odd.cwiseAbs().maxCoeff() != 0.0) terms.push_back({"Im[" + factor + "]", odd});
+          append_offset(offset.real(), "Re[" + factor + "]");
+          append_offset(-offset.imag(), "Im[" + factor + "]");
         }
       } else {
+        if (offset.imag() != 0.0) entry.op.push_back({{{Complex(0.0, offset.imag()), {}}}, {}});
         terms.push_back({factor, represent_tensor_hamiltonian<S>(std::move(entry.op), seed, spec, symtype, layout)});
+        append_offset(offset.real(), factor);
       }
     } catch (const std::invalid_argument &error) {
       // A term that breaks the symmetry: allowed only if its coefficient vanishes (e.g. a field B=0 with spin SU(2), or
@@ -1466,8 +1608,10 @@ std::vector<std::string> write_template_seed(const fs::path &directory, const WL
     }
   }
   if (generic.size() != 0) {
-    const auto magnitude = generic.cwiseAbs().maxCoeff();
-    if (magnitude != 0.0 && (generic - generic.adjoint()).cwiseAbs().maxCoeff() > symmetry_tolerance * magnitude)
+    generic.diagonal().array() += Complex(0.0, generic_offset.imag());
+    const auto variation = centered(generic);
+    const auto magnitude = variation.cwiseAbs().maxCoeff();
+    if (magnitude != 0.0 && (variation - variation.adjoint()).cwiseAbs().maxCoeff() > symmetry_tolerance * magnitude)
       throw std::invalid_argument("H is not Hermitian");
   }
 
@@ -1484,6 +1628,7 @@ std::vector<std::string> write_template_seed(const fs::path &directory, const WL
   }
   out << "#!9\n"
       << layout.channels << ' ' << nmax << ' ' << subspaces.size() << "\n# SCALE " << scale << '\n';
+  if (energy_offset.str() != "0") out << "ENERGY_OFFSET " << energy_offset.str() << '\n';
   std::vector<std::string> files;
   for (const auto &[sector, subspace] : subspaces) {
     std::ostringstream filename;
@@ -1523,7 +1668,7 @@ std::vector<std::string> write_template_seed(const fs::path &directory, const WL
   for (const auto &observable : observables) {
     const auto name = "op." + observable.name;
     auto companion = open_template_output(directory / name);
-    write_observable(out, observable, seed, subspaces, symtype, layout, &companion);
+    write_observable(out, observable, seed, subspaces, symtype, layout, spec, &companion);
     companion.close();
     files.push_back(name);
   }

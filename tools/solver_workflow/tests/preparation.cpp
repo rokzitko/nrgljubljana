@@ -425,6 +425,11 @@ void template_structure() {
   // follows DataTemplateReader. This is not a permissive Mathematica file loader.
   const auto valid = minimal();
   accepts(valid);
+  auto offset = valid;
+  replace(offset, "# SCALE 1\n", "# SCALE 1\nENERGY_OFFSET 1e12 + U / 2\n");
+  accepts(offset);
+  replace(offset, "ENERGY_OFFSET 1e12 + U / 2", "ENERGY_OFFSET {1, 2}");
+  rejects_template(offset, "nonscalar energy offset");
   rejects_template({}, "missing data.in");
   const auto &text = valid.at("data.in");
   for (std::size_t end = 0; end < text.size(); ++end) {

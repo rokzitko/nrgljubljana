@@ -151,6 +151,59 @@ isnt(run_init(), 0, 'four impurity orbitals fail');
 like(read_text('init.log'), qr/Expected zero to three impurity orbitals/, 'reports the impurity count limit');
 
 my $qsz_params = $params =~ s/^symtype=QS$/symtype=QSZ/mr;
+subtest 'SU(2) scalar declarations and seed energy origin' => sub {
+    my $small = $params =~ s/^(U|Gamma)=.*$/$1=0/gmr;
+    $small =~ s/^delta=.*$/delta=1e-6/m;
+    $small =~ s/^Nmax=.*$/Nmax=1/m;
+    write_text('param', $small);
+    for my $tensor ('', "nph=1; MAKEPHONON=1;\n") {
+        my $h = "def1ch[1];\n" . $tensor . "H = H0 + H1 + Hc";
+        $h .= " + phononnumber[nph]/10" if $tensor;
+        write_text('custom.m', "$h;\n");
+        is(run_init(), 0, 'unshifted seed generation succeeds') or die read_text('init.log');
+        my $unshifted = read_text('data');
+        my $shift = $tensor ? "1000000000000 phononid[nph]" : "1000000000000";
+        write_text('custom.m', "$h + $shift;\n");
+        is(run_init(), 0, 'shifted seed generation succeeds') or die read_text('init.log');
+        my $shifted = read_text('data');
+        my ($ground) = $shifted =~ /^e\n(\S+)$/m;
+        my ($ground0) = $unshifted =~ /^e\n(\S+)$/m;
+        cmp_ok(abs($ground - ($ground0 + 1e12)), '<=', 1e-4, 'absolute ground energy includes the shift');
+        $shifted =~ s/^e\n\S+$/e\n0/m;
+        $unshifted =~ s/^e\n\S+$/e\n0/m;
+        is($shifted, $unshifted, 'excitation energies and operator matrices are invariant under the shift');
+        my $valid = read_text('data');
+        write_text('custom.m', "$h + spinz[d[]]/10 + $shift;\n");
+        isnt(run_init(), 0, 'a uniform energy shift cannot hide a symmetry-breaking field');
+        like(read_text('init.log'), qr/H does not conserve/);
+        is(read_text('data'), $valid, 'rejected Hamiltonian preserves the seed');
+    }
+
+    my $custom = $small =~ s/^ops=.*$/ops=SzLocal/mr;
+    write_text('custom.m', "def1ch[1];\nH = H0 + H1 + Hc;\n");
+    write_text('modeloperators.m', 'mtSingletOp["SzLocal", spinz[d[]]];');
+    write_text('param', $custom);
+    isnt(run_init(), 0, 'Sz is not an SU(2) scalar');
+    like(read_text('init.log'), qr/Operator SzLocal does not conserve/);
+    write_text('param', "$custom\noptions=GENERATE_TEMPLATE\n");
+    isnt(run_init(), 0, 'template generation rejects the same scalar declaration');
+    like(read_text('init.log'), qr/Operator SzLocal does not conserve/);
+    write_text('param', $custom);
+    write_text('modeloperators.m', 'mtSingletOp["SzLocal", 1000000000000 + spinz[d[]]];');
+    isnt(run_init(), 0, 'an identity contribution cannot hide the non-scalar observable');
+    like(read_text('init.log'), qr/Operator SzLocal does not conserve/);
+    write_text('modeloperators.m', 'mtSingletOp["SzLocal", spinz[d[]]];');
+    write_text('param', $custom =~ s/^symtype=QS$/symtype=QSZ/mr);
+    is(run_init(), 0, 'Sz is supported in spin-projection symmetry') or die read_text('init.log');
+    write_text('param', $custom);
+    write_text('custom.m', "def1ch[1];\nnph=1; MAKEPHONON=1;\nH=H0+H1+Hc+phononnumber[nph]/10;\n");
+    write_text('modeloperators.m', 'mtSingletOp["SzLocal", spinz[d[]] + phononnumber[nph]];');
+    isnt(run_init(), 0, 'a tensor observable must also be an SU(2) scalar');
+    like(read_text('init.log'), qr/Operator SzLocal does not conserve/);
+    write_text('modeloperators.m', 'mtSingletOp["SzLocal", number[d[]] + phononnumber[nph]];');
+    is(run_init(), 0, 'a valid scalar tensor observable is accepted') or die read_text('init.log');
+    unlink 'modeloperators.m' or die "unlink modeloperators.m: $!";
+};
 write_text('param', $qsz_params);
 write_text('custom.m', "def1ch[1];\nH = H0 + H1 + Hc + (1/10) spinz[d[]];\n");
 is(run_init(), 0, 'QSZ model may split the spin projections') or die read_text('init.log');
@@ -477,7 +530,8 @@ subtest 'SNEG current in a complex observable' => sub {
 };
 
 subtest 'Hubbard-Holstein self-energy observables' => sub {
-    my $phonon_params = $params =~ s/^ops=.*$/ops=SigmaHd SigmaHd-u SigmaHd-d/mr;
+    # The spin-resolved Hartree operators require spin-projection symmetry.
+    my $phonon_params = $qsz_params =~ s/^ops=.*$/ops=SigmaHd SigmaHd-u SigmaHd-d/mr;
     write_text('param', "$phonon_params\noptions=Nph=1\n[extra]\neps1=-0.25\nU1=0.5\nomega=0.75\ng=0.125\nn0=1\n");
     write_text('custom.m', <<'MODEL');
 def1ch[1];

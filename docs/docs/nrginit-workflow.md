@@ -873,6 +873,10 @@ three-channel QSZ regression defines `SZdz` with
 operator primitives and orbital names. The `mtSingletOp`, `mtDoubletOp`,
 and `mtTripletOp` declarations evaluate the operator expression when its
 name is requested.
+Custom `mtSingletOp` and `mtGlobalOp` declarations in the native initializer
+must commute with the generators of each SU(2) factor. A spin projection,
+for example, requires a spin-projection symmetry or a triplet declaration
+in a spin SU(2) symmetry.
 
 Legacy export lists can place `ireducTable[orbital]` or
 `ireducTable[callback]` after a header `{"dname"}` in

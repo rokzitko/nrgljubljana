@@ -376,8 +376,13 @@ TemplateInfo inspect_template_bundle(const std::map<std::string, std::string> &f
   std::size_t width = 0; // quantum numbers per subspace
   std::map<Qn, std::size_t> sizes;
   for (std::size_t i = 0; i < subspaces; ++i) {
-    const auto line = data.take("seed quantum numbers");
+    auto line = data.take("seed quantum numbers");
     if (i == 0) {
+      if (line.starts_with("ENERGY_OFFSET ")) {
+        const auto recipe = "{{" + line.substr(std::string_view("ENERGY_OFFSET ").size()) + "}}";
+        MatrixShape(recipe, "ENERGY_OFFSET").validate(1, 1);
+        line = data.take("seed quantum numbers");
+      }
       width = qs ? 2 : integers(line).size();
       require(width > 0, "no seed quantum numbers: " + line);
     }

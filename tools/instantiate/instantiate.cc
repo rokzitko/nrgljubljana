@@ -802,8 +802,10 @@ void report_configuration(const Options &options, const NrgChainInvocation &invo
     report.value("template.channels", header.channels);
     report.value("template.chain_sites", header.chain_sites);
     report.value("template.subspaces", header.subspaces);
-    for (int seed_header_line = 0; seed_header_line < 3; ++seed_header_line)
-      if (!data_in.next_data_line()) throw std::runtime_error("Template contains incomplete seed data after its header.");
+    auto first_sector = data_in.next_data_line();
+    if (first_sector && first_sector->starts_with("ENERGY_OFFSET ")) first_sector = data_in.next_data_line();
+    if (!first_sector || !data_in.next_data_line() || !data_in.next_data_line())
+      throw std::runtime_error("Template contains incomplete seed data after its header.");
     report.resolved("template.scale_factor", data_in.factor(), scale_override ? "current native SIAM parameters" : "template # SCALE value");
     report.value("matrix.output_precision", 18);
     report.value("matrix.chop_tolerance", 1e-14);
@@ -1002,9 +1004,29 @@ SeedData<S> read_seed_data(DataTemplateReader &data_in, const size_t subspaces, 
   if (complex && (write_legacy_outputs || derivatives))
     throw std::invalid_argument("A complex template supports neither --generate-temporaries, --diag-seed-only nor adaptive broadening.");
   SeedData<S> seed;
+  double offset = 0.0;
+  double offset_derivative = 0.0;
 
   for (size_t subspace = 0; subspace < subspaces; ++subspace) {
-    const auto qn_line = data_in.next_data_line();
+    auto qn_line = data_in.next_data_line();
+    if (subspace == 0 && qn_line && qn_line->starts_with("ENERGY_OFFSET ")) {
+      const auto recipe = "{{" + qn_line->substr(std::string_view("ENERGY_OFFSET ").size()) + "}}";
+      const auto evaluate_offset = [&](auto &eval) {
+        const auto matrix = eval.evaluate_matrix(recipe, "ENERGY_OFFSET");
+        if (matrix.rows() != 1 || matrix.cols() != 1) throw std::runtime_error("ENERGY_OFFSET must be a scalar recipe.");
+        const auto value = matrix(0, 0);
+        if (!std::isfinite(std::real(value)) || std::imag(value) != 0.0)
+          throw std::runtime_error("ENERGY_OFFSET must be finite and real.");
+        return std::real(value);
+      };
+      offset = evaluate_offset(evaluator);
+      if (derivatives) {
+        const auto &stencil = derivatives->stencil;
+        offset_derivative = stencil.weight_first * (evaluate_offset(derivatives->first) - offset) +
+                            stencil.weight_second * (evaluate_offset(derivatives->second) - offset);
+      }
+      qn_line = data_in.next_data_line();
+    }
     const auto size_line = data_in.next_data_line();
     const auto diag_line = data_in.next_data_line();
     if (!qn_line || !size_line || !diag_line) throw std::runtime_error("Unexpected end of data.in while reading subspaces.");
@@ -1032,8 +1054,10 @@ SeedData<S> read_seed_data(DataTemplateReader &data_in, const size_t subspaces, 
 
     if constexpr (!complex) {
       if (write_legacy_outputs) {
-        save_text_matrix(output_dir / ("ham." + qn_name), matrix);
-        save_text_matrix(output_dir / "ham", matrix);
+        auto physical_matrix = matrix;
+        physical_matrix.diagonal().array() += offset;
+        save_text_matrix(output_dir / ("ham." + qn_name), physical_matrix);
+        save_text_matrix(output_dir / "ham", physical_matrix);
       }
     }
 
@@ -1046,6 +1070,7 @@ SeedData<S> read_seed_data(DataTemplateReader &data_in, const size_t subspaces, 
           throw std::invalid_argument("Neighboring twists changed the seed dimensions.");
         const auto &stencil = derivatives->stencil;
         physical_derivative = stencil.weight_first * (first - matrix) + stencil.weight_second * (second - matrix);
+        physical_derivative.diagonal().array() += offset_derivative;
       }
     }
     auto raw = diagonalise_seed<S>(matrix);
@@ -1060,7 +1085,9 @@ SeedData<S> read_seed_data(DataTemplateReader &data_in, const size_t subspaces, 
 
     if constexpr (!complex) {
       if (write_legacy_outputs) {
-        save_values(output_dir / "val", raw.val);
+        auto physical_values = raw.val;
+        for (auto &value : physical_values) value += offset * seed.factor;
+        save_values(output_dir / "val", physical_values);
         save_binary_matrix(output_dir / "vec", raw.vec);
         save_binary_matrix(output_dir / ("vec." + qn_name), raw.vec);
       }
@@ -1074,7 +1101,8 @@ SeedData<S> read_seed_data(DataTemplateReader &data_in, const size_t subspaces, 
 
   if (seed.subspaces.empty() || seed.smallest == std::numeric_limits<double>::max())
     throw std::runtime_error("No seed subspaces found in data.in.");
-  seed.ground_energy = seed.smallest / seed.factor;
+  seed.ground_energy = seed.smallest / seed.factor + offset;
+  if (!std::isfinite(seed.ground_energy)) throw std::runtime_error("Nonfinite seed ground energy.");
   return seed;
 }
 

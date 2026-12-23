@@ -606,6 +606,11 @@ initial run (`tdnrg_scales`: same $\Lambda$, $z$, discretization and
 `bandrescale`), that
 its own `seed.vec` matches its `data`, and that all files read from the
 checkpoint directory belong to one calculation.
+The `tdnrg_scales` header identifies the original seed data and the
+checkpoint calculation. Older scalar-chain checkpoints can be checked
+against the data fingerprint in the checkpoint itself. For older checkpoints
+with a combined data and sidecar fingerprint, replay the initial calculation
+with its existing resumable checkpoints to export the seed data identity.
 
 For work calculations, `tdnrg_scales` also supplies the initial seed energy
 at `Ninit` and the physical ground-state increment at each subsequent

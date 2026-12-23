@@ -170,16 +170,18 @@ private:
 
   // For a later tdnrg=final run: the discarded-state weights of the full density matrix for every shell but the last
   // (the last is rhoFDM itself), and the seed eigenvectors. Unitaries and rhoFDM stay in the checkpoint directory.
-  static void check_tdnrg_seed_vectors() {
-    if (read_seed_vectors<S>("seed.vec").data != checkpoint_file_fingerprint("data"))
+  static auto check_tdnrg_seed_vectors() {
+    const auto fingerprint = checkpoint_file_fingerprint("data");
+    if (read_seed_vectors<S>("seed.vec").data != fingerprint)
       throw std::runtime_error("seed.vec does not belong to the current data file");
+    return fingerprint;
   }
   void export_tdnrg_initial_state() {
     for (size_t N = P.first_iteration(); N + 1 < P.Nmax; N++)
       init_rho_FDM(N, store, stats, Sym->multfnc(), P.T, P.checkrho).save(N, P, fn_rhoDD);
-    check_tdnrg_seed_vectors();
+    const auto fingerprint = check_tdnrg_seed_vectors();
     std::filesystem::copy_file("seed.vec", P.workdir->get() + "/seed.vec", std::filesystem::copy_options::overwrite_existing);
-    write_tdnrg_scales(P.workdir->get() + "/" + fn_tdnrg_scales, P, stats);
+    write_tdnrg_scales(P.workdir->get() + "/" + fn_tdnrg_scales, P, stats, fingerprint);
   }
 
   void run_dm_phase(const Operators<S> &operators_seed, const Coef<S> &coef_seed, const DiagInfo<S> &diag_seed) {

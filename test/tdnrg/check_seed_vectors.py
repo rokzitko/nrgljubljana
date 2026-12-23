@@ -10,6 +10,7 @@ final parameter set, which differ in eps and U. The checks:
   - both runs share the basis fingerprint, so S(m0) = V_f V_i^T is orthogonal, and it is
     not the identity for the quench;
   - a repeated instantiation reproduces seed.vec exactly;
+  - a large scalar Hamiltonian contribution changes only the physical ground energy;
   - --seed-vectors is rejected outside full instantiation.
 Needs NumPy; exits with 77 (skipped) without it.
 """
@@ -139,6 +140,35 @@ def main():
     rejected = subprocess.run([instantiate, "--wilson-only", "--seed-vectors"], cwd=os.path.join(work, "initial"),
                               stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
     check(rejected.returncode != 0 and "--seed-vectors" in rejected.stderr, "--seed-vectors --wilson-only not rejected")
+
+    # A native recipe with a large constant must retain small physical splittings.
+    for label, model, options in [
+        ("real", "H = eps number[d[]] + {offset};", ""),
+        ("complex", "H = eps number[d[]] + {offset};", " COMPLEX"),
+        ("phonon", "nph=1; MAKEPHONON=1;\nH = eps number[d[]] + phononnumber[nph]/10 + {offset} phononid[nph];", ""),
+    ]:
+        shifted_seeds, origins = [], []
+        for offset in (0, 10**12):
+            directory = os.path.join(work, f"offset_{label}_{offset}")
+            os.makedirs(directory)
+            param = PARAM.format(options="options=GENERATE_TEMPLATE" + options, eps=1e-6, U=0)
+            param = param.replace("model=SIAM", "model=local.m").replace("Gamma=0.05", "Gamma=0")
+            with open(os.path.join(directory, "local.m"), "w") as f:
+                f.write("def1ch[1];\n" + model.format(offset=offset) + "\n")
+            with open(os.path.join(directory, "param"), "w") as f:
+                f.write(param)
+            subprocess.run([nrginit], cwd=directory, check=True, stdout=subprocess.DEVNULL)
+            with open(os.path.join(directory, "param"), "w") as f:
+                f.write(param.replace("GENERATE_TEMPLATE", ""))
+            subprocess.run([instantiate, "--template-dir", ".", "--seed-vectors"], cwd=directory, check=True, stdout=subprocess.DEVNULL)
+            path = os.path.join(directory, "data")
+            shifted_seeds.append(read_data_seed(path))
+            lines = open(path).read().splitlines()
+            origins.append(float(lines[lines.index("e") + 1]))
+        check(origins == [0, 10**12], f"{label} template: the absolute ground energy includes the scalar shift")
+        check(any(np.max(values) > 0 for values in shifted_seeds[0].values()), f"{label} template: unshifted seed has nonzero excitation energies")
+        check(all(np.array_equal(values, shifted_seeds[1][qn]) for qn, values in shifted_seeds[0].items()),
+              f"{label} template: large scalar shift preserves excitation energies")
 
     for message in failures:
         print("FAIL:", message)

@@ -128,6 +128,7 @@ struct Observable {
   ObservableComponents components; // Descending isospin or orbital projection, then descending spin projection.
   bool global = false; // The solver adds a site contribution at each iteration.
   std::optional<int> spin_transfer{}; // Explicit change of 2*Sz for a single QSZTZ ladder component.
+  bool declared_singlet = false; // Custom scalar declarations require SU(2) conservation.
 };
 
 std::vector<AbelianShell::Operator> fermion_components(const SeedLayout &layout, std::string_view symtype, std::size_t orbital,

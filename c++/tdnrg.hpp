@@ -59,9 +59,10 @@ inline const auto fn_tdnrg_scales {"tdnrg_scales"s}; // energy scales omega_N of
 // bandrescale), also when the chain coefficients differ (bath quench). Work also needs the seed energy and
 // the individual ground-state shifts in physical units, before they are added to the total energy.
 template<scalar S>
-void write_tdnrg_scales(const std::string &filename, const Params &P, const Stats<S> &stats) {
+void write_tdnrg_scales(const std::string &filename, const Params &P, const Stats<S> &stats, const std::uint64_t seed_data) {
   std::ofstream F(filename);
   F << "# N omega_N ground_energy_increment (seed energy at Ninit) of the tdnrg=initial run\n";
+  F << "# seed-data-fingerprint " << seed_data << ' ' << P.checkpoint_data_fingerprint << ' ' << P.checkpoint_param_fingerprint << '\n';
   for (size_t N = 0; N <= P.Nmax; N++) {
     const auto shift = N < P.first_iteration() ? 0. : N == P.first_iteration() ? stats.seed_energy : stats.abs_Egs[N - 1];
     F << fmt::format("{} {:.17e} {:.17e}\n", N, P.SCALE(static_cast<int>(N)), shift);
@@ -70,12 +71,22 @@ void write_tdnrg_scales(const std::string &filename, const Params &P, const Stat
   if (!F) throw std::runtime_error(fmt::format("Error writing {}", filename));
 }
 
-inline std::vector<double> check_tdnrg_scales(const std::string &filename, const Params &P) {
+inline std::vector<double> check_tdnrg_scales(const std::string &filename, const Params &P,
+                                              const ForeignCheckpoint &initial, const std::uint64_t seed_data) {
   std::ifstream F(filename);
   if (!F) throw std::runtime_error(fmt::format("Can't open {}: rerun the tdnrg=initial calculation", filename));
   std::vector<double> shifts;
   size_t count = 0;
+  bool identified_seed = false;
   for (std::string line; std::getline(F, line);) {
+    if (line.starts_with("# seed-data-fingerprint ")) {
+      std::istringstream in(line.substr(std::string_view("# seed-data-fingerprint ").size()));
+      std::uint64_t seed, data, param;
+      if (identified_seed || !(in >> seed >> data >> param) || seed != seed_data ||
+          data != initial.data_fingerprint || param != initial.param_fingerprint)
+        throw std::runtime_error("Initial seed.vec does not belong to the initial TDNRG checkpoint");
+      identified_seed = true;
+    }
     if (line.empty() || line[0] == '#') continue;
     std::istringstream in(line);
     size_t N = 0;
@@ -94,6 +105,10 @@ inline std::vector<double> check_tdnrg_scales(const std::string &filename, const
     count++;
   }
   if (count != P.Nmax + 1) throw std::runtime_error(fmt::format("{} does not list all shells of the final run", filename));
+  // Old scalar checkpoints record the data fingerprint directly. For a combined
+  // fingerprint (matrix chain or derivative sidecar), replay the initial run to export the seed identity.
+  if (!identified_seed && seed_data != initial.data_fingerprint)
+    throw std::runtime_error("Initial seed.vec does not belong to the initial TDNRG checkpoint; replay tdnrg=initial if using an older sidecar checkpoint");
   return shifts;
 }
 
@@ -397,11 +412,12 @@ class TDNRG {
 
    void initialize_overlap() {
      initial.dir = P.tdnrg_initial;
-     const auto shifts = check_tdnrg_scales(initial.dir + "/" + fn_tdnrg_scales, P);
      const auto own = read_seed_vectors<S>("seed.vec");
      if (own.data != checkpoint_file_fingerprint("data"))
        throw std::runtime_error("seed.vec does not belong to the current data file");
      const auto other = read_seed_vectors<S>(initial.dir + "/seed.vec");
+     DiagInfo<S>().load_foreign(P.first_iteration(), P, initial); // identify the checkpoint for all TDNRG observables
+     const auto shifts = check_tdnrg_scales(initial.dir + "/" + fn_tdnrg_scales, P, initial, other.data);
      if (own.basis != other.basis)
        throw std::runtime_error("The seeds of the initial and final runs use different bases (prepare both with nrginit++ and the same model, "
                                 "or instantiate both from one template).");
@@ -416,9 +432,6 @@ class TDNRG {
      if (P.tdnrg_work) {
        if (spectra.contains("work") || spectra.contains("echo"))
          throw std::invalid_argument("tdnrg_work: operator name 'work' or 'echo' conflicts with a TDNRG output file");
-       DiagInfo<S>().load_foreign(P.Nmax - 1, P, initial); // identify the checkpoint for the seed check
-       if (other.data != initial.data_fingerprint)
-         throw std::runtime_error("Initial seed.vec does not belong to the initial TDNRG checkpoint");
        work.emplace(P, Sym, initial, shifts, stats);
      }
    }
