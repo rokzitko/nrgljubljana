@@ -48,7 +48,7 @@ is(read_text('data'), $builtin, 'legacy precision leaves native Lanczos coeffici
 write_text('param', "$params\nprec=0\n");
 isnt(run_init(), 0, 'legacy precision must be positive');
 like(read_text('init.log'), qr/param: prec/, 'reports invalid precision');
-is(read_text('data'), $builtin, 'invalid precision preserves data');
+ok(!-e 'data', 'invalid precision leaves no data');
 
 write_text('param', "$params\nvariant=MAGFIELD\n[extra]\nB=0\n");
 is(run_init(), 0, 'QS accepts the archived zero-field variant') or die read_text('init.log');
@@ -56,7 +56,7 @@ is(read_text('data'), $builtin, 'the zero-field variant gives the spin-symmetric
 write_text('param', "$params\nvariant=MAGFIELD\n[extra]\nB=0.1\n");
 isnt(run_init(), 0, 'QS rejects a nonzero field');
 like(read_text('init.log'), qr/QS MAGFIELD.*B=0/, 'reports the QS field requirement');
-is(read_text('data'), $builtin, 'the rejected field preserves data');
+ok(!-e 'data', 'the rejected field leaves no data');
 
 my $manual_params = $params =~ s/^(tri|band)=.*$/$1=manual/gmr;
 write_text('param', $manual_params);
@@ -65,7 +65,7 @@ write_text('zeta.dat', "0.2\n");
 write_text('theta.dat', "2\n");
 isnt(run_init(), 0, 'a truncated manual Wilson chain is rejected');
 like(read_text('init.log'), qr/zeta.dat requires at least 5 coefficients/, 'reports the truncated coefficient table');
-is(read_text('data'), $builtin, 'a truncated manual chain preserves data');
+ok(!-e 'data', 'a truncated manual chain leaves no data');
 
 $params =~ s/^model=SIAM$/model=custom.m/m or die 'Unexpected fixture model';
 write_text('param', $params);
@@ -95,22 +95,23 @@ isnt($edited, $builtin, 'Wolfram expression changes the seed');
 write_text('custom.m', "def1ch[1];\nH = Unsupported[H1];\n");
 isnt(run_init(), 0, 'unsupported call fails');
 like(read_text('init.log'), qr/custom\.m:2:\d+: Unsupported function Unsupported/, 'reports source position and name');
-is(read_text('data'), $edited, 'evaluation failure preserves existing data');
+ok(!-e 'data', 'evaluation failure leaves no data');
 
 write_text('custom.m', "def1ch[1];\nH = H1 + missing number[d[]];\n");
 isnt(run_init(), 0, 'unresolved coefficient fails');
 like(read_text('init.log'), qr/custom\.m:2:\d+: Unresolved symbol missing/, 'reports source position of unresolved symbol');
-is(read_text('data'), $edited, 'parameter replacement failure preserves existing data');
+ok(!-e 'data', 'parameter replacement failure leaves no data');
 
 write_text('custom.m', "def1ch[1];\nH = nc[number[d[]], hop[f[0], d[]]];\n");
 isnt(run_init(), 0, 'non-Hermitian model fails');
 like(read_text('init.log'), qr/H is not Hermitian/, 'reports Hamiltonian error');
-is(read_text('data'), $edited, 'seed validation failure preserves existing data');
+ok(!-e 'data', 'seed validation failure leaves no data');
 
 write_text('param', "$params\noptions=GENERATE_TEMPLATE\n");
+write_text('data', "old data\n");
 isnt(run_init(), 0, 'template mode fails clearly');
 like(read_text('init.log'), qr/H is not Hermitian/, 'template mode validates the local model');
-is(read_text('data'), $edited, 'parameter failure preserves existing data');
+is(read_text('data'), "old data\n", 'template mode does not change data');
 ok(!-e 'data.in', 'no incomplete template is published');
 
 my $cluster = "$params\nNinit=1\n";
@@ -120,30 +121,29 @@ def1ch[1];
 H = H0 + H1 + Hc + (1/100) nc[number[f[0, 1]], number[d[]]];
 MODEL
 is(run_init(), 0, 'local model can act on retained Wilson sites') or die read_text('init.log');
-my $cluster_data = read_text('data');
 
 write_text('custom.m', "H = number[f[0, 2]];\n");
 isnt(run_init(), 0, 'a Wilson orbital outside the cluster fails');
 like(read_text('init.log'), qr/custom\.m:1:\d+: Expected a Wilson site index in \[0, Ninit\]/, 'reports the invalid orbital index');
-is(read_text('data'), $cluster_data, 'invalid orbital preserves the seed');
+ok(!-e 'data', 'invalid orbital leaves no data');
 
 $cluster =~ s/^Nmax=.*$/Nmax=1/m or die 'Unexpected fixture Nmax';
 write_text('param', $cluster);
 isnt(run_init(), 0, 'rejects a chain ending inside the seed');
 like(read_text('init.log'), qr/resolved Nmax must be greater than Ninit/, 'reports the length restriction');
-is(read_text('data'), $cluster_data, 'invalid chain length preserves the seed');
+ok(!-e 'data', 'invalid chain length leaves no data');
 
 write_text('param', $params);
 write_text('custom.m', "H = number[d[]];\ndef2ch[2];\n");
 isnt(run_init(), 0, 'changing the orbital layout after using orbitals fails');
 like(read_text('init.log'), qr/Declare the channel and impurity counts before using orbitals/, 'reports when to declare the layout');
-is(read_text('data'), $cluster_data, 'late declaration preserves the seed');
+ok(!-e 'data', 'late declaration leaves no data');
 
 write_text('param', "$params\nNinit=1\n");
 write_text('custom.m', "def3ch[3];\nH = H0 + H1 + Ha + Hb + Hc;\n");
 isnt(run_init(), 0, 'a seed with more than six orbitals fails');
 like(read_text('init.log'), qr/Seeds support up to six orbitals/, 'reports the seed size limit');
-is(read_text('data'), $cluster_data, 'oversized seed leaves previous data available');
+ok(!-e 'data', 'oversized seed leaves no data');
 
 write_text('param', $params);
 write_text('custom.m', "def1ch[4];\nH = H0;\n");
@@ -172,11 +172,10 @@ subtest 'SU(2) scalar declarations and seed energy origin' => sub {
         $shifted =~ s/^e\n\S+$/e\n0/m;
         $unshifted =~ s/^e\n\S+$/e\n0/m;
         is($shifted, $unshifted, 'excitation energies and operator matrices are invariant under the shift');
-        my $valid = read_text('data');
         write_text('custom.m', "$h + spinz[d[]]/10 + $shift;\n");
         isnt(run_init(), 0, 'a uniform energy shift cannot hide a symmetry-breaking field');
         like(read_text('init.log'), qr/H does not conserve/);
-        is(read_text('data'), $valid, 'rejected Hamiltonian preserves the seed');
+        ok(!-e 'data', 'rejected Hamiltonian leaves no data');
     }
 
     my $custom = $small =~ s/^ops=.*$/ops=SzLocal/mr;
@@ -213,13 +212,13 @@ like($qsz_data, qr/^# symtype QSZ$/m, 'writes the QSZ header');
 write_text('custom.m', "def1ch[1];\nH = H0 + H1 + Hc + spinplus[d[]] + spinminus[d[]];\n");
 isnt(run_init(), 0, 'spin-flip terms violate QSZ symmetry');
 like(read_text('init.log'), qr/H does not conserve charge and spin projection for symtype=QSZ/, 'reports invalid QSZ Hamiltonian');
-is(read_text('data'), $qsz_data, 'failed QSZ generation preserves the seed');
+ok(!-e 'data', 'failed QSZ generation leaves no data');
 
 my $qsz_siam_params = $qsz_params =~ s/^model=custom\.m$/model=SIAM/mr;
 write_text('param', "$qsz_siam_params\nvariant=MAGFIELD\n");
 isnt(run_init(), 0, 'MAGFIELD requires a local field');
 like(read_text('init.log'), qr/variant=MAGFIELD requires B in \[extra\]/, 'reports missing B');
-is(read_text('data'), $qsz_data, 'missing B preserves the seed');
+ok(!-e 'data', 'missing B leaves no data');
 
 write_text('param', "$qsz_siam_params\noptions=GENERATE_TEMPLATE\n");
 is(run_init(), 0, 'QSZ template generation is supported');
@@ -245,23 +244,23 @@ is(read_text('data'), $clean_data, 'local model and CLEAN produce the same seed'
 write_text('param', $params);
 isnt(run_init(), 0, 'impurity observable requires an impurity orbital');
 like(read_text('init.log'), qr/unsupported observable n_d/, 'reports the unavailable observable');
-is(read_text('data'), $clean_data, 'unavailable observable preserves the seed');
+ok(!-e 'data', 'unavailable observable leaves no data');
 
 write_text('param', "$bath_params\nNinit=1\nsubsteps=true\n");
 isnt(run_init(), 0, 'interleaved iteration requires a site-zero seed');
 like(read_text('init.log'), qr/substeps=true requires Ninit=0/, 'reports the interleaved seed requirement');
-is(read_text('data'), $clean_data, 'invalid interleaved seed request preserves the seed');
+ok(!-e 'data', 'invalid interleaved seed request leaves no data');
 
 write_text('param', "$params\npolarized=true\n");
 isnt(run_init(), 0, 'polarized seed requires spin-projection sectors');
 like(read_text('init.log'), qr/polarized=true requires symtype=QSZ/, 'reports the supported polarized symmetry');
-is(read_text('data'), $clean_data, 'invalid polarized symmetry preserves the seed');
+ok(!-e 'data', 'invalid polarized symmetry leaves no data');
 
 my $bulk_params = $qsz_siam_params =~ s/^band=flat$/band=flat_with_bulk_field/mr;
 write_text('param', "$bulk_params\npolarized=true\nbulkh=2\n");
 isnt(run_init(), 0, 'bulk field must keep both halves of the band');
 like(read_text('init.log'), qr/bulkh must satisfy \|bulkh\| < 2/, 'reports the bulk field bound');
-is(read_text('data'), $clean_data, 'invalid bulk field preserves the seed');
+ok(!-e 'data', 'invalid bulk field leaves no data');
 
 for my $tri (qw(old cpp)) {
     my $polarized_params = $qsz_params =~ s/^tri=old$/tri=$tri/mr;
@@ -306,7 +305,7 @@ MODEL
 unlink 'solutions/FSOLNEG.dat' or die "FSOLNEG.dat: $!";
 isnt(run_init(), 0, 'tabulated band needs both representative-energy files');
 like(read_text('init.log'), qr{solutions/FSOLNEG\.dat}, 'reports the missing input path');
-is(read_text('data'), $tabulated_data, 'missing representative-energy file preserves the seed');
+ok(!-e 'data', 'missing representative-energy file leaves no data');
 
 my $signed_params = $tabulated_params =~ s/^tri=old$/tri=cpp/mr;
 write_text('param', $signed_params);
@@ -323,7 +322,7 @@ ok(defined($onsite) && abs($onsite + 7/32) < 1e-14, 'site-zero energy includes t
 write_text('param', "${signed_params}hardgap=true\nboundary=0.25\n");
 isnt(run_init(), 0, 'hard-gap tables require positive representatives on both branches');
 like(read_text('init.log'), qr/hard-gap table requires increasing abscissas and positive finite coefficients/, 'reports the invalid hard-gap input');
-is(read_text('data'), $signed_data, 'invalid hard-gap input preserves the seed');
+ok(!-e 'data', 'invalid hard-gap input leaves no data');
 
 subtest 'complex seed selection' => sub {
     my $complex_params = $params =~ s/^ops=n_d$/ops=n_d A_d/mr;
@@ -339,13 +338,13 @@ subtest 'complex seed selection' => sub {
     write_text('param', $complex_params . $phase);
     isnt(run_init(), 0, 'imaginary hopping requires complex arithmetic');
     like(read_text('init.log'), qr/H with imaginary coefficients requires options=COMPLEX/, 'reports the missing complex option');
-    is(read_text('data'), $seed, 'rejected real arithmetic preserves the seed');
+    ok(!-e 'data', 'rejected real arithmetic leaves no data');
 
     write_text('param', "$complex_params\noptions=COMPLEX\n");
     write_text('custom.m', "def1ch[1];\nH = H0 + I number[d[]];\n");
     isnt(run_init(), 0, 'complex seeds reject a non-Hermitian Hamiltonian');
     like(read_text('init.log'), qr/H is not Hermitian/, 'reports the failed Hermiticity check');
-    is(read_text('data'), $seed, 'non-Hermitian input preserves the seed');
+    ok(!-e 'data', 'non-Hermitian input leaves no data');
 };
 
 subtest 'Yoshida DMFT coefficient order' => sub {
@@ -378,7 +377,7 @@ PARAM
     write_text('param', $dmft_params =~ s/^gamma=.*$/gamma=1+2 eps/mr);
     isnt(run_init(), 0, 'negative hybridization is rejected');
     like(read_text('init.log'), qr/DMFT hybridization must be nonnegative/, 'reports the invalid hybridization');
-    is(read_text('data'), $seed, 'invalid hybridization preserves the seed');
+    ok(!-e 'data', 'invalid hybridization leaves no data');
 };
 
 subtest 'three-channel spinful bath' => sub {
@@ -434,7 +433,7 @@ MODEL
     write_text('custom.m', $model =~ s/projector1\[d\[\]\]/projector1[f[0]]/r);
     isnt(run_init(), 0, 'the basis rule requires an impurity orbital');
     like(read_text('init.log'), qr/BASISRULE requires an impurity orbital/, 'reports the invalid projected orbital');
-    is(read_text('data'), $seed, 'a failed basis projection preserves the seed');
+    ok(!-e 'data', 'a failed basis projection leaves no data');
 };
 
 subtest 'reduced impurity spin ket operator' => sub {
@@ -474,7 +473,7 @@ MODEL
     write_text('custom.m', $model . "H = H + spinketbraX[1/2];\n");
     isnt(run_init(), 0, 'a transverse field violates spin projection conservation');
     like(read_text('init.log'), qr/H does not conserve .*for symtype=QSZ/, 'reports the broken spin projection symmetry');
-    is(read_text('data'), $seed, 'a spin projection error preserves data');
+    ok(!-e 'data', 'a spin projection error leaves no data');
 };
 
 subtest 'two impurity spins contribute to the projection' => sub {
@@ -513,7 +512,7 @@ MODEL
     write_text('custom.m', "def1ch[0];\nMAKESPINKET = 1/2;\nH = H0 + spinketbraZ[1/2];\n");
     isnt(run_init(), 0, 'an orbital observable requires a declared orbital factor');
     like(read_text('init.log'), qr/modeloperators\.m:1:\d+: Declare MAKEORBKET/, 'reports the missing factor at the observable');
-    is(read_text('data'), $seed, 'rejected observable preserves the seed');
+    ok(!-e 'data', 'rejected observable leaves no data');
     unlink 'modeloperators.m' or die "unlink modeloperators.m: $!";
 };
 
@@ -734,7 +733,7 @@ if ($full_symmetries) {
         write_text('param', "$kondo\n$extra");
         isnt(run_init(), 0, 'the transverse y field requires complex arithmetic');
         like(read_text('init.log'), qr/H with imaginary matrix elements requires options=COMPLEX/, 'reports the missing complex option');
-        is(read_text('data'), $seed, 'a real arithmetic error preserves the seed');
+        ok(!-e 'data', 'a real arithmetic error leaves no data');
     };
 
     subtest 'unequal exchange in the two-channel Kondo model' => sub {
@@ -764,11 +763,10 @@ H = H0;
 MODEL
         write_text('custom.m', $model);
         is(run_init(), 0, 'reflection leaves the impurity spin invariant') or die read_text('init.log');
-        my $seed = read_text('data');
         write_text('custom.m', $model . "H = H + nc[spinketbraI[1/2], number[f[0]]];\n");
         isnt(run_init(), 0, 'the coupled Hamiltonian must conserve mirror parity');
         like(read_text('init.log'), qr/H does not conserve mirror parity/, 'reports the broken reflection symmetry');
-        is(read_text('data'), $seed, 'a reflection error preserves data');
+        ok(!-e 'data', 'a reflection error leaves no data');
     };
     subtest 'QST and QJ bath angular momentum' => sub {
         my $model = <<'MODEL';
@@ -781,17 +779,16 @@ MODEL
             write_text('param', $angular_params);
             write_text('custom.m', $model);
             is(run_init(), 0, "$symmetry accepts a scalar bath potential") or die read_text('init.log');
-            my $seed = read_text('data');
 
             write_text('custom.m', $model . "H = H + number[f[1]];\n");
             isnt(run_init(), 0, "$symmetry rejects a potential on just one orbital");
             like(read_text('init.log'), qr/H does not conserve .*for symtype=$symmetry/, 'reports the broken symmetry');
-            is(read_text('data'), $seed, 'symmetry validation preserves data');
+            ok(!-e 'data', 'symmetry validation leaves no data');
 
             write_text('custom.m', "def3ch[1]; H = H0;\n");
             isnt(run_init(), 0, "$symmetry rejects a fermionic impurity");
             like(read_text('init.log'), qr/require zero fermionic impurity orbitals/, 'reports the seed scope');
-            is(read_text('data'), $seed, 'failed model validation preserves data');
+            ok(!-e 'data', 'failed model validation leaves no data');
         }
 
         my $qst_params = $params =~ s/^symtype=QS$/symtype=QST/mr;
@@ -822,7 +819,6 @@ MODEL
         write_text('param', $tz_params);
         write_text('custom.m', $model);
         is(run_init(), 0, 'indexed impurity couples to its matching Wilson channel') or die read_text('init.log');
-        my $seed = read_text('data');
         for my $case ([$model =~ s/^qsztzImpurityCharges.*\n//mr, qr/qsztzImpurityCharges must give one integer charge/, 'missing charge'],
                       [$model =~ s/-> -1/-> -1\/2/r, qr/qsztzImpurityCharges must give one integer charge/, 'fractional charge'],
                       [$model =~ s/(qsztzImpurityCharges = \{)d\[1\]/${1}d[2]/r, qr/orbital outside impuritybasis/, 'wrong charge key'],
@@ -832,7 +828,7 @@ MODEL
             write_text('custom.m', $source);
             isnt(run_init(), 0, "$description is rejected");
             like(read_text('init.log'), $diagnostic, "$description is diagnosed");
-            is(read_text('data'), $seed, "$description preserves data");
+            ok(!-e 'data', "$description leaves no data");
         }
 
         write_text('param', $tz_params =~ s/^symtype=QSZTZ$/symtype=QSTZ/mr);
@@ -861,7 +857,7 @@ MODEL
         write_text('custom.m', $model . "H = H + hop[f[0], a[]];\n");
         isnt(run_init(), 0, 'SL3 rejects interchannel hopping');
         like(read_text('init.log'), qr/H does not conserve the charge of each channel for symtype=SL3/, 'reports channel charge transfer');
-        is(read_text('data'), $seed, 'channel charge transfer preserves data');
+        ok(!-e 'data', 'channel charge transfer leaves no data');
     };
 
     subtest 'mirror layout and Hamiltonian validation' => sub {
@@ -874,7 +870,6 @@ MODEL
         write_text('param', $lr_params);
         write_text('custom.m', $model);
         is(run_init(), 0, 'mirror-symmetric local model succeeds') or die read_text('init.log');
-        my $seed = read_text('data');
 
         my $duplicate = $model =~ s/f\[1\]/f[0]/r;
         my $wrong_reflection = $model =~ s/d\[\], f\[1\]/f[1], d[]/r;
@@ -885,7 +880,7 @@ MODEL
             write_text('custom.m', $source);
             isnt(run_init(), 0, "$description is rejected");
             like(read_text('init.log'), $diagnostic, "$description is diagnosed");
-            is(read_text('data'), $seed, "$description preserves data");
+            ok(!-e 'data', "$description leaves no data");
         }
 
         write_text('custom.m', $model);
@@ -893,7 +888,7 @@ MODEL
         write_text('param', "$pairing_params\nbcsgap1=0.1\nbcsgap2=0.2\n");
         isnt(run_init(), 0, 'unequal channel gaps are rejected');
         like(read_text('init.log'), qr/Mirror symmetry requires equal pairing/, 'unequal gaps are diagnosed');
-        is(read_text('data'), $seed, 'unequal gaps preserve data');
+        ok(!-e 'data', 'unequal gaps leave no data');
     };
 
     subtest 'separate channel quantum numbers' => sub {
@@ -907,17 +902,16 @@ MODEL
         write_text('param', $dbl_params);
         write_text('custom.m', $model);
         is(run_init(), 0, 'DBLQSZ respects impurity channel assignments') or die read_text('init.log');
-        my $seed = read_text('data');
 
         write_text('custom.m', $model =~ s/^lrchain .*\n//mr);
         isnt(run_init(), 0, 'hybridization across the assigned channels is rejected');
         like(read_text('init.log'), qr/H does not conserve the charge of each channel/, 'diagnoses charge transfer');
-        is(read_text('data'), $seed, 'charge transfer preserves data');
+        ok(!-e 'data', 'charge transfer leaves no data');
 
         write_text('custom.m', $model =~ s/f\[0\], a\[\], d\[\], f\[1\]/f[1], a[], d[], f[0]/r);
         isnt(run_init(), 0, 'Wilson sites cannot swap their channel labels');
         like(read_text('init.log'), qr/lrchain must keep each Wilson site in its channel/, 'diagnoses misplaced Wilson sites');
-        is(read_text('data'), $seed, 'invalid assignments preserve data');
+        ok(!-e 'data', 'invalid assignments leave no data');
 
         my $iso_params = $dbl_params =~ s/^delta=.*$/delta=0/mr;
         write_text('custom.m', $model);
@@ -941,11 +935,11 @@ subtest 'constant gaps index physical channels in polarized baths' => sub {
     write_text('param', "${one}bcsgap=0.125\nbcsgap1=-0.5\nbcsgap2=0\n");
     isnt(run_init(), 0, 'scalar and physical channel gaps are mutually exclusive');
     like(read_text('init.log'), qr/not both/, 'diagnostic identifies mixed gap settings');
-    is(read_text('data'), $scalar, 'rejection preserves the previous seed');
+    ok(!-e 'data', 'rejection leaves no data');
     write_text('param', "${one}bcsgap1=0\nbcsgap2=0.1\n");
     isnt(run_init(), 0, 'one polarized channel cannot accept a second nonzero gap');
     like(read_text('init.log'), qr/bcsgap2.*physical channel/, 'diagnostic identifies bcsgap2');
-    is(read_text('data'), $scalar, 'rejection preserves the previous seed');
+    ok(!-e 'data', 'rejection leaves no data');
 
     my $two = "${base}model=ZERO\ntri=cpp\nbcsgap1=0.125\nbcsgap2=-0.375\n";
     write_text('param', "${two}bcsgap3=0.0\n");
@@ -958,7 +952,7 @@ subtest 'constant gaps index physical channels in polarized baths' => sub {
         write_text('param', "${two}${global}bcsgap3=0.125\n");
         isnt(run_init(), 0, 'spin-down set is not a third physical channel' . ($global ? ', even with a scalar gap' : ''));
         like(read_text('init.log'), qr/bcsgap3.*physical channel/, 'diagnostic identifies the extra key');
-        is(read_text('data'), $seed, 'invalid gap preserves the previous data');
+        ok(!-e 'data', 'invalid gap leaves no data');
     }
 };
 

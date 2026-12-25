@@ -39,10 +39,9 @@ for my $value ('yes', 'YES', 'tRuE', '  YeS  ', '1', 'no', 'NO', 'fAlSe', '  nO 
     is(data(), $reference{$canonical}, "polarized=[$value] selects the $canonical layout");
 }
 
-my $previous = data();
 for my $value ('', 'maybe', '2') {
     write_param($value);
     isnt(system($initializer), 0, "reject polarized=[$value]");
-    is(data(), $previous, 'rejected input preserves the seed');
+    ok(!-e 'data', 'rejected input leaves no data');
 }
 done_testing();

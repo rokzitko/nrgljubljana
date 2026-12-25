@@ -8,6 +8,18 @@ existing discretizer, initializer, chain generator and `NRG::run_nrg` directly;
 it does not invoke executables, simulate `main`, or parse diagnostic output.
 The native and standalone paths share the same numerical formulas and defaults.
 
+## Which library to use
+
+The installation has three CMake packages for C++20 programs:
+
+| Package, target | Use | Header |
+| --- | --- | --- |
+| `nrgljubljana_workflow`, `nrgljubljana::workflow` | Prepare, run and evaluate NRG calculations; this page | `nrgljubljana/solver_workflow.hpp` and the headers below |
+| `nrgljubljana_numerics`, `nrgljubljana::numerics` | Broadening, Kramers–Kronig and Hilbert transforms, integrals of tabulated functions, without the solver; see its [manual](https://github.com/rokzitko/nrgljubljana/blob/master/tools/numerics/README.md) | `nrgljubljana/numerics.hpp` |
+| `nrgljubljana`, `nrgljubljana::nrgljubljana_c` | The solver itself and its data structures, e.g. for [compiled hooks](https://github.com/rokzitko/nrgljubljana/blob/master/hooks/README.md). `NRG::run_nrg(calculation_directory, scratch_directory)` in `nrg-lib.hpp` runs a calculation with existing `param` and `data`. The interface is not kept stable between releases. | `nrg-lib.hpp` |
+
+`nrgljubljana_workflow` includes the numerical library.
+
 ## Consumer Setup
 
 ```cmake
@@ -26,6 +38,8 @@ package version.
 | Operation | Function | Header | Minimum API |
 | --- | --- | --- | --- |
 | Log [preparation](#preparation) or solver diagnostics to a file | `discretize`, `instantiate`, `solve` with a diagnostic path | `solver_workflow.hpp` | 2 |
+| Determine `Nmax` from `Tmin`, or validate the preparation parameters | `resolve_chain_length`, `validate_preparation_parameters` | `solver_preparation.hpp` | 1 |
+| List the symmetry, channels and operators of a template | `inspect_template_bundle` | `solver_preparation.hpp` | 1 |
 | Parse sections or validate a selected chain source | `read_parameter_sections`, `validate_preparation_parameters` with `ChainSource` | `solver_preparation.hpp` | 3 |
 | Discretize a matrix bath or obtain scalar coefficients | `discretize_hybridization`, `diagonal_coefficients`, `nrgchain_coefficients` | `solver_chain.hpp` | 3 |
 | Instantiate a template with supplied coefficients | `instantiate` with `ChainCoefficients` | `solver_chain.hpp` | 3 for one channel, 4 for two |
@@ -55,13 +69,13 @@ the BLAS/LAPACK integer ABI and MKL/OpenMP settings. An existing configured buil
 can be used without replacing these settings:
 
 ```sh
-cmake -S . -B build
+cmake -S . -B build -DCMAKE_INSTALL_PREFIX=/absolute/prefix
 cmake --build build --target nrg-selfenergy --parallel 2
-cmake --install build --component workflow --prefix /absolute/temporary/prefix
+cmake --install build --component workflow
 ```
 
 Set `nrgljubljana_workflow_DIR` to
-`/absolute/temporary/prefix/lib/cmake/nrgljubljana_workflow`, or the corresponding
+`/absolute/prefix/lib/cmake/nrgljubljana_workflow`, or the corresponding
 `lib64` directory on platforms using that layout. The workflow component installs
 the matching core binary in `lib[64]/nrgljubljana/workflow`; it does not import a
 possibly older installed core package. The package supplies the private core's
@@ -136,7 +150,7 @@ publication. The settings for density interpolation, chain reconstruction,
 flat bands, fixed or adaptive meshes, hard gaps and chain tables are the
 same as for the [command-line tools](tools.md). For an ungapped bath,
 FSOL interpolation holds its last value beyond `xmax`. For a nonzero
-[hard gap](nrginit-workflow.md#bounded-hard-gaps), the tables must cover
+[hard gap](nrginit-legacy.md#bounded-hard-gaps), the tables must cover
 all requested representative energies.
 
 Both initializer paths fix each real seed eigenvector's sign by making its
@@ -242,9 +256,9 @@ discretize({directory, "param", Branch::positive});
 discretize({directory, "param", Branch::negative});
 auto coefficients = nrgchain_coefficients({directory, "param", "template", nmax});
 
-// mixchain: Gamma in memory, every twist at once
-auto chains       = discretize_hybridization(gamma, param, twists, nmax_all);
-auto coefficients = diagonal_coefficients(chains[i]);
+// or mixchain: Gamma in memory, every twist at once
+// auto chains       = discretize_hybridization(gamma, param, twists, nmax_all);
+// auto coefficients = diagonal_coefficients(chains[i]);
 
 instantiate({directory, "param", "template", nmax}, coefficients);
 solve(directory, scratch);
@@ -367,7 +381,9 @@ stream buffers installed by the host retain their own routing.
 
 ## State And Errors
 
-All three file-backed entry points share one serialization mutex and a saved-state
+All functions that read or write a calculation (`discretize`, `instantiate`,
+`nrgchain_coefficients`, `generate_seed`, `describe_model`, `solve`) and
+`discretize_hybridization` share one serialization mutex and a saved-state
 guard, including quantum-number metadata restoration around `solve`. Preparation
 restores the caller's CWD, GMP default precision, `std::cout`/`std::cerr`
 formatting (flags, precision, width and fill), and quantum-number metadata on
@@ -386,7 +402,8 @@ Preparation uses unique staging directories inside the explicit calculation
 directory. Intermediate chains and matrices are removed on return or exception.
 Completed outputs replace destination symlinks rather than writing through them.
 Numerical, template or validation errors leave previously published `data` and
-FSOL outputs intact. Each output is published by rename; multiple adaptive
+FSOL outputs intact, unlike the program `instantiate`, which
+[deletes old files](nrginit-workflow.md#files-of-an-earlier-run) at the start. Each output is published by rename; multiple adaptive
 outputs are not a filesystem-wide transaction, so an I/O error during publication
 may leave an already-published GSOL alongside the old FSOL. Callers must treat
 any exception as a failed preparation and not proceed to solve.

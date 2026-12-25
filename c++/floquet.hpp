@@ -184,6 +184,32 @@ FloquetCriteria calculate_floquet_criteria(const DiagInfo<S> &diag,
   return result;
 }
 
+// Statistical weights of the Floquet states in the ensemble where each state is counted once and is populated according to
+// its period-averaged energy Ebar = e - mu Omega, mu = <m>. The replicas (e + l Omega, mu + l) of a state have the same
+// Ebar and the same period averages of operators that do not act on the mode index. The factors max(0, 1-|mu+l|) add up
+// to one over the replicas, so the result does not depend on their number and on the edges of the mode window.
+template<scalar S>
+std::map<Invar, std::vector<double>> floquet_period_weights(const DiagInfo<S> &diag, const MatrixElements<S> &mode, const double Omega,
+                                                            const double beta) {
+  std::map<Invar, std::vector<double>> replica_factors, mean_energies;
+  auto minimum = std::numeric_limits<double>::infinity();
+  for (const auto &[I, eig] : diag) {
+    const auto &m = mode.at({I, I});
+    auto &factors = replica_factors[I];
+    auto &energies = mean_energies[I];
+    for (const auto i : eig.stored()) {
+      const auto mu = std::real(m(i, i));
+      factors.push_back(std::max(0.0, 1.0 - std::abs(mu)));
+      energies.push_back(eig.values.corr(i) - mu * Omega);
+      if (factors.back() > 0.0) minimum = std::min(minimum, energies.back());
+    }
+  }
+  for (auto &[I, factors] : replica_factors)
+    for (size_t i = 0; i < factors.size(); i++)
+      if (factors[i] > 0.0) factors[i] *= std::exp(-beta * (mean_energies.at(I)[i] - minimum));
+  return replica_factors;
+}
+
 } // namespace NRG
 
 #endif

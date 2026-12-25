@@ -72,10 +72,9 @@ for my $cutoff (0, 1) {
     }
 }
 
-my $seed = read_data();
 for my $invalid ('', 'Ncut=-0', 'Ncut=1 Ncut=1') {
     write_parameters($invalid);
     isnt(system($initializer), 0, "reject malformed Floquet options [$invalid]");
-    is(read_data(), $seed, 'rejected options preserve the published seed');
+    ok(!-e 'data', 'rejected options leave no data');
 }
 done_testing();

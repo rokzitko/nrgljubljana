@@ -21,6 +21,7 @@
 #include <optional>
 #include <tuple>
 #include <ostream>
+#include <regex>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -44,6 +45,7 @@
 #include "../common/diagnostics.hpp"
 #include "../common/flat_siam.hpp"
 #include "../common/parser.hpp"
+#include "../common/previous_seed.hpp"
 #include "../common/scalar-derivative.hpp"
 #include "../common/tabulated_density.hpp"
 #include "matrix_evaluator.hpp"
@@ -591,6 +593,8 @@ struct NrgChainInvocation {
   std::optional<NRG::Tools::NrgChain::FlatBandDiscretization> flat_band_discretization;
   std::optional<std::filesystem::path> manual_directory{};
   bool native_asymode = false;
+  bool archived = false;              // template of nrginit
+  std::optional<double> flat_theta{}; // with a flat band: theta including the strength Gamma
 };
 
 std::map<std::string, std::string> read_nrgchain_parameters(const std::string &filename) {
@@ -738,13 +742,55 @@ NrgChainInvocation make_native_siam_invocation(const NRG::ParameterSection &sett
   return {std::move(parameters), std::move(configuration), SIAM::discretization(params)};
 }
 
+// Does a file of the template contain the symbol 'name'?
+bool template_contains(const std::filesystem::path &template_dir, const std::string &name) {
+  const auto data_in = resolve_template_file(template_dir, "data.in");
+  if (!std::filesystem::exists(data_in)) throw std::runtime_error("Can't open " + data_in.string() + " for reading.");
+  const auto directory = data_in.parent_path();
+  const std::regex symbol("\\b" + name + "\\b");
+  for (const auto &entry : std::filesystem::directory_iterator(directory.empty() ? "." : directory)) {
+    const auto filename = entry.path().filename().string();
+    if (!entry.is_regular_file() || (filename != "data.in" && !filename.starts_with("ham") && !filename.starts_with("op"))) continue;
+    std::ifstream input(entry.path());
+    for (std::string line; std::getline(input, line);)
+      if (line.find(name) != std::string::npos && std::regex_search(line, symbol)) return true;
+  }
+  return false;
+}
+
+// The strength of the hybridization for a template of nrginit, which contains the coupling to the bath as gammaPolCh[1],
+// evaluated as sqrt(theta/pi). For the analytic flat band the chain and the coupling are those of direct generation: theta
+// includes Gamma and the correction for discretization=Y. A tabulated function contains its strength.
+void set_archived_hybridization(NrgChainInvocation &invocation, const Options &options, const ParamSections &sections,
+                                const NRG::Params &params) {
+  invocation.archived = true;
+  auto &configuration = invocation.configuration;
+  const auto &settings = sections.values.at("param");
+  const auto extra = sections.values.find("extra");
+  const auto extra_values = extra == sections.values.end() ? NRG::ParameterSection{} : extra->second;
+  const bool strength = settings.contains("Gamma") || extra_values.contains("Gamma");
+  if (configuration.band != "flat" || configuration.tables_load) {
+    if (strength && template_contains(options.template_dir, "gammaPolCh") && !template_contains(options.template_dir, "Gamma"))
+      std::cerr << "instantiate: WARNING: Gamma is not used. The strength of the hybridization is given by the tabulated function.\n";
+    return;
+  }
+  if (!invocation.parameters.contains("mMAX")) {
+    configuration.mMAX = std::max(80U, 2 * configuration.Nmax);
+    invocation.parameters["mMAX"] = std::to_string(configuration.mMAX);
+  }
+  invocation.flat_band_discretization = SIAM::discretization(params);
+  if (!template_contains(options.template_dir, "gammaPolCh")) return;
+  if (!strength)
+    throw std::invalid_argument("This template requires Gamma in [extra]: with band=flat it is the strength of the hybridization.");
+  const auto Gamma = SIAM::model_parameters(settings, extra_values, NRG::Tools::parse_parameter_double).Gamma;
+  invocation.flat_theta = M_PI * std::pow(SIAM::hybridization(Gamma, params.bandrescale, SIAM::hybridization_correction(params)), 2);
+}
+
 NRG::Tools::NrgChain::WilsonData calculate_template_wilson(const NrgChainInvocation &invocation,
                                                           const std::filesystem::path &directory) {
-  if (invocation.manual_directory) {
-    auto wilson = NRG::Tools::NrgChain::load_manual_chain(*invocation.manual_directory, 1, invocation.configuration.Nmax);
-    SIAM::scale_chain(wilson.channels.front(), invocation.configuration.bandrescale, false);
-    return wilson;
-  }
+  // Imported coefficients are in energy units, as written by nrgchain: bandrescale is already included.
+  if (invocation.manual_directory)
+    return NRG::Tools::NrgChain::load_manual_chain(*invocation.manual_directory, 1, invocation.configuration.Nmax);
   if (invocation.native_asymode) {
     auto wilson = NRG::Tools::NrgChain::calculate_asymode_from_params(invocation.parameters, directory);
     SIAM::scale_chain(wilson.channels.front(), invocation.configuration.bandrescale, false);
@@ -759,10 +805,14 @@ NRG::Tools::NrgChain::WilsonData calculate_template_wilson(const NrgChainInvocat
   auto wilson = NRG::Tools::NrgChain::calculate_from_params(parameters, invocation.configuration.mode, directory, nullptr,
                                                            *invocation.flat_band_discretization);
   auto &channel = wilson.channels.at(0);
-  std::ranges::fill(channel.zeta, 0.0);
+  if (!invocation.archived) std::ranges::fill(channel.zeta, 0.0); // archived templates keep the coefficients of nrgchain
   SIAM::scale_chain(channel, invocation.configuration.bandrescale, false);
   write_values(directory / "xi.dat", channel.xi);
   write_values(directory / "zeta.dat", channel.zeta);
+  if (invocation.flat_theta) {
+    channel.theta = *invocation.flat_theta;
+    write_scalar(directory / "theta.dat", channel.theta);
+  }
   return wilson;
 }
 
@@ -806,7 +856,7 @@ void report_configuration(const Options &options, const NrgChainInvocation &invo
     if (first_sector && first_sector->starts_with("ENERGY_OFFSET ")) first_sector = data_in.next_data_line();
     if (!first_sector || !data_in.next_data_line() || !data_in.next_data_line())
       throw std::runtime_error("Template contains incomplete seed data after its header.");
-    report.resolved("template.scale_factor", data_in.factor(), scale_override ? "current native SIAM parameters" : "template # SCALE value");
+    report.resolved("template.scale_factor", data_in.factor(), scale_override ? "current parameters" : "template # SCALE value");
     report.value("matrix.output_precision", 18);
     report.value("matrix.chop_tolerance", 1e-14);
   }
@@ -1342,9 +1392,11 @@ NRG::Spawn::BasicMatrixEvaluator<S> make_matrix_evaluator(const ParamSections &s
     const auto correction = SIAM::hybridization_correction(*flat_siam_params);
     const auto &channel = wilson.channels.front();
     const bool asymode = SIAM::setting(sections.values.at("param"), "band") == "asymode";
-    const auto weight = flat_siam_params->tri.value() == "manual" ? channel.theta : 2.0;
+    // theta.dat holds the integral over the band in energy units; the flat-band weight refers to the band [-1,1].
+    const bool manual = flat_siam_params->tri.value() == "manual";
+    const double band = flat_siam_params->bandrescale;
     const auto hybridization = asymode ? SIAM::asymode_hybridization(channel.theta)
-        : SIAM::hybridization(model.Gamma, flat_siam_params->bandrescale, correction, weight);
+        : SIAM::hybridization(model.Gamma, manual ? 1.0 : band, correction, manual ? channel.theta : 2.0);
     context.variables[std::string(SIAM::hybridization_symbol)] = hybridization;
     if (pairing_gap) context.flat_hybridization = hybridization;
     context.variables[std::string(SIAM::bath_onsite_symbol)] = channel.zeta.front();
@@ -1353,7 +1405,7 @@ NRG::Spawn::BasicMatrixEvaluator<S> make_matrix_evaluator(const ParamSections &s
       const auto width = context.variables.find("Gamma" + std::to_string(i));
       const bool flat = SIAM::setting(sections.values.at("param"), "band", "flat") == "flat";
       context.variables[std::string(SIAM::channel_hybridization_symbol) + std::to_string(i)] =
-          flat && width != context.variables.end() ? std::sqrt(2.0 / M_PI * correction * width->second) : hybridization;
+          flat && width != context.variables.end() ? std::sqrt(2.0 / M_PI * correction * band * width->second) : hybridization;
     }
   }
   context.wilson = wilson;
@@ -1466,6 +1518,12 @@ void run_sp2k(const Options &options) {
   NRG::Workdir staging(destination.parent_path().string(), true);
   const std::filesystem::path directory(staging.get());
   auto params = make_instantiate_params(options.param_filename, directory);
+  if (config.band == "powerlaw") {
+    if (params->discretization != "Y" && params->discretization != "Z")
+      throw std::invalid_argument("SP2K powerlaw requires discretization=Y or Z");
+    params->bath_exponent = NRG::Tools::parse_parameter_double(parameters.at("exponent"), "exponent");
+    if (!(params->bath_exponent > -1.)) throw std::invalid_argument("powerlaw requires a finite exponent > -1");
+  }
   const auto &extra = params->extra_params;
   const auto get_coupling = [&extra](const std::string &key, double fallback) {
     const auto it = extra.find(key);
@@ -1540,10 +1598,7 @@ void run_sp2k(const Options &options) {
 
   NRG::Tools::NrgChain::WilsonChannel chain;
   if (config.band == "powerlaw") {
-    if (params->discretization != "Y" && params->discretization != "Z")
-      throw std::invalid_argument("SP2K powerlaw requires discretization=Y or Z");
-    const auto r = NRG::Tools::parse_parameter_double(parameters.at("exponent"), "exponent");
-    const auto star = NRG::Tools::powerlaw_star(r, config.Lambda, config.z, config.mMAX, params->discretization == "Y");
+    const auto star = NRG::Tools::powerlaw_star(params->bath_exponent, config.Lambda, config.z, config.mMAX, params->discretization == "Y");
     chain = NRG::Tools::NrgChain::tridiagonalize_star(parameters, directory, star, 1.);
   } else if (config.band == "asymode") {
     if (params->discretization != "Z") throw std::invalid_argument("SP2K asymode requires discretization=Z");
@@ -1655,7 +1710,7 @@ void run_diag_seed_only(const Options &options) {
   const auto &settings = sections.values.at("param");
   const bool flat_pairing = is_flat_pairing_template(settings, flat_siam);
   const bool flat_template = flat_siam || flat_pairing;
-  auto params = flat_template ? make_instantiate_params(options.param_filename) : nullptr;
+  auto params = make_instantiate_params(options.param_filename);
   const auto channels = flat_siam ? template_channels(template_file) : 1;
   SIAM::validate_gap_indices(settings, channels);
   std::optional<double> scale_override;
@@ -1664,14 +1719,12 @@ void run_diag_seed_only(const Options &options) {
     SIAM::validate_template_scope(settings, *params);
   }
   if (flat_pairing) pairing_gaps = flat_pairing_gaps(settings, *params, channels);
-  if (flat_template) {
-    scale_override = SIAM::seed_scale(*params);
-  }
-  const auto nrgchain = flat_template ? make_native_siam_invocation(settings, *params, options.param_filename, std::nullopt)
-                                     : make_nrgchain_invocation(options, NrgChainTableMode::Calculate);
+  if (!params->substeps) scale_override = SIAM::seed_scale(*params); // nrg multiplies the seed energies by this scale
+  auto nrgchain = flat_template ? make_native_siam_invocation(settings, *params, options.param_filename, std::nullopt)
+                                : make_nrgchain_invocation(options, NrgChainTableMode::Calculate);
+  if (!flat_template) set_archived_hybridization(nrgchain, options, sections, *params);
   report_configuration(options, nrgchain, scale_override);
   write_param_section_files(sections, options.param_filename);
-  if (!params) params = make_instantiate_params(options.param_filename);
 
   auto wilson = calculate_template_wilson(nrgchain, ".");
   if (wilson.channels.size() != 1)
@@ -1746,7 +1799,6 @@ double run_full_instantiation(const Options &options, const std::optional<unsign
                              supplied->z, supplied->data.channels.front().xi.size());
   } else if (!flat_template) {
     nrgchain = make_nrgchain_invocation(options, NrgChainTableMode::Calculate, resolved_nmax);
-    report_configuration(options, *nrgchain);
   }
   const auto data_destination = std::filesystem::absolute("data");
   NRG::Workdir staging_workdir(data_destination.parent_path().string(), true);
@@ -1758,10 +1810,14 @@ double run_full_instantiation(const Options &options, const std::optional<unsign
   const auto *mixing = supplied ? supplied->mixing : nullptr;
   std::optional<double> scale_override;
   std::optional<std::vector<double>> pairing_gaps;
+  if (!params->substeps) scale_override = SIAM::seed_scale(*params); // nrg multiplies the seed energies by this scale
+  if (!flat_template && nrgchain) {
+    set_archived_hybridization(*nrgchain, options, sections, *params);
+    report_configuration(options, *nrgchain, scale_override);
+  }
   if (flat_template) {
     if (flat_siam) SIAM::validate_template_scope(settings, *params);
     if (flat_pairing) pairing_gaps = flat_pairing_gaps(settings, *params, coefficient_channels);
-    scale_override = SIAM::seed_scale(*params);
     if (supplied) {
       if (coefficient_channels != 1 || mixing)
         throw std::invalid_argument("The nrginit++ SIAM template requires a single scalar Wilson chain.");
@@ -1931,12 +1987,17 @@ NRG::Workflow::detail::ComputedWilson NRG::Workflow::detail::nrgchain_coefficien
   options.param_filename = parameter_file;
   options.template_dir = template_directory;
   const bool flat_siam = native_siam_template(resolve_template_file(template_directory, "data.in")) != NativeSiamTemplate::none;
+  const auto sections = parse_param_sections(parameter_file);
   NRG::Workdir staging_workdir(std::filesystem::current_path().string(), true);
   const auto directory = std::filesystem::path(staging_workdir.get());
   const auto nrgchain = [&] {
-    if (!flat_siam) return make_nrgchain_invocation(options, NrgChainTableMode::Calculate, nmax);
-    const auto settings = read_nrgchain_parameters(parameter_file);
     const auto params = make_instantiate_params(parameter_file, directory);
+    if (!flat_siam) {
+      auto archived = make_nrgchain_invocation(options, NrgChainTableMode::Calculate, nmax);
+      set_archived_hybridization(archived, options, sections, *params);
+      return archived;
+    }
+    const auto &settings = sections.values.at("param");
     SIAM::validate_template_scope(settings, *params);
     return make_native_siam_invocation(settings, *params, parameter_file, nmax);
   }();
@@ -1967,6 +2028,7 @@ int main(int argc, char *argv[]) {
     const bool sp2k = options.sp2k_kondo || options.sp2k_fundamental_kondo || options.sp2k_impurity || options.sp2k_anderson_hund;
     if (options.seed_vectors && (sp2k || options.wilson_only || options.diag_seed_only))
       throw std::invalid_argument("--seed-vectors requires full template instantiation.");
+    if (!options.wilson_only && !options.diag_seed_only && std::filesystem::exists(options.param_filename)) NRG::Tools::remove_previous_seed();
     if (sp2k) {
       run_sp2k(options);
     } else if (options.wilson_only) {

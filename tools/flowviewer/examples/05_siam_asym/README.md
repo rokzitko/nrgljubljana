@@ -18,7 +18,8 @@ symmetry the charge sectors $Q$ and $-Q$ are no longer degenerate.
 The panels show the phase shift, the occupancy from the Friedel sum rule
 $n=2\delta/\pi$, and the Wilson ratio. Plateau values (even $N$ from 48 to 56):
 $\delta/\pi=0.4174$, $n=0.8348$, $\tilde\epsilon_d=3.03\times10^{-5}D$,
-$\tilde\Delta=1.141\times10^{-4}D$, $R=1.977$, $T_K=4.01\times10^{-5}D$.
+$\tilde\Delta=1.141\times10^{-4}D$, $R=1.977$, $T_K=4.01\times10^{-5}D$
+([Wilson's definition](../../README.md#fermi-liquid-parameters)).
 The Friedel sum rule can be checked against $\langle n_d\rangle$ from the
 expectation values (`ops=n_d`); the test `flowviewer_analysis` does this to
 $3\times10^{-3}$.

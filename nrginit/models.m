@@ -11,15 +11,15 @@ MyPrint["models started"];
 
 params = Join[params, {
     (* Hybridization to the 1st channel (!) *)
-    gammaPol2 -> Sqrt[(1/Pi) thetaCh[1] (extraGamma2) gammaA],
+    gammaPol2 -> Sqrt[(1/Pi) bandWeight[1] (extraGamma2) gammaA],
 
     (* Hybridization to the 2nd channel (!) *)
-    gammaPol2to2 -> Sqrt[(1/Pi) thetaCh[2] (extraGamma2to2) gammaA],
+    gammaPol2to2 -> Sqrt[(1/Pi) bandWeight[2] (extraGamma2to2) gammaA],
 
     (* Symmetric definition for asymmetric couplings *)
-    gammaPolch1 -> Sqrt[(1/Pi) thetaCh[1] (extraGamma1) gammaA],
-    gammaPolch2 -> Sqrt[(1/Pi) thetaCh[2] (extraGamma2) gammaA],
-    gammaPolch3 -> Sqrt[(1/Pi) thetaCh[3] (extraGamma3) gammaA],
+    gammaPolch1 -> Sqrt[(1/Pi) bandWeight[1] (extraGamma1) gammaA],
+    gammaPolch2 -> Sqrt[(1/Pi) bandWeight[2] (extraGamma2) gammaA],
+    gammaPolch3 -> Sqrt[(1/Pi) bandWeight[3] (extraGamma3) gammaA],
 
     (* Coupling terms: Alambda correction required! *)
     Jspin    ->  gammaA extraJspin,

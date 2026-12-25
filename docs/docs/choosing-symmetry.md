@@ -56,7 +56,7 @@ and initial-cluster choices can generate a seed for each symmetry.
 | `SP2KSU2` | `SS`, `a1`, …, `ak` | 1–6 |  |  |  |  | `SYM_MORE` |
 | `SP2KGSU2` | `SS`, Dynkin labels by group | 1–6 |  |  |  |  | `SYM_MORE` |
 | `SP2KGSZ` | `SSZ`, Dynkin labels by group | 1–6 |  |  |  | spin-up component | `SYM_MORE` |
-| `SP2KSZ` | `SSZ`, `a1`, …, `ak` | 1–6 |  |  |  |  | `SYM_MORE` |
+| `SP2KSZ` | `SSZ`, `a1`, …, `ak` | 1–6 |  |  |  | component given by the operator | `SYM_MORE` |
 | `SP2K` | `a1`, …, `ak` | 1–6 |  |  |  |  | `SYM_MORE` |
 | `SP2KX4`, `SP2KY4`, `SP2KZ4` | `R4`, `a1`, …, `ak` | 1–6 |  |  |  |  | `SYM_MORE` |
 | `SPSU2` | `SS` | ≥1 | yes |  | yes |  | `SYM_MORE` |
@@ -92,11 +92,12 @@ and initial-cluster choices can generate a seed for each symmetry.
 - **Pairing:** on-site pairing in the bath (`bcsgap`); anomalous hopping (`kappa`) is supported by `SPSU2`, `SPU1`,
   `SPU1LR`, `SPZ4`, and `SPSU2LR`.
 - **Spin-resolved spectra:** doublet spectra are computed per spin and requested as `specd=A-A-u A-A-d`.
-- **Build:** types outside the basic set require `-DSYM_MORE=ON` or `-DSYM_ALL=ON`.
+- **Build:** the [configure option](getting-started.md#configure-options) that includes the type. Both are `ON` by default; the types without
+  an entry are always compiled.
 - **Mixing options** require `substeps=false`. Use `rungs=true` for channel
   mixing with two-channel `QS` or `QSZ`, or `pol2x2=true` for spin mixing
-  with `U1`. [Legacy pairing input and coefficient tables](parameter-reference.md#discretization-and-wilson-chain)
+  with `U1`. [Legacy pairing input and coefficient tables](initializer-parameters.md#discretization-and-wilson-chain)
 
 The build sets and runtime capabilities are defined in `c++/symmetries.def`. `set_symmetry()` checks the
 channel count and chain options before the calculation starts. `QST`, `QSTZ`, `QSZTZ`, and
-`QJ` require matching normalized bath chains across all three orbitals. See [Model and initialization](parameter-reference.md#model-and-initialization).
+`QJ` require matching normalized bath chains across all three orbitals. See [Model and initialization](initializer-parameters.md#model-and-initialization).

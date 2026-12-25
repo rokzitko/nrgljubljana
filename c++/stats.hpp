@@ -33,6 +33,7 @@ class Stats {
    double Zgt{};   // grand-canonical partition function for computing G(T)
    double Zchit{}; // grand-canonical partition function for computing chi(T)
    double thermal_min{}; // minimum selected kept energy in physical units
+   std::vector<int> floquet_lowest_discarded; // Floquet: shells whose states with the lowest quasienergies were discarded
    std::set<Invar> excluded; // zero population in this shell's thermal trace; still valid intermediate states
    double boltzmann(const Invar &I, double energy, double temperature) const {
      return excluded.contains(I) ? 0. : std::exp(-(energy - thermal_min) / temperature);
@@ -42,6 +43,7 @@ class Stats {
    //  ** Expectation values
    std::map<std::string, t_expv> expv;    // expectation values of custom operators
    std::map<std::string, t_expv> fdmexpv; // Expectation values computed using the FDM algorithm
+   std::map<std::string, t_expv> floquetexpv; // Floquet: one replica per state, weighted by the period-averaged energy
 
    // ** Energies
    t_eigen seed_energy{}; // initial ground energy, before accumulating shell shifts

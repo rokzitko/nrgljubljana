@@ -1,31 +1,31 @@
 # Independent verification of NRG symmetries against exact diagonalisation
 
-**32 of 32 registered symmetry types passed the finite-chain checks.** 84 of 84 runs passed.
-These runs compared 160,704 many-body states in 10,952 shell-resolved sectors,
+**38 of 38 registered symmetry types passed the finite-chain checks.** 156 of 156 runs passed.
+These runs compared 248,832 many-body states in 18,584 shell-resolved sectors,
 counting repeated energies and all multiplet components. They also compared
-**672 Matsubara values** and **193,704 signed spectral bins**.
+**1,248 Matsubara values** and **359,736 signed spectral bins**.
 
-Maximum absolute errors: energies **7.99e-15**,
-thermodynamics **5.51e-14**, local means **2.66e-15**,
-Matsubara values **7.67e-13**, bin weights **3.62e-13**.
+Maximum absolute errors: energies **1.04e-14**,
+thermodynamics **5.06e-14**, local means **2.66e-15**,
+Matsubara values **7.37e-13**, bin weights **3.21e-13**.
 
 ## Independently checked observables
 
-**32/32 symmetries passed all four checks:** shell thermodynamics, a local
+**38/38 symmetries passed all four checks:** shell thermodynamics, a local
 expectation value, a Matsubara correlator and real-frequency spectral weights. Each
 requires agreement with independent ED in both real and complex arithmetic.
 
 - **Shell moments:** in addition to the columns shown, every `td` comparison includes
   temperature, both scaled energy moments, heat capacity, free energy and entropy.
   Numbered charges refer to entire channels. $T\chi_z$ is the variance of total $S_z$.
-- **Local means:** 31 direct `custom` comparisons and 1 derived from spin tensors.
+- **Local means:** 36 direct `custom` comparisons and 2 derived from spin tensors.
   At site zero, $n_a$ counts particles in orbital $a$, $q_a=n_a-1$ for spinful orbitals,
   $Q_0=\sum_a q_a$, and $s_0^z$ sums the electron spin over channels. Brackets are implicit.
 - **Both axes:** the operator shown is tested at imaginary frequencies and on the signed
   real-frequency grid. FDM denotes the full density matrix method; FT denotes finite-temperature
-  NRG with shell patching. The operator is the local $O$ except for `SP2KSU2`.
+  NRG from the final shell. The operator is the local $O$ except for `SP2KSU2` and `SP2KGSU2`.
 
-The last four columns come from separate calculations (13/13 CTests passed).
+The last four columns come from separate calculations (15/15 CTests passed).
 Only comparisons against ED or analytic results are listed. Saved-output regressions,
 agreement between symmetries and convergence tests are excluded. A dash means no
 additional check in this run.
@@ -38,7 +38,13 @@ additional check in this run.
 | `ISO2` | $S_z^2$, $Q^2$ | $\sum_a q_a^2$ | FDM $O$ | — | — | — | — |
 | `ISOSZ` | $S_z^2$, $S_z$, $Q^2$ | $\sum_a q_a^2$ | FDM $O$ | — | — | — | — |
 | `SP2KSU2` | $S_z^2$, $T\chi_z$ | $S_{\rm imp}^z s_0^z$ | FT $S_{\rm imp}^z$ | ED $k=1,\ldots,6$; tensor weights | ranks 1, 2; electron, T-matrix | ranks 1, 2; electron, T-matrix | — |
+| `SP2KGSU2` | $S_z^2$, $T\chi_z$ | $S_{\rm imp}^z\sum_a(J_a/J_0)s_{0a}^z$ | FT $S_{\rm imp}^z$ | ED, groups 3+2 to 1+1; transport integrals | $S,Q,E_g$; electron | — | — |
+| `SP2KGSZ` | $S_z$, $S_z^2$, $T\chi_z$ | $S_{\rm imp}^z$ | FT $O$ | ED, groups 3+2 to 1+1; transport integrals | $S,Q,E_g$; electron | — | — |
 | `SP2KSZ` | $S_z$, $S_z^2$, $T\chi_z$ | $S_{\rm imp}^z$ | FDM $O$ | ED $k=1,\ldots,6$; axial means, traces, weights | $S_{\rm imp}^z,Q_{zz}$ | $S_{\rm imp}^z,Q_{zz}$ | — |
+| `SP2K` | — | $S_{\rm imp}^z$ | FT $O$ | ED, $S_{\rm imp}^\alpha$ | $S_{\rm imp}^\alpha$ | — | — |
+| `SP2KZ4` | — | $S_{\rm imp}^z$ | FT $O$ | ED, $S_{\rm imp}^\alpha$ | $S_{\rm imp}^\alpha$ | — | — |
+| `SP2KX4` | — | $S_{\rm imp}^x$ | FT $O$ | ED, $S_{\rm imp}^\alpha$ | $S_{\rm imp}^\alpha$ | — | — |
+| `SP2KY4` | — | $S_{\rm imp}^y$ | FT $O$ | ED, $S_{\rm imp}^\alpha$ | $S_{\rm imp}^\alpha$ | — | — |
 | `SPSU2` | $S_z^2$ | $\sum_a q_a^2$ | FDM $O$ | Curie | — | — | — |
 | `SPU1` | $S_z^2$, $S_z$ | $\sum_a q_a^2$ | FDM $O$ | — | — | — | — |
 | `DBLQSZ` | $S_z^2$, $S_z$, $Q_1$, $Q_1^2$, $Q_2$, $Q_2^2$ | $\sum_a q_a^2$ | FDM $O$ | — | — | — | — |
@@ -80,11 +86,17 @@ additional check in this run.
   also checks the solver against Wick contractions: local $T\chi_d$ at two shell temperatures
   and the FDM spin correlator $C_{zz}$ at four bosonic frequencies including zero, with
   $\chi_d=-C_{zz}(0)$ at the same temperature.
-- **[Multichannel Kondo energies](../test/scientific/validate_spin1_kondo.py):** both SP2K types
+- **[Multichannel Kondo energies](../test/scientific/validate_spin1_kondo.py):** `SP2KSU2` and `SP2KSZ`
   cover $S=1$ for $k=1,\ldots,6$ and all 15 pairs with $0<2S<k\le 6$. The SU(2) runs
   use isotropic exchange, the axial runs anisotropic exchange and a local quadratic term.
   ED checks the complete seed and, after adding a site, the full spectrum for $k\le 3$
   or selected charge sectors for $k=4,5,6$. These are finite-chain checks.
+- **[Grouped channels](../test/scientific/validate_sp2k_groups.py):** ED checks the spectra of five channels
+  divided into groups, and for groups 1+1 the correlators of the impurity spin and quadrupole, the exchange
+  terms $E_g=\mathbf S\cdot\mathbf s_g$ and the site-zero electron of each group.
+- **[Rhombic anisotropy and transverse fields](../test/scientific/validate_sp2k_rotations.py):** ED in the complete
+  spin–Fock basis checks the spectrum in each rotation sector, thermal means and Matsubara correlators
+  of a Cartesian spin component.
 - **[Kondo impurity operators](../test/scientific/validate_spin1_kondo_operators.py):** axial operators are
   $S_{\rm imp}^z$ and $Q_{zz}=(S_{\rm imp}^z)^2-S(S+1)/3$. ED checks their signed traces and transition
   weights between energy eigenspaces in `QSZ` and `SP2KSZ`, and their thermal means in `SP2KSZ`.
@@ -109,7 +121,7 @@ additional check in this run.
 ## Finite-chain results
 
 Each row combines real and complex calculations, including the seed and every subsequent shell.
-Both SP2K rows require all six impurity spins $S=1/2,1,3/2,2,5/2,3$ in each arithmetic mode.
+The SP2K rows require all six impurity spins $S=1/2,1,3/2,2,5/2,3$ in each arithmetic mode.
 The last five columns give maximum absolute errors across these runs.
 Thermal and local errors include the fixed-temperature FDM checks where applicable.
 The last two columns compare the complex correlator and the complex weight of every
@@ -117,38 +129,44 @@ unbroadened bin, including bins expected to be empty. Incomplete rows receive no
 
 | Symmetry | Real | Complex | States | Sectors | Energy | Thermal | Local | Mats. | Bins |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `QS` | PASS | PASS | 680 | 108 | 3.33e-15 | 8.44e-15 | 2.78e-16 | 2.44e-15 | 2.43e-15 |
-| `QSZ` | PASS | PASS | 680 | 108 | 2.89e-15 | 1.20e-14 | 2.78e-16 | 3.33e-15 | 5.78e-15 |
-| `ISO` | PASS | PASS | 8,736 | 166 | 5.33e-15 | 3.38e-14 | 1.44e-15 | 1.72e-13 | 4.88e-15 |
-| `ISO2` | PASS | PASS | 8,736 | 166 | 7.77e-15 | 3.64e-14 | 7.77e-16 | 3.91e-14 | 4.60e-15 |
-| `ISOSZ` | PASS | PASS | 680 | 108 | 2.78e-15 | 6.22e-15 | 3.33e-16 | 2.22e-15 | 1.32e-15 |
-| `SP2KSU2` | PASS | PASS | 14,688 | 2,388 | 7.99e-15 | 3.73e-14 | 9.99e-16 | 1.21e-13 | 2.53e-14 |
-| `SP2KSZ` | PASS | PASS | 14,688 | 2,388 | 4.44e-15 | 2.35e-14 | 5.00e-16 | 4.44e-14 | 7.55e-15 |
-| `SPSU2` | PASS | PASS | 680 | 48 | 3.11e-15 | 4.00e-15 | 4.44e-16 | 2.00e-15 | 4.06e-15 |
-| `SPU1` | PASS | PASS | 680 | 48 | 2.89e-15 | 7.99e-15 | 3.89e-16 | 1.87e-14 | 7.95e-16 |
-| `DBLQSZ` | PASS | PASS | 8,736 | 510 | 4.88e-15 | 2.66e-14 | 7.77e-16 | 3.67e-13 | 3.27e-15 |
-| `DBLSU2` | PASS | PASS | 8,736 | 166 | 7.55e-15 | 1.78e-14 | 6.66e-16 | 9.77e-14 | 4.61e-15 |
-| `DBLISOSZ` | PASS | PASS | 8,736 | 510 | 5.77e-15 | 2.13e-14 | 8.88e-16 | 1.03e-13 | 5.93e-15 |
-| `ISOLR` | PASS | PASS | 8,736 | 308 | 6.22e-15 | 2.66e-14 | 8.88e-16 | 6.66e-14 | 4.73e-15 |
-| `ISO2LR` | PASS | PASS | 8,736 | 308 | 6.22e-15 | 1.60e-14 | 9.99e-16 | 1.42e-14 | 5.29e-15 |
-| `ISOSZLR` | PASS | PASS | 8,736 | 308 | 6.22e-15 | 3.82e-14 | 6.66e-16 | 1.00e-13 | 4.00e-15 |
-| `NONE` | PASS | PASS | 680 | 8 | 4.66e-15 | 1.07e-14 | 5.00e-16 | 9.33e-15 | 1.08e-15 |
-| `P` | PASS | PASS | 680 | 16 | 4.22e-15 | 1.11e-14 | 6.66e-16 | 1.07e-14 | 1.54e-15 |
-| `PP` | PASS | PASS | 544 | 16 | 4.44e-15 | 4.44e-15 | 1.11e-15 | 1.24e-14 | 2.21e-15 |
-| `SL` | PASS | PASS | 680 | 48 | 3.89e-15 | 1.42e-14 | 6.66e-16 | 1.51e-14 | 7.54e-15 |
-| `SL3` | PASS | PASS | 1,168 | 198 | 4.44e-15 | 7.11e-15 | 1.55e-15 | 4.62e-14 | 7.42e-15 |
-| `SPSU2LR` | PASS | PASS | 544 | 48 | 2.44e-15 | 1.78e-14 | 5.55e-16 | 1.24e-14 | 5.13e-14 |
-| `SPU1LR` | PASS | PASS | 544 | 48 | 4.00e-15 | 1.69e-14 | 1.11e-15 | 2.13e-14 | 3.57e-15 |
-| `SU2` | PASS | PASS | 680 | 48 | 3.77e-15 | 8.88e-15 | 6.66e-16 | 2.89e-15 | 2.08e-15 |
-| `QSLR` | PASS | PASS | 8,736 | 308 | 6.66e-15 | 1.87e-14 | 8.88e-16 | 1.05e-13 | 3.73e-15 |
-| `QST` | PASS | PASS | 8,320 | 642 | 4.88e-15 | 4.80e-14 | 2.66e-15 | 4.44e-14 | 1.42e-14 |
-| `QSTZ` | PASS | PASS | 8,320 | 642 | 5.33e-15 | 5.51e-14 | 1.55e-15 | 2.27e-13 | 1.66e-14 |
-| `QSZTZ` | PASS | PASS | 8,320 | 642 | 4.88e-15 | 4.62e-14 | 8.88e-16 | 7.67e-13 | 3.58e-13 |
-| `QSZLR` | PASS | PASS | 8,736 | 308 | 7.11e-15 | 2.04e-14 | 2.11e-15 | 3.06e-13 | 2.96e-15 |
-| `QJ` | PASS | PASS | 8,320 | 230 | 6.66e-15 | 2.93e-14 | 1.78e-15 | 1.35e-13 | 3.62e-13 |
-| `U1` | PASS | PASS | 680 | 48 | 4.88e-15 | 2.26e-14 | 8.88e-16 | 2.44e-15 | 5.97e-15 |
-| `QSZ4` | PASS | PASS | 544 | 48 | 2.66e-15 | 6.22e-15 | 6.66e-16 | 5.33e-15 | 4.05e-15 |
-| `SPZ4` | PASS | PASS | 544 | 16 | 2.22e-15 | 1.51e-14 | 2.44e-15 | 2.04e-14 | 1.76e-15 |
+| `QS` | PASS | PASS | 680 | 108 | 3.33e-15 | 7.11e-15 | 2.78e-16 | 2.66e-15 | 2.42e-15 |
+| `QSZ` | PASS | PASS | 680 | 108 | 2.89e-15 | 9.33e-15 | 2.78e-16 | 3.55e-15 | 5.15e-15 |
+| `ISO` | PASS | PASS | 8,736 | 166 | 5.33e-15 | 1.95e-14 | 5.55e-16 | 1.01e-13 | 6.76e-15 |
+| `ISO2` | PASS | PASS | 8,736 | 166 | 6.66e-15 | 1.02e-14 | 1.44e-15 | 4.00e-14 | 3.22e-15 |
+| `ISOSZ` | PASS | PASS | 680 | 108 | 2.78e-15 | 6.22e-15 | 3.33e-16 | 2.44e-15 | 1.28e-15 |
+| `SP2KSU2` | PASS | PASS | 14,688 | 2,388 | 7.99e-15 | 3.73e-14 | 9.99e-16 | 7.82e-14 | 2.53e-14 |
+| `SP2KGSU2` | PASS | PASS | 14,688 | 2,388 | 8.88e-15 | 5.06e-14 | 1.50e-15 | 9.59e-14 | 1.40e-14 |
+| `SP2KGSZ` | PASS | PASS | 14,688 | 2,388 | 4.22e-15 | 2.75e-14 | 7.77e-16 | 6.39e-14 | 4.15e-15 |
+| `SP2KSZ` | PASS | PASS | 14,688 | 2,388 | 4.44e-15 | 1.87e-14 | 6.94e-16 | 4.17e-14 | 8.47e-15 |
+| `SP2K` | PASS | PASS | 14,688 | 408 | 6.22e-15 | 2.66e-14 | 5.27e-16 | 7.28e-14 | 6.31e-14 |
+| `SP2KZ4` | PASS | PASS | 14,688 | 816 | 7.11e-15 | 1.95e-14 | 6.66e-16 | 3.91e-14 | 1.16e-13 |
+| `SP2KX4` | PASS | PASS | 14,688 | 816 | 6.66e-15 | 3.02e-14 | 6.66e-16 | 7.28e-14 | 3.21e-13 |
+| `SP2KY4` | PASS | PASS | 14,688 | 816 | 6.66e-15 | 1.51e-14 | 2.55e-15 | 2.91e-13 | 4.31e-14 |
+| `SPSU2` | PASS | PASS | 680 | 48 | 2.94e-15 | 3.11e-15 | 3.33e-16 | 4.44e-15 | 3.05e-15 |
+| `SPU1` | PASS | PASS | 680 | 48 | 3.33e-15 | 6.22e-15 | 4.44e-16 | 1.87e-14 | 7.77e-16 |
+| `DBLQSZ` | PASS | PASS | 8,736 | 510 | 5.33e-15 | 1.78e-14 | 4.44e-16 | 3.54e-13 | 2.66e-15 |
+| `DBLSU2` | PASS | PASS | 8,736 | 166 | 1.04e-14 | 1.51e-14 | 7.77e-16 | 8.53e-14 | 2.89e-15 |
+| `DBLISOSZ` | PASS | PASS | 8,736 | 510 | 5.33e-15 | 1.60e-14 | 1.44e-15 | 1.05e-13 | 4.01e-15 |
+| `ISOLR` | PASS | PASS | 8,736 | 308 | 6.22e-15 | 3.46e-14 | 1.11e-15 | 6.84e-14 | 4.89e-15 |
+| `ISO2LR` | PASS | PASS | 8,736 | 308 | 6.66e-15 | 1.95e-14 | 8.88e-16 | 7.11e-15 | 5.43e-15 |
+| `ISOSZLR` | PASS | PASS | 8,736 | 308 | 6.66e-15 | 1.69e-14 | 5.55e-16 | 9.68e-14 | 2.65e-15 |
+| `NONE` | PASS | PASS | 680 | 8 | 3.55e-15 | 8.88e-15 | 8.33e-16 | 5.33e-15 | 1.97e-15 |
+| `P` | PASS | PASS | 680 | 16 | 4.00e-15 | 1.11e-14 | 8.33e-16 | 7.77e-15 | 2.22e-15 |
+| `PP` | PASS | PASS | 544 | 16 | 4.44e-15 | 7.11e-15 | 1.55e-15 | 2.31e-14 | 1.72e-15 |
+| `SL` | PASS | PASS | 680 | 48 | 3.89e-15 | 1.42e-14 | 6.66e-16 | 1.51e-14 | 7.58e-15 |
+| `SL3` | PASS | PASS | 1,168 | 198 | 4.44e-15 | 7.11e-15 | 1.55e-15 | 4.62e-14 | 4.82e-15 |
+| `SPSU2LR` | PASS | PASS | 544 | 48 | 5.33e-15 | 1.15e-14 | 4.44e-16 | 1.07e-14 | 5.10e-14 |
+| `SPU1LR` | PASS | PASS | 544 | 48 | 3.11e-15 | 7.99e-15 | 1.67e-15 | 1.51e-14 | 3.49e-15 |
+| `SU2` | PASS | PASS | 680 | 48 | 5.33e-15 | 1.07e-14 | 6.11e-16 | 6.00e-15 | 2.44e-15 |
+| `QSLR` | PASS | PASS | 8,736 | 308 | 6.22e-15 | 1.07e-14 | 6.66e-16 | 1.02e-13 | 3.57e-15 |
+| `QST` | PASS | PASS | 8,320 | 642 | 4.88e-15 | 4.44e-14 | 6.66e-16 | 6.57e-14 | 1.12e-14 |
+| `QSTZ` | PASS | PASS | 8,320 | 642 | 4.22e-15 | 1.42e-14 | 1.11e-15 | 2.38e-13 | 3.29e-14 |
+| `QSZTZ` | PASS | PASS | 8,320 | 642 | 5.77e-15 | 1.07e-14 | 8.88e-16 | 7.37e-13 | 2.30e-14 |
+| `QSZLR` | PASS | PASS | 8,736 | 308 | 5.77e-15 | 1.87e-14 | 2.44e-15 | 3.13e-13 | 2.01e-15 |
+| `QJ` | PASS | PASS | 8,320 | 230 | 7.55e-15 | 3.73e-14 | 2.44e-15 | 9.59e-14 | 7.64e-14 |
+| `U1` | PASS | PASS | 680 | 48 | 3.55e-15 | 2.04e-14 | 3.89e-16 | 5.11e-15 | 1.43e-15 |
+| `QSZ4` | PASS | PASS | 544 | 48 | 2.66e-15 | 1.07e-14 | 7.77e-16 | 2.40e-14 | 4.05e-15 |
+| `SPZ4` | PASS | PASS | 544 | 16 | 3.33e-15 | 3.33e-15 | 2.66e-15 | 3.82e-14 | 3.02e-15 |
 
 ### Finite-chain failures and missing cases
 
@@ -168,7 +186,13 @@ Hamiltonian in addition to the hopping along each chain.
 | `ISO2` | MORE | 2 × 3 | `II SS` | U J h |
 | `ISOSZ` | MORE | 1 × 4 | `II SSZ` | U B |
 | `SP2KSU2` | MORE | 2 × 2 | `SS a1 a2` | K |
+| `SP2KGSU2` | MORE | 2 × 2 | `SS a0_1 a1_1` | Kg |
+| `SP2KGSZ` | MORE | 2 × 2 | `SSZ a0_1 a1_1` | Kga |
 | `SP2KSZ` | MORE | 2 × 2 | `SSZ a1 a2` | Ka |
+| `SP2K` | MORE | 2 × 2 | `a1 a2` | Kr |
+| `SP2KZ4` | MORE | 2 × 2 | `R4 a1 a2` | Kr |
+| `SP2KX4` | MORE | 2 × 2 | `R4 a1 a2` | Kr |
+| `SP2KY4` | MORE | 2 × 2 | `R4 a1 a2` | Kr |
 | `SPSU2` | MORE | 1 × 4 | `SS` | U e D |
 | `SPU1` | MORE | 1 × 4 | `SSZ` | U e B D |
 | `DBLQSZ` | ALL | 2 × 3 | `Q1 Q2 SSZ` | U e J B |
@@ -218,7 +242,7 @@ $p_a^\dagger=c_{a\uparrow}^\dagger c_{a\downarrow}^\dagger$. Channels start at z
   `X`: $0.08s_0^x$, with an additional $0.06s_0^y$ in the complex run.
 - `F`: $0.09(s_0^+s_1^+ + s_0^-s_1^-)$, which changes spin projection by two.
 - `D`: pair creation with amplitude 0.11 on every site (complex run: $0.11+0.07i$),
-  plus 0.04 at site zero, and the Hermitian conjugate. Only `D` and `X` introduce
+  plus 0.04 at site zero, and the Hermitian conjugate. Only `D`, `X` and `Kr` in `SP2K` introduce
   imaginary couplings; the other complex runs use complex arithmetic on real Hamiltonians.
 - `V`: spinless levels $(0.07,-0.11,0.16)$ in channel order, using the first two
   for `SL`, and repulsion $0.23\sum_{a<b} n_a n_b$.
@@ -233,6 +257,15 @@ $p_a^\dagger=c_{a\uparrow}^\dagger c_{a\downarrow}^\dagger$. Channels start at z
   $(J_z,J_\perp,D,B)$ are $(0.24,0.24,0,0)$ and $(0.24,0.18,0.05,0.07)$,
   respectively. The impurity terms are $D(S_{\rm imp}^z)^2+B S_{\rm imp}^z+D_4(S_{\rm imp}^z)^4$,
   with $D_4=0.013$ for `Ka` at $S\ne 1$ and zero otherwise.
+- `Kg` and `Kga`: isotropic exchange 0.24 with channel 0 and 0.15 with channel 1, each channel
+  a separate symplectic group. `Kga` adds the impurity terms of `Ka`.
+- `Kr`: the exchange, $D$ and $D_4$ of `Ka` with the rhombic term $0.04[(S_{\rm imp}^x)^2-(S_{\rm imp}^y)^2]$.
+  A field 0.07 acts along the axis of the conserved $\pi$ rotation. In `SP2K`, where no rotation is
+  conserved, it acts along $x$ and $z$, with an additional $-0.03S_{\rm imp}^y$ in the complex run.
+
+All exchange constants are those of the discretized Hamiltonian, $J_0=A_\Lambda J$. The input files
+contain $J=J_0/A_\Lambda$, with $A_\Lambda=\frac{\Lambda+1}{2(\Lambda-1)}\ln\Lambda$ the correction
+that `instantiate` applies for the Yoshida discretization. The comparison therefore also tests this factor.
 
 ## Finite-chain comparison and acceptance criteria
 
@@ -246,7 +279,10 @@ space dimension. No broadening, energy fitting or truncation enters the comparis
 in the occupation basis and diagonalises the complete finite Hamiltonian anew
 at each length. It uses the independent [Kondo reference](../test/scientific/validate_spin1_kondo.py)
 for the spin–Fock product Hamiltonian, symplectic weights and analytical chain
-formulas. It reads no solver coefficients, seed eigenvectors or reference outputs.
+formulas. For `Kr` it builds the complete spin–Fock matrix in the laboratory frame and
+projects it onto the eigenspaces of $\exp(-i\pi S^\alpha_{\rm tot})$ obtained from the total
+spin along the rotation axis $\alpha$. It reads no solver coefficients, seed eigenvectors
+or reference outputs.
 
 - Each reduced level is expanded into physical spin, charge, orbital or total
   angular momentum projections. Isospin contributes $Q=2I_z$. For the symplectic
@@ -257,7 +293,7 @@ formulas. It reads no solver coefficients, seed eigenvectors or reference output
 - For mirror symmetry ED diagonalises the signed fermionic channel exchange.
   In `ISO2LR` each isospin lowering reverses parity. `P` and `PP` use fermion
   parity, globally or by channel. The `SSZ` label is $2S_z+1$, reduced modulo four
-  for `QSZ4` and `SPZ4`. Spinless charges count particles in the seed and subtract
+  for `QSZ4` and `SPZ4`. The `R4` label is $2S_\alpha$ modulo four. Spinless charges count particles in the seed and subtract
   one per added orbital. For the electronic models ED checks for forbidden couplings
   before splitting the matrix. The Kondo reference builds each conserved block directly.
 - The shell ending at site $N$ has scale $\omega_N=(1+x)\Lambda^{(1-N)/2}/2$
@@ -301,35 +337,34 @@ $10^{-8}$ to $10$ on each sign. Trimming and broadening are disabled.
   the absolute energy, heat capacity, free energy and entropy in `tdfdm` at $T_\ast$.
   For all electronic models it checks the local mean in `customfdm` at `fdmexpvn=0`.
   `SP2KSZ` supports FDM spectra but not `fdmexpv`.
-- **FT (`SP2KSU2`):** the spin tensor gives one Cartesian component. The solver
-  includes the seed and one extension. ED sums their separate Matsubara correlators.
-  For the real axis each contributes its bins in the open window
-  $a\omega_N<\lvert\omega\rvert<a\Lambda\omega_N$. To sample the exchange splitting,
-  `goodE` is $a=0.15$ for $S<2$ and $a=0.30$ for $S\ge 2$. Both steps have patch index
-  zero, so their in-window factors are one. This checks the shell-patched output,
-  not a final-shell FDM spectrum.
+- **FT (all other `SP2K` types):** the solver evaluates the correlator with the canonical
+  density matrix of a shell. Without truncation the Matsubara correlator is that of the complete
+  finite chain. With one site added to the seed there is a single patch, so the real-frequency bins
+  also contain the full spectrum of this chain. ED uses the same formula as for FDM. For the
+  spin tensors of `SP2KSU2` and `SP2KGSU2` the output refers to one Cartesian component.
+  This does not test the patching of several shells.
 
-### Local spin correlation in `SP2KSU2`
+### Local spin correlation in `SP2KSU2` and `SP2KGSU2`
 
-ED traces $S_{\rm imp}^z s_0^z$ directly in the spin–occupation basis at each shell
-temperature. The solver supplies a spin tensor rather than a scalar `custom` column.
-With $A=S_{\rm imp}^z$ and isotropic exchange $J=0.24$, the first moment obeys
+ED traces $S_{\rm imp}^z\sum_a(J_a/J_0)s_{0a}^z$ directly in the spin–occupation basis at each shell
+temperature, with $a$ the channel. The solver supplies a spin tensor rather than a scalar `custom` column.
+With $A=S_{\rm imp}^z$ and isotropic exchange $J_a$ (equal for both channels in `SP2KSU2`), the first moment obeys
 
 $$
 \sum_{ij} p_i(E_j-E_i)\lvert A_{ji}\rvert^2
 =\tfrac12\langle[A,[H,A]]\rangle
-=-J\langle S_{\rm imp}^z s_0^z\rangle .
+=-\sum_a J_a\langle S_{\rm imp}^z s_{0a}^z\rangle .
 $$
 
 Here $p_i$ is evaluated at the shell temperature. The double commutator gives minus
 the transverse exchange, whose two components have equal means by isotropy.
 The solver side uses the unpatched energies and `S_imp` matrix blocks in `raw.h5`,
-with the [one-component reduction factor](../docs/docs/output-formats.md#sp2ksu2-spin-tensors).
+with the [one-component reduction factor](../docs/docs/operator-conventions.md#sp2ksu2-spin-tensors).
 The equal-time weight must also equal $S(S+1)/3$.
 
 ## Reproduction
 
-Source checkout: `d226239d0113`. Host: Darwin arm64,
+Source checkout: `fb1ee5f562b9-dirty`. Host: Darwin arm64,
 Python 3.14.10, NumPy 2.5.5, SciPy 1.18.1.
 
 From the repository root, use the [build prerequisites](../README.md)
@@ -358,4 +393,4 @@ on both frequency axes per symmetry. Supplementary tests do not enter the score.
 It does not establish coverage of every operator family, anomalous Green functions,
 self-energies, quenches, truncation schemes or the continuum limit.
 
-**32 of 32 registered symmetry types passed the finite-chain checks: 100.00%.**
+**38 of 38 registered symmetry types passed the finite-chain checks: 100.00%.**

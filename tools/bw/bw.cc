@@ -78,15 +78,32 @@ vec a;                // Spectral function [current approximation]
 vec inta, intb, intc; // Integrated spectral functions
 
 void usage(ostream &F = cout) { 
-  F << "Usage: bw [-h] [-v|-vv] [-psSo] [-m min] [-M max] [-r ratio] [-n nr_iter] [-t trim] [-q q] <name> <b0> <Nz>\n";
+  F << "Usage: bw [-h] [-v|-vv] [-psSo] [-m min] [-M max] [-r ratio] [-n nr_iter] [-t trim] [-q q]\n"
+       "          [-x bmin] [-d dyn_mesh] <name> <b0> <Nz>\n";
+  F << "  -h, --help      show this help\n";
   F << "  -v              print resolved configuration and enable verbose diagnostics\n";
   F << "  -vv             enable very verbose diagnostics\n";
   F << "  -V, --version   print version and exit\n";
+  F << "  -m min, -M max  limits of the frequency mesh (default: 1e-7, 2)\n";
+  F << "  -r ratio        ratio of consecutive mesh frequencies (default: 1.01)\n";
+  F << "  -n nr_iter      number of self-consistency iterations (default: 10)\n";
+  F << "  -t trim         smallest |omega| in the output (default: 10*min)\n";
+  F << "  -p              replace negative values of the spectral function by zero\n";
+  F << "  -q q            regularization parameter of the width b(omega) (default: 1)\n";
+  F << "  -x bmin         smallest width b(omega) (default: ratio-1)\n";
+  F << "  -d dyn_mesh     refine the mesh dynamically for this error ratio (default: fixed mesh)\n";
+  F << "  -s              save the spectral function and the width from every iteration\n";
+  F << "  -S              save all intermediate quantities\n";
+  F << "  -o              for Nz=1, read <name> directly instead of 1/<name>\n";
 }
 
 void cmd_line(int argc, char *argv[]) {
+  static const option long_options[] = {
+    {"help", no_argument, nullptr, 'h'},
+    {nullptr, 0, nullptr, 0}
+  };
   int c;
-  while ((c = getopt(argc, argv, "hvm:M:r:n:t:pq:sSx:d:o")) != -1) {
+  while ((c = getopt_long(argc, argv, "hvm:M:r:n:t:pq:sSx:d:o", long_options, nullptr)) != -1) {
     switch (c) {
       case 'h':
         usage();

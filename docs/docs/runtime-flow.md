@@ -15,11 +15,12 @@ The runtime side centers around two input files in the working directory:
 
 Execution starts in `c++/nrg.cc`:
 
-1. initialize MPI
+1. process the command line and initialize MPI
 2. report OpenMP and environment information
 3. validate that `param` and `data` exist
 4. set up either a unique temporary workdir or an exact checkpoint directory
-5. run master or slave behavior depending on MPI rank
+5. load the compiled hook given with `--hook FILE`
+6. run master or slave behavior depending on MPI rank
 
 The executable-facing orchestration then moves into `NRG_calculation` in `c++/nrg-general.hpp`.
 
@@ -43,6 +44,8 @@ Important methods in `NRG_calculation`:
 - `run_phase(...)`: build per-phase helpers and execute the iteration loop
 - `prepare_rho(...)`: initialize and backpropagate shell density matrices
 - `prepare_rhoFDM()`: initialize and backpropagate FDM density matrices
+- `prepare_ground_state(...)`: projector on the ground state, for `tdnrg=local`
+- `export_tdnrg_initial_state()`: store the initial density matrix, for `tdnrg=initial`
 - `run_dm_phase(...)`: launch the second sweep when enabled
 
 `InputData` performs these steps:
@@ -85,11 +88,15 @@ See [Iteration engine](iteration-engine.md) for the function-level breakdown of 
 
 ## Optional DM-NRG And FDM Phases
 
-After the first sweep, `NRG_calculation` may run density-matrix-related phases depending on `Params`:
+After the first sweep, `NRG_calculation` may run further steps depending on `Params`, in this order:
 
+- `calc_discarded_weight(...)` for `discarded_weight` and `entanglement_flow`
 - prepare `rho`
-- prepare `rhoFDM`
-- run `RUNTYPE::DMNRG`
+- prepare the ground-state projector for `tdnrg=local` with `tdnrg_state=ground`
+- prepare `rhoFDM` and calculate the FDM thermodynamics
+- run `RUNTYPE::DMNRG`, which also evaluates [time-dependent quantities](tdnrg.md)
+
+At the end the hook `finish` is called, and then `DONE` is written.
 
 This is still driven through the same broad iteration machinery, but with different runtime mode and output semantics.
 

@@ -70,7 +70,8 @@ bath error.
 
 ## Parameters and free-bath check
 
-The `SP2KSU2` runs use a half-filled flat band of half-width one, $J_z=J_\perp=0.4$,
+The `SP2KSU2` runs use a half-filled flat band of half-width one, $J_z=J_\perp=0.4$
+in the [discretized Hamiltonian](README.md#exchange-constants-in-the-sp2k-reports),
 zero field and anisotropies, Yoshida discretization at $z=1$, `betabar=1.25`,
 `Nmax=63` and `keep=2000` multiplets. The main-grid peak is the maximum kept
 over all spins, the bath and all iterations. Temperatures delimit the averaging window.

@@ -1,6 +1,6 @@
 #!/usr/bin/env perl
 
-open (O, "<param.cc") or die;
+open (O, "<params.hpp") or die;
 open (C, ">param_C.hpp") or die;
 open (S, ">param_S.hpp") or die;
 open (N, ">param_N.hpp") or die;
@@ -8,14 +8,14 @@ open (N, ">param_N.hpp") or die;
 $spaces = "    ";
 
 while (<O>) {
-  if (/param\<(.*?)\>\s*(\S*?)\s*\("(.*?)\"\s*,\s*"(.*?)"\s*,\s*"(.*?)"\);\s*\/\/\s*(.*)/) {
+  if (/param\<(.*?)\>\s*(\S*?)\s*\{"(.*?)\"\s*,\s*"(.*?)"\s*,\s*"(.*?)"\s*,\s*all\};\s*\/\/\s*(.*)/) {
     $type = $1;
     $name = $2;
     $name2 = $3;
     if (!$name eq $name2) { die "$name $name2\n"; }
     $cmt = $4;
     $default = $5;
-    if ($type eq "string") { $default = "\"$default\""; }
+    if ($type eq "std::string") { $default = "\"$default\""; }
     $token = $6;
     $str = "$spaces/// $cmt\n$spaces$type $name = $default;\n\n";
     print "$token: $str";

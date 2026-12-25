@@ -331,6 +331,13 @@ class Oprecalc {
     // Spectral functions (quadruplet operators)
     string_token stq(P.specq);
     loopover(a.opq, a.opq, stq, Sym->SpecdensquadFactorFnc(), Sym->TrivialCheckSpinFnc(),  "specq", "q", "q", gf_type::fermionic, 0);
+    if (runtype == RUNTYPE::NRG)
+      for (const auto &[param, tokens] : {std::pair{"specs", &sts}, std::pair{"specchit", &stchit}, std::pair{"spect", &stt}, std::pair{"specot", &stot},
+                                          std::pair{"specd", &std}, std::pair{"specgt", &stgt}, std::pair{"speci1t", &sti1t}, std::pair{"speci2t", &sti2t},
+                                          std::pair{"specq", &stq}})
+        for (const auto &name : tokens->not_found())
+          std::cout << "WARNING: " << param << ": no operators in data match " << name
+                    << "; it is not calculated. Check the names and the type of the operators, and ops in the param file used to generate data." << std::endl;
     ops.report();
   }
 };

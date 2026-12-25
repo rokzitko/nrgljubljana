@@ -65,8 +65,30 @@ Use literal values for solver settings. The `nrginit` launcher evaluates
 initializer values beginning with `!` as Mathematica expressions.
 `nrginit++` accepts `!` expressions for documented
 fields such as `U`, `Gamma`, `delta`, `bcsgap`, and numeric `[extra]`
-bindings, using its [supported Wolfram subset](nrginit-workflow.md#models-and-local-operators).
+bindings, using its [supported Wolfram subset](native-models.md#models-and-local-operators).
 The legacy `perturb` expression and initializer hook files are code inputs.
+
+## Parameters To Set First
+
+These settings define an Anderson impurity calculation with spectral functions.
+Set them explicitly and keep the defaults of the others until there is a reason
+to change them.
+
+| Quantity | Parameters | Starting point |
+| --- | --- | --- |
+| Impurity | `model`, `U`, `delta` ($\epsilon_d+U/2$), and model-specific keys in `[extra]` | See the [model catalogue](model-catalogue.md). |
+| Coupling to the bath | `Gamma`, `band` | $\Gamma=\pi\rho\lvert V\rvert^2$ for `band=flat`. For other bands see [the meaning of `Gamma`](initializer-parameters.md#meaning-of-gamma-for-each-band). |
+| Conserved quantities | `symtype` | The largest symmetry of the Hamiltonian, see [Choosing a symmetry type](choosing-symmetry.md). |
+| Discretization | `Lambda`, `z` | `Lambda=2` to `3` for spectra, with an average over several values of `z` in $(0,1]$. |
+| Temperature and chain length | `T`, `Tmin_ratio` or `Nmax` | `Tmin_ratio=0.1` for spectra at temperature `T`: the chain extends to an energy scale of about $T/10$. |
+| Truncation | `keep`, `keepenergy` | `keepenergy=10` with `keep` large enough that the energy cutoff, not `keep`, decides. The algorithms `finite` and `dmnrg` need [at least](#spectral-binning-patching-and-formatting) $2\Lambda^2$. |
+| Observables | `ops` | Operators for expectation values and correlators, see [native observables](native-observables.md). |
+| Spectral functions | `specd`, `specs` or `spect`, **and** an algorithm, e.g. `fdm=true` | `specd=A_d-A_d` with `ops=A_d`. |
+| Broadening | `alpha`, or `savebins=true` and the tool [`broaden`](tools.md#broaden) | `alpha` between 0.2 and 0.6, see [the broadening kernel](#broadening-and-execution-control). |
+
+Repeat the calculation with a larger `keepenergy` and `keep`, and with a
+smaller `Lambda`, before using the results. The change shows the size of the
+truncation and discretization errors.
 
 ## Ownership And Diagnostics
 
@@ -101,741 +123,84 @@ only `preccpp` does not require regenerating that star. When `nrgchain` or
 `tridiag_method` requires regenerating those outputs. It does not require
 regenerating `adapt` tables.
 
-Physical energies, temperatures, and frequencies are normally expressed in
-units of the half-bandwidth `D`, with `k_B=1`. `keepenergy` is a dimensionless
-shell cutoff. Degeneracy thresholds act in the current eigenspectrum
-convention: shell-rescaled units normally and unscaled physical units when
-`absolute=true`. Patching always uses the physical Wilson scale.
+### Inconsistent Settings That Run Without An Error
+
+`nrg` compares some of the shared settings with `data`: it stops if `symtype`
+or the use of `tri=cpp` differs, or if `data` lacks what
+`impurity_entanglement=true` needs, and it checks `z`, `Lambda` and
+`bandrescale` against the header of a `chain_file`. It also stops if
+
+- a spectrum is requested with `specd`, `specs`, `spect`, `specq` or `specot` but no algorithm is
+  enabled (`finite`, `dmnrg`, `cfs`, `fdm`, or one of their variants; `fdmexpv` calculates only expectation
+  values), or
+- `absolute=true` is set with `data_has_rescaled_energies=true`, the default. Set
+  `data_has_rescaled_energies=false` and generate `data` again. The symplectic seeds of
+  `instantiate` contain energies in physical units and are exempt.
+
+The run ends normally in the following cases:
+
+| Case | What happens | What to do |
+| --- | --- | --- |
+| `Lambda`, `z`, `discretization`, `bandrescale` or `Ninit` changed in `param` without a new `data` | The solver iterates the old chain with a wrong energy scale. Energies, temperatures and spectra are wrong. | Run the initializer again after every change of a generation-locked setting. |
+| `U`, `Gamma`, `delta` or `[extra]` changed without a new `data` | The results are those of the old Hamiltonian. | As above. |
+| An operator pair that does not match any block in `data` | No file is written for this pair. The solver prints `WARNING: specd: no operators in data match ...`. | Add the operators to `ops` and generate `data` again. |
+| A misspelled key, e.g. `delat=0.3` | The default is used. | Read the list `Unused settings` at the start of the output. It also contains valid initializer keys, so look for unknown names. |
+| `fdmexpv=true` with `fdmexpvn` outside $\mathtt{Ninit}\le\mathtt{fdmexpvn}<\mathtt{Nmax}$, e.g. the default `0` with `Ninit=1` | `customfdm` contains only the header. The solver prints a warning. | Set `fdmexpvn=Ninit` or larger. |
+| `bcsgap` with a symmetry that conserves charge, `globalB` with `polarized=false`, or `globalh` in `QSZ` | The term is ignored. | See the [band parameters](initializer-parameters.md#fields-and-gaps-in-the-band). |
+
+A field in the list of unused settings is not necessarily an error: `nrg` does
+not read `model`, `band`, `U` and other settings of the initializer.
+
+## Energy Units
+
+There is one unit of energy for the parameters and the results. It is
+the unit in which `bandrescale` gives the half-bandwidth $D$ of the
+conduction band; $k_B=\hbar=1$. With the default `bandrescale=1` all
+energies and temperatures are in units of $D$. With, e.g., `bandrescale=2.5`
+the band extends from $-2.5$ to $2.5$, and `U=1` means $U=0.4D$. Multiplying
+`bandrescale` and all energies by the same factor changes only the unit.
+
+| Quantity | Unit |
+| --- | --- |
+| `U`, `delta`, `Gamma`, `t`, `T`, `Tmin`, and the energies in `[extra]` (levels, fields, exchange constants, phonon frequencies) | Unit of energy. They are not multiplied by `bandrescale`. |
+| `broaden_min`, `broaden_max`, `emin`, `emax`, `omega0`, `accumulation`, `linstep` | Unit of energy |
+| Frequencies in the spectra, `T` in `td`, `custom` and `tdfdm`, `E_fdm`, `F_fdm`, the ground-state energy | Unit of energy |
+| Spectral functions | Inverse unit of energy times the unit of the operators |
+| The tables `Delta.dat`, `xi`, `zeta`, `theta`, `scdelta`, `sckappa` and `chain_file` | Unit of energy; they already contain `bandrescale`. |
+| `bcsgap`, `globalB`, `globalh`, `bulkh`, `boundary`, and the argument `eps` in `[dmft] gamma` | Half-bandwidth: these numbers **are** multiplied by `bandrescale`. |
+| `keepenergy`, `goodE`, eigenvalues in `annotated.dat` and `flow.jsonl` | Scale $\omega_N$ of the shell |
+| `safeguard`, `fixeps`, `grouptol` | Scale $\omega_N$ of the shell; unit of energy if `absolute=true` |
+| `<E>`, `<E^2>`, `F` in `td` | Dimensionless, $\beta\langle H\rangle$, $\beta^2\langle H^2\rangle$ and $\beta F$ |
+
+The scale of shell $N=0,1,\ldots$ is
+
+$$
+\omega_N=D\thinspace s_\Lambda\thinspace\Lambda^{1-z-N/2},\qquad
+s_\Lambda=\begin{cases}(1+\Lambda^{-1})/2, & \text{Y},\cr (1-\Lambda^{-1})/\ln\Lambda, & \text{C, Z}.\end{cases}
+$$
+
+The letters denote the values of `discretization`. With `substeps=true` and
+$K$ channels the exponent for substep $N$ is $3/2-z-(N+1)/(2K)$. The scale does
+not depend on `absolute`.
 
 ## Initializer Parameters
 
-These settings define the model and the `data` file generated by the initializer.
-Shared settings also appear in the runtime tables because `nrg` validates or
+The settings that define the model, the discretization and the contents of
+`data` are described on a separate page:
+
+- [model and initialization](initializer-parameters.md#model-and-initialization)
+- [discretization and Wilson chain](initializer-parameters.md#discretization-and-wilson-chain)
+- [symplectic Kondo and impurity models](initializer-parameters.md#symplectic-kondo-and-impurity-models)
+- [initializer options](initializer-parameters.md#initializer-options)
+  and [hooks](initializer-parameters.md#advanced-initializer-hooks)
+- [the `[extra]` block](initializer-parameters.md#the-extra-block)
+
+Shared settings also appear in the following tables because `nrg` validates or
 uses them again.
-
-### Model And Initialization
-
-| Parameter | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `symtype` | string | required | Symmetry implementation. It must also be available in the selected build. |
-| `model` | string | `SIAM` | Built-in model name or a local Wolfram Language file ending in `.m`. |
-| `variant` | string | empty | Model-specific variant selector. Calculation-local Wolfram models can read it as `VARIANT`. |
-| `options` | string list | empty | Advanced initializer options. See [Initializer options](#initializer-options). |
-| `perturb` | Mathematica expression | empty | Legacy `nrginit` adds the expression to the Hamiltonian after its normal check. |
-| `ops` | string list | empty | Operators to encode in the seed. |
-| `impurity_entanglement` | boolean | `false` | Include the bare impurity and its required operators in direct `nrginit++` generation. See [Bare impurity operators](nrginit-workflow.md#bare-impurity-operators). |
-| `U` | number | `0.1` | Common model interaction. `[extra] U` takes precedence. |
-| `Gamma` | number | `0.1` | Scalar hybridization width $\Gamma=\pi\rho_{\rm bath}V^*V$ for a flat band. `[extra] Gamma` takes precedence. |
-| `delta` | number | `0` | Particle-hole asymmetry in the standard Anderson model, $\epsilon_d+U/2$. `[extra] delta` takes precedence. |
-| `t` | number | `0` | Common hopping parameter. `[extra] t` takes precedence. |
-| `spinless` | boolean | `false` | Use the spinless initializer basis where supported. |
-| `checkHc` | boolean | `true` | Legacy `nrginit` uses this switch to check the Hamiltonian before applying `perturb`. |
-| `mmadebug` | integer | `1` | Initializer diagnostic verbosity. In `nrginit++` it sets the threshold for `MyVPrint`. |
-| `readdir` | path | `.` | First directory searched for saved basis, Hamiltonian, and operator expressions; `..` is a fallback. |
-| `writedir` | path | empty | Prefix for saved Mathematica expressions; it does not relocate `data` or `mmalog`. |
-
-The [native `nrginit++` workflow](nrginit-workflow.md#native-initialization)
-accepts finite numeric literals and `!` expressions for `U`, `Gamma`, and
-`delta` with the same `[extra]` precedence and defaults. Local models also accept numeric
-expressions prefixed with `!` in `[extra]`, such as `phi=!Pi/4`.
-See [models and local operators](nrginit-workflow.md#models-and-local-operators)
-for the model language, including matrix hopping, pairing, list indexing,
-and `Simplify` for scalar coefficients and fermion operators.
-
-Direct generation supports
-`symtype=QS` or `QSZ` with a flat band or a tabulated
-`asymode` band. QSZ also supports
-`polarized=true` and the spin-split `band=flat_with_bulk_field`.
-Builds with `SYM_MORE=ON` also support real SPU1 and SPSU2 with a flat
-band and constant pairing, and ISO, ISO2, and ISOSZ with a
-particle-hole-symmetric flat band. SPSU2 and the isospin symmetries
-require `polarized=false`. The isospin symmetries also require
-`substeps=false` and use `delta=0` for the built-in SIAM.
-Builds with `SYM_ALL=ON` also support U1, NONE, P, PP, QSZ4, and SPZ4
-with real flat bands. PP needs two channels, zero impurity orbitals,
-`Ninit=0`, and `substeps=false`.
-QSLR, QSZLR, ISOLR, ISO2LR, ISOSZLR, SPSU2LR, and SPU1LR also
-use `SYM_ALL=ON`. They require matching flat bands with
-`polarized=false` and `substeps=false`. SPU1LR accepts one or two
-channels, and the other LR variants use two channels. The two
-pairing coefficients in a superconducting LR seed must agree.
-Native SU2, DBLSU2, DBLISOSZ, and DBLQSZ seeds also use `SYM_ALL=ON`
-with `band=flat`, `polarized=false`, and `substeps=false`. The DBL types
-need two channels and apply each charge or isospin to its own
-orbital group. Use `delta=0` for the built-in SU2 Anderson seeds.
-Native `QSTZ` and `QSZTZ` use `SYM_ALL=ON` with three flat-band
-channels, `Ninit=0`, `polarized=false`, and `substeps=false`.
-Set `model` to a local `.m` file with the
-[orbital charge declaration](nrginit-workflow.md#native-orbital-projection-models)
-for zero or one impurity.
-Native `QST` and `QJ` use the same build and band settings with a
-bath model such as `model=ZERO3CH`.
-[Native QST and QJ baths](nrginit-workflow.md#native-qst-and-qj-baths)
-Native models can include spin and orbital impurity kets via a local
-`model` with `Ninit=0`, `band=flat`, and zero fermionic impurity
-orbitals. Use `ops=S` in total-spin symmetries or `ops=SZ` in models
-that expose the longitudinal component.
-[Native spin and orbital impurity states](nrginit-workflow.md#native-spin-and-orbital-impurity-states)
-Native `model=KONDO` uses one channel and a neutral spin at `Ninit=0`.
-Its `[extra]` keys are `spin`, `Jkondo`, and `B` for the default
-variant. `ANISONEW` also uses `anD` and `anE`. `FIELDXYZ` uses
-`Bx`, `By`, and `Bz` for the field.
-`KONDO2CH` uses two channels with `Jkondo1` and `Jkondo2` in place
-of `Jkondo` and supports the default and `ANISONEW` variants.
-[Magnetic anisotropy](howto-anisotropy.md)
-
-Native `ONEKONDO2CH` uses `variant=FULL` or `FULLBY` at `Ninit=0`.
-Set `spin1`, `Jkondo1`, and `Jkondo1ch2` in `[extra]`. Both variants
-scale `B` and `Bx` by `g1` and use `an1x`, `an1y`, and `an1z` for the
-squared-spin anisotropies. `FULLBY` also uses `g1*By`. Set unused field
-and anisotropy coefficients to zero.
-[Native spin and orbital impurity states](nrginit-workflow.md#native-spin-and-orbital-impurity-states)
-
-Native `TWOKONDO` uses `spin1`, `spin2`, `Jkondo1`, `Jkondo2`, and `B`
-in `[extra]` with an omitted `variant`. `TWOKONDO2CH` uses `variant=FULL`
-with a symmetry without channel reflection. It also reads `Jkondo1ch2`
-and `Jkondo2ch2` for the second bath, `J12` for the inter-impurity
-exchange, `Bx` for the transverse field, `g1` and `g2` for the field
-couplings, and `an1x`, `an1y`, `an1z`, `an2x`, `an2y`, and `an2z`
-for the squared-spin anisotropies. Both models use `Ninit=0`.
-[Native spin and orbital impurity states](nrginit-workflow.md#native-spin-and-orbital-impurity-states)
-
-Spinless `SL` and `SL3` also use `SYM_ALL=ON`, `band=flat`,
-`polarized=false`, and `substeps=false`. Both select the spinless
-basis by symmetry. `SL3` requires exactly three channels.
-In QS, `spinless=true` selects the legacy seed projection onto states
-with only spin-up electrons. The seed uses labels `(n, n+1)` for `n`
-retained electrons and is iterated with QS symmetry.
-The built-in `model=SL3` uses `symtype=SL3`, `Ninit=0`, and an omitted
-variant. Set `eps1`, `eps2`, `eps3`, `Gamma1`, `Gamma2`, `Gamma3`, and
-the common interorbital repulsion `V` in `[extra]`. When present,
-`[extra] tpp` must be zero to conserve the three independent charges.
-For direct native generation, `U`, `delta`, and `Gamma` accept real
-Wolfram Language expressions prefixed with `!`, such as `delta=!1/10`.
-The same syntax is available for the local field `B` and the interdot
-hopping `t` in models that use those parameters.
-With `model=SIAM` and `symtype=QSZ`, `SPU1`, `SPU1LR`, `ISOSZ`, `SU2`, `U1`,
-`NONE`, `P`, `QSZ4`, or `SPZ4`, `variant=MAGFIELD` requires a finite
-numeric `B` in `[extra]`. In QS, SPSU2, ISO, and ISO2 that variant requires
-`B=0`. `SIAM` with `variant=MAGFIELDXYZ` takes `Bx`, `By`, and `Bz`
-in `[extra]`. Supply zero for unused components and select a symmetry
-that conserves the chosen Hamiltonian, such as U1 or SU2. A nonzero
-`By` requires `options=COMPLEX`.
-`SIAM` with `variant=MAJORANAUPDO` takes `majdeltaup`, `majdeltado`,
-and `anodelta` in `[extra]`. These dimensionless factors scale the
-anomalous hopping by the SIAM hybridization. Supply zero for unused
-terms and select a compatible symmetry such as P.
-The flat band supports
-`discretization=Y`, `C`, and `Z` and uses
-`tri=old` or `tri=rkpw` to select the full-chain backend. With `tri=cpp`,
-`tridiag_method` selects the backend for the seed prefix and the solver
-reconstruction. `preccpp` sets the native Lanczos precision in bits.
-With `tri=none`, `tridiag_method` selects the backend through `Ninit`,
-and the native initializer exports only the seed energies and operators.
-With `discretization=Yoshida` or `Z`, `band=cosine` selects the
-semicircular hybridization $\sqrt{1-\epsilon^2}$ and supports full and
-deferred chains.
-Direct SIAM generation supports `Ninit=0`, `1`, or `2`. The built-in
-`CLEAN`, `ZERO`, and `ZERO3CH` models have zero impurity orbitals and
-one, two, and three channels, respectively. `ZERO` with
-`variant=COUPLED` uses `t` for hopping between the site-zero orbitals,
-and `ONE` with `variant=SIAM` couples one impurity to both channels.
-For QSZ, SPU1, ISOSZ, their LR variants, SU2, U1, NONE, P, QSZ4, and SPZ4,
-`ONE` with `variant=SIAMFIELD` also takes a finite `B` in `[extra]`.
-`SIDE` uses one channel and two dots. The `t` parameter sets the hopping
-between the dots and defaults to zero. A `t` in `[extra]` takes precedence
-over `[param]`. With QSZ, ISOSZ, SPU1, SPU1LR, SU2, U1, NONE, P, QSZ4,
-or SPZ4, `variant=MAGFIELD` uses a finite `B` from `[extra]` for the
-field on both dots.
-`SU4` uses two channels and two dots at `Ninit=0`. Set `B`, `Borb`,
-and `phi` in `[extra]` for the common spin field, opposite level
-shifts, and offset of the total charging energy. The `U` and `delta`
-parameters set the charging interaction and common level shift.
-Use `ONE` with `variant=KONDO` or `JKONDONEW` at `Ninit=0` for a
-singly occupied impurity with two exchange couplings `Jkondo1` and
-`Jkondo2` in `[extra]`.
-With `variant=KONDO`, `SIAM` uses the single coupling `Jkondo`, and
-`3CH1` uses `Jkondo1`, `Jkondo2`, and `Jkondo3` at `Ninit=0`.
-Both models retain one electron on the impurity.
-`ONE` with `variant=SDS` uses an unpolarized flat band and a pairing
-symmetry such as `SPSU2`. Set the phase in radians using `phi` in
-`[extra]`. For example, `phi=!0.3 Pi` uses the expression evaluator.
-Set opposite real gaps, e.g. `bcsgap1=0.05`, `bcsgap2=-0.05`, without a scalar
-`bcsgap`. Use `ops=jc2` to request the native current operator.
-[Models and local operators](nrginit-workflow.md#models-and-local-operators)
-
-Local models can declare up to four channels. For example, a four-channel
-spinful QS seed requires `Ninit=0` and can include up to two impurity orbitals.
-Spinful models can declare up to three impurity orbitals and include up
-to six orbitals total with Wilson sites zero through `Ninit` in each
-channel. Spinless models can declare up to three impurity orbitals and
-include up to eight orbitals total.
-With `tri=cpp`, the saved normal coefficient tables end at `Ninit`.
-Native SPU1, SPSU2, their LR variants, SPZ4, P, PP, and NONE write pairing
-through `Nmax` with either full or deferred normal-chain reconstruction. A finite
-`bcsgap` applies to all physical channels; otherwise specify one value per
-physical channel with `bcsgap1`, ..., `bcsgapK`. The initializers reject
-mixed scalar and numbered gaps, incomplete sets, and gaps supplied with
-the pairing tables of `tri=manual_nambu_new`. An out-of-range numbered
-key is an error unless it is literal numeric zero, even when `bcsgap` is
-present. In a polarized two-channel run the serialized gaps are ordered
-`[gap1, gap2, gap1, gap2]`. Omitting the gap settings selects zero pairing.
-The physical coefficient is the configured gap times `bandrescale`, the
-same on every Wilson site.
-For direct complex seeds, add `COMPLEX` to `options` and prefix a
-gap expression with `!`, as in `bcsgap=!0.1+0.1I`. See
-[complex seeds](nrginit-workflow.md#complex-seeds).
-The initializer and `instantiate` with a native SIAM template accept
-`Nmax`, `Tmin`, and `Tmin_ratio` with the chain-length rules below.
-`mMAX` defaults to `max(80, 2*Nmax)` with range `1..998` in both cases.
-For the names accepted by `ops` and their tensor ranks, see the
-[native observable list](nrginit-workflow.md#native-observables).
-
-In the standard SIAM the impurity term is
-$\delta n_d+U(n_d-1)^2/2$. Thus `delta=0` is the particle-hole-symmetric
-level and $\epsilon_d=\delta-U/2$ in the $\epsilon_d n_d+U n_{d\uparrow}n_{d\downarrow}$ convention.
-The constant energy offset matters for absolute energies. The `EPS` and
-`MAGFIELDEPS` variants take `eps` directly from `[extra]` with either
-initializer. `MAGFIELD` and `MAGFIELDEPS`
-add $+B S_z$, so a positive `B` lowers the spin-down level.
-
-See [Symmetry capabilities](choosing-symmetry.md#capabilities) for built-in
-symmetry names and their build sets.
-
-The number of channels supported by the solver depends on the symmetry type:
-
-| Channels | Symmetry types |
-| --- | --- |
-| any | `NONE`, `P`, `U1`, `QSZ`, `SPU1`, `QSZ4`, `SPZ4`, `QS`, `SPSU2`, `ISO`, `ISOSZ`, `SU2`, `SL` (coefficient tables generated at run time; `nrginit` provides up to five channels; without `substeps`, each step adds 4^K states, for `SL` 2^K) |
-| 1–2 | `ISO2`, `SPU1LR` |
-| 1–6 | `SP2K`, `SP2KX4`, `SP2KY4`, `SP2KZ4`, `SP2KSU2`, `SP2KSZ`, `SP2KGSU2`, `SP2KGSZ` (native Kondo initializer) |
-| 2 | `PP`, `DBLQSZ`, `DBLSU2`, `DBLISOSZ`, `ISOLR`, `ISO2LR`, `ISOSZLR`, `QSLR`, `QSZLR`, `SPSU2LR` |
-| 3 | `QST`, `QSTZ`, `QSZTZ`, `QJ`, `SL3` |
-
-Custom models select the number of channels with `def1ch[n]` ... `def5ch[n]`
-(`nrginit/hamiltonian.m`), where `n` is the number of impurity sites. Constant
-pairing can be set for all channels with `bcsgap`, or per physical channel with
-a complete set `bcsgap1`, ..., `bcsgapK`.
-
-`instantiate --sp2k-kondo` (alias `--spin1-kondo`) generates `data` for the symplectic Kondo symmetries.
-Set `Nmax` to the number of sites beyond site zero and supply the model settings in
-`[extra]`. Regenerate `data` after changing them.
-
-| Parameter | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `channels` | integer | required | Total number of spinful channels, from one to six. |
-| `spin` | integer or half-integer | `1` | Nonnegative impurity spin $S$, e.g. `2`, `1.5` or `3/2`. |
-| `jz` | number | required for ungrouped impurity runs | Longitudinal exchange to each channel in physical energy units. |
-| `jperp` | number | `jz` | Transverse exchange to each channel in the same units (ungrouped). |
-| `groups` | integer list | required for grouped symmetries only | Ordered positive group sizes summing to `channels`, e.g. `3 2`. |
-| `exchange` | number list | required for grouped impurity runs only | One finite isotropic exchange per group, in physical energy units, e.g. `0.404 0.394`. |
-| `anisotropy` | number | `0` | Impurity anisotropy $D$ multiplying $S_z^2$. |
-| `B` | number | `0` | Local Zeeman energy multiplying $+S_z$ on the impurity. |
-| `D4` | number | `0` | Quartic impurity anisotropy $D_4$ multiplying $S_z^4$ in the same energy units. |
-| `E` | number | `0` | Rhombic anisotropy multiplying $S_x^2-S_y^2$. |
-| `Bx`, `By` | numbers | `0` | Local Zeeman energies multiplying $+S_x$ and $+S_y$; `B` is the $z$ component. |
-| `spinmatrix` | matrix entries | absent | Additional Hermitian impurity Hamiltonian in the energy units of `jz`. Supply $(2S+1)^2$ whitespace-separated real or `(real,imag)` entries in row-major order. |
-
-Use the last three rows with `SP2K` or a [single conserved pi rotation](howto-multichannel.md#rhombic-anisotropy-and-transverse-fields).
-The basis of `spinmatrix` is in ascending $m$ along $z$ for `SP2K` and along the selected axis for a rotation symmetry.
-`E`, `Bx`, `By`, `B`, `anisotropy`, `D4` and exchange always refer to the physical $x,y,z$ axes.
-
-All native SP2K initializers use one particle–hole-symmetric scalar bath of
-half-width $D$ (`bandrescale`), identical in every channel. Run with
-`Ninit=0`, `tri=old`, `rescalexi=false`, and `adapt=false`.
-
-| `[param] band` | Inputs and discretization |
-| --- | --- |
-| `flat` (default) | `Y` at `z=1` gives the analytic Yoshida chain; `Z` accepts $0<z\le1$. |
-| `powerlaw` | Set the real `[param] exponent` $r>-1$. The DOS per spin and channel is $(1+r)\lvert\omega/D\rvert^r/(2D)$ inside the band. Both `Y` (shell first moment) and `Z` accept $0<z\le1$. |
-| `asymode` | `Z` with a single two-column `dos` file (default `Delta.dat`) and `FSOL.dat`, `FSOLNEG.dat` under `solpath` (default `..`). Supply mirrored nonzero energy knots with identical nonnegative densities; the two representative-energy tables must agree numerically row for row. |
-
-`powerlaw` integrates shells analytically without sampling $\rho(0)$.
-The finite star retains the fraction $1-\Lambda^{-(1+r)(\mathtt{mMAX}+z)}$
-of the continuum weight and normalizes its site-zero orbital to unity.
-The SP2K default is `mMAX=2*Nmax`. Check convergence in `mMAX` for
-exponents close to $-1$; the star poles and amplitudes must remain
-representable at the chosen mesh depth.
-`asymode` uses the [scalar interpolation and endpoint conventions](#discretization-and-wilson-chain),
-including constant continuation below the innermost nonzero frequency.
-It also supports the fixed-mesh `hardgap` construction with the integral
-`adapt` method. The shape of a tabulated DOS determines the normalized
-chain; multiplying the DOS by a constant does not rescale the impurity
-couplings. Set the physical exchange or hybridization explicitly.
-Both structured bands default to `tridiag_method=rkpw`; `lanczos` selects
-GMP with `preccpp` bits. Regenerate `data` after changing the band,
-exponent, tables, or mesh. See the [two-channel benchmark](sp2k-pseudogap.md).
-
-`options=COMPLEX` emits data for the
-complex solver. An `SP2KSU2` impurity requires `jperp=jz`, `anisotropy=0`, `D4=0`, and `B=0`.
-With `SP2KSZ`, `[param] ops` can request `Sz_imp` and `Qzz_imp` in the seed;
-`specs` selects correlator pairs of these singlets with `finite`, `finitemats`,
-`fdm`, `fdmgt`, `fdmls`, or `fdmmats`. With `SP2KSU2`, `ops` selects
-`S_imp`, `Q_imp`, `X_imp`, `Channel_imp` (at least two channels) and
-`Potential_0` as [boundary probes](howto-multichannel.md#boundary-perturbations-at-isotropy).
-Use `spect` with `finite` or `finitemats` for their autocorrelators and
-the rank-2 pairs `Q_imp-X_imp` and `X_imp-Q_imp`. The `SP2KSU2` fermions `f0` and `T_imp`
-represent the local electron and the Kondo scattering vertex. Request their
-pairs with `specd` (`finite` or `finitemats`) or `specgt` (thermal average).
-Use unsuffixed names, e.g. `specgt=T_imp-T_imp`. Regenerate `data` after
-adding operators to `ops`.
-Follow the [multichannel workflow](howto-multichannel.md#kondo-model-with-symplectic-symmetry)
-for longitudinal responses, shell thermodynamics and the separate bath reference.
-
-For [grouped exchange](howto-multichannel.md#groups-of-equivalent-channels)
-use `SP2KGSU2` with whitespace-separated `groups` and `exchange` in place
-of `jz` and `jperp`. It requires `anisotropy=0`, `D4=0`, `B=0`, identical
-scalar chains, and `substeps=false`. Groups are named A through F in order,
-including repeated sizes. In `ops` select `E_A`, `E_B`, … and, for two groups,
-`Channel_imp` for `specs`; `S_imp` and `Q_imp` for `spect`; and `f0_A`,
-`T_imp_A`, … for `specd` or `specgt`. Both fermions in each pair must belong
-to the same group. Use `finite` or `finitemats` for spectra. The bath-only
-reference requires `groups` and omits operator and response requests.
-
-`SP2KGSZ` takes the same `groups` and `exchange` and permits local `anisotropy`,
-`B` and `D4`. Use `ops=Sz_imp Qzz_imp` with `specs` for longitudinal spin
-responses. The exchange observables and group fermion names stay the same;
-the fermion has fixed spin transfer $+1/2$. Grouped symmetries support
-shell thermodynamics, `finite`, `finitemats` and `specgt`.
-
-`instantiate --sp2k-fundamental-kondo` uses `SP2KSU2` and the same scalar chain.
-In `[extra]` set `channels` (required integer, 1–6) and `jsp` (required finite
-exchange in physical energy units; positive is antiferromagnetic). `jsp` is
-optional and ignored for `--bath-only`. Regenerate `data` after changing
-these settings, the chain or `ops`. See the [fundamental moment example](sp2k-impurities.md#fundamental-symplectic-kondo-impurity)
-for the generator, complementary and scattering responses.
-
-`instantiate --sp2k-anderson-hund` uses `SP2KSU2` and the same scalar chain.
-Its `[extra]` settings are `channels` (integer, 1–6), `JH` (coefficient of
-$-\mathbf S_d^2$) and `V` (real impurity–site-zero hopping for each spin
-and orbital). All three are required; both couplings are in physical energy
-units and may be zero. Regenerate `data` after changing them or `ops`.
-See the [two-orbital example and probes](sp2k-impurities.md#multiorbital-andersonhund-impurity).
-
-`instantiate --sp2k-impurity FILE` uses the same chain settings. The
-[model file](sp2k-impurities.md) owns the number of channels, impurity
-Hamiltonian, interactions and operator definitions. Omit the Kondo settings
-in `[extra]`; an optional `channels` must agree with the file. `ops` selects
-the operators to write, including [ordered products](sp2k-impurities.md#coupled-observables)
-in `SP2KSU2`. Regenerate `data` after changing these inputs.
-Use unsuffixed pairs of operators with matching tensor labels and grading:
-
-| Request | `SP2KSU2` | `SP2KSZ` |
-| --- | --- | --- |
-| `specs` | Hermitian scalars | Even tensors at the specified spin component |
-| `spect` | Other even tensors | Unavailable |
-| `specd` | Odd tensors | Odd tensors at the specified spin component |
-| `specgt` | Odd spin doublets in the symplectic fundamental | Unavailable |
-
-Use `finite` or `finitemats` for spectra. `SP2KSZ` also supports FDM
-for `specs`. Both operators in a pair must belong to the same
-[storage family](output-formats.md#general-symplectic-tensors).
-
-The bundled `QSTZ` and `QSZTZ` basis adapters support three spinful channels
-with `Ninit=0`. Models must use the boundary labels `f[+1],f[0],f[-1]` and
-declare `qstzImpurityCharges` for [QSTZ](nrginit-workflow.md#qstz-basis) or
-`qsztzImpurityCharges` for [QSZTZ](nrginit-workflow.md#qsztz-basis).
-Neither adapter supports auxiliary kets, spinless projection, or `READBASIS`.
-Calculation-local basis modules still participate in normal module lookup.
-
-The bundled [QJ basis adapter](nrginit-workflow.md#qj-basis) uses three spinful
-bath orbitals `f[1],f[0],f[-1]` with `Ninit=0`. Define `qjImpurityTriplets`
-to list each impurity triplet in decreasing order of orbital projection.
-
-`QST`, `QSTZ`, `QSZTZ`, and `QJ` use channel zero's bath-chain coefficients for
-all three orbitals. Before iteration, the solver checks that loaded or
-`tri=cpp`-generated `xi` and `zeta` tables have matching lengths and finite
-entries. It compares each channel to channel zero with a relative tolerance
-of `1e-12` on the local coefficient scale. For onsite energies the scale
-also includes the incoming hopping. Errors identify the channel and coefficient
-using zero-based indices. `QSTZ` and `QSZTZ` permit different impurity
-hybridization amplitudes when the normalized bath chains coincide.
-
-### Discretization And Wilson Chain
-
-| Parameter | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `Lambda` | number | `2.0` | Logarithmic discretization parameter; must be finite and greater than `1`. |
-| `z` | number | `1.0` | Twist of the logarithmic mesh. |
-| `band` | string | `flat` | Band construction method. See the values below. |
-| `bandrescale` | number | `1` | Support and energy rescaling factor. |
-| `hardgap` | boolean | `false` | Enable the gap-edge mesh; a nonzero boundary is supported only for `band=asymode`, `adapt=false` in the scalar initializer. |
-| `boundary` | number | `0` | Normalized gap edge `b`, finite and in `[0,1)` when `hardgap=true`; physical gap magnitude is `bandrescale*b`. Inactive when `hardgap=false`. |
-| `discretization` | string | `Z` | `Y`, `C`, or `Z`; only the first uppercase character is used. |
-| `polarized` | boolean | `false` | Generate spin-dependent coefficients; supported by `QSZ`, `U1`, `SPU1`, `QSZ4`, `SPZ4`, `P`, `PP`, and `NONE`. |
-| `pol2x2` | boolean | `false` | Generate a full spin-space `2x2` Wilson chain for `U1` with `substeps=false`. Leave `polarized=false` for this initializer mode. |
-| `rungs` | boolean | `false` | Include channel mixing for two-channel `QS` or `QSZ` with `substeps=false`. For polarized `QSZ`, coefficient sets 1 and 2 of `xiR` and `zetaR` are spin up and sets 3 and 4 are spin down. |
-| `Ninit` | non-negative integer | `0` | Highest Wilson orbital included in the initial Hamiltonian. |
-| `Nmax` | integer | required unless derived | Requested chain length, normally positive. Direct native generation accepts zero with `Ninit=0`. `Nmax` is mutually exclusive with an explicit `Tmin`. |
-| `Tmin` | number | unset | Derive `Nmax` from the lowest retained energy scale; must be finite and positive. |
-| `Tmin_ratio` | number | unset | If positive and `T` is also explicitly present, finite, and positive, set `Tmin=T*Tmin_ratio`; the product must also be finite. An explicit `Tmin` takes precedence. |
-| `tri` | string | `old` | Tridiagonalization implementation. |
-| `wilsonchain` | string | `legacy` | Coefficient-table interface. `matrix` is an experimental initializer output not consumed by a normal build. |
-| `prec` | integer | method-dependent | Mathematica decimal precision for discretization and legacy tridiagonalization; RKPW reconstruction always uses machine arithmetic. Defaults to `30` with RKPW. |
-| `tridiag_method` | string | `lanczos` (`rkpw` for structured SP2K baths) | Scalar backend, `lanczos` or `rkpw`; used at runtime for `tri=cpp`, by `nrgchain`/`instantiate`, and for the initializer's `cpp`/`none` seed. |
-| `preccpp` | non-negative integer | automatic, at least `4096` | C++ Lanczos precision in GMP **bits**; unused by `rkpw`. |
-| `mMAX` | integer | derived | Maximum star-shell index, giving `mMAX+1` values per branch. The initializer defaults to `max(80, 2*Nmax)` using the resolved chain length. The supported range is `1..998`. |
-| `dos` | path | `Delta.dat` | Tabulated density of states for methods that require one. |
-| `xmax` | number | `30` | Solver-table extent setting; a nonzero hard gap requires actual FSOL coverage through `z+mMAX+1`, regardless of this value. |
-| `solpath` | path | `..` | Directory containing the `FSOL*` files for `band=asymode`. |
-| `floquet` | boolean | `false` | Generate input for Floquet quasi-energies; runtime use also requires `[extra] Omega` and `ops=m`. See [Floquet model construction](floquet-nrginit.md). |
-| `data_has_rescaled_energies` | boolean | `true` | Compatibility switch for the seed-energy convention in `data`. |
-
-Recognized `tri` values are `old`, `rkpw`, `cpp`, `none`, `manual`,
-`manual_nambu`, and `manual_nambu_new`. Manual methods need
-coefficient files in the working directory. `none` emits a seed without iterative coefficients. Supply those coefficients
-with [`chain_file`](matrix-wilson-chains.md) or an external preparation tool.
-For native QS and QSZ scalar chains, use `tri=manual` together with
-`band=manual`. Supply real `xi.dat` and `zeta.dat` values through `Nmax`
-in units of the half bandwidth, and a nonnegative `theta.dat` weight.
-Number all three sets starting at one for multiple coefficient sets,
-with spin-up channels before spin-down channels.
-In the legacy `SPU1` initializer path with `tri=manual_nambu` and
-`rungs=true`, `zetaR` supplies the on-site pairing table. For explicit pairing
-tables use `tri=manual_nambu_new` with `scdelta` and `sckappa` files.
-Native SPU1 and SPSU2 accept these pairing tables with `band=manual`.
-Use the same coefficient indices and half-bandwidth units as for `xi` and
-`zeta`. With `options=COMPLEX`, write a single real value or two columns
-for the real and imaginary parts on each line. Onsite energies `zeta`
-and the hybridization weight `theta` are real.
-
-**Mixing table order.** With `pol2x2=true`, the coefficient blocks are up-up,
-down-down, up-down, down-up, with all channels within each block. For
-$\xi_{n,\sigma\sigma'}$ the first spin labels the creation operator on
-the previous site, $f^\dagger_{n\sigma}f_{n+1,\sigma'}$. Supply a Hermitian
-on-site $\zeta$ so the two spin-mixing elements are complex conjugates.
-For `rungs` in `QS` or `QSZ`, `xiR` is likewise indexed by the previous
-site's channel. The on-site mixing uses the first channel's `zetaR` for
-each spin block, with the reverse element fixed by Hermiticity.
-Native direct generation accepts `rungs=true` with `tri=manual`, two
-channels, and `substeps=false`. With `band=flat`, the hybridization uses
-the flat-band weight and the chain uses the input tables.
-
-Automatic `Nmax` derivation stops with an error if the requested scale would
-require a value greater than `998`.
-
-For the standard flat band with half-width $D$ (`bandrescale`) and
-nonnegative `Gamma`, the hopping from the impurity to the first normalized
-Wilson site is $V_0=\sqrt{2D\Gamma A_\Lambda/\pi}$.
-$A_\Lambda=(1+\Lambda^{-1})\ln(\Lambda)/[2(1-\Lambda^{-1})]$ for Yoshida
-discretization (`Y`) and $1$ for `C` and `Z`. Use the width $\Gamma$ in
-`param` and the hopping $V_0$ when writing this matrix element yourself.
-[Native bath normalization](solver-workflow.md#discretization-from-gamma-in-memory)
-
-The [native workflow](solver-workflow.md) helper `resolve_chain_length` parses
-scalar inputs as decimal tokens in the classic locale. Finite nonzero subnormal
-values are accepted; overflow and nonzero values that round to zero are rejected.
-Literal zero remains zero even with an extreme exponent, such as `0e-9999`;
-parameter-specific positivity rules still apply.
-
-With `tri=rkpw`, the initializer uses RKPW to write the full scalar chain.
-The implementation runs in C++ for `nrginit++` and Mathematica for `nrginit`.
-The default `tri=old` selects the initializer's original backend, which is
-Lanczos for `nrginit++`. With `tri=cpp`, the initializer writes coefficients
-through `Ninit` and supplies the star for runtime reconstruction. Set
-`tridiag_method=rkpw` to use RKPW at both stages of that workflow. The default
-runtime backend is `lanczos`. The example selects deferred RKPW.
-
-```ini
-tri=cpp
-tridiag_method=rkpw
-```
-
-The native initializer requires `gap=0` or omission for all backends.
-This setting controls a staggered Wilson onsite shift. Constant pairing
-uses `bcsgap`, and a tabulated hard gap uses `hardgap` and `boundary`.
-
-For deferred `tri=cpp` reconstruction, `gap` must be
-absent or a literal numeric zero. The same rule applies to `globalh` when
-`polarized=true` and `symtype` is `SPU1`, `SPZ4`, `P`, `PP`, or `NONE`. Both the
-initializer and runtime reject unsupported settings, including when running
-an existing `data` file. Write zero as a portable literal such as `0`, `-0.0`,
-or `0e-20`; Mathematica expressions such as `!1-1` are not evaluated by this
-handoff validation. Tiny nonzero values are rejected without first rounding
-them to machine zero. For a nonzero all-site correction supported by the
-selected initializer, use full reconstruction and regenerate `data`.
-
-An active `globalB` term affects only site zero. The initializer includes
-it in the seed. `bulkh` in `flat_with_bulk_field` changes the star itself.
-`gap` and `globalh` are initializer-owned settings.
-
-For standalone `nrgchain` and `instantiate` with a Mathematica template,
-set `tridiag_method=rkpw` to select RKPW. With a native SIAM template,
-`instantiate` uses `tri=old` or `tri=rkpw` as `nrginit++` does. Unknown
-`tridiag_method` names are rejected, including when the setting is inactive.
-`preccpp` remains a parsed nonnegative integer for RKPW but is unused, so
-`preccpp=0` is accepted there. Lanczos requires `preccpp>10` in the tools and
-in runtime `tri=cpp`. The tools parse it through a signed C++ `int`, while the
-runtime uses `size_t`. RKPW does not use GMP; increasing `preccpp` has no
-effect. Mathematica's separate `prec` parameter uses decimal digits.
-`nrginit++` accepts a positive integer `prec` in legacy inputs and
-uses `preccpp` for native Lanczos.
-
-When `preccpp` is omitted, the C++ Lanczos routines use the following
-estimate in bits, with $N$ the largest requested hopping index:
-
-$$
-\max\left(4096,\left\lceil N(N+1)\log_2(\Lambda)/4+2(N+1)+256\right\rceil\right).
-$$
-
-The quadratic term estimates error growth from successive divisions by
-$t_n\propto\Lambda^{-n/2}$. An explicit value overrides the estimate.
-The routines stop on a zero vector, nonpositive squared hopping, invalid
-coefficient or absolute overlap above $10^{-8}$ between normalized Lanczos
-vectors. These checks detect breakdown, but cannot certify convergence.
-For long or strongly structured chains, compare the last hoppings and onsite
-energies at higher precision or with `rkpw` on the same star.
-
-In Mathematica `nrginit`, RKPW for superconducting symmetries uses full `tri=rkpw`, `band=flat`,
-and `SPSU2`, `SPU1`, `SPU1LR`, `SPZ4`, `P`, `PP`, or `NONE`, with an explicit finite
-real constant `bcsgap` (zero allowed), or a complete set of finite real
-`bcsgap1`, ..., `bcsgapK` for the K physical channels.
-It reconstructs the normal scalar chain and adds the prescribed pairing tables.
-Custom pairing hooks and deferred `cpp`/`none`
-pairing handoff are unsupported. Matrix/Nambu/rung/`pol2x2` chains remain
-unsupported by RKPW. See the [initializer restrictions](nrginit-workflow.md#constant-pairing-in-superconducting-symmetries).
-
-The C++ kernel consumes normalized scalar star amplitudes in interleaved
-positive/negative shell order, removes exactly zero amplitudes, and combines
-exactly equal energies. `Nmax+1` coefficients are requested; this cannot
-exceed the number of distinct supported energies. At equality, the final
-`xi` is exactly zero. Complex runtime builds retain the real-only star-input
-restriction. Both arrays are multiplied by `bandrescale`; only the tools
-additionally support `rescalexi`, which rescales hoppings but not on-site
-energies. `theta`, coefficient layouts, and output precision are unchanged.
-Full `instantiate` and `--diag-seed-only` require `rescalexi=false`: their
-Hamiltonians and solver coefficient blocks consume physical, unrescaled
-hoppings. `rescalexi=true` is rejected before output creation in those modes;
-it remains available in `instantiate --wilson-only` and standalone `nrgchain`.
-RKPW requires positive finite `bandrescale` and rejects nonfinite scaled
-coefficients or scaling that turns a nonzero coefficient into zero; exact
-terminal zero hoppings remain valid.
-
-Built-in `band` branches include `flat`, `cosine`, `dmft`, `nambu`, `manual`,
-`manual_V`, `asymode`, and `flat_with_bulk_field`. The legacy initializer
-also loads a custom band from a `.m` file. Non-flat branches can require additional
-files and parameters such as `hardgap`, `boundary`, `gap`, `bcsgap`,
-`bcsgap1`, `bcsgap2`, ..., `globalB`, `globalh`, or `bulkh`; consult the
-documentation supplied with that band implementation before using it.
-Native SP2K initializers also accept `powerlaw`; see
-[structured baths](howto-multichannel.md#structured-baths).
-
-The `nambu` band branch is currently a placeholder. `asymode` and
-`flat_with_bulk_field` require `discretization=Z`; the bulk-field branch also
-requires `polarized=true` and `SPU1`, `QSZ`, `SPZ4`, or `QSZ4`.
-For native QSZ bulk-field initialization, `bulkh` is the spin splitting
-in units of the half bandwidth, defaults to zero, and must satisfy
-`|bulkh| < 2`. Native polarized QSZ also supports `globalB` in both
-flat bands. It adds `globalB/2` to the normalized spin-up onsite energy
-at Wilson site zero and subtracts it from the spin-down onsite energy.
-For a native polarized flat band, QSZ4 uses the same shift and U1
-reverses both signs. With full chains, `globalh` shifts all spin-up
-onsite coefficients by `bandrescale * globalh / 2` and applies the
-opposite shift for spin down in SPU1, SPZ4, P, PP, and NONE.
-`band=dmft` requires a `[dmft]`
-block containing either `gamma=<value>` or `run=<path>` and can additionally
-use `[dmft] discchecksum=<value>`. Normal DMFT chains require
-`discretization=Y` or `C`.
-Native `nrginit++` supports `discretization=Yoshida` and `C` and reads the scalar
-Wolfram Language expression in `[dmft] gamma`. The expression can
-use normalized energy `eps` and the one-based coefficient set `ch`.
-It supports `tri=old`, `rkpw`, and `cpp`. The integrals use machine
-arithmetic, and `preccpp` selects the GMP Lanczos precision.
-[Yoshida DMFT bands](nrginit-workflow.md#yoshida-dmft-bands).
-Exactly zero-mass shells in normal scalar DMFT `Y`/`C` retain zero amplitudes
-and finite, inert midpoint energies, avoiding division by zero. This applies
-to `wilsonchain=legacy` with `tri=old`, `rkpw`, `cpp`, or `none`, not
-superconducting, matrix, Nambu, rung, or `pol2x2` constructions. Nonzero shell
-weights are not clipped to zero.
-
-For `band=asymode`, each one-sided density is extended to zero using that
-branch's own innermost tabulated value. Positive and negative endpoint
-densities need not match. This affects shell weights and total hybridization
-weight independently of the selected reconstruction backend.
-
-Native `asymode` uses `polarized=false`,
-`adapt=false`, and `discretization=Z`. It reads `dos` (default
-`Delta.dat`) in the calculation directory and `FSOL.dat` and
-`FSOLNEG.dat` in `solpath` (default `..`). SP2K uses the same symmetric
-bath in every channel. For independent scalar channels two and higher
-append the one-based channel number to all three names. The DOS file supplies
-physical energies and densities. Use the same `density_interpolation`
-(`linear` by default) as for table generation. For an ungapped band,
-`xmax` defaults to 30 and caps the argument of the representative-energy
-coefficient at `xmax-1`. The positive and negative shell tables contribute
-signed star energies `ep` and `-em`. Either can cross zero while carrying
-the amplitude from its original shell. A scalar hybridization seed uses $\sqrt{\theta/\pi}$ for
-hybridization, with $\theta$ the integrated DOS within the half bandwidth
-`bandrescale` or the retained weight for a nonzero hard gap.
-
-A nonzero `hardgap` is a bounded scalar discretization contract, distinct
-from the post-reconstruction onsite correction `gap`. Both `nrginit`
-and `nrginit++` require `band=asymode`, `discretization=Z`, and
-`adapt=false`. Each positive/negative FSOL table must contain positive finite
-coefficients at finite strictly increasing abscissas and cover `z+1` through
-`z+mMAX+1`. The initializer converts nodes to `E_i=f_i*Lambda^(2-x_i)` and
-interpolates **energies** linearly within the actual table, without
-extrapolation or another gap shift. Shells must resolve
-`b < lo < up <= 1`; energies must be strictly inside for positive mass,
-with endpoints allowed only for zero mass. Normalization uses the retained
-weight above the finite cutoff, excluding the gap and discarded tails.
-`hardgap=false` or `boundary=0` preserves the ungapped mapping. Regenerate
-tables and `data` after changing these discretization inputs; see the
-[bounded hard-gap workflow](nrginit-workflow.md#bounded-hard-gaps).
-
-The C++ `nrgchain`/`instantiate` pipeline additionally supports analytic
-`band=flat` hard-gap stars, also only with `adapt=false`. Generated flat-band
-stars reject `adapt=true` even without a gap. For tabulated nonzero gaps,
-`adapt` requires its integral method (`--integral` or `f_method=integral`)
-on a fixed mesh; ODE and adaptive-mesh paths are rejected. Loading saved stars
-instead checks the declared gap band without requiring FSOL tables or using
-`adapt`. These tool allowances do not extend the initializer's supported bands.
-
-`polarized=true` and `pol2x2=true` are mutually exclusive.
-
-**Physical background.** Logarithmic discretization of the continuum
-conduction band into a semi-infinite tight-binding (Wilson) chain, with
-hopping matrix elements decaying geometrically along the chain, is the
-foundation of the NRG method (Wilson 1975; Krishna-murthy, Wilkins & Wilson
-1980a,b — see [References](#references)). `discretization` selects how the
-continuous hybridization function is converted into a discrete mesh and then
-into Wilson-chain coefficients:
-
-- `Y` — the original Yoshida, Whitaker & Oliveira nonuniform-bath scheme
-  (1990).
-- `C` — the Campo & Oliveira scheme (2005), which improves the accuracy of
-  dynamical quantities obtained for a given `Lambda`.
-- `Z` (default) — the Žitko & Pruschke scheme (2009), which removes
-  systematic artifacts that otherwise survive z-averaging, especially as
-  `Lambda` approaches `1`. This is the scheme used in the calculations of the
-  project's method paper (see the `README.md` Citation section) and is
-  recommended for production runs.
-
-`z` sets the twist of the logarithmic mesh (Yoshida, Whitaker & Oliveira
-1990). A single calculation at `z=1` recovers the conventional discretization;
-running several `z` values spread over `(0,1]` and averaging the results
-("z-averaging") cancels the pseudo-periodic oscillations of period
-`log(Lambda)` that any single discretization mesh introduces into
-thermodynamic and spectral quantities — see [Parallelism](parallelism.md) for
-running a `z`-averaged batch. The `adapt` tool (see [Tools](tools.md))
-implements an alternative, self-adapting discretization mesh (Žitko 2009).
-
-When `mixchain` runs with `adapt=true`, `adapt_fixed_below` controls the low-frequency part of its mesh. It defaults
-to `0` for full adaptivity. A fraction in `(0, 1)` of the band edge uses constant mesh weights below that level and
-introduces adaptive weights above it. With linear interpolation this recovers the fixed logarithmic spacing for the
-lowest frequencies.
-
-### Advanced Initializer Hooks
-
-These settings control initializer diagnostics and extension points.
-
-| Parameter | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `disccheck` | presence flag | absent | Print Wilson-coefficient checks when the key is present. |
-| `Hcsimpl` | Mathematica file | empty | Legacy `nrginit` loads code while simplifying and checking the conduction Hamiltonian. |
-| `hook_basis` | Wolfram Language file | empty | Load code during basis construction. For native direct seeds, see [native basis hooks](nrginit-workflow.md#native-basis-hooks). |
-| `hook_pre_lanczosinit` | Mathematica file | empty | Legacy `nrginit` loads code before Wilson-chain initialization. |
-| `hook_post_lanczosinit` | Mathematica file | empty | Legacy `nrginit` loads code after Wilson-chain initialization. |
-| `hook_bcs` | Mathematica file | empty | Legacy `nrginit` loads code while applying superconducting coefficient changes. |
-
-Hook files execute in the initializer process and must be treated as trusted
-code.
-
-### Initializer Options
-
-`options` is a whitespace-separated list. Native direct generation accepts
-`PARAMPRE`, `COMPLEX`, and `SCHUR`, as well as `Nph`, `Nph1`, and `Nph2`
-cutoffs for phonons and `Ncut` for [Floquet models](floquet-nrginit.md).
-Supported native templates use `GENERATE_TEMPLATE` as described below.
-The legacy `nrginit` launcher accepts the following tokens.
-
-```text
-PARAMPRE WRITE READBASIS READHAM READOPS EPSCLIP
-LRTRICK COMPLEX GENERATE_TEMPLATE GENERATE_TEMPLATE_ALL
-GENERATE_TEMPLATE_F LRSPIN NOGSSHIFT CHOP NOSCHUR
-```
-
-`READHAM`, `READOPS`, and `READBASIS` reuse files by name without checking
-which model or basis produced them. For a changed model or sign convention,
-follow the [clean regeneration procedure](nrginit-workflow.md#working-directory-and-results).
-
-Some Mathematica models accept valued tokens such as `Nph=value`. Both
-initializers require exactly one `Ncut=value` token with a non-negative
-decimal integer for Floquet models.
-The native Floquet `hook_basis` supports basis conversion and zero-cutoff
-phonon factors before the final Floquet coordinate.
-Other native direct seeds accept `basisSpectatorSpin[j]`,
-`basisChargeLadder[cutoff]`, or `basisParityMatch[orbital]` in the hook.
-These operations preserve the solver's sector labels. See the
-[native basis hooks](nrginit-workflow.md#native-basis-hooks) for their input and
-operator conventions.
-Native local phonon models accept `Nph=value` for one occupation cutoff
-or `Nph1=value Nph2=value` for two independent cutoffs. The model reads
-each value by name with `optionvalue`, such as `optionvalue["Nph1"]`.
-
-A local `model` file can assign an operator expression or string to
-`BASISRULE` for direct seed generation. The fermionic projector must
-preserve the chosen symmetry. Operators named in `ops` can be defined
-in `modeloperators.m` using the native operator declarations or
-supported irreducible export tables. See
-[models and local operators](nrginit-workflow.md#models-and-local-operators)
-and [native observables](nrginit-workflow.md#native-observables).
-
-With an archived real single-channel SPSU2 template, set `band=flat` and `bcsgap` or `bcsgap1` so
-`instantiate` resolves the current hybridization and pairing coefficients.
-For native templates of a local model, options such as `Nph=value` follow
-`GENERATE_TEMPLATE` and are fixed in the bundle. The numerical model
-parameters are read when the bundle is instantiated.
-
-With Mathematica, `GENERATE_TEMPLATE` writes `data.in` and the Hamiltonian
-recipes referenced by its `DIAG` lines. Add `GENERATE_TEMPLATE_ALL` to
-externalize operator matrices and `GENERATE_TEMPLATE_F` to externalize the
-irreducible boundary-fermion matrices. `WRITE` adds standalone debugging dumps.
-
-With `PARAMPRE`, the native initializer resolves model parameters before
-constructing the numerical Hamiltonian.
-
-Use `GENERATE_TEMPLATE` (with `COMPLEX` for a complex model and model
-options such as `Nph=value`) for a built-in or local model at `Ninit=0` with
-`substeps=false`;
-see [reusable templates](nrginit-workflow.md#reusable-templates) for the
-supported symmetry types and models. Choose a flat band with `tri=old` or `tri=rkpw`,
-or (one channel) `band=manual` with `tri=manual`. The bundle stores the requested `ops`.
-When creating `data` from the bundle, `instantiate` resolves the model
-parameters from `[extra]` (`U`, `delta`, and `Gamma` also from `[param]`),
-the pairing gap `bcsgap` (or `bcsgap1`, `bcsgap2`, ... per channel), and uses the current Wilson-chain and
-energy-scaling settings.
-
-A local single-channel QS model with one spinful impurity orbital and one
-localized spin accepts `options=GENERATE_TEMPLATE GENERATE_TEMPLATE_ALL`.
-Use `Ninit=0` and provide its numerical model coefficients in `[extra]`
-when preparing the bundle. This bundle fixes the local parameters, spin and
-observable definitions. It leaves the site-zero bath coefficients symbolic
-and can be instantiated with a flat, manual, or fixed-mesh `asymode` chain.
-
-`CHOP` and `EPSCLIP` are rejected at `maketable` whenever RKPW is active,
-including `tri=cpp`/`none` with `tridiag_method=rkpw`. Clipping would invalidate
-the representability checks for physical seed, chain, and star coefficients.
-Legacy-backend option behavior is unchanged.
-
-### The `[extra]` Block
-
-`[extra]` contains model-specific values. Built-in models and custom `.m`
-models can introduce arbitrary keys, so there is no finite global table for
-this block. Initializer model code can read entries with `param[name, "extra"]`.
-The native initializer also binds numeric entries and adds them to `params`.
-The runtime normally preserves these entries as strings. With `floquet=true`,
-it requires `Omega` in `[extra]` and an operator named `m`
-in generated input (`ops=m`). `Omega` must round to a finite positive C++
-`double` and accepts decimal-literal syntax rather than `!expression`. The
-complete input contract is described in [Floquet model construction](floquet-nrginit.md).
-
-For reproducibility, document the model name and all `[extra]` keys alongside
-published results. Do not assume that an unknown `[extra]` key is validated.
 
 ## Runtime Parameters
 
-The following tables contain all active `param<T>` settings read by `nrg`.
+The following tables contain all settings read by `nrg`.
 An empty string default means that the feature or list is disabled.
 
 ### Chain, Iteration, Truncation, And Temperature
@@ -860,23 +225,28 @@ An empty string default means that the feature or list is disabled.
 | `cuda_min_dim` | non-negative integer | `512` | With `diag=cuda`, `cuda_dsyevd`, or `cuda_zheevd`, blocks of smaller dimension are diagonalized on the CPU with `dsyevd` or `zheevd`. |
 | `mult` | string | `blas` | Matrix multiplication backend, `blas` or `cuda`; case-insensitive. |
 | `diagratio` | number | `1.0` | Fraction of eigenpairs computed by `dsyevr` and `zheevr` in each subspace, or more if truncation or ground-state diagnostics require them; must be finite and in `(0,1]`. |
-| `keep` | non-negative integer | `100` | Maximum retained states; must be greater than `1`. |
-| `keepenergy` | number | `-1.0` | Positive values enable a shell-rescaled energy cutoff; retention extends through the first state above the cutoff, subject to `keep`. |
-| `keepmin` | non-negative integer | `0` | Minimum retained states with energy-cutoff truncation; cannot exceed `keep`. |
+| `keep` | non-negative integer | `100` | Maximum number of retained **multiplets**; must be greater than `1`. |
+| `keepenergy` | number | `-1.0` | Positive values enable an energy cutoff in units of the shell scale $\omega_N$; retention extends through the first multiplet above the cutoff, subject to `keep`. |
+| `keepmin` | non-negative integer | `0` | Minimum number of retained multiplets with energy-cutoff truncation; cannot exceed `keep`. |
 | `keepall` | string | empty | `even`, `odd`, or comma-separated zero-based iteration numbers. Whitespace around numbers is ignored. Retains all computed states on matching iterations. |
 | `safeguard` | number | `1e-5` | Near-degeneracy tolerance in current eigenspectrum units; non-positive disables it. |
 | `safeguardmax` | non-negative integer | `200` | Maximum extra states retained by `safeguard`. |
 | `fixeps` | number | `1e-15` | Threshold in current eigenspectrum units for correcting floating-point eigenvalue splitting. |
-| `floquet` | boolean | `false` | Interpret energies as Floquet quasi-energies; requires `[extra] Omega` and an operator named `m` in `data`. See [Floquet truncation](floquet-truncation.md). |
-| `T` | number | `0.001` | Physical temperature, finite and strictly positive. |
+| `floquet` | boolean | `false` | Interpret energies as Floquet quasi-energies; requires `[extra] Omega` and an operator named `m` in `data`. Also writes [`customfloquet`](output-formats.md#customfloquet), the averages over one period. See [Floquet truncation](floquet-truncation.md). |
+| `T` | number | `0.001` | Temperature $k_BT$ in the [unit of energy](#energy-units), finite and strictly positive. |
 | `betabar` | number | `1.0` | Inverse-temperature factor for shell thermodynamics, finite and strictly positive. |
 
-`Lambda`, `discretization`, and `z` reprise the discretization physics
-described under [Discretization and Wilson chain](#discretization-and-wilson-chain)
-above; they must match the values used to generate `data`.
+`Lambda`, `discretization`, `z`, `bandrescale` and `Ninit` must have the values
+used to [generate `data`](initializer-parameters.md#discretization-and-wilson-chain).
+A difference is [not detected](#inconsistent-settings-that-run-without-an-error).
 
 **Truncation.** After each Wilson-chain site is diagonalized, the spectrum is
-truncated to the `keep` (or `keepenergy`-selected) lowest-energy states. This
+truncated to the `keep` (or `keepenergy`-selected) lowest-energy states.
+`keep` counts the levels of the reduced Hamiltonian, i.e. multiplets of the
+selected symmetry. The number of physical states is the sum of their
+degeneracies, so the same `keep` retains more states with `QS` than with
+`QSZ`. An energy cutoff `keepenergy` gives the same truncation for all
+symmetry types, provided that `keep` does not limit it. This
 is the approximation that makes the exponentially growing many-body Hilbert
 space tractable, and its validity rests on the energy-scale separation
 between successive NRG shells (Wilson 1975). `safeguard`/`safeguardmax` avoid
@@ -993,7 +363,7 @@ operator is enabled for that symmetry.
 For explicit QSZTZ ladders, request the desired names in `ops` and use their
 same-name pairs in `spect` or in `specchit` for shell susceptibilities.
 Both initializers accept these declarations.
-[Transverse spin operators](nrginit-workflow.md#transverse-spin-operators)
+[Transverse spin operators](nrginit-legacy.md#transverse-spin-operators)
 
 **`gtp` and `chitp`.** In the default rescaled mode, the transport and CHIT
 response temperatures are `gtp * energyscale(N)` and
@@ -1130,12 +500,12 @@ lines with independent results at several cutoffs and twists.
 | `broaden_min_ratio` | number | `3.0` | Multiplier for the automatic `broaden_min`. |
 | `broaden_ratio` | number | `1.05` | Ratio of consecutive geometric mesh points; must be finite and greater than `1`. |
 | `alpha` | number | `0.3` | Width of logarithmic-Gaussian broadening; must be positive when used. |
-| `omega0` | number | `-1.0` | Low-frequency crossover; negative selects `omega0_ratio*T`, while zero is invalid when broadening is used. |
-| `omega0_ratio` | number | `1.0` | Multiplier used by the automatic `omega0`. |
+| `omega0` | number | `-1.0` | Frequency $\omega_0$ below which the broadening changes from logarithmic to Gaussian, see [the choice of `omega0`](#choosing-omega0). Negative selects `omega0_ratio*T`, while zero is invalid when broadening is used. |
+| `omega0_ratio` | number | `1.0` | Ratio $\omega_0/T$ used by the automatic `omega0`. |
 | `diagth` | integer | `1` | Threads for the application OpenMP loop over independent diagonalization tasks; ignored without application OpenMP and separate from BLAS threading. |
 | `taskth` | non-negative integer | `1` | Threads for the application OpenMP loops over operators (recalculation), subspaces (DMNRG and FDM density matrices), and spectra; BLAS/LAPACK runs single-threaded inside these loops. Ignored without application OpenMP and with `mult=cuda`. Results do not depend on `taskth`. |
 | `substeps` | boolean | `false` | Enable interleaved diagonalization for supported `QS`, `QSZ`, `SPSU2`, `SPU1`, `QSZ4`, `SPZ4`, `P`, `NONE`, or `U1` calculations. |
-| `strategy` | string | `kept` | Recalculate `kept` states or `all` states; CFS/FDM can force `all`. |
+| `strategy` | string | `kept` | Calculate the operator matrices for the `kept` states or for `all` states. Any value other than `kept` acts as `all`. CFS and FDM use all states in the backward sweep. |
 | `Ninit` | non-negative integer | `0` | Highest Wilson site included in the seed problem; must be below `Nmax` from `data`. |
 | `reim` | boolean | `false` | Add an imaginary column for real-frequency and temperature-dependent spectra. Matsubara text always includes both components. |
 | `clip_tol_imag` | number | `1e-10` | Non-negative relative tolerance for clipping imaginary values in text output. |
@@ -1170,6 +540,41 @@ The peak-frequency crossover in the paper, available in
 `broaden -n`, preserves area on the full axis for the unshifted kernel.
 [Weichselbaum & von Delft, Eq. (14)](https://arxiv.org/pdf/cond-mat/0607497)
 
+### Choosing `omega0`
+
+The levels of a Wilson chain are spaced logarithmically, so a kernel with a
+width proportional to the frequency joins them into a smooth curve. This fails
+near $\omega=0$: the width of the log-Gaussian vanishes there, and at a
+temperature $T$ the chain has no structure below $\lvert\omega\rvert\sim T$
+apart from a few discrete transitions. The crossover frequency $\omega_0$
+separates the two regions. Above it a peak at $\epsilon$ has the width
+$\alpha\lvert\epsilon\rvert$. Below it all peaks have the same width
+$\omega_0$ and merge into a curve that is continuous through $\omega=0$.
+
+- **Use $\omega_0\approx T$**, the default of `nrg` (`omega0_ratio=1`). The
+  exact spectral function varies on the scale $T$ in this region, and a kernel
+  of width $T$ does not remove much structure.
+- **Too small a value** ($\omega_0\ll T$) leaves the discrete transitions
+  below $T$ visible as narrow, high peaks. They are artifacts of the finite
+  chain and depend on `z`.
+- **Too large a value** smears all features narrower than $\omega_0$, e.g. it
+  lowers a Kondo resonance if $\omega_0\gtrsim T_K$, and it reduces the
+  resolution of a gap edge.
+- **Check** by changing $\omega_0$ by a factor of two in both directions. The
+  spectrum at $\lvert\omega\rvert\gtrsim 2T$ should not change. If the value at
+  $\omega=0$ changes, average over more values of `z` before reducing $\omega_0$.
+- For $T$ far below all physical scales (a zero-temperature spectrum) the choice
+  affects only the lowest frequencies, where the spectral function of a Fermi
+  liquid is constant.
+
+The program [`broaden`](tools.md#broaden) for saved bins has a **different
+default**, $\omega_0=10^{-9}T$. It is meant for a two-stage broadening in which a second
+convolution with a kernel of width $\sim T$ (`-x` or `-f`) follows. Without this
+second stage pass the ratio as the last argument, e.g.
+`broaden name.bin 4 0.25 0.001 1` for $\omega_0=T=0.001$.
+
+### Choosing `alpha`
+
 The discretization parameter `Lambda` limits how small `alpha` can
 usefully be. Too small an `alpha` leaves
 discretization oscillations and individual delta peaks visible; too large an
@@ -1187,7 +592,7 @@ above.
 | --- | --- | --- | --- |
 | `dumpannotated` | non-negative integer | `0` | Emit at least this many low-energy states per iteration to `annotated.dat`. |
 | `dumpabs` | boolean | `false` | Add the accumulated ground-state energy to diagnostic energies. |
-| `dumpscaled` | boolean | `true` | Report diagnostics in shell-energy units rather than bandwidth units. |
+| `dumpscaled` | boolean | `true` | Report diagnostics in units of the shell scale $\omega_N$ rather than in the [unit of energy](#energy-units). |
 | `dumpEscale` | number | `1.0` | Final divisor applied to diagnostic energies. |
 | `dumpprecision` | non-negative integer | `8` | Significant digits in `annotated.dat`. |
 | `dumpgroups` | boolean | `true` | Group degenerate entries in `annotated.dat`. |
@@ -1263,6 +668,40 @@ shell and ignores the parity options. With `calc0=true`, FT includes the
 seed one step before the first iteration (normally $N=-1$); DM-NRG starts
 at the first iteration.
 
+**Warning: patching loses spectral weight if too few states are kept.** The
+window of shell $N$ extends up to $\mathtt{goodE}\thinspace r^2\omega_N$,
+that is $\mathtt{goodE}\thinspace\Lambda\thinspace\omega_N$ with `NN1=true` and
+$\mathtt{goodE}\thinspace\Lambda^2\omega_N$ otherwise. The transitions in the
+window can only be found if the states with these excitation energies are
+retained, because FT and DM-NRG sum over the retained states of the shell only, also with
+`strategy=all`. Otherwise a part of the weight is missing in each window and the spectrum is
+too low at all frequencies covered by truncated shells, without a warning.
+Choose
+
+$$
+\mathtt{keepenergy}\gtrsim \mathtt{goodE}\thinspace\Lambda^2 ,
+$$
+
+e.g. 8 for $\Lambda=2$ and 18 for $\Lambda=3$ with the default `goodE=2`, and
+`keep` large enough not to limit the number of states. Always compare the
+`sum` printed for the spectrum with the exact value, $\langle\lbrace A^\dagger,B\rbrace\rangle$ for
+fermionic operators (one for `A_d-A_d`). For example, for the symmetric Anderson model with $U=1$,
+$\Gamma=0.1$, $T=0.005$ and `keep=5000` the sums are:
+
+| `keepenergy` | FT, $\Lambda=2$ | DM-NRG, $\Lambda=2$ | FT, $\Lambda=3$ | DM-NRG, $\Lambda=3$ | FDM, both |
+| --- | --- | --- | --- | --- | --- |
+| 4 | 0.396 | 0.347 | 0.219 | 0.188 | 1.000 |
+| 8 | 0.992 | 0.986 | 0.687 | 0.663 | 1.000 |
+| 10 | 1.004 | 0.995 | 0.763 | 0.752 | 1.000 |
+| 12 | 1.010 | 0.998 | 0.956 | 0.904 | 1.000 |
+| 18 | | | 1.011 | 0.995 | 1.000 |
+
+`NN1=true` or a smaller `goodE` lowers the required cutoff, at the price of
+taking the spectrum closer to the lowest levels of each shell. In `cfs` and
+`fdm` spectra the integrated weight does not depend on the truncation, but
+the positions of the peaks do. A correct sum is therefore no proof of a
+converged spectrum.
+
 Real-frequency spectra use the bin centres. `finitemats` and `dmnrgmats`
 weight each unbroadened transition before evaluating the Matsubara sum.
 When no state was truncated, the Matsubara result is the final finite-chain
@@ -1301,7 +740,7 @@ for the chain checks.
 
 | Parameter | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `log` | string | empty | Character tokens selecting diagnostic logging categories. |
+| `log` | string | empty | Letters selecting diagnostic messages, see [below](#logging-diagnostics-hdf5-and-compatibility). |
 | `logall` | boolean | `false` | Enable every logging category. |
 | `silent` | boolean | `false` | Reduce standard-output verbosity. |
 | `done` | boolean | `true` | Create `DONE` after requested phases return. |
@@ -1314,7 +753,7 @@ for the chain checks.
 | `dumpcorr` | boolean | `false` | Add corrected energies to `energies.nrg`; requires `dumpenergies`. |
 | `dumpcrit` | boolean | `false` | Add truncation criteria to `energies.nrg`; requires `dumpenergies`. |
 | `dumpstates` | boolean | `false` | Write energies and all computed vector diagnostics to `states.nrg`. |
-| `dumpenergiesunscaled` | boolean | `false` | Convert energy/state dumps from shell units to bandwidth units. |
+| `dumpenergiesunscaled` | boolean | `false` | Convert the energies in `energies.nrg` and `states.nrg` from shell units to the [unit of energy](#energy-units). |
 | `dumpabsenergies` | boolean | `false` | Write `absolute_energies.dat`. |
 | `removefiles` | boolean | `true` | Remove temporary phase files as they are consumed. Resumable artifacts are retained when `resume=true`. |
 | `checksumrules` | boolean | `false` | Report operator sum rules during the forward NRG sweep. |
@@ -1336,11 +775,37 @@ for the chain checks.
 | `project` | string | empty | Thermal ensemble parity: `evenQ` or `oddQ` in `QS`, `even` or `odd` in `SPSU2`. Empty or `trivial` retains everything. |
 | `data_has_rescaled_energies` | boolean | `true` | Interpret seed energies using the current rescaled convention; set it to `false` during generation and runtime for `absolute=true`. |
 
-Common `log` combinations are `@0` for high-level flow, `is` for
-matrix-construction diagnostics, `eAt` for diagonalization, and `fr` for
-irreducible operator recalculation. Wilson-chain `f` recalculation and its
-logging occur during the forward NRG sweep. Logging text is diagnostic and not
-a machine-readable interface.
+The letters in `log` select the messages on standard output:
+
+| Letter | Message |
+| --- | --- |
+| `@` | Program flow |
+| `0` | Function calls in the recalculation of the operators |
+| `i` | List of the subspaces in each iteration |
+| `s` | Ancestor subspaces while the Hamiltonian matrices are built |
+| `m` | Hamiltonian matrix of each subspace (very long) |
+| `e` | Eigenvalues |
+| `A` | Eigensolver routine and matrix size |
+| `(` | Start of each diagonalization with task and thread numbers |
+| `#` | LAPACK workspace sizes |
+| `t` | Timing of the eigensolver |
+| `f`, `F` | Recalculation of the Wilson-chain operators; `F` also prints the matrix elements (very long) |
+| `r`, `R` | Recalculation of the other operators; `R` also prints the matrix elements (very long) |
+| `w` | Weights $w_n$ of the shells in FDM |
+| `D` | Density-matrix calculation |
+| `Y` | Profiling summary of the density-matrix calculation |
+| `Z` | Partition functions |
+| `M` | MPI parallelization |
+| `1` | Floquet: diagonal matrix elements of the mode number |
+| `2`, `3` | Floquet: truncation criterion of each state in units of the shell scale (`2`) or in the unit of energy (`3`) |
+| `4` | Floquet: eigenvalues sorted by the criterion |
+| `!` | Internal variables |
+
+Common combinations are `@0` for high-level flow, `is` for
+matrix construction, `eAt` for diagonalization, and `fr` for
+the recalculation of the operators. Wilson-chain `f` recalculation and its
+logging occur during the forward NRG sweep. The text is meant for reading, not
+for processing by other programs.
 
 The [native workflow diagnostic-file overloads](solver-workflow.md#diagnostic-routing)
 route console output to an exclusively created combined stdout/stderr log.

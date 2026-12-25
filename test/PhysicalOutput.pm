@@ -12,6 +12,7 @@ my %EXACT_OUTPUT = map { $_ => 1 } qw(
     annotated.dat
     custom
     customfdm
+    customfloquet
     dhdz-states.dat
     energies.nrg
     impurity_entanglement.dat

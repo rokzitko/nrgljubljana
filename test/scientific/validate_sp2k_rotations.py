@@ -10,7 +10,10 @@ import tempfile
 import numpy as np
 
 from validate_sp2k_impurity import check_mats, creation, hopping, matsubara, parameters
-from validate_spin1_kondo import compare, dimension, run_command, run_solver, wilson_hopping
+from validate_spin1_kondo import bath_correction, compare, dimension, run_command, run_solver, wilson_hopping
+
+
+JZ, JPERP = (j/bath_correction(10) for j in (0.27, 0.18))  # as in fock(), before the discretization correction
 
 
 def fock(k, sites, spin, field, extra):
@@ -49,7 +52,7 @@ def check(args, root, mode, axis, field, *, spin=1, k=1, sites=2, custom=False):
     settings = f"ops={op}\nspecs={op}-{op}\nprec_custom=17\nwidth_custom=27"
     if custom:
         settings += "\noptions=COMPLEX\ndiag=zheevd"
-    terms = f"[extra]\nchannels={k}\nspin={spin}\njz=0.27\njperp=0.18\nanisotropy=0.12\nD4=0.013\nE=0.071\n"
+    terms = f"[extra]\nchannels={k}\nspin={spin}\njz={JZ}\njperp={JPERP}\nanisotropy=0.12\nD4=0.013\nE=0.071\n"
     terms += f"Bx={field[0]}\nBy={field[1]}\nB={field[2]}\n"
     if custom:
         terms += "spinmatrix="+" ".join(f"({v.real},{v.imag})" for v in extra.flat)

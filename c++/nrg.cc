@@ -206,7 +206,7 @@ void enable_fp_traps()
 inline auto help(int argc, char **argv, const std::string &help_message) -> bool
 {
   std::vector<std::string> args(argv+1, argv+argc); // NOLINT
-  if (!args.empty() && args[0] == "-h") {
+  if (!args.empty() && (args[0] == "-h" || args[0] == "--help")) {
     std::cout << help_message << std::endl;
     return true;
   }
@@ -220,7 +220,7 @@ struct WorkdirOptions {
 };
 
 auto parse_workdir_options(int argc, char **argv) {
-  std::string dir = default_workdir; // defined in workdir.h
+  std::string dir = default_workdir; // defined in workdir.hpp
   if (const char *env_w = std::getenv("NRG_WORKDIR")) dir = env_w;
   auto mode = WorkdirMode::unique_temporary;
   bool workdir_option_seen = false;
@@ -264,7 +264,7 @@ int main(int argc, char **argv) {
 
   constexpr int startup_continue = -1;
   const std::string help_message =
-    "Usage: nrg [-h] [-V|--version] [-w DIR | --checkpoint-dir DIR] [--hook FILE]\n"
+    "Usage: nrg [-h|--help] [-V|--version] [-w DIR | --checkpoint-dir DIR] [--hook FILE]\n"
     "  -w DIR                 create a unique temporary workdir below DIR\n"
     "  --checkpoint-dir DIR   create or reopen exactly DIR and preserve it\n"
     "  --hook FILE            load a compiled observation hook on the coordinating process";

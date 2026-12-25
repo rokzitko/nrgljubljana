@@ -7,7 +7,7 @@ Dates use `YYYY-MM-DD` and identify when the feature was removed.
 
 - `ONE/SDS` no longer reproduces the archived convention of equal gaps at site zero and opposite gaps only on later sites. Both initializers require opposite real gaps for the superconducting junction in the even/odd basis. Replace nonzero `bcsgap` with, for example, `bcsgap1=0.05` and `bcsgap2=-0.05`. Do not flip any entries in the generated `data` file.
 - The Mathematica initializer rejects `ONE/SDSCORRECT`. Its `-H0` reversed the bath Hamiltonian of the **entire initial cluster** (site zero by default, including internal bath hoppings for `Ninit>0`), but not the sites subsequently added by the solver. Use `ONE/SDS` for symmetric leads with real hopping, or Mathematica's `ONE/COMPLEXSDS` for the physical-lead model with independent couplings and complex hopping. The latter uses `Gamma1`, `Gamma2`, and `phi` in `[extra]` and does not require opposite gaps.
-- Regenerate affected seeds and rerun the solver. Do not reuse a Hamiltonian or operator cache from the old convention: omit `READHAM` and `READOPS`, and regenerate any template and its companion files together. See [clean regeneration](docs/docs/nrginit-workflow.md#working-directory-and-results).
+- Regenerate affected seeds and rerun the solver. Do not reuse a Hamiltonian or operator cache from the old convention: omit `READHAM` and `READOPS`, and regenerate any template and its companion files together. See [clean regeneration](docs/docs/nrginit-legacy.md#working-directory-and-results).
 
 ## 2026-12-03 Initializer Settings
 
@@ -50,10 +50,11 @@ Dates use `YYYY-MM-DD` and identify when the feature was removed.
 
 ## 2026-11-25: Older Restart Checkpoint Formats
 
-Restart requires unitary v2 and density v3 headers. There is no migration:
-use a fresh checkpoint directory if a unitary archive has an unsupported
-format. With a compatible unitary chain, `nrg` rebuilds incompatible density
-files as needed.
+Archives older than unitary v2 and density v3 were rejected from this date.
+The formats required now are unitary v3 and density v4, see the entry of
+2026-11-28. There is no migration: use a fresh checkpoint directory if a
+unitary archive has an unsupported format. With a compatible unitary chain,
+`nrg` rebuilds incompatible density files as needed.
 
 ## 2026-10-09: Obsolete Mathematica Chain Backends
 

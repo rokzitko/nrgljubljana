@@ -178,6 +178,7 @@ matrix: '{' '{' '}' '}' { $$ = 0; }
   ;
 
 %%
+#include <getopt.h>
 #include <common/version.hpp>
 
 #include "../common/diagnostics.hpp"
@@ -212,7 +213,7 @@ void addfunc(const char *name, double (*func)(double))
 void usage()
 {
   std::cout << "Usage: matrix [options] <file1> <file2> ...\n"
-            << "  -h             show this help\n"
+            << "  -h, --help     show this help\n"
             << "  -v             show resolved configuration and verbose diagnostics on standard error\n"
             << "  -vv            also show detailed parser diagnostics\n"
             << "  -V, --version  show project version\n"
@@ -223,8 +224,12 @@ void usage()
 
 void parse_param(int argc, char *argv[])
 {
+  static const option long_options[] = {
+    {"help", no_argument, nullptr, 'h'},
+    {nullptr, 0, nullptr, 0}
+  };
   int c;
-  while ((c = getopt(argc, argv, "hc:vpPs")) != -1) {
+  while ((c = getopt_long(argc, argv, "hc:vpPs", long_options, nullptr)) != -1) {
   switch (c) {
     case 'h':
       usage();

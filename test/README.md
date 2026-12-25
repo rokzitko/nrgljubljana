@@ -542,8 +542,8 @@ reference. These complement, rather than replace, ordinary golden regressions.
 The [`scientific/` suite](scientific/README.md) is opt-in with
 `-DTEST_SCIENTIFIC=ON` and requires Python >=3.10 and NumPy >=1.26,<3 in
 CMake's selected interpreter. Its 12 untruncated SIAM comparisons use
-prepared inputs and a model-driven NumPy ED reference. They need no Mathematica
-license and do not exercise chain generation. The separately gated
+prepared inputs and a model-driven NumPy ED reference. They need no Wolfram
+kernel and do not exercise chain generation. The separately gated
 `scientific_prepare_*_legacy` and
 `scientific_prepare_*_rkpw` tests each generate a fresh candidate and run all
 four temperature/mode comparisons against the same ED oracle. `--check`
@@ -860,7 +860,10 @@ absolute_energies.dat
 annotated.dat
 custom
 customfdm
+customfloquet
+dhdz-states.dat
 energies.nrg
+impurity_entanglement.dat
 raw-dm.h5
 raw.h5
 report.nrg

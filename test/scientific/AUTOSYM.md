@@ -36,7 +36,7 @@ constructed at test time.
 
 With all options enabled there are 72 first-shell and 12 longer-chain CTests.
 Of the first-shell tests, 36 native and 33 Mathematica runs reach the solver.
-Mathematica's [RKPW path](../../docs/docs/nrginit-workflow.md#constant-pairing-in-superconducting-symmetries)
+Mathematica's [RKPW path](../../docs/docs/nrginit-legacy.md#constant-pairing-in-superconducting-symmetries)
 requires real bath gaps. For `paired`, `split` and `pair_qubit`, the three
 `scientific_autosym_reject_complex_gap_*_rkpw` tests require the pairing
 diagnostic and no `data` file. The same models undergo the full ED comparison

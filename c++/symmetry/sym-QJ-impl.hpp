@@ -100,7 +100,7 @@ class SymmetryQJ : public Symmetry<SC> {
     return su2_doublet_factor(Ip.get("JJ"), I1.get("JJ"));
   }
 
-  // See cg_factors_doublet_triplet_quadruplet.nb
+  // Rank-3/2 operator: (2 J1+1)/4, see su2_doublet_factor().
   double specdensquad_factor(const Invar &Ip, const Invar &I1) const override {
     check_diff(Ip, I1, "Q", 1);
     const int jjp = Ip.get("JJ");
@@ -108,15 +108,15 @@ class SymmetryQJ : public Symmetry<SC> {
     my_assert(std::abs(jj1 - jjp) == 1 || std::abs(jj1 - jjp) == 3);
     if (jj1 == jjp + 3) return S(jjp) / 2.0 + 1.0;
     if (jj1 == jjp + 1) {
-      my_assert(jjp >= 2); // singlet in kvadruplet se ne moreta sklopiti v dublet
+      my_assert(jjp >= 2); // a singlet and a quadruplet cannot couple to a doublet
       return S(jjp) / 2.0 + 0.5;
     }
     if (jj1 == jjp - 1) {
-      my_assert(jjp >= 2); // trikotniska
+      my_assert(jjp >= 2); // triangle inequality
       return S(jjp) / 2.0;
     }
     if (jj1 == jjp - 3) {
-      my_assert(jjp >= 4); // trikotniska
+      my_assert(jjp >= 4); // triangle inequality
       return S(jjp) / 2.0 - 0.5;
     }
     my_assert_not_reached();

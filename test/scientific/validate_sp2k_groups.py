@@ -8,7 +8,7 @@ import tempfile
 
 import numpy as np
 
-from validate_spin1_kondo import (compare, dimension, dominant, exact, fermion_transitions, fock_hamiltonians,
+from validate_spin1_kondo import (bath_correction, compare, dimension, dominant, exact, fermion_transitions, fock_hamiltonians,
                                   high_weight, run_command, run_solver, shell_scale, thermal_fermions, weight_count)
 from validate_sp2k_impurity import TEMP, check_mats, matsubara, parameters
 
@@ -37,7 +37,7 @@ def run(args, work, groups, exchange, *, settings="", sites=2, bath=False, spin=
     work.mkdir()
     extra = f"[extra]\nchannels={sum(groups)}\ngroups={' '.join(map(str, groups))}\nspin={spin}\n"
     if not bath:
-        extra += f"exchange={' '.join(map(str, exchange))}\n"
+        extra += f"exchange={' '.join(str(j/bath_correction(10)) for j in exchange)}\n"
     param = parameters("SP2KGSZ" if axial else "SP2KGSU2", settings+"\n"+extra+terms).replace("Nmax=1", f"Nmax={sites-1}")
     param = param.replace("dumpannotated=10000", "dumpannotated=1000000")
     (work / "param").write_text(param)
@@ -183,13 +183,15 @@ def controls(args, root):
 
 def malformed(args, work):
     param, data = [(work / name).read_text() for name in ("param", "data")]
+    exchange = next(line for line in param.splitlines() if line.startswith("exchange="))
     for source, target in [("groups=1 1", "groups=2 1"), ("groups=1 1", "groups=0 2"),
-                           ("groups=1 1", "groups=1+1"), ("0.51 0.21", "0.51"), ("0.51 0.21", "0.51 nan"),
+                           ("groups=1 1", "groups=1+1"), (exchange, "exchange=0.51"), (exchange, "exchange=0.51 nan"),
                            ("spin=1", "spin=1\nanisotropy=0.1"), ("spin=1", "spin=1\njz=0.4"),
                            ("f0_A-f0_A", "f0_A-f0_B")]:
         (work / "param").write_text(param.replace(source, target))
+        (work / "data").write_text(data)
         result = subprocess.run([args.instantiate, "--sp2k-kondo"], cwd=work, capture_output=True)
-        assert result.returncode and (work / "data").read_text() == data, target
+        assert result.returncode and not (work / "data").exists(), target
     (work / "param").write_text(param)
     for source, target in [("# sp_groups 1 1", ""), ("# sp_groups 1 1", "# sp_groups 2"), ("f 1 0", "f 0 0"),
                            ("rf0_A\n1 -1 1 0 1", "rf0_A\n1 -1 0 1 1")]:

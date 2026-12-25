@@ -42,12 +42,26 @@ jz=0.4
 """
 
 
-def generate(args, work, settings, nmax):
+def bath_correction(r):
+    """Ratio of |w|^r to the density of the Yoshida shells [x/Lambda,x] averaged over x."""
+    nodes, weights = leggauss(40)
+    lower = 1/LAM
+    omega = lower + (1-lower)*(1+nodes)/2
+    mass = (1-lower)*np.dot(weights/2, omega**r)
+    energy = (1-lower)*np.dot(weights/2, omega**(r+1)) / mass
+    # The mean energy of a shell is proportional to x: |dE/dz| = E ln(Lambda).
+    return energy**r * energy*np.log(LAM) / mass
+
+
+def generate(args, work, settings, nmax, *, correction=None):
     (work / "param").write_text(settings)
     run_command([args.instantiate, "--sp2k-kondo"], work, "init.log")
     seed = read_native_seed(work / "data", MODE, 2, nmax+1)
     np.testing.assert_array_equal(seed.zeta, 0)
     np.testing.assert_array_equal(seed.xi[0], seed.xi[1])
+    if correction is not None:
+        # Spin 1/2 and the unit spin of site zero: the doublet is lowest, at -J.
+        np.testing.assert_allclose(seed.ground, -0.4*correction, rtol=1e-12)
     return seed.xi[0]
 
 
@@ -81,7 +95,8 @@ def analytic(args, work):
     for scheme in ("Y", "Z"):
         for r in (-1+2**-40, -0.6, 0., 0.25):
             powers = f"band=powerlaw\nexponent={r}"
-            xi = generate(args, work, param(powers, nmax, scheme=scheme), nmax)
+            correction = bath_correction(r) if scheme == "Y" else 1.
+            xi = generate(args, work, param(powers, nmax, scheme=scheme), nmax, correction=correction)
             assert xi[-1] == 0.
             h = np.diag(xi[:-1], 1) + np.diag(xi[:-1], -1)
             e, v = np.linalg.eigh(h)
@@ -125,13 +140,13 @@ def tabulated(args, work):
                fock_hamiltonians(2, i+1, (0.4, 0.4, 0.), LAM, spin=0.5, hoppings=[first])]
         np.testing.assert_allclose(expanded(block, MODE), np.sort(np.concatenate(ref)), atol=3e-10, rtol=0.)
 
-    # Rejection must leave the previously usable seed intact.
-    data = (work / "data").read_bytes()
+    # Rejection must not leave the previous seed.
     def reject(settings, message):
         (work / "param").write_text(settings)
+        (work / "data").write_text("previous seed")
         result = subprocess.run([args.instantiate, "--sp2k-kondo"], cwd=work, capture_output=True, text=True)
         assert result.returncode and message in result.stderr+result.stdout
-        assert (work / "data").read_bytes() == data
+        assert not (work / "data").exists()
 
     reject(param("band=powerlaw\nexponent=-1", 1), "exponent > -1")
     reject(param("band=powerlaw", 1), "exponent")

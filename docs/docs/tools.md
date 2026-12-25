@@ -6,10 +6,10 @@ use different inputs; choose the row for your task.
 
 | Task | Required inputs | Example command | Output |
 | --- | --- | --- | --- |
-| Discretize a tabulated bath on a fixed mesh | `param` with `adapt=false`, density table `Delta.dat` | `adapt --integral P` then `adapt --integral N` | `FSOL.dat`, `FSOLNEG.dat` |
-| Construct a scalar Wilson chain | `param`, density and discretization tables for a tabulated bath, or `band=flat` | `nrgchain param` | `xi.dat`, `zeta.dat`, `theta.dat` |
+| Discretize a tabulated bath on a fixed mesh | `param` with `adapt=false`, table of $\Gamma(\omega)$ in `Delta.dat` | `adapt --integral P` then `adapt --integral N` | `FSOL.dat`, `FSOLNEG.dat` |
+| Construct a scalar Wilson chain | `param`, $\Gamma(\omega)$ and discretization tables for a tabulated bath, or `band=flat` | `nrgchain param` | `xi.dat`, `zeta.dat`, `theta.dat` |
 | Evaluate a [model template](nrginit-workflow.md#reusable-templates) | `param`, model bundle in `template/`, matching bath inputs | `instantiate --template-dir template` | `data` |
-| Average and broaden [four spectra](getting-started.md#combining-spectra-from-several-z-runs) | Same unbroadened spectrum in `1/` through `4/`, $T=0.001$ | `broaden spec_FDM_dens_A_d-A_d.bin 4 0.25 0.001` | `spec.dat` |
+| Average and broaden [four spectra](getting-started.md#combining-spectra-from-several-z-runs) | Same unbroadened spectrum in `1/` through `4/`, $T=0.001$, $\omega_0=T$ | `broaden spec_FDM_dens_A_d-A_d.bin 4 0.25 0.001 1` | `spec.dat` |
 | Average thermodynamics | `td.dat` made with `cat 1/td 2/td 3/td 4/td > td.dat` | `tdavg -c` | `td-avg.dat` |
 | Extract a [real-frequency self-energy](solver-workflow.md#self-energy-extraction) | Symmetric frequency mesh, `customfdm` and four ordered FDM correlators in each of `1/` and `2/` | `nrg-selfenergy --nz 2 --mesh mesh.dat --temperature 0.001 --alpha 0.2` | `sigma.dat` |
 
@@ -18,12 +18,40 @@ thermodynamics, assemble this file from matching bath-only `td` blocks
 in the same twist order. For an average without subtraction, run in a
 directory without `td-ref.dat`.
 
-The standalone Python companion [`nrg-bcft`](kondo-bcft.md) analyzes
-symmetry-resolved spin Kondo spectra and is installed separately from the C++ tools.
+## List of programs
 
-## Tool Families
+| Program | Purpose | Details |
+| --- | --- | --- |
+| `adapt` | Representative energies of a tabulated bath | [below](#adapt), [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/adapt/README.md) |
+| `nrgchain` | Scalar Wilson chain | [below](#nrgchain), [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/nrgchain/README.md) |
+| `mixchain` | Wilson chain of a matrix-valued hybridization | [Matrix Wilson chains](matrix-wilson-chains.md), [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/mixchain/README.md) |
+| `nrginit++` | Model initialization | [Model initialization](nrginit-workflow.md) |
+| `instantiate` | Evaluation of templates, symplectic seeds | [Templates](nrginit-workflow.md#reusable-templates), [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/instantiate/README.md) |
+| `matrix` | Numerical values of the expressions in a template | [below](#matrix) |
+| `autotune` | Convergence of an observable with the NRG parameters | [below](#autotune-observable-convergence), [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/autotune/README.md) |
+| `broaden` | $z$-averaging and broadening of spectra | [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/broaden/README.md), [choice of `omega0`](parameter-reference.md#choosing-omega0) |
+| `bw` | Broadening with a self-consistent frequency-dependent width | [below](#bw), [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/bw/README.md) |
+| `binavg` | $z$-averaging of unbroadened spectra | [below](#binavg) |
+| `specmoments` | Moments of unbroadened spectra | [below](#specmoments) |
+| `mats` | Matsubara Green function from unbroadened spectra | [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/mats/README.md) |
+| `kk` | Kramers–Kronig transformation | [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/kk/README.md) |
+| `hilb` | Hilbert transformation, lattice Green function of DMFT | [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/hilb/README.md) |
+| `nrg-selfenergy` | Self-energy from FDM correlators | [Self-energy extraction](solver-workflow.md#self-energy-extraction) |
+| `resample` | Interpolation on a new grid | [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/resample/README.md) |
+| `integ`, `integrate`, … | Integrals of tabulated functions | [below](#integ), [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/integ/README.md) |
+| `intavg` | Average of text tables over runs | [below](#intavg) |
+| `tdavg` | Average of the thermodynamic functions over $z$ | [below](#tdavg) |
+| `diag`, `unitary` | Diagonalization and transformation of small matrices | [below](#diag-and-unitary) |
+| `h5write` | Write a scalar or a matrix to an HDF5 file | [below](#h5write) |
+| `nrgflow` | RG flow viewer | [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/flowviewer/README.md) |
+| `nrg-hook-build` | Build a compiled solver hook | [Hooks](https://github.com/rokzitko/nrgljubljana/blob/master/hooks/README.md) |
+| `nrg-bcft` | Boundary conformal field theory of the Kondo model; Python package, [installed separately](kondo-bcft.md#installation-and-example) | [Conformal spectra](kondo-bcft.md) |
 
-### `autotune`: observable convergence
+All C++ programs accept `-h`, `-v`, `-vv` and `-V`. The [options common to several
+tools](https://github.com/rokzitko/nrgljubljana/blob/master/tools/README.md) (interpolation, quadrature tolerances, number of threads) are listed
+together with their defaults.
+
+## `autotune`: observable convergence
 
 `autotune expectation n_d --vary keep --keep-max 384 --tol 0.001 --max-runs 6`
 reads `param` in the current directory and tests the FDM impurity occupation
@@ -62,48 +90,103 @@ sums signed unbroadened weights inside the closed frequency window; omit
 budget options as `expectation`.
 [Spinless example and driver options](https://github.com/rokzitko/nrgljubljana/tree/master/tools/autotune)
 
-## Input And Chain Preparation
+## Input and chain preparation
 
 ### `adapt`
 
-Supply a two-column table of energy and nonnegative hybridization density
-on both sides of the Fermi level (`dos=Delta.dat`). Run both branches,
+Supply a two-column table of the energy $\omega$ and the hybridization function
+$\Gamma(\omega)\ge0$ on both sides of the Fermi level (`dos=Delta.dat`), in the
+energy units of the calculation. For a flat band with constant $\Gamma$ no table is
+needed: `adapt --flat 0.02 P`. Run both branches,
 `P` for positive and `N` for negative energies. `--integral` computes
 representative energies by integration. For an adaptive mesh set `adapt=true`
 and use `adapt P` and `adapt N` with the default ODE method. This also
-produces `GSOL.dat` and `GSOLNEG.dat`.
+produces `GSOL.dat` and `GSOLNEG.dat`. The [adapt guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/adapt/README.md#input)
+lists the parameters and defines the file formats.
 
 ### `nrgchain`
 
 For a tabulated bath, run `nrgchain param` beside the `adapt` tables,
-using the same density, interpolation and mesh settings. For an analytic
+using the same $\Gamma(\omega)$, interpolation and mesh settings. For an analytic
 flat band, `band=flat` needs only `param`. The outputs give hopping (`xi`),
-onsite energy (`zeta`) and hybridization weight (`theta`). See
+onsite energy (`zeta`) and hybridization weight (`theta`). `xi` and `zeta` are in
+the energy units of the calculation: they already contain `bandrescale`, and
+the initializers do not multiply them by it again. `theta` is
+$\int\Gamma(\omega)\thinspace d\omega$ for a tabulated bath and 1 for `band=flat`. See
 [manual scalar chains](nrginit-workflow.md#manual-scalar-chains) to use
 these tables with `nrginit++`.
 
-## Spectral Postprocessing
+### `matrix`
 
-### Tools In This Family
+`matrix param FILE` evaluates numerically the matrices of expressions in `FILE`,
+such as `{{U, Sqrt[2]*gammaPolCh[1]}, {coefzeta[1,0], coefxi[1,0]}}`, with the parameters of the block
+`[param]` of the first file and the Wilson-chain coefficients `xi.dat`,
+`zeta.dat`, `theta.dat` (and `scdelta.dat`, `sckappa.dat`, `V11.dat`, … if they
+exist) of the working directory. It prints one row per line. The accessors are
+`coefxi[ch,n]`, `coefzeta[ch,n]`, `coefdelta[ch,n]`, `coefkappa[ch,n]`,
+`coefV[i,j]` and `gammaPolCh[ch]`, which is $\sqrt{\theta/\pi}$. `-c K` reads the tables `xi1.dat`, …,
+`xiK.dat` of $K$ channels. The
+[templates](nrginit-workflow.md#reusable-templates) use the same expressions, and
+`instantiate` evaluates them without this program.
 
-- `broaden`
-- `bw`
-- `hilb`
-- `kk`
-- [`nrg-selfenergy`](solver-workflow.md#self-energy-extraction): FG and IFG from FDM data
-- `resample`
-- `specmoments`
+## Unbroadened spectra
 
-### Shared Role
+The programs in this section read the files `1/NAME`, …, `Nz/NAME` that `nrg`
+writes with `savebins=true` and average over the $N_z$ runs. With `-o` and
+`Nz=1` they read `NAME` in the working directory. `.bin` and `.h5` files are
+accepted.
 
-These tools operate on tabulated spectral or response data after the main `nrg` run. They are used to:
+> **Warning.** `bw` and `specmoments` read records of two numbers (energy and weight). They
+> do not detect files written with `reim=true`, which have three numbers per
+> record, and print wrong values for them. For such files `broaden`, `binavg` and `mats` need the option `-2`
+> (real part) or `-3` (imaginary part). HDF5 files describe their layout;
+> `bw` and `specmoments` use the real part.
 
-- broaden discrete spectral output into smoother curves
-- perform Kramers-Kronig or Hilbert-transform-style conversions
-- resample onto a new grid
-- compute moments or summaries of spectral weight
+### `broaden`
 
-### Spectral Conventions
+```sh
+broaden spec_FDM_dens_A_d-A_d.bin 4 0.25 0.001 1
+```
+
+averages four runs, broadens the result with $\alpha=0.25$ at the temperature $T=0.001$ and writes
+`spec.dat` (columns $\omega$, $A$). The last argument is $\omega_0/T$. Without it the program uses
+$\omega_0=10^{-9}T$, which is suitable only if a second convolution (`-x` or `-f`) follows; see
+[choosing `omega0`](parameter-reference.md#choosing-omega0).
+
+### `bw`
+
+```sh
+bw spec_FDM_dens_A_d-A_d.bin 0.3 4
+```
+
+broadens the average of four runs with the asymptotic width $b_0=0.3$ and a width
+$b(\omega)$ that decreases where the spectrum changes rapidly. The result of the
+last of the ten iterations is `a10.dat` (columns $\omega$, $A$).
+
+### `binavg`
+
+```sh
+binavg spec_FDM_dens_A_d-A_d.bin 4
+```
+
+writes the averaged unbroadened spectrum under the same name in the working
+directory. Weights at equal energies are added and divided by $N_z$. With `-o`
+the output is `spec.bin` or `spec.h5`.
+
+### `specmoments`
+
+```sh
+specmoments spec_FDM_dens_A_d-A_d.bin 4
+```
+
+prints the moments $M_n=\sum_j w_j\omega_j^n$, $n=0,\dots,4$, in one line. They are not divided by
+$M_0$. For the impurity level of the Anderson model $M_0=1$ and, at particle–hole
+symmetry, $M_2=V^2+U^2/4$ with $V^2=2D\Gamma/\pi$. With `-c` the numbers are
+$M_0$, $M_1$ and the central moments $n=2,3,4$ divided by $M_0$. `-p` and `-n` restrict the sums to
+positive or negative energies, `-l X` and `-h X` to
+$\lvert\omega\rvert\ge X$ and $\lvert\omega\rvert\le X$.
+
+### Spectral conventions
 
 - On a real-frequency mesh, `nrg-selfenergy` defaults to full IFG on the
   averaged, broadened correlators (`ifg`, `continuous-averaged`). It also accepts
@@ -138,82 +221,7 @@ These tools operate on tabulated spectral or response data after the main `nrg` 
   output files are divided by $-\pi$. Include `-G` to obtain the Green
   function components in that mode.
 
-### Shared Structural Traits
-
-- heavy use of tabulated text-file parsing
-- strong reliance on `tools/common/tabulated.hpp`
-- a lot of command-line option parsing and validation
-- frequent interaction with GSL-based interpolation or integration routines
-- `hilb` defaults to adaptive QAG for both its built-in semicircular density
-  and tabulated densities; tabulated QAG evaluates the selected interpolant as
-  zero outside its support over the enclosing symmetric integration interval
-- long-only `hilb --algorithm analytic` requires `-d`, uses the existing
-  interval-polynomial transform, and silently ignores QAG numerical controls;
-  `kk` also offers QAG and analytic algorithms
-- `broaden`, `hilb`, and `kk` can evaluate independent output points in parallel
-  with an explicit worker count or `OMP_NUM_THREADS` while preserving output
-  order; Hilb and KK assign a separate GSL workspace to each QAG worker
-- successful `broaden`, regular-file Hilb, and file-mode `kk` output report wall
-  time after writing; verbose mode adds CPU use, effective parallelism,
-  throughput, actual workers, and algorithm or kernel details, while numerical
-  standard output remains free of timing reports
-
-### Notable Distinctions
-
-- `broaden` and `bw` are both broadening-oriented, but they represent different broadening strategies and input assumptions
-- `hilb` and `kk` are transform tools rather than smoothing tools
-- `resample` is focused on interpolation and grid conversion
-- `specmoments` is summary-oriented rather than transformation-oriented
-
-If you are changing common spectral-file parsing or interpolation behavior, this is the family most likely to be affected broadly.
-
-## Matrix And Linear-Algebra Utilities
-
-### Tools In This Family
-
-- `diag`
-- `matrix`
-- `unitary`
-
-### Shared Role
-
-These tools operate closer to matrix-level structure than to full NRG workflows. They are useful for:
-
-- inspecting matrices
-- diagonalizing text-based matrix input
-- composing or transforming matrices
-- debugging or validating intermediate algebraic steps
-
-### `diag`
-
-`diag` is the simplest representative: it consumes matrix input and exposes basic diagonalization-related functionality.
-
-### `unitary`
-
-`unitary` applies chained unitary-style transformations to matrix inputs. It is used both as a real utility and as a testable linear-algebra helper.
-
-### `matrix`
-
-`matrix` is structurally different from the other tools because it includes generated parser sources. That makes it the most parser-like tool in the tree and the one most sensitive to lexer/parser regeneration or parser-adjacent code changes.
-
-## Averaging And Integration Utilities
-
-### Tools In This Family
-
-- `binavg`
-- `intavg`
-- `integ`
-- `mats`
-- `tdavg`
-
-### Shared Role
-
-These tools work on already-produced numerical data and compute derived tables or aggregates:
-
-- averages over bins or multiple runs
-- integration over tabulated values
-- Matsubara-oriented summaries
-- temperature-dependent averaging helpers
+## Tables
 
 ### `integ`
 
@@ -234,6 +242,13 @@ The installed `integrate`, `integrateab`, `integratepos`, `integrateneg`,
 `integrateabs`, `integratenegabs`, and `integrateeps` commands are
 linear-interpolation front ends to `integ`. `integrateab` defaults to
 `[-1,1]`.
+
+### `intavg`
+
+`intavg NAME NZ` averages the two-column text tables `1/NAME`, …, `NZ/NAME`.
+The tables are interpolated linearly on the union of their abscissas; the
+result is `NAME` in the working directory. Use `tdavg` for `td`, which has more
+columns, and `broaden` or `binavg` for unbroadened spectra.
 
 ### `tdavg`
 
@@ -265,104 +280,79 @@ factor of 2 to 5. `-e` needs an even number of blocks in the order
 $z=1/N_z,2/N_z,\dots,1$. See
 [`diagnostics/z_spread`](https://github.com/rokzitko/nrgljubljana/tree/master/diagnostics/z_spread).
 
-### Common Characteristics
+## Matrices and files
 
-- line-oriented parsing of simple text or binary data
-- small command-line interfaces
-- straightforward failure modes that are heavily covered by regression tests
+### `diag` and `unitary`
 
-These are often the easiest tools to read when you want to understand the project's utility conventions because their data flow is linear and self-contained.
+`diag -o val.dat -O vec.dat m.txt` diagonalizes the real symmetric matrix in the
+text file `m.txt` and writes the eigenvalues in ascending order and the
+eigenvectors, one per row. Without `-o` and `-O` it writes nothing. `-B` writes the
+eigenvectors in binary form: two 32-bit integers with the dimensions, then the
+elements in double precision by rows.
 
-## File And Format Utilities
+`unitary -o out.txt A.txt B.txt C.txt` writes the product $ABC$. `-t` and `-l`
+transpose $A$ and $C$, so `unitary -l -o out.txt vec.dat m.txt vec.dat` transforms
+`m.txt` to its eigenbasis. `-B` reads $A$ and $C$ in the binary format of
+`diag -B`.
 
 ### `h5write`
 
-Purpose:
+`h5write file.h5 group/name m.txt` adds the matrix in the text file `m.txt` to an HDF5
+file as a dataset of double precision numbers. `h5write -s file.h5 group/x 1.5` writes a scalar as an
+array with one element. `-t` first deletes the content of the file.
 
-- write scalar or matrix content into an HDF5 file at a named dataset path
+## Helper scripts
 
-Why it matters architecturally:
+The directory [`scripts/`](https://github.com/rokzitko/nrgljubljana/tree/master/scripts)
+contains about 120 short Perl and shell scripts for text tables. Except for
+`integrate`, `integrateab` and similar front ends to `integ`, `nrgflow` and
+`nrg-hook-build`, they are not installed: add the directory to `PATH`. The first lines of each script
+describe its use.
 
-- it is the clearest standalone bridge between external text input and the repository's HDF5 helpers
-- it reuses the same HDF5 support used by the main runtime
+| Task | Scripts |
+| --- | --- |
+| Collect results from many runs | `gather`, `gatherfiles`, `gathertd`, `gatherlastlines`, `custparam` |
+| Read or change `param` | `getparam`, `setparam`, `looper` (parameter sweeps) |
+| Average tables | `average.pl`, `averagefiles`, `averagefiles_mc` (with error estimates), `mean` |
+| Columns and blocks | `extractcolumn`, `extractcolumns`, `joincolumns`, `block`, `lastblock` |
+| Arithmetic with tables | `scalex`, `scaley`, `shiftx`, `subtracty`, `multy`, `sumy`, `mapxy` |
+| Symmetrization, cuts | `symmetrize`, `positivepart`, `negativepart`, `cutoutlow`, `cutouthigh` |
+| Kondo temperature | `tk U Gamma`: $T_K=0.182\thinspace U\sqrt{\rho J}\thinspace e^{-1/\rho J}$, $\rho J=8\Gamma/\pi U$, for the symmetric Anderson model; [other definitions](#definitions-of-the-kondo-temperature) differ by constant factors |
 
-### `matrix`
+### Definitions of the Kondo temperature
 
-Although grouped above as a matrix utility, `matrix` also belongs here conceptually because it acts as a parser-driven format conversion and inspection tool.
+$T_K$ is a crossover scale without a unique definition. Before comparing values of $T/T_K$ from two
+sources, convert them to the same definition. For the symmetric Anderson model with $U\gg\Gamma$ the definitions
+used in this documentation differ only by constant factors. Example: $U=0.01D$, $\Gamma=0.0008D$.
 
-## Design Pattern
+| Definition | Used in | Example |
+| --- | --- | --- |
+| $T_K^\chi=1/[4\chi_{\rm imp}(T\to0)]$ with $\chi_{\rm imp}$ in units of $(g\mu_B)^2/k_B$ | [self-energy](siam-self-energy.md), [Fermi liquid](siam-fermi-liquid.md), [adaptive broadening](adaptive-broadening.md) | $1.67\times10^{-5}D$ |
+| $\sqrt{\Gamma U/2}\thinspace\exp(-\pi U/8\Gamma+\pi\Gamma/2U)$ | comparison with [Nghiem and Costi (2017)](tdnrg-spectral-literature.md) | $1.67\times10^{-5}D$ |
+| $\sqrt{\Gamma U/2}\thinspace\exp[\pi\epsilon_d(\epsilon_d+U)/2\Gamma U]$ | other calculations with TDNRG, [discarded weight](https://github.com/rokzitko/nrgljubljana/blob/master/diagnostics/discarded_weight/README.md) | $1.48\times10^{-5}D$ |
+| Wilson: $\chi_{\rm imp}(0)=w/4T_K$, $w=0.4128$ | [flow viewer](https://github.com/rokzitko/nrgljubljana/blob/master/tools/flowviewer/README.md) | $6.90\times10^{-6}D$ |
+| $0.182\thinspace U\sqrt{\rho J}\thinspace e^{-1/\rho J}$, $\rho J=8\Gamma/\pi U$ | script `tk` | $6.06\times10^{-6}D$ |
 
-Most C++ tools have an entry point in `tools/<name>/<name>.cc`, an
-implementation in the same file or the corresponding header, and
-regression cases in `test/tools/<name>/`. For example, `adapt.cc` sets
-the branch and parameter filename before calling `NRG::Adapt::Adapt`.
-`broaden.cc` delegates to `NRG::Broaden::Broaden`. The `matrix` tool
-also uses generated scanner and parser sources.
+The first two agree for $U\gg\Gamma$. Wilson's value is smaller by the factor $w$. The script contains the
+prefactor of Wilson's definition but not the correction $\pi\Gamma/2U$ in the exponent.
 
-## Build Integration
+## For developers
 
 `tools/CMakeLists.txt` defines `add_tool` for the standalone C++ programs,
 including their warning settings, include paths, dependencies and installation.
 `tools/solver_workflow/CMakeLists.txt` defines `nrg-selfenergy` and links
-it to the workflow library.
+it to the workflow library. The entry point of a tool is `tools/<name>/<name>.cc`; the
+implementation is in the same file or in the corresponding header.
+`tools/common/` provides parameter parsing (`parser.hpp`), file opening and
+data-line handling (`io.hpp`), and two-column table readers (`tabulated.hpp`).
+Several tools also use `misc.hpp`, `basicio.hpp`, `io.hpp`, `h5.hpp` and
+`traits.hpp` from `c++/`, so changes to these headers affect the tools too.
 
-## Shared Tool Infrastructure
+The scanner and the parser of `matrix` are generated: edit
+`tools/matrix/parser.yy` or `matrix.ll` and run `bash update` in that directory.
 
-`tools/common/` provides parameter block and key parsing (`parser.hpp`),
-file opening and data-line handling (`io.hpp`), and two-column table
-readers and branch selection (`tabulated.hpp`). Several tools also use
-the solver's `misc.hpp`, `basicio.hpp`, `io.hpp`, `h5.hpp` and `traits.hpp`
-from `c++/`.
-
-## Relationship To The Main Runtime
-
-The tools are not wrappers around `nrg`. Most are independent executables.
-
-Still, they are tightly coupled to the rest of the project in three ways:
-
-1. they share the same low-level helper code and numerical libraries
-2. they operate on files generated by the main workflow
-3. they are validated through repository-local regression tests that encode expected behavior and error messages
-
-This means tool behavior is part of the project's compatibility surface.
-
-## Testing
-
-Tool tests live in `test/tools/`.
-
-The usual pattern is:
-
-1. copy minimal inputs into a test working directory
-2. run the tool via a small `run` script
-3. check produced output or expected failure text
-
-That test style is especially useful for catching:
-
-- argument parsing regressions
-- error-message changes
-- file-format handling mistakes
-- differences in external-library behavior
-
-## Suggested Reading Order For Tool Work
-
-If you are about to change tool code, a good reading order is:
-
-1. `tools/CMakeLists.txt`
-2. the specific tool's `main()` file
-3. the tool implementation header/source
-4. the shared helpers in `tools/common/`
-5. the corresponding tests under `test/tools/`
-
-If the tool touches HDF5, matrix parsing, or numerical helpers, also inspect the reused code under `c++/`.
-
-## Extending The Tool Layer
-
-When adding a new tool, keep it aligned with the existing pattern:
-
-- one directory per tool under `tools/`
-- thin `main()`
-- reusable parsing and I/O helpers where possible
-- regression coverage under `test/tools/`
-- minimal dependency footprint beyond what the repository already builds against
-
-This keeps the tool layer coherent and prevents it from drifting into a collection of unrelated one-off programs.
+Tests are in `test/tools/<name>/<case>/`. Each case has the inputs, a script `run`
+and reference results in `ref/`. A new tool needs an entry in
+`tools/CMakeLists.txt`, regression cases, a `README.md` and a row in the list of
+programs on this page. Every program must exit successfully on `--help` and
+`--version`; the tests `tool_help_*` and `tool_version_*` check this.

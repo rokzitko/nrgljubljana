@@ -129,7 +129,7 @@ class FlowOutput {
      H << "],\n";
      H << "  \"invar_singlet\": " << flowjson::invar(Sym.invar_singlet()) << ",\n";
      H << "  \"invar_f\": " << flowjson::invar(Sym.invar_f()) << ",\n";
-     // Wilson chain coefficients (in units of bandrescale), one array per table (channel, then spin block)
+     // Wilson chain coefficients in the units of the model parameters (bandrescale included), one array per table (channel, then spin block)
      H << "  \"chain\": {\n";
      bool first = true;
      write_tables(H, "xi", coef.xi, first);

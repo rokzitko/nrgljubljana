@@ -19,7 +19,7 @@
 #include <map>
 #include <ctime>
 #include <limits>
-#include <unistd.h>
+#include <getopt.h>
 
 #include <common/version.hpp>
 
@@ -222,14 +222,25 @@ void diag_stream(istream &F) {
 
 void usage(ostream &OUT = cout) { 
   OUT << "Usage: diag [-h] [-t | -T] [-b | -B] [-v|-vv] [-q] [-o fn_val] [-O fn_vec] [-s scale] <input file>" << endl;
+  OUT << "  -h, --help      show this help" << endl;
+  OUT << "  -T, -t          write (default) or omit the text files" << endl;
+  OUT << "  -B, -b          write or omit (default) the binary files" << endl;
+  OUT << "  -o fn_val       file name for the eigenvalues" << endl;
+  OUT << "  -O fn_vec       file name for the eigenvectors" << endl;
+  OUT << "  -s scale        multiply the matrix by this factor" << endl;
+  OUT << "  -q              quiet" << endl;
   OUT << "  -v              print resolved configuration and enable verbose diagnostics" << endl;
   OUT << "  -vv             enable very verbose diagnostics" << endl;
   OUT << "  -V, --version   print version and exit" << endl;
 }
 
 void parse_param(int argc, char *argv[]) {
+  static const option long_options[] = {
+    {"help", no_argument, nullptr, 'h'},
+    {nullptr, 0, nullptr, 0}
+  };
   int c;
-  while ((c = getopt(argc, argv, "htTbBvqo:O:s:")) != -1) {
+  while ((c = getopt_long(argc, argv, "htTbBvqo:O:s:", long_options, nullptr)) != -1) {
     switch (c) {
       case 'h':
         usage();

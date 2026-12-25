@@ -237,9 +237,9 @@ def check_instantiate(args, work):
 def check_invalid_parameters(args, work, base):
     invalid = work / "invalid"
     invalid.mkdir()
-    shutil.copyfile(base / "data", invalid / "data")
     write_parameters(invalid, parameters(1.0) | dict(adaptive_broadening="true", savebins="false"))
     run_initializer(invalid, args.nrginit, args.kernel, reject="requires savebins=true")
+    shutil.copyfile(base / "data", invalid / "data")
     for tool in (args.nrg, args.instantiate):
         run(invalid, tool, reject="requires savebins=true")
 

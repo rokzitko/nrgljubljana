@@ -374,6 +374,7 @@ def check_rejections(args, directory):
     reject([args.nrg], "Invalid Hermitian SP2KSZ scalar block")
     write_parameters(directory, "SP2KSU2", 1, 2, coupling, 48, settings="ops=S_imp Q_imp")
     run_command(generate, directory, "init.log")
+    without_vertex = data.read_text()
     write_parameters(directory, "SP2KSU2", 1, 2, coupling, 48, settings="finite=true\nspect=Q_imp-S_imp")
     reject([args.nrg], "Unknown SP2KSU2 correlator")
     write_parameters(directory, "SP2KSU2", 1, 2, coupling, 48, settings="fdm=true\nspect=S_imp-S_imp")
@@ -382,6 +383,7 @@ def check_rejections(args, directory):
     reject(generate, "Unsupported SP2KSZ impurity operator")
     write_parameters(directory, "SP2KSU2", 1, 2, coupling, 48, settings="ops=T_imp\nfinite=true\nspecd=T_imp-S_imp")
     reject(generate, "Unknown SP2KSU2 fermion correlator")
+    data.write_text(without_vertex)  # the rejected initialization has deleted data
     write_parameters(directory, "SP2KSU2", 1, 2, coupling, 48, settings="ops=T_imp\nspecgt=T_imp-T_imp")
     reject([args.nrg], "Missing seed operator T_imp")
     reject([*generate, "--bath-only"], "local fermion responses")

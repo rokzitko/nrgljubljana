@@ -141,8 +141,8 @@ the same $U=0$ Hamiltonian at three temperatures.
 ## Running the Tests
 
 ```
-ctest --test-dir build-arm -R 'tdnrg_(spectral|avg)'
-python3 tdnrg/diagnostics/spectral_exact/run.py build-arm 8
+ctest --test-dir build -R 'tdnrg_(spectral|avg)'
+python3 tdnrg/diagnostics/spectral_exact/run.py build 8
 ```
 
 The ctest needs `h5dump` on the `PATH` (see [Testing](testing.md)). The

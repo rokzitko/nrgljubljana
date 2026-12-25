@@ -107,7 +107,7 @@ if(Mathematica_FOUND)
       --nrg $<TARGET_FILE:nrg> --nrginit "${PROJECT_SOURCE_DIR}/test/nrginit/run" --kernel "${Mathematica_KERNEL_EXECUTABLE}"
       --work-root "${CMAKE_CURRENT_BINARY_DIR}/runs/$<CONFIG>/adaptive-siam-calibration")
   set_tests_properties(scientific_adaptive_derivatives scientific_adaptive_resonant_level scientific_adaptive_siam_calibration PROPERTIES
-    LABELS "scientific;adaptive-broadening" TIMEOUT 1000 PROCESSORS 1
+    LABELS "scientific;adaptive-broadening;chain-generation;mathematica" TIMEOUT 1000 PROCESSORS 1
     ENVIRONMENT "${SCIENTIFIC_TEST_ENV};NRG_MATH_KERNEL=${Mathematica_KERNEL_EXECUTABLE}")
 endif()
 
@@ -182,7 +182,7 @@ foreach(backend IN LISTS CHAIN_TEST_BACKENDS)
       add_test(NAME ${test_name} COMMAND ${autosym_command} --kernel "${Mathematica_KERNEL_EXECUTABLE}"
         --work-root "${CMAKE_CURRENT_BINARY_DIR}/runs/$<CONFIG>/${test_name}")
       set_tests_properties(${test_name} PROPERTIES
-        LABELS "${autosym_labels}" TIMEOUT 900 PROCESSORS 1 RESOURCE_LOCK mathematica ENVIRONMENT "${SCIENTIFIC_TEST_ENV}")
+        LABELS "${autosym_labels};mathematica" TIMEOUT 900 PROCESSORS 1 RESOURCE_LOCK mathematica ENVIRONMENT "${SCIENTIFIC_TEST_ENV}")
     endif()
   endforeach()
 endforeach()
@@ -227,7 +227,7 @@ if(SYM_ALL)
         --kernel "${Mathematica_KERNEL_EXECUTABLE}"
         --work-root "${CMAKE_CURRENT_BINARY_DIR}/runs/$<CONFIG>/${test_name}_generated")
       set_tests_properties(${test_name}_generated PROPERTIES
-        LABELS "scientific;chain-generation" TIMEOUT 300 PROCESSORS 1 ENVIRONMENT "${SCIENTIFIC_TEST_ENV}")
+        LABELS "scientific;chain-generation;mathematica" TIMEOUT 300 PROCESSORS 1 ENVIRONMENT "${SCIENTIFIC_TEST_ENV}")
     endif()
   endforeach()
 endif()
@@ -336,7 +336,7 @@ if(TEST_SCIENTIFIC AND Mathematica_FOUND AND SYM_ALL)
           --work-root "${CMAKE_CURRENT_BINARY_DIR}/runs/$<CONFIG>/${test_name}"
           --check)
       set_tests_properties(${test_name} PROPERTIES
-        LABELS "scientific;chain-${backend};chain-generation"
+        LABELS "scientific;chain-${backend};chain-generation;mathematica"
         TIMEOUT 1200
         PROCESSORS 1
         ENVIRONMENT "${SCIENTIFIC_TEST_ENV}")
@@ -395,7 +395,7 @@ foreach(backend IN LISTS CHAIN_TEST_BACKENDS)
             list(APPEND star_labels chain-generation nrginit-cpp)
           elseif(frontend STREQUAL "nrginit")
             list(APPEND star_args --source "${PROJECT_SOURCE_DIR}" --kernel "${Mathematica_KERNEL_EXECUTABLE}")
-            list(APPEND star_labels chain-generation)
+            list(APPEND star_labels chain-generation mathematica)
           endif()
           if(NOT star_tag STREQUAL "")
             list(APPEND star_labels scientific-extended)

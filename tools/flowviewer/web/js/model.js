@@ -321,7 +321,7 @@ if (typeof module !== "undefined") module.exports = FV;
   };
   // Parameters of the numerical method (truncation, output), not of the model or the discretization.
   FV.TECHNICAL_PARAMS = new Set(["Nmax", "Ninit", "Nlen", "keep", "keepmin", "keepenergy", "safeguard", "safeguardmax",
-    "dumpflow", "dumpannotated", "dumpenergies", "mMAX", "tri", "preccpp", "diagratio", "restartfactor", "betabar", "T",
+    "dumpflow", "dumpannotated", "dumpenergies", "mMAX", "tri", "preccpp", "diagratio", "betabar", "T",
     "broaden_max", "broaden_min", "broaden_ratio", "alpha", "gamma", "width_td", "width_custom", "prec_td", "prec_custom"]);
   // Label of a run among others from the varied parameters, e.g. "U=0.01, Gamma=0.001": the model and discretization
   // parameters, or the technical ones if only those differ; the path if none differ.

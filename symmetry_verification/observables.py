@@ -23,6 +23,10 @@ CTESTS = {
         "SL": {"real": "$A_{ij}$"}},
     "scientific_spin1_kondo": {
         "SP2KSU2 SP2KSZ": {"static": r"ED $k=1,\ldots,6$"}},
+    "scientific_sp2k_groups": {
+        "SP2KGSU2 SP2KGSZ": {"static": "ED, groups 3+2 to 1+1; transport integrals", "mats": r"$S,Q,E_g$; electron"}},
+    "scientific_sp2k_rotations": {
+        "SP2K SP2KZ4 SP2KX4 SP2KY4": {"static": r"ED, $S_{\rm imp}^\alpha$", "mats": r"$S_{\rm imp}^\alpha$"}},
     "scientific_spin1_kondo_operators": {
         "QSZ": {"static": "axial traces, weights"},
         "SP2KSZ": {"static": "axial means, traces, weights", "mats": r"$S_{\rm imp}^z,Q_{zz}$", "real": r"$S_{\rm imp}^z,Q_{zz}$"},
@@ -65,7 +69,8 @@ def moments(fields):
 
 def local_mean(case):
     probes = {"U": r"$\sum_a q_a^2$", "V": r"$\sum_a n_a$", "C": "$Q_0^2$",
-              "K": r"$S_{\rm imp}^z s_0^z$", "Ka": r"$S_{\rm imp}^z$"}
+              "K": r"$S_{\rm imp}^z s_0^z$", "Kg": r"$S_{\rm imp}^z\sum_a(J_a/J_0)s_{0a}^z$",
+              "Ka": r"$S_{\rm imp}^z$", "Kga": r"$S_{\rm imp}^z$", "Kr": rf"$S_{{\rm imp}}^{case.axis or 'z'}$"}
     probe, = (probes[key] for key in case.terms if key in probes)
     return probe
 
@@ -98,7 +103,7 @@ def overview(entries, verified, supplementary):
         r"  $Q_0=\sum_a q_a$, and $s_0^z$ sums the electron spin over channels. Brackets are implicit.",
         "- **Both axes:** the operator shown is tested at imaginary frequencies and on the signed",
         r"  real-frequency grid. FDM denotes the full density matrix method; FT denotes finite-temperature",
-        r"  NRG with shell patching. The operator is the local $O$ except for `SP2KSU2`.",
+        r"  NRG from the final shell. The operator is the local $O$ except for `SP2KSU2` and `SP2KGSU2`.",
         "",
     ]
     headers = ["Symmetry", "Extra `td` moments", "Local $O$", "Both axes"]
@@ -121,7 +126,7 @@ def overview(entries, verified, supplementary):
         cells = [f"`{name}`"]
         if name in verified:
             case = Case(name, False)
-            cells += [moments(verified[name]), local_mean(case), r"FT $S_{\rm imp}^z$" if case.tensor else "FDM $O$"]
+            cells += [moments(verified[name]), local_mean(case), r"FT $S_{\rm imp}^z$" if case.tensor else "FDM $O$" if case.fdm else "FT $O$"]
         else:
             cells += ["incomplete"] * 3
         if supplementary is not None:
@@ -148,11 +153,17 @@ REFERENCES = r"""### What the supplementary checks measure
   also checks the solver against Wick contractions: local $T\chi_d$ at two shell temperatures
   and the FDM spin correlator $C_{zz}$ at four bosonic frequencies including zero, with
   $\chi_d=-C_{zz}(0)$ at the same temperature.
-- **[Multichannel Kondo energies](../test/scientific/validate_spin1_kondo.py):** both SP2K types
+- **[Multichannel Kondo energies](../test/scientific/validate_spin1_kondo.py):** `SP2KSU2` and `SP2KSZ`
   cover $S=1$ for $k=1,\ldots,6$ and all 15 pairs with $0<2S<k\le 6$. The SU(2) runs
   use isotropic exchange, the axial runs anisotropic exchange and a local quadratic term.
   ED checks the complete seed and, after adding a site, the full spectrum for $k\le 3$
   or selected charge sectors for $k=4,5,6$. These are finite-chain checks.
+- **[Grouped channels](../test/scientific/validate_sp2k_groups.py):** ED checks the spectra of five channels
+  divided into groups, and for groups 1+1 the correlators of the impurity spin and quadrupole, the exchange
+  terms $E_g=\mathbf S\cdot\mathbf s_g$ and the site-zero electron of each group.
+- **[Rhombic anisotropy and transverse fields](../test/scientific/validate_sp2k_rotations.py):** ED in the complete
+  spin–Fock basis checks the spectrum in each rotation sector, thermal means and Matsubara correlators
+  of a Cartesian spin component.
 - **[Kondo impurity operators](../test/scientific/validate_spin1_kondo_operators.py):** axial operators are
   $S_{\rm imp}^z$ and $Q_{zz}=(S_{\rm imp}^z)^2-S(S+1)/3$. ED checks their signed traces and transition
   weights between energy eigenspaces in `QSZ` and `SP2KSZ`, and their thermal means in `SP2KSZ`.

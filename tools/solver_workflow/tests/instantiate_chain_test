@@ -2,7 +2,7 @@
 # Prepare the calculation directories of workflow_instantiate_chain and run it.
 #
 # Usage: instantiate_chain_test <QS template directory> <work dir> <workflow_instantiate_chain> <nrginit++> <native fixture param>
-# A and B: a tabulated Delta.dat; C and D: the same parameters with band=flat. The parameters are those of the
+# A and B: a tabulated Delta.dat; C and D: the same parameters with band=flat and Gamma=0.5. The parameters are those of the
 # workflow contract test (contract.py), with Nmax=6.
 set -euo pipefail
 
@@ -48,7 +48,11 @@ for name in A B C D; do
     printf '%s\n' "$param" >"$work_dir/$name/param"
     printf -- '-1 0.15\n-0.5 0.18\n-0.01 0.2\n0.01 0.21\n0.5 0.23\n1 0.25\n' >"$work_dir/$name/Delta.dat"
   else
-    printf '%s\n' "${param/band=asymode/band=flat}" >"$work_dir/$name/param"
+    # mMAX is the default of instantiate for a flat band; the discretization in the workflow library uses 2*Nmax
+    flat="${param/band=asymode/band=flat
+mMAX=80}"
+    printf '%s\n' "${flat/\[extra\]/[extra]
+Gamma=0.5}" >"$work_dir/$name/param"
   fi
 done
 

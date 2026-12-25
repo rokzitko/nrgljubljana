@@ -5,7 +5,7 @@
 
    This program is free software; you can redistribute it and/or modify
    it under the terms of the GNU General Public License as published by
-   the Free Software Foundation; either version 2 of the License, or
+   the Free Software Foundation; either version 3 of the License, or
    (at your option) any later version.
 
    This program is distributed in the hope that it will be useful,
@@ -1711,11 +1711,12 @@ generalopTable[opinput_] := Module[{t, cnt, i, cp, mat, op = ReleaseHold[opinput
 mtOp[opname_String, opinput_, prefix_, OPTABLEFNC_] :=  Module[{t, op = HoldComplete[opinput]},
   If[calcopq[opname],
     MyPrint[prefix, ": ", opname, " ", op];
-    t = {};
     opfn = opfilename <> "." <> opname; (* Global variable !! *)
     opdata = {}; (* Global variable !! This will be saved to file 'opfn'. *)
-    AppendTo[t, {prefix <> opname}];
-    t = Join[t, OPTABLEFNC[ op ] ];
+    checkoperatororbitals[opname, ReleaseHold[op]];
+    t = OPTABLEFNC[ op ];
+    checkoperatornumbers[opname, op, t];
+    t = Prepend[t, {prefix <> opname}];
     MyPut[opdata, opfn, option["GENERATE_TEMPLATE"]];
     t,
   (* else *) {}
@@ -2038,6 +2039,39 @@ software package. The beginning block of this function is the right place
 to perform various extra tweaks, log parameters and other debugging info,
 check if parameters make any sense, etc. *)
 
+(* Orbitals in the expression 'expr' that are not in the basis, for example d[] in the Kondo model. Their matrix elements
+   would be calculated in an endless recursion that ends with a crash of the kernel, or they would be zero. An operator
+   h[c, indices, spin] belongs to the orbital h[indices]. In a definition, h[indices] stands for the orbital itself. *)
+missingorbitals[expr_] := Module[{operators, orbitals, known},
+  operators = Union @ Cases[{expr}, (f | a | b | d | e | g)[___?NumericQ], Infinity];
+  orbitals[h_[indices___]] := If[Length[{indices}] >= 2, {h @@ {indices}[[2 ;; -2]], h[indices]}, {h[indices]}];
+  known = Union[basisops];
+  Union[First /@ Select[orbitals /@ operators, Intersection[#, known] === {} &]]
+];
+
+missingorbitalsreport[missing_] := StringJoin["not in the basis of this model: ", StringRiffle[ToString[#, InputForm]& /@ missing, ", "],
+  ". The basis is ", StringRiffle[ToString[#, InputForm]& /@ basisops, ", "], "."];
+
+checkhamiltonianorbitals[] := Module[{missing = missingorbitals[H]},
+  If[missing =!= {}, MyError["The Hamiltonian contains orbitals ", missingorbitalsreport[missing]]];
+];
+
+(* Doublet operators are given as d or d[#1, #2]&, a function of the type (CR or AN) and the spin. *)
+checkoperatororbitals[opname_, op_] := Module[{expr = op, missing},
+  If[Head[op] === Symbol || (Head[op] === Function && FreeQ[op, Slot[3] | SlotSequence[_]]),
+    expr = Flatten @ Table[op[c, s], {c, {CR, AN}}, {s, {UP, DO}}]
+  ];
+  missing = missingorbitals[expr];
+  If[missing =!= {}, MyError["Operator ", opname, " contains orbitals ", missingorbitalsreport[missing]]];
+];
+
+(* 'table' is a part of the data file. A symbol without a value would be written as text. *)
+checkoperatornumbers[opname_, op_, table_] :=
+  If[!option["GENERATE_TEMPLATE"] && !option["GENERATE_TEMPLATE_ALL"] && !VectorQ[Flatten[table], NumericQ],
+    MyError["The matrix elements of operator ", opname, " are not numbers. Its definition is ",
+      StringTake[ToString[op, InputForm], {14, -2}], ". Check that all symbols have a value."]
+  ];
+
 prepareSeedHamiltonian[] := Module[{},
   (* Clipping the seed or appended chain/star tables invalidates RKPW's
      representability checks, including deferred cpp/none reconstruction. *)
@@ -2045,12 +2079,29 @@ prepareSeedHamiltonian[] := Module[{},
     MyError["rkpw serialization is incompatible with CHOP/EPSCLIP; remove these options to preserve physical seed, chain and star coefficients."];
   ];
   perturbhamiltonian[];
+  checkhamiltonianorbitals[];
   inittheta0ch[];
   If[!option["GENERATE_TEMPLATE"],
     checkdefinitions[];
     If[isLR[] && CHANNELS == 2 && !FreeQ[H, gammaPolCh[_]],
       checkgammasym[];
     ];
+  ];
+];
+
+(* Stop if an operator requested with ops is defined neither in operators.m nor in the local files. 't' is the content of the
+   data file, where each operator has a header {"<prefix><name>"}. Spin kets: the components that the symmetry type does
+   not resolve are only reported, because the archived models request them for all symmetry types. *)
+checkrequestedoperators[t_] := Module[{missing, components},
+  missing = Complement[lops, Cases[t, {header_String} :> StringDrop[header, 1]]];
+  components = If[MAKESPINKET =!= Null, Intersection[missing, {"SZ", "SZ2", "S1X", "S1Z", "S1X2", "S1Y2", "S1Z2"}], {}];
+  If[components =!= {},
+    MyWarning["WARNING: not calculated for symtype=", SYMTYPE, ": ", StringRiffle[components, " "]];
+  ];
+  missing = Complement[missing, components];
+  If[missing =!= {},
+    MyError["param: unsupported observable ", StringRiffle[missing, " "], " for symtype=", SYMTYPE,
+      ". Correct ops, or define the operator in modeloperators.m."];
   ];
 ];
 
@@ -2094,6 +2145,7 @@ maketable[]:=Module[{t},
   ];
 
   If[FLOQUET, validatefloquetmodedeclarations[t]];
+  checkrequestedoperators[t];
     
   STAGE = 3; (* Wilson chain coefficients *)
 

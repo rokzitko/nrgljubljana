@@ -10,35 +10,45 @@ nav:
     - Getting started: getting-started.md
     - Input and configuration: input-and-configuration.md
     - Model initialization: nrginit-workflow.md
+    - Built-in models: model-catalogue.md
+    - "Your own models and operators": native-models.md
     - Choosing a symmetry type: choosing-symmetry.md
-    - Native solver workflow: solver-workflow.md
+    - Tools: tools.md
     - Parallelism: parallelism.md
   - How-To:
     - Choosing a self-energy estimator: siam-self-energy.md
-    - "Discrete FG and IFG: pole extraction and validation": discrete-ifg.md
-    - Fermi-liquid damping of the SIAM: siam-fermi-liquid.md
-    - When to use square-root FDM: fdm-sqrt.md
     - Adaptive spectral broadening: adaptive-broadening.md
     - Superconducting baths: howto-superconducting.md
     - Magnetic anisotropy: howto-anisotropy.md
     - Multi-channel problems: howto-multichannel.md
-    - Boundary conformal spectra: kondo-bcft.md
-    - Two-channel pseudogap Kondo benchmark: sp2k-pseudogap.md
     - Reduced symplectic impurities: sp2k-impurities.md
     - Matrix Wilson chains: matrix-wilson-chains.md
+    - Boundary conformal spectra: kondo-bcft.md
+    - Calculations from C++ programs: solver-workflow.md
   - Floquet NRG:
     - Formalism and conventions: floquet-formalism.md
-    - Model construction with nrginit: floquet-nrginit.md
+    - Model construction with nrginit++: floquet-nrginit.md
     - Quasienergy truncation: floquet-truncation.md
   - Time-dependent NRG:
     - Formalism and conventions: tdnrg.md
     - "Work and echo: examples and checks": tdnrg-work.md
-    - "Spectral function: exact tests": tdnrg-spectral-tests.md
-    - "Spectral function: published results": tdnrg-spectral-literature.md
   - Reference:
-    - Parameters: parameter-reference.md
-    - Output formats: output-formats.md
-    - Tools: tools.md
+    - Runtime parameters: parameter-reference.md
+    - Initializer parameters: initializer-parameters.md
+    - Observables: native-observables.md
+    - Operator conventions: operator-conventions.md
+    - Output files: output-formats.md
+    - HDF5 output and shell indices: hdf5-output.md
+    - "The files data and data.in": data-format.md
+    - Differences between nrginit and nrginit++: nrginit-differences.md
+    - Legacy Mathematica initializer: nrginit-legacy.md
+  - Validation Studies:
+    - "Discrete FG and IFG: pole extraction": discrete-ifg.md
+    - Fermi-liquid damping of the SIAM: siam-fermi-liquid.md
+    - Square-root FDM: fdm-sqrt.md
+    - Two-channel pseudogap Kondo model: sp2k-pseudogap.md
+    - "Spectral function after a quench: exact tests": tdnrg-spectral-tests.md
+    - "Spectral function after a quench: published results": tdnrg-spectral-literature.md
   - Architecture:
     - Project structure: project-structure.md
     - Runtime flow: runtime-flow.md
@@ -55,6 +65,8 @@ markdown_extensions:
   - attr_list
   - pymdownx.arithmatex:
       generic: true
+extra_css:
+  - stylesheets/tables.css
 extra_javascript:
   - javascripts/mathjax.js
   - https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js

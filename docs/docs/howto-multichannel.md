@@ -78,8 +78,8 @@ Symmetries between the channels reduce the cost further:
 - left-right mirror symmetry of two equivalent channels: the `*LR` types;
 - three equivalent orbital channels with a conserved orbital angular momentum or projection in `QST`,
   `QSTZ`, or `QSZTZ`, or conserved total angular momentum in `QJ`. See the
-  [native orbital-projection models](nrginit-workflow.md#native-orbital-projection-models)
-  and [native QST and QJ baths](nrginit-workflow.md#native-qst-and-qj-baths).
+  [native orbital-projection models](native-models.md#native-orbital-projection-models)
+  and [native QST and QJ baths](native-models.md#native-qst-and-qj-baths).
 
 ## Kondo Model With Symplectic Symmetry
 
@@ -122,6 +122,21 @@ D4=0.001
 Run `instantiate --sp2k-kondo` followed by `nrg`. The alias `--spin1-kondo`
 accepts the same settings. Omitting `spin` selects $S=1$; `spin=3/2` and
 `spin=1.5` select the same quartet. Regenerate `data` after changing any model parameter.
+
+`jz`, `jperp`, `exchange`, `B` and the anisotropies are the physical constants
+of the model, in the energy units of the calculation. The Yoshida discretization
+lowers the density of states of the discretized band by a factor $A_\Lambda$;
+for `discretization=Y` the initializer therefore multiplies the exchange
+constants, but not the local terms, by
+
+$$
+A_\Lambda=\frac{1}{2}\thinspace\frac{\Lambda+1}{\Lambda-1}\ln\Lambda ,
+$$
+
+which is 1.040 for $\Lambda=2$, 1.155 for $\Lambda=4$ and 1.297 for $\Lambda=7$. The
+`KONDO` models of `nrginit++` use the same rule, so equal parameters give equal
+results. The discretizations `C` and `Z` need no correction.
+
 For multiple spin multiplets, a symplectic local moment or a fluctuating
 valence, use [reduced symplectic impurities](sp2k-impurities.md).
 For a fixed moment **in** the fundamental of $\mathrm{Sp}(2k)$,
@@ -186,7 +201,12 @@ Write two columns of physical energies and densities on a mirrored grid
 discretization settings when preparing the bath reference. Below the
 innermost tabulated frequency, `asymode` holds the corresponding density
 constant; resolve the lowest energy under study or use the analytic power
-law. See the [parameter reference](parameter-reference.md) for table and mesh conventions.
+law. With `discretization=Y` the correction of the exchange constants for a
+power-law bath depends on the exponent: with
+$W=\int_{1/\Lambda}^{1}\omega^r\thinspace d\omega$ and
+$\bar E=W^{-1}\int_{1/\Lambda}^{1}\omega^{r+1}\thinspace d\omega$ it is
+$A_\Lambda(r)=\ln\Lambda\thinspace\bar E^{1+r}/W$. A tabulated DOS requires
+`discretization=Z`, which needs no correction. See the [parameter reference](parameter-reference.md) for table and mesh conventions.
 
 ### Rhombic anisotropy and transverse fields
 
@@ -297,13 +317,14 @@ gtp=0.4
 ```
 
 `custom` gives the two exchange derivatives and `Channel_imp` ($A_{32}$).
-Multiply `E_A` and `E_B` by their respective exchanges to obtain interaction
+Multiply `E_A` and `E_B` by the exchange constants of the discretized
+Hamiltonian, $A_\Lambda J_A$ and $A_\Lambda J_B$, to obtain the interaction
 energies. For two arbitrary groups `Channel_imp` is
 $(k_B E_A-k_A E_B)/\sqrt{k_A k_B(k_A+k_B)}$, with $k_A,k_B$ the group sizes.
 It is a scalar under the product group, so use `specs`. At equal exchange
 its response has the normalization of one component of the `SP2KSU2`
 channel tensor. Use `spect` for `S_imp` and `Q_imp` as below.
-The [fermion outputs](output-formats.md#sp2kgsu2-group-resolved-operators)
+The [fermion outputs](operator-conventions.md#sp2kgsu2-group-resolved-operators)
 are per spin and per channel. The [crossover benchmark](https://github.com/rokzitko/nrgljubljana/blob/master/test/scientific/SP2K_GROUPS.md)
 uses the open chain ends to estimate the low-energy scattering amplitudes.
 
@@ -340,7 +361,7 @@ Omit `ops` and `specs` in the bath-only reference.
 The forward finite-temperature solver writes the two local commutator spectra
 at the physical temperature `T`. With the positive absorptive convention
 $\chi''=-\operatorname{Im}\chi^R$, the signed bin weights represent $\chi''/\pi$.
-See [output normalization and the elastic contribution](output-formats.md#sp2ksz-longitudinal-response).
+See [output normalization and the elastic contribution](operator-conventions.md#sp2ksz-longitudinal-response).
 For the full-density-matrix (FDM) commutator spectrum, replace `finite=true`
 with `fdm=true`; use `fdmmats=true` for Matsubara frequencies. `fdmgt=true`
 also saves the greater correlator, whose integrated weight includes elastic
@@ -364,7 +385,7 @@ multiplets. Their longitudinal components are $S_z$ and $Q_{zz}$, so the
 two spectra can be compared directly with the corresponding `SP2KSZ` results.
 For $S=1/2$ the quadrupole vanishes identically.
 Use `finitemats=true` for the forward Matsubara calculation. The tensor
-[matrix elements](output-formats.md#sp2ksu2-spin-tensors) are also available
+[matrix elements](operator-conventions.md#sp2ksu2-spin-tensors) are also available
 with `h5raw=true`, `h5all=true`, and `h5ops=true`.
 
 ### Boundary perturbations at isotropy
@@ -451,7 +472,7 @@ python3 -B test/scientific/sp2k_boundary.py run/raw.h5 Channel_imp --dimension 0
 ```
 
 The first command fits the rms matrix element $M_N$ within the lowest
-multiplets and resolves individual [projector transitions](output-formats.md#general-symplectic-tensors).
+multiplets and resolves individual [projector transitions](operator-conventions.md#general-symplectic-tensors).
 For this mesh $D_{N+2}=D_N/\Lambda$, where $D_N$ is the Wilson scale.
 Once the rescaled levels are stationary, $M_N\propto D_N^x$ gives
 $x_{\rm eff}(N)=-\ln(M_{N+2}/M_N)/\ln\Lambda$. Check both parities and
@@ -484,9 +505,10 @@ For `SP2KSU2`, the local creation operator `f0` and the composite fermion
 
 $$
 F^\dagger_\uparrow=[H_{\rm K},f^\dagger_{0\uparrow}]
-=\frac{J}{2}(S_z f^\dagger_{0\uparrow}+S^+ f^\dagger_{0\downarrow}).
+=\frac{J_0}{2}(S_z f^\dagger_{0\uparrow}+S^+ f^\dagger_{0\downarrow}).
 $$
 
+Here $J_0=A_\Lambda J$ is the exchange in the discretized Hamiltonian.
 At zero field the static spin expectation vanishes. The equation of motion
 then gives the electron T-matrix as the retarded Green function of $F_\uparrow$.
 Add the following to `[param]` before generating `data`:
@@ -502,12 +524,13 @@ specgt=f0-f0 T_imp-T_imp
 gtp=0.5
 ```
 
-`specd` gives the [T-matrix spectrum](output-formats.md#sp2ksu2-fermions)
+`specd` gives the [T-matrix spectrum](operator-conventions.md#sp2ksu2-fermions)
 per spin and channel. `specgt` gives the thermally averaged spectral densities
 at successive shell temperatures without broadening. In the continuum,
 $\mathcal S^{(1)}=1-2\pi i\rho\mathcal T^R(0)$ with $\rho$ the free local
 density of states per spin and channel. At particle–hole symmetry this reduces
-to $1-2\pi^2\rho A_F(0)$.
+to $1-2\pi^2\rho A_F(0)$. With `discretization=Y` use the density of states of the
+discretized band, $\rho_\Lambda=\rho/A_\Lambda$, together with this `T_imp`.
 
 Repeated truncation can cause the directly propagated `specgt` weights to
 drift even after the levels have converged. The

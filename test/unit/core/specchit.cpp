@@ -35,14 +35,14 @@ Invar spin_sector(const int ss, const int orbital_t = 0) {
   return Invar(qns);
 }
 
-void check_response_output(const std::string &filename, const std::vector<std::pair<double, double>> &expected) {
+void check_response_output(const std::string &filename, const std::vector<std::pair<double, double>> &expected, const double tolerance = 1e-13) {
   SCOPED_TRACE(filename);
   std::ifstream input(filename);
   for (const auto &[temperature, value] : expected) {
     double t{}, real{}, imaginary{};
     ASSERT_TRUE(input >> t >> real >> imaginary);
     EXPECT_NEAR(t, temperature, 1e-13);
-    EXPECT_NEAR(real, value, 1e-13);
+    EXPECT_NEAR(real, value, tolerance);
     EXPECT_NEAR(imaginary, 0.0, 1e-13);
   }
   std::string extra;
@@ -178,10 +178,13 @@ TYPED_TEST(SpecChit, NonconservedLocalSpinLehmann) { // NOLINT
 TYPED_TEST(SpecChit, TransportMomentsOfOneFermionLevel) { // NOLINT
   using S = TypeParam;
   const std::array filenames{"gt_GT_dens_A-A.dat", "i1t_I1T_dens_A-A.dat", "i2t_I2T_dens_A-A.dat"};
-  for (const bool absolute : {false, true}) for (const double energy : {-0.43, 0.43}) {
+  // In a Floquet calculation the lowest retained state can lie far above the lowest state of the shell, which was discarded.
+  for (const double lowest : {0.0, 1e4}) for (const bool absolute : {false, true}) for (const double energy : {-0.43, 0.43}) {
+    SCOPED_TRACE(lowest);
     SCOPED_TRACE(absolute);
     SCOPED_TRACE(energy);
     Params P;
+    P.floquet = lowest != 0.0;
     P.absolute = absolute;
     P.gtp = 0.63;
     P.specgt = "A-A";
@@ -207,7 +210,7 @@ TYPED_TEST(SpecChit, TransportMomentsOfOneFermionLevel) { // NOLINT
     for (const int iteration : {3, 1}) {
       step.set(iteration);
       DiagInfo<S> diag;
-      diag[sector] = NRG::Eigen<S>(std::vector<double>{0.0, std::abs(energy) / step.scale()}, step.scale());
+      diag[sector] = NRG::Eigen<S>(std::vector<double>{lowest, lowest + std::abs(energy) / step.scale()}, step.scale());
       const auto &eig = diag.at(sector);
       calc_Z(step, stats, diag, [](const Invar &) { return 1; }, P);
       const double temperature = absolute ? P.gtp.value() : P.gtp * step.energyscale();
@@ -224,7 +227,7 @@ TYPED_TEST(SpecChit, TransportMomentsOfOneFermionLevel) { // NOLINT
     }
     for (size_t n = 0; n < moments.size(); ++n) {
       moments[n]->save();
-      check_response_output(filenames[n], expected[n]);
+      check_response_output(filenames[n], expected[n], lowest == 0.0 ? 1e-13 : 1e-11); // roundoff of energies of order 1e4
     }
   }
 }

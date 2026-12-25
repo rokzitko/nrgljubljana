@@ -44,6 +44,13 @@ endforeach()
 
 add_test(NAME nrginit_retired_settings
          COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/retired-settings ${PROJECT_SOURCE_DIR}/test/nrginit/run ${Mathematica_KERNEL_EXECUTABLE})
+add_test(NAME nrginit_requested_operators
+         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/requested-operators ${PROJECT_SOURCE_DIR}/test/nrginit/run ${Mathematica_KERNEL_EXECUTABLE})
+# The checks of bandrescale for nrginit++, applied to the Mathematica initializer (about 50 initializations)
+add_test(NAME nrginit_bandrescale
+         COMMAND ${PERL_EXECUTABLE} ${PROJECT_SOURCE_DIR}/test/nrginit++/bandrescale.pl $<TARGET_FILE:nrginit++> $<TARGET_FILE:adapt>
+                 $<TARGET_FILE:nrgchain> $<TARGET_FILE:instantiate> $<BOOL:${SYM_MORE}> ${Mathematica_KERNEL_EXECUTABLE})
+set_tests_properties(nrginit_bandrescale PROPERTIES TIMEOUT 900 ENVIRONMENT "${TEST_BUILD_ENV}")
 
 # MIXING is a legacy SU4 variant.
 foreach(su4_case IN ITEMS polarized unpolarized polarized_mixing)

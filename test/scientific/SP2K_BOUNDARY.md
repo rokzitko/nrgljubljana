@@ -8,7 +8,8 @@ fix the normalization of all five probes.
 
 ## Scaling dimensions
 
-Use five identical half-filled flat bands of half-width one, $J=0.4$,
+Use five identical half-filled flat bands of half-width one, $J=0.4$ in the
+[discretized Hamiltonian](README.md#exchange-constants-in-the-sp2k-reports),
 Yoshida discretization, $z=1$ and Wilson sites 0–63. For each shell let
 $P_N$ contain the complete kept multiplets up to excitation energy
 $1.9 D_N$, with $D_N=(1+\Lambda^{-1})\Lambda^{(1-N)/2}/2$.

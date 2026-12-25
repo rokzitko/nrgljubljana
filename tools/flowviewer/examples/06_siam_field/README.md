@@ -1,7 +1,8 @@
 # 06 — Anderson model in a local magnetic field
 
 Particle-hole symmetric Anderson model as `12` ($U=0.01D$, $\Gamma=0.0008D$,
-$T_K\approx7\times10^{-6}D$) with a field $B=10^{-4}D$ on the impurity
+$T_K\approx7\times10^{-6}D$ in [Wilson's definition](../../README.md#fermi-liquid-parameters))
+with a field $B=10^{-4}D$ on the impurity
 ($H_B=B\thinspace S_z$, `variant=MAGFIELD`), so $B\approx15\thinspace T_K$. `symtype=QSZ`.
 
 ```sh

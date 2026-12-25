@@ -1,0 +1,5 @@
+/* The readthedocs theme keeps each table cell on one line. Wrap the text instead. */
+.wy-table-responsive table td,
+.wy-table-responsive table th {
+  white-space: normal;
+}

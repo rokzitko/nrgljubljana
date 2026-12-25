@@ -45,7 +45,7 @@ operators; `mixchain_spsu2_nrginit` checks that sign and size against the establ
 
 `ref/` holds the staged coefficient files, so that a change in the chain shows up directly, and `td` and `custom`
 from the run. `runtest` compares with `test/compare.pl --strict`, whose numerical tolerance is the usual 1e-5,
-absolute.
+relative, with an absolute tolerance of 1e-12.
 
 ## Refreshing the references
 

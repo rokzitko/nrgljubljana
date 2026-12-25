@@ -265,16 +265,15 @@ def qualify_solver(nrg, directory, star, backend, D, temperature, checks, runtim
     compare_greens(directory, omega, expected, checks)
 
 
-def initialize_native_star(directory, star, nbath, D, nrgchain, initializer, checks):
+def initialize_native_star(directory, star, nbath, nrgchain, initializer, checks):
     run_tool([Path(nrgchain).resolve(), "l"], directory, "nrgchain")
     xi, zeta = [np.loadtxt(directory / name, ndmin=1) for name in ("xi.dat", "zeta.dat")]
     check_coefficients(xi, zeta, star, nbath, checks, "nrginit_cpp/input")
     seed = directory / "native"
     seed.mkdir()
-    shutil.copyfile(directory / "theta.dat", seed / "theta.dat")
-    # Manual initializer tables use energies in units of the bandwidth.
-    np.savetxt(seed / "xi.dat", xi / D, fmt="%.17g")
-    np.savetxt(seed / "zeta.dat", zeta / D, fmt="%.17g")
+    # Manual initializer tables are in the energy units of the calculation, exactly as nrgchain writes them.
+    for name in ("xi.dat", "zeta.dat", "theta.dat"):
+        shutil.copyfile(directory / name, seed / name)
     config = ConfigParser()
     config.optionxform = str
     config.read(directory / "param")
@@ -282,6 +281,8 @@ def initialize_native_star(directory, star, nbath, D, nrgchain, initializer, che
     settings.update({"band": "manual", "tri": "manual"})
     settings.pop("nrgchain_tables_load")
     settings.pop("hook_pre_lanczosinit")
+    # V^2 = Gamma theta/pi with the physical theta, without the factor 1/D of the flat-band fixture.
+    config["extra"]["Gamma"] = "1"
     with (seed / "param").open("w") as stream:
         config.write(stream, space_around_delimiters=False)
     run_tool([Path(initializer).resolve()], seed, "nrginit_cpp")
@@ -336,7 +337,7 @@ def run_case(nrg, fixture, backend, lane, work_root, D=2, temperature=0.05, mode
                 compare("theta/" + suffix, np.loadtxt(directory / ("theta" + suffix), ndmin=1),
                         star_tables(star, D)["theta.dat"], checks, atol=5e-15, rtol=5e-15)
         elif lane == "nrginit_cpp":
-            initialize_native_star(directory, star, nbath, D, nrgchain, initializer, checks)
+            initialize_native_star(directory, star, nbath, nrgchain, initializer, checks)
         else:
             from prepare_star import initialize
             initialize(Path(source), Path(kernel), directory)

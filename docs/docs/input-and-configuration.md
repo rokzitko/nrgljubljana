@@ -104,7 +104,7 @@ replaced.
 
 The marker in `data` versions the producer/consumer hand-off, but the layout is
 not a general interchange contract. Its current role is described in the
-[output format reference](output-formats.md#nrginit-hand-off-files).
+[output format reference](data-format.md#nrginit-hand-off-files).
 
 ## Symmetry Selection
 

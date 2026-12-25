@@ -12,14 +12,26 @@ for file in $sentinel_files; do
   cp "$file" "sentinels/$file"
 done
 
-printf 'old-data\n' > data
-cp data sentinels/data
+# A failure must not leave the data of an earlier run. Options that are not accepted and a missing parameter file change nothing.
+for file in data seed.vec dhdz.in; do
+  printf 'old-%s\n' "$file" > "$file"
+done
+if instantiate --no-such-option > instantiate-failure.out 2> instantiate-failure.err; then
+  exit 1
+fi
+if instantiate --param missing > instantiate-failure.out 2> instantiate-failure.err; then
+  exit 1
+fi
+for file in data seed.vec dhdz.in; do
+  test "$(cat "$file")" = "old-$file"
+done
 if instantiate --template-dir missing > instantiate-failure.out 2> instantiate-failure.err; then
   exit 1
 fi
-cmp data sentinels/data
+for file in data seed.vec dhdz.in; do
+  test ! -e "$file"
+done
 
-rm data
 printf 'symlink-target\n' > data-target
 cp data-target sentinels/data-target
 ln -s data-target data
@@ -65,6 +77,10 @@ check_rescalexi_rejected() {
   grep -q '^instantiate: error: .*rescalexi=true.*full instantiation.*--diag-seed-only' rescalexi.err
   grep -q 'unrescaled Wilson coefficients.*rescalexi=false.*--wilson-only' rescalexi.err
   test "$(wc -l < rescalexi.err)" -eq 1
+  case "$*" in
+    *--diag-seed-only*) ;;
+    *) test ! -e rescalexi-check/data; cp rescalexi-expected/data rescalexi-check/data ;;
+  esac
   diff -r rescalexi-expected rescalexi-check
 }
 

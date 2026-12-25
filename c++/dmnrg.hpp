@@ -169,7 +169,9 @@ class DmnrgProfile {
 };
 
 // The lowest kept level in a projected ensemble can be many T above the
-// unrestricted ground state. Use the same reference for Z and all populations.
+// unrestricted ground state. The same holds in a Floquet calculation, where the
+// truncation can discard the lowest replicas. Use the same reference for Z and
+// all populations.
 template<scalar S>
 double thermal_minimum(const DiagInfo<S> &diag) {
   double minimum = std::numeric_limits<double>::infinity();
@@ -197,7 +199,7 @@ double shifted_partition(const DiagInfo<S> &diag, MF mult, double minimum, doubl
 template<scalar S>
 auto init_rho(const Step &step, const DiagInfo<S> &diag_in, const Symmetry<S> &Sym, const Params &P) {
   const auto mult = Sym.multfnc();
-  if (!P.parity_projection()) {
+  if (!P.parity_projection() && !P.floquet) {
     DensMatElements<S> rho;
     const auto Z = grand_canonical_Z(step.scT(), diag_in, mult);
     for (const auto &[I, eig] : diag_in)
@@ -205,7 +207,8 @@ auto init_rho(const Step &step, const DiagInfo<S> &diag_in, const Symmetry<S> &S
     if (P.checkrho) check_trace_rho(rho, mult);
     return rho;
   }
-  const auto diag = Sym.project(diag_in, P.project);
+  const auto projected = P.parity_projection() ? Sym.project(diag_in, P.project) : DiagInfo<S>();
+  const auto &diag = P.parity_projection() ? projected : diag_in;
   DensMatElements<S> rho;
   const auto minimum = thermal_minimum(diag);
   const auto Z = shifted_partition(diag, mult, minimum, P.T);

@@ -18,7 +18,7 @@
 #include <string>
 #include <algorithm>
 #include <stdexcept>
-#include <unistd.h> // getopt
+#include <getopt.h>
 
 #include "../common/diagnostics.hpp"
 #include "spectrum_file.hpp"
@@ -54,18 +54,22 @@ class BinAvg {
      F << "Usage: binavg <name> <Nz>" << std::endl;
      F << std::endl;
      F << "Optional parameters:" << std::endl;
-      F << " -h -- show help" << std::endl;
+      F << " -h, --help -- show help" << std::endl;
       F << " -v -- print resolved configuration and enable verbose diagnostics" << std::endl;
       F << " -vv -- enable very verbose diagnostics" << std::endl;
       F << " -V, --version -- show version and exit" << std::endl;
-     F << " -o -- one .dat file" << std::endl;
+     F << " -o -- for Nz=1, read <name> directly instead of 1/<name>; write spec.bin or spec.h5" << std::endl;
      F << " -2 -- use the 2nd column for weight values (complex spectra)" << std::endl;
      F << " -3 -- use the 3rd column for weight values (complex spectra)" << std::endl;
    }
 
    void cmd_line(int argc, char *argv[]) {
+     static const option long_options[] = {
+       {"help", no_argument, nullptr, 'h'},
+       {nullptr, 0, nullptr, 0}
+     };
      int c;
-     while ((c = getopt(argc, argv, "hvo23")) != -1) {
+     while ((c = getopt_long(argc, argv, "hvo23", long_options, nullptr)) != -1) {
        switch (c) {
        case 'h':
          usage();

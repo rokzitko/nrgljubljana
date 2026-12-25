@@ -180,11 +180,10 @@ the symmetry:
   occupied channel differently); for three and four channels, where degenerate
   multiplets make the basis non-unique, through the combinations and, in
   `test/unit/recalc`, the QS triplet coefficients against an independent Clebsch-Gordan
-  sum. The Mathematica doublet tables of `ISOLR` lacked the fermionic sign of the added
-  sites, which made its doublet spectral functions wrong (`conv_lr_2ch_*`). The `ISO2LR`
-  tables had the right coefficients but labelled the ancestors with $P' = Pp$ instead of
-  $P' = Pp(-1)^{I'+i-I}$, which coupled the wrong subspaces: the energies and all results
-  were wrong (`conv_iso2lr_2ch_*`).
+  sum. Two of the Mathematica tables are not suitable as a reference without correction: the doublet table of
+  `ISOLR` lacks the fermionic sign of the added sites, and that of `ISO2LR` labels the
+  ancestors with $P' = Pp$ instead of $P' = Pp(-1)^{I'+i-I}$. The cases `conv_lr_2ch_*`
+  and `conv_iso2lr_2ch_*` check the solver independently of these tables.
 
 Each solver backend generates its shell coefficients at run time. `ShellTerms` in
 `c++/table_terms.hpp` applies coefficients to Hamiltonian blocks and selects the active
@@ -269,7 +268,8 @@ For site $n$ of channel $\alpha$ with spin $\sigma\in\lbrace\uparrow,\downarrow\
   $\zeta_{n\alpha}(n_{n\alpha}-1)$; with `polarized=true` it is
   $\sum_\sigma \zeta_{n\alpha\sigma}(n_{n\alpha\sigma}-1/2)$. Both subtract the
   average occupancy, so the two forms coincide for
-  $\zeta_{n\alpha\uparrow}=\zeta_{n\alpha\downarrow}$. Absolute energies (total
+  $\zeta_{n\alpha\uparrow}=\zeta_{n\alpha\downarrow}$. For the spinless types `SL` and `SL3`
+  the term is $\zeta_{n\alpha}(n_{n\alpha}-1/2)$. Absolute energies (total
   energy, `E_fdm`, `F_fdm` in `tdfdm`, `dumpabs` levels) are therefore the same for
   all symmetry types and with or without `polarized`.
 - **Pairing.** The on-site pairing term is

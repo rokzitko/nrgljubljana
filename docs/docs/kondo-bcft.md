@@ -46,7 +46,7 @@ spin=1/2
 jz=0.4
 ```
 
-With `instantiate` and `nrg` from a build with `SYM_MORE=ON` on `PATH`, run:
+With `instantiate` and `nrg` on `PATH`, run:
 
 ```sh
 instantiate --sp2k-kondo

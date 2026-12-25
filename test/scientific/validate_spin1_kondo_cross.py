@@ -12,7 +12,7 @@ import tempfile
 import numpy as np
 
 from validate_spin1_kondo import (
-    compare, dimension, fock_hamiltonians, move, run_command, run_solver, shell_scale, wilson_hopping,
+    bath_correction, compare, dimension, fock_hamiltonians, move, run_command, run_solver, shell_scale, wilson_hopping,
 )
 
 
@@ -279,8 +279,8 @@ width_td=25
 [extra]
 channels={channels}
 spin={spin}
-jz={jz}
-jperp={jperp}
+jz={jz/bath_correction(LAMBDA)}
+jperp={jperp/bath_correction(LAMBDA)}
 anisotropy={anisotropy}
 B={field}
 D4={d4}

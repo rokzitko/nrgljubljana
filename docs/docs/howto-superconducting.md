@@ -92,8 +92,7 @@ phases into the hybridizations, $V e^{\mp i\varphi/4}$, and the even and odd lea
 $\sqrt{2}V\cos(\varphi/4)$ and $-i\sqrt{2}V\sin(\varphi/4)$. Making the odd coupling real
 ($f_{\text{odd}}\to i f_{\text{odd}}$) reverses the odd channel's gap on every site. The model is therefore the
 junction only with opposite real gaps on every site, including site zero.
-For a short check of the setup, use a build with `SYM_MORE=ON` for `SPSU2`.
-Save this `param` in a new directory:
+For a short check of the setup, save this `param` in a new directory:
 
 ```ini
 [extra]
@@ -208,7 +207,7 @@ again. For the native SIAM with `discretization=Z` and `bandrescale=1`,
 this gives an impurity hopping of $\sqrt{\theta/\pi}$.
 
 Mathematica `tri=manual_nambu` sets the anomalous hopping to zero and
-uses [separate onsite pairing rules](parameter-reference.md#discretization-and-wilson-chain).
+uses [separate onsite pairing rules](initializer-parameters.md#discretization-and-wilson-chain).
 
 For a real coefficient $\kappa_{n\alpha}$ the link term on channel $\alpha$ is
 
@@ -225,12 +224,13 @@ nonzero $\kappa$ with `SPSU2`, `SPU1`, `SPU1LR`, `SPZ4`, and `SPSU2LR`.
 
 ## Operators
 
-`operators.m` provides, among others:
+Names for `ops` that are useful here, from the [complete list](native-observables.md):
 
 - `pair_d`, `Ix_d`, `Iy_d` (and their squares): pairing $d^\dagger_\uparrow d^\dagger_\downarrow$ and isospin of
-  the impurity, i.e. the induced pairing on the dot;
+  the impurity, i.e. the induced pairing on the dot. `Iy_d` is imaginary and needs `options=COMPLEX`;
 - `pair_f`, `Ix_f`, `Iy_f`, `Iz_f`: the same for the first site of the chain;
-- `A_d`: the impurity spectral function; spin-resolved (`-u`, `-d`) for `SPU1`, `SPZ4`, and `SPU1LR`.
+- `A_d`: the impurity spectral function; spin-resolved (`-u`, `-d`) for `SPU1`, `SPZ4`, and `SPU1LR`;
+- `A_d_u`, `A_d_d`: the same for one spin, needed with `P` and `NONE`, where `A_d` is not available.
 
 **Check the Nambu convention before comparing anomalous spectra.** In the
 creation branch `Ac_d` represents $-d_\downarrow$ for a spin-up excitation

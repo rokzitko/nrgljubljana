@@ -2,6 +2,34 @@
 
 `adapt` calculates the logarithmic discretization functions used by the numerical renormalization group (NRG). It supports fixed and adaptive meshes and treats the positive and negative frequency branches separately.
 
+## Input
+
+The input is a text file with two columns, the energy $\omega$ and the hybridization function $\Gamma(\omega)\ge0$, both in the energy units of the calculation. The file name is the parameter `dos` (default `Delta.dat`). Here $\Gamma(\omega)=-\mathrm{Im}\thinspace\Delta(\omega+i0^+)=\pi\rho(\omega)\lvert V(\omega)\rvert^2$, without a factor $1/\pi$. In the formulas below this function is denoted by $\rho$, because only its shape enters the representative energies; its integral `theta` is computed by `nrgchain`.
+
+One file contains both branches: `adapt P` uses the rows with $\omega>0$ and `adapt N` the rows with $\omega<0$. The band extends from $-D$ to $D$, where $D$ is the parameter `bandrescale`. Values beyond $\pm D$ are not used; inside the band the function is continued with its last tabulated value.
+
+`adapt` reads the block `[param]`:
+
+| Parameter | Default | Meaning |
+| --- | --- | --- |
+| `Lambda` | `2` | Discretization parameter $\Lambda>1$. |
+| `bandrescale` | `1` | Half-bandwidth $D$. |
+| `dos` | `Delta.dat` | Table of $\Gamma(\omega)$. |
+| `density_interpolation` | `linear` | `linear` or `steffen`; see [below](#density-interpolation). |
+| `adapt` | `false` | `true` adjusts the mesh to the function $\Gamma(\omega)$. |
+| `f_method` | `ode` | `ode` or `integral`; see [representative-energy algorithms](#representative-energy-algorithms). |
+| `hardgap`, `boundary` | `false`, `0` | See [bounded hardgap](#bounded-hardgap). |
+| `xmax` | `30` | Last value of $x$. It must be at least `z+mMAX+1` for the largest twist, where `mMAX` is the parameter of `nrgchain` (default `2*Nmax`). |
+| `outputstep` | `1/64` | Step of $x$ in the output. |
+| `loadg` | `false` | Read `GSOL.dat` or `GSOLNEG.dat` instead of computing the mesh. |
+| `allowed_error` | `1e-10` | Error allowed in one step of the differential equation, and default relative tolerance of the integral method. |
+| `dx_fine`, `dx_fast`, `xfine` | `1e-5`, `1e-4`, `5` | Integration step for $x<$ `xfine` and for larger $x$. |
+| `max_subdiv` | `10` | Largest number of halvings of the step. |
+| `max_abs` | `100` | Stop if $\lvert f\rvert$ exceeds this value. |
+| `secant_eps`, `secant_factor`, `secant_max_iter` | `1e-4`, `1e-7`, `10` | Shooting method for the adaptive mesh: tolerance, relative shift of the starting value, largest number of iterations. |
+
+The parameter `z` is not used: one table serves all twists.
+
 ## Density interpolation
 
 The tabulated hybridization density is selected with

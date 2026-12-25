@@ -11,7 +11,7 @@ import tempfile
 import numpy as np
 
 from sp2k_boundary import crossover, fit, measure, read_flow
-from validate_spin1_kondo import compare, dimension, fock_hamiltonians, move, run_command, run_solver
+from validate_spin1_kondo import bath_correction, compare, dimension, fock_hamiltonians, move, run_command, run_solver
 from validate_sp2k_impurity import parameters, TEMP
 
 
@@ -168,7 +168,7 @@ def main():
             settings = "ops="+" ".join(OPS)+"\nh5raw=true\nh5all=true\nh5ops=true\n"
             if k == 2:
                 settings += "spect="+" ".join(f"{OPS[a]}-{OPS[b]}" for a, b in PAIRS)+"\n"
-            settings += f"[extra]\nchannels={k}\nspin=1\njz=0.4"
+            settings += f"[extra]\nchannels={k}\nspin=1\njz={0.4/bath_correction(10)}"
             param = parameters("SP2KSU2", settings)
             (work / "param").write_text(param if k == 2 else param.replace("keep=10000", "keep=20"))
             run_command([args.instantiate, "--sp2k-kondo"], work, "init.log")

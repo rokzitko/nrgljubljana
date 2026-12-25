@@ -111,7 +111,7 @@ These structures store physical operators and density matrices in block form.
 - `Operators<S>` groups all operator families used by the runtime
 - `DensMatElements<S>` stores density-matrix blocks
 
-The main operator categories in `Operators<S>` include singlet, parity-odd singlet, global singlet, doublet, triplet, quadruplet, and orbital-triplet operators.
+The main operator categories in `Operators<S>` include singlet, parity-odd singlet, global singlet, doublet, triplet, quintuplet, quadruplet, orbital-triplet, and general symplectic tensor operators.
 
 Lifecycle notes:
 

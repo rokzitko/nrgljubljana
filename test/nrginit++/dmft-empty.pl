@@ -79,10 +79,9 @@ for my $scheme ('Y', 'C') {
         }
     }
 }
-my $previous = read_data();
 for my $invalid ("-($density)", 'I', 'unknownDensity', '1') {
     isnt(generate($full, 'C', $invalid, $nmax), 0, "reject invalid or incomplete density $invalid");
-    is(read_data(), $previous, 'rejecting input preserves data');
+    ok(!-e 'data', 'rejecting input leaves no data');
 }
 isnt(generate($full, 'C', $density, $nmax + 1), 0, 'reject length past exact support') if $backend eq 'rkpw';
 done_testing();

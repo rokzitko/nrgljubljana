@@ -61,7 +61,7 @@ void usage(ostream &F = cout) {
   F << " -v -- show resolved configuration and verbose diagnostics on stderr" << endl;
   F << " -vv -- increase verbosity further" << endl;
   F << " -V, --version -- show project version and exit" << endl;
-  F << " -o -- one .dat file" << endl;
+  F << " -o -- for Nz=1, read <name> directly instead of 1/<name>" << endl;
   F << " -l -- filter out low-frequency raw data" << endl;
   F << " -h -- filter out high-frequency raw data" << endl;
   F << " -p -- positive frequencies only" << endl;

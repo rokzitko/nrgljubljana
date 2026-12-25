@@ -54,7 +54,15 @@ TEST(misc, tokenizer) {
     EXPECT_EQ(st.find("ab"), true);
     EXPECT_EQ(st.find("cd"), true);
     EXPECT_EQ(st.find("ef"), true);
+    EXPECT_EQ(st.not_found(), std::vector<std::string>{});
     EXPECT_EQ(st.find("gh"), false);
+    EXPECT_EQ(st.not_found(), std::vector<std::string>{});
+  }
+  {
+    string_token st("c a b a");
+    EXPECT_EQ(st.not_found(), (std::vector<std::string>{"a", "b", "c"}));
+    EXPECT_EQ(st.find("b"), true);
+    EXPECT_EQ(st.not_found(), (std::vector<std::string>{"a", "c"}));
   }
 }
 

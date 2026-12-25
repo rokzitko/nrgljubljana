@@ -22,6 +22,12 @@ if [ -z "$MATH" ]; then
     done
   fi
 fi
+
+# If the initialization fails, nrg must not use the data of an earlier run. A template (data.in) has no data file.
+if [ -f param ] && ! grep -Eq '^[[:space:]]*options[[:space:]]*=(.*[[:space:]])?GENERATE_TEMPLATE([[:space:]]|$)' param; then
+  rm -f -- data seed.vec dhdz.in || exit 1
+fi
+
 kernel_args=(-batchinput -batchoutput)
 if [[ ${NRG_INIT_NO_USER_MODULES:-} == 1 ]]; then kernel_args+=(-noinit); fi
 NRG_INIT_KERNEL="$MATH" "$MATH" "${kernel_args[@]}" <<EOF

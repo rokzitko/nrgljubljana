@@ -1,6 +1,7 @@
 # Single-ion crossover of the five-channel spin-one Kondo model
 
 Set $J_A=J_B=0.4$, $B=0$ and vary $D$ in $H=H_{\rm band}+J\mathbf S\cdot\sum_{a=1}^5\mathbf s_a+D S_z^2$.
+$J$ is the exchange constant of the [discretized Hamiltonian](README.md#exchange-constants-in-the-sp2k-reports).
 Energies and temperatures are in units of the flat-band half-width. At equal exchange the
 bath retains its full $\mathrm{Sp}(10)$ symmetry for either sign of $D$.
 The [isotropic boundary-operator calculation](SP2K_BOUNDARY.md#scaling-dimensions)
@@ -96,7 +97,7 @@ different asymptotic exponents for the two signs.
 ### Check in the three-plus-two basis
 
 At $D=\pm0.0002$ and cutoff 4.5, repeat sites 0–40 with `SP2KGSZ`,
-`groups=3 2` and `exchange=0.4 0.4`. At each $M$, compare the two
+`groups=3 2` and $J_A=J_B=0.4$. At each $M$, compare the two
 sorted spectra with each energy weighted by its bath-irrep dimension.
 The physical state counts agree at every truncation. For example, on
 site 2 both signs retain 61,312 physical states in 316 $\mathrm{Sp}(10)$

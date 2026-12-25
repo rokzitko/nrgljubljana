@@ -25,9 +25,10 @@ Its structure is:
 2. build a `TaskList` of nonempty sectors ordered by descending dimension and sector label
 3. optionally persist structure information to HDF5
 4. run diagonalization via `do_diag(...)`
-5. run post-diagonalization processing via `after_diag(...)`
-6. trim operator matrices and drop dense eigenvectors no longer needed
-7. print timing/memory summary
+5. with `adaptive_broadening=true`, propagate the $z$ derivatives of the Hamiltonian to the new shell
+6. run post-diagonalization processing via `after_diag(...)`
+7. trim operator matrices and drop dense eigenvectors no longer needed
+8. print timing/memory summary
 
 ## Diagonalization: `do_diag(...)`
 
@@ -45,6 +46,8 @@ The flow is:
 7. optionally prepare the [Floquet criterion](floquet-truncation.md) with
    `prepare_floquet_for_truncation(...)`
 8. prepare retained-state counts with `truncate_prepare(...)`
+
+A shell loaded from a checkpoint already contains the results of steps 5–8, which are then skipped.
 
 With partial diagonalization, step 3 determines the minimum number of eigenvectors in each subspace.
 This covers the retained states and, on shells that start a discarded-weight or entanglement-flow
@@ -71,6 +74,7 @@ The main branches are:
 1. if this is an NRG step:
    - split eigenvectors into ancestor blocks and release the dense representation
    - finalize metadata such as scale and total-energy shifts
+   - call the hook `spectrum_ready`
    - persist outputs for the current iteration
 2. optionally recalculate operators and measure before truncation
 3. perform actual truncation with `diag.truncate_perform()`
@@ -87,6 +91,7 @@ With `nrg --hook FILE`, `operators_recalculated` runs between those calls and
 receives the matching all-computed or kept-state basis. The other shell hook,
 `spectrum_ready`, runs in the forward sweep after energy metadata and kept
 counts are available and before truncation reduces the transformation blocks.
+The hook `finish` runs once at the end of the calculation, before `DONE` is written.
 See the [C++ hook manual](https://github.com/rokzitko/nrgljubljana/blob/master/hooks/README.md)
 or the installed `share/ljubljana/hooks/README.md` for the callback contracts.
 

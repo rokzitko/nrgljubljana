@@ -1,4 +1,6 @@
-bw - Adaptive broadening tool for NRG Ljubljana
+# `bw`
+
+`bw` broadens raw NRG spectra with a frequency-dependent width.
 
 The algorithm used is described in the following paper:
 A. Freyn, S. Florens, "Optimal broadening of finite energy spectra in the
@@ -68,6 +70,12 @@ Options:
 | `-S` | Save additional intermediate quantities (integrated spectral weight, etc.). |
 | `-d DYN_MESH` | If positive, dynamically refine the frequency mesh near sharp features rather than using a fixed geometric mesh. |
 | `-o` | In single-`z` mode, read `name` directly from the current directory. |
+
+## Output
+
+The broadened spectrum is written to `aN.dat`, where `N` is the number of iterations, i.e.
+`a10.dat` by default. It has two columns, $\omega$ and $A(\omega)$. `-s` writes also `a1.dat`,
+`a2.dat`, … and the widths `b.dat`, `b1.dat`, …
 
 ## Notes
 

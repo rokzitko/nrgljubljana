@@ -337,8 +337,8 @@ If[NRDOTS > 0,
     + If[NRDOTS == 3, hop[d[], b[]] + hop[a[], b[]], 0])/NRDOTS];
 ];
 If[SPINCOMPONENTS,
-  ntotUP = If[NRDOTS > 0, number[d[], UP], 0] + If[NRDOTS == 2, number[a[], UP], 0];
-  ntotDO = If[NRDOTS > 0, number[d[], DO], 0] + If[NRDOTS == 2, number[a[], DO], 0];
+  ntotUP = If[NRDOTS > 0, number[d[], UP], 0] + If[NRDOTS >= 2, number[a[], UP], 0] + If[NRDOTS == 3, number[b[], UP], 0];
+  ntotDO = If[NRDOTS > 0, number[d[], DO], 0] + If[NRDOTS >= 2, number[a[], DO], 0] + If[NRDOTS == 3, number[b[], DO], 0];
   mtSingletOp["ntotUP", ntotUP];
   mtSingletOp["ntotDO", ntotDO];
   mtSingletOp["ntotUP^2", pow[ntotUP, 2]];
@@ -348,7 +348,7 @@ mtSingletOp["s^2", spinsquared];
 
 If[GLOBALSPINZ,
   totalSpinZ = Sum[spinz[f[ch-1, i]], {ch, CHANNELS}, {i, 0, Ninit}]
-    + If[NRDOTS > 0, spinz[d[]], 0] + If[NRDOTS == 2, spinz[a[]], 0];
+    + If[NRDOTS > 0, spinz[d[]], 0] + If[NRDOTS >= 2, spinz[a[]], 0] + If[NRDOTS == 3, spinz[b[]], 0];
   If[HASSPINKET, totalSpinZ = totalSpinZ + spinketbraZ[MAKESPINKET]];
   If[HASTWOSPINKETS, totalSpinZ = totalSpinZ + spinketbraZ[SPINKET1, {1,0}] + spinketbraZ[SPINKET2, {0,1}]];
   mtGlobalOp["SZtot", totalSpinZ];
@@ -367,6 +367,7 @@ If[SYMTYPE == "SPU1" || SYMTYPE == "SPSU2",
   totalIsospinPlus = Sum[staggeredIsospinPlus[f[ch-1, i]], {ch, CHANNELS}, {i, 0, Ninit}];
   If[NRDOTS > 0, totalIsospinPlus = totalIsospinPlus + staggeredIsospinPlus[d[]]];
   If[NRDOTS >= 2, totalIsospinPlus = totalIsospinPlus + staggeredIsospinPlus[a[]]];
+  If[NRDOTS == 3, totalIsospinPlus = totalIsospinPlus + staggeredIsospinPlus[b[]]];
   totalIsospinMinus = conj[totalIsospinPlus];
   mtGlobalOp["Iztot", totalCharge/2];
   mtGlobalOp["Ixtot", (totalIsospinPlus + totalIsospinMinus)/2];

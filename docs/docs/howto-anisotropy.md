@@ -20,8 +20,9 @@ these variants. “Both” means native `nrginit++` and Mathematica `nrginit`.
 | `FIELDX` | $+\thinspace B_x S_x$ | `Bx` | `nrginit` |
 | `FIELDXYZ` | $J\thinspace\mathbf{S}\cdot\mathbf{s}_0 + B_x S_x + B_y S_y + B_z S_z$ | `Jkondo`, `Bx`, `By`, `Bz` | Both |
 
-Note the opposite sign of $D$ in `ANISO` and `ANISONEW`. Exchange constants are multiplied internally by the
-discretization correction factor of the Wilson chain.
+Note the opposite sign of $D$ in `ANISO` and `ANISONEW`. With `discretization=Y` the exchange constants with the
+bath are multiplied internally by the discretization correction $A_\Lambda$; with `C` and `Z` they are not. See the
+[factor for each `Lambda`](sp2k-impurities.md#couplings-to-the-bath-and-the-discretization).
 
 ## Symmetry Type
 
@@ -41,7 +42,7 @@ blocks are about half the size of those of `U1` and `P`, which makes the calcula
 ## Example
 
 For a spin-1 impurity with axial and rhombic anisotropy in a superconductor,
-use a build with `SYM_ALL=ON` for `SPZ4`. Save this as `param` in a new
+use `symtype=SPZ4`. Save this as `param` in a new
 directory:
 
 ```ini
@@ -104,4 +105,4 @@ For other local Hamiltonians, declare `MAKESPINKET` in a `.m` model
 and construct anisotropy terms using the spin matrices and `nc`.
 Use `options=COMPLEX` for a complex Hamiltonian
 or an observable such as `SY`.
-[Native spin and orbital impurity states](nrginit-workflow.md#native-spin-and-orbital-impurity-states)
+[Native spin and orbital impurity states](native-models.md#native-spin-and-orbital-impurity-states)

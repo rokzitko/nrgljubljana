@@ -4,7 +4,7 @@
 import argparse
 from collections import defaultdict
 from itertools import product
-from math import comb
+from math import comb, sqrt
 from pathlib import Path
 import subprocess
 import tempfile
@@ -12,13 +12,16 @@ import tempfile
 import numpy as np
 
 from validate_sp2k_impurity import EXAMPLES, TEMP, check_mats, matsubara, parameters
-from validate_spin1_kondo import compare, dimension, expanded, move, run_command, run_solver, wilson_hopping
+from validate_spin1_kondo import bath_correction, compare, dimension, expanded, move, run_command, run_solver, wilson_hopping
 from validate_spin1_kondo_cross import read_native_seed
+
+
+HOPPING = sqrt(bath_correction(10))  # The seed contains HOPPING*V. The Hamiltonians below use this product.
 
 
 def run(args, work, k, jh, v, settings=""):
     work.mkdir()
-    extra = f"[extra]\nchannels={k}\nJH={jh}\nV={v}"
+    extra = f"[extra]\nchannels={k}\nJH={jh}\nV={v/HOPPING}"
     (work/"param").write_text(parameters("SP2KSU2", f"{settings}\n{extra}"))
     run_command([args.instantiate, "--sp2k-anderson-hund"], work, "init.log")
     return run_solver(args.nrg, work, 2)
@@ -126,7 +129,7 @@ def limits(args, root):
     # Check odd physical parity as well as the opposite-site Nambu phase.
     settings = "ops=d f0\nspecd=d-d d-f0"
     work = root/"one"
-    flow, _, _ = run(args, work, 1, 0.4*2/3, 0.16, settings)
+    flow, _, _ = run(args, work, 1, 0.4*2/3, 0.16*HOPPING, settings)
     other = root/"one-reference"
     other.mkdir()
     (other/"param").write_text(parameters("SP2KSU2", settings))
@@ -143,7 +146,7 @@ def limits(args, root):
     for k in range(3, 7):
         work = root/f"free-seed-{k}"
         work.mkdir()
-        (work/"param").write_text(parameters("SP2KSU2", f"absolute=true\n[extra]\nchannels={k}\nJH=0\nV={v}"))
+        (work/"param").write_text(parameters("SP2KSU2", f"absolute=true\n[extra]\nchannels={k}\nJH=0\nV={v/HOPPING}"))
         run_command([args.instantiate, "--sp2k-anderson-hund"], work, "init.log")
         seed = read_native_seed(work/"data", "SP2KSU2", k, 2)
         compare(seed.ground, -2*k*v, "free seed ground energy", 2e-12)
@@ -159,7 +162,6 @@ def limits(args, root):
 def rejected(args, root):
     work = root/"invalid"
     work.mkdir()
-    (work/"data").write_text("previous seed")
     for mode, extra, message in [
         ("SP2KSU2", "channels=2\nV=0.16", "requires channels, JH and V"),
         ("SP2KSU2", "channels=2\nJH=0.21\nV=0.16\nU=1", "Unknown Anderson-Hund model parameter"),
@@ -167,9 +169,10 @@ def rejected(args, root):
         ("SP2KSZ", "channels=2\nJH=0\nV=0", "requires symtype=SP2KSU2"),
     ]:
         (work/"param").write_text(parameters(mode, "[extra]\n"+extra))
+        (work/"data").write_text("previous seed")
         p = subprocess.run([args.instantiate, "--sp2k-anderson-hund"], cwd=work, text=True, capture_output=True)
         assert p.returncode and message in p.stderr, p.stderr
-        assert (work/"data").read_text() == "previous seed"
+        assert not (work/"data").exists()
 
 
 if __name__ == "__main__":

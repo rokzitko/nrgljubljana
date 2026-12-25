@@ -3,6 +3,6 @@
 
 #include <cstddef>
 
-inline const size_t MAX_NDX = 1000; // max index number, req'd in read-input.h & stats.h
+inline const size_t MAX_NDX = 1000; // max index number, req'd in read-input.hpp & stats.hpp
 
 #endif

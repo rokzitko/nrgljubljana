@@ -1,16 +1,16 @@
 # Numerical controls
 
-The tabulated-data tools use the same option names where their numerical
-controls overlap. Tool-specific options and input formats are documented in
-each tool directory.
+This page lists the options shared by several programs and their default numerical controls. The
+[tools guide](../docs/docs/tools.md) explains what each program is for; options and input formats of a program are
+documented in its directory.
 
 ## Uniform options
 
 | Option | Tools | Meaning |
 | --- | --- | --- |
-| `-v` | all tools | Report the resolved configuration and verbose diagnostics on standard error. |
-| `-vv` | all tools | Also enable detailed diagnostics where available. |
-| `-V`, `--version` | all tools | Print the NRG Ljubljana project version and exit immediately. |
+| `-v` | C++ tools | Report the resolved configuration and verbose diagnostics on standard error. |
+| `-vv` | C++ tools | Also enable detailed diagnostics where available. |
+| `-V`, `--version` | C++ tools | Print the NRG Ljubljana project version and exit immediately. |
 | `--algorithm ALGORITHM` | `hilb`, `kk` | Select adaptive `qag` (default) or the optional analytic transform. `hilb` provides only this long form. |
 | `-a ALGORITHM` | `kk` | Short alias for `kk --algorithm`; `hilb -a` instead sets `epsabs`. |
 | `-i METHOD`, `--interpolation METHOD` | `hilb`, `kk`, `integ`, `resample` | Select `linear`, `cspline`, `akima`, or `steffen` interpolation. |
@@ -20,6 +20,10 @@ each tool directory.
 | `--workspace-limit N` | `hilb`, `kk` QAG, `integ`, `adapt` integral | Set the GSL workspace capacity; QAG requires `N >= 1` and CQUAD requires `N >= 3`. |
 | `--quadrature-rule RULE` | `hilb`, `kk` QAG, `integ` | Select QAG rule `15`, `21`, `31`, `41`, `51`, or `61`. |
 | `--gsl-error-policy POLICY` | `hilb`, `kk` QAG, `integ`, `adapt` integral | Select `ignore`, `warn`, or `fail`. |
+
+The C++ tools are `adapt`, `binavg`, `broaden`, `bw`, `diag`, `h5write`, `hilb`, `instantiate`, `intavg`, `integ`, `kk`,
+`matrix`, `mats`, `mixchain`, `nrgchain`, `resample`, `specmoments`, `tdavg` and `unitary`. The options `-v`, `-vv` and
+`-V` are not available in `nrg-selfenergy`, `autotune` and the scripts `integrate*`, which pass their arguments to `integ`.
 
 Configuration reports use `auto -> VALUE` when a value is derived from input
 data, another setting, or an environment-dependent default. Verbosity does not

@@ -19,17 +19,20 @@ the mean of the reduced spectra, which is exact because $A(\omega,t)$ is
 linear in the weights.
 
 Throughout, the model is the Anderson model with a flat band of half-width
-$D=1$, hybridization $\Gamma$, and $T_K$ given by
-
-$$
-T_K=\sqrt{\frac{\Gamma U}{2}}\exp\left[\frac{\pi\varepsilon_d(\varepsilon_d+U)}{2\Gamma U}\right],
-$$
-
-which for $\varepsilon_d=-U/2$ is the formula of Nghiem and Costi.
+$D=1$ and hybridization $\Gamma$. The Kondo temperature is a crossover scale without a unique
+definition, see [the definitions used in this documentation](tools.md#definitions-of-the-kondo-temperature). Each
+section uses the formula of the respective paper, so that the times $tT_K$ and frequencies
+$\omega/T_K$ can be compared.
 
 ## Nghiem and Costi, PRL 119, 156601 (2017)
 
 ### Setup
+
+For the symmetric final Hamiltonians, $\varepsilon_d=-U/2$,
+
+$$
+T_K=\sqrt{\frac{\Gamma U}{2}}\exp\left[-\frac{\pi U}{8\Gamma}+\frac{\pi\Gamma}{2U}\right].
+$$
 
 $\Gamma=10^{-3}$, $T=10^{-12}$ (zero temperature in practice), reference
 time $t=t_2>0$, and two quenches:
@@ -118,8 +121,8 @@ comparable to the difference between the two broadening schemes.
 
 ```
 cd tdnrg/use-cases/nghiem_costi_2017_spectral
-python3 run.py ../../../build-arm 8        # both quenches, about 40 minutes
-python3 run.py ../../../build-arm 8 A      # one quench
+python3 run.py ../../../build 8        # both quenches, about 40 minutes
+python3 run.py ../../../build 8 A      # one quench
 ```
 
 ## Weymann, von Delft and Weichselbaum, PRB 92, 155435 (2015)
@@ -127,7 +130,8 @@ python3 run.py ../../../build-arm 8 A      # one quench
 ### Setup
 
 The hybridization is switched on at $t=0$: $\Gamma=0\to0.01$, with
-$U=0.12$ and $\varepsilon_d=-U/3$ ($T_K=3.7\times10^{-4}$). The initial
+$U=0.12$ and $\varepsilon_d=-U/3$. The Kondo temperature is
+$T_K=\sqrt{\Gamma U/2}\thinspace\exp[\pi\varepsilon_d(\varepsilon_d+U)/2\Gamma U]=3.7\times10^{-4}$. The initial
 state is the decoupled impurity, with its spin doublet as the ground state.
 The paper used $\Lambda=2$, $N=50$, $M_K=1024$ kept states, and the
 ground state as the initial state.
@@ -195,7 +199,7 @@ clips them. Runs at fixed $z$ show that they come from the truncation:
 
 ```
 cd tdnrg/use-cases/weymann_2015_gamma_quench
-python3 run.py ../../../build-arm 8        # about 30 minutes
+python3 run.py ../../../build 8        # about 30 minutes
 ```
 
 ## Summary

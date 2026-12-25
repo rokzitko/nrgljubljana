@@ -9,7 +9,7 @@ import time
 import numpy as np
 
 from benchmark_sp2k import BETA, KEEP, WINDOW, free_entropy
-from validate_spin1_kondo import dimension, run_command, shell_scale
+from validate_spin1_kondo import bath_correction, dimension, run_command, shell_scale
 
 
 # Figure 7(b,c), https://arxiv.org/html/2407.12093v3/Fig7_NRG_Appendix.svg,
@@ -62,7 +62,7 @@ dumpannotated=20
 dumpprecision=17
 [extra]
 channels={k}
-jsp=0.4
+jsp={0.4/bath_correction(lam)}
 """
 
 
@@ -157,7 +157,7 @@ def compare_spin(args, k, work, full, bath):
     """Compare two independently initialized impurities on the same Wilson shells."""
     spin = work.with_name("spin-half")
     chain = (work/"param").read_text().split("[extra]", 1)[0]
-    param = chain + f"[extra]\nchannels={k}\nspin=1/2\njz=0.4\njperp=0.4\n"
+    param = chain + f"[extra]\nchannels={k}\nspin=1/2\njz={0.4/bath_correction(args.lam)}\n"
     if not args.analyze:
         spin.mkdir()
         (spin/"param").write_text(param)

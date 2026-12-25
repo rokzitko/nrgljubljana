@@ -218,8 +218,12 @@ class Broaden {
    void usage(std::ostream &F = std::cout) {
      F << "Usage: broaden <name> <Nz> <alpha> <T> [omega0_ratio]" << std::endl;
      F << std::endl;
+     F << "Weights at |omega| > omega0 = omega0_ratio*T are broadened by a log-Gaussian of width alpha, below omega0 by a" << std::endl;
+     F << "Gaussian of width omega0. If omega0_ratio is omitted, omega0 = 1e-9*T: this leaves out the low-energy Gaussian," << std::endl;
+     F << "and discrete peaks remain visible at |omega| < T unless -x or -f is given. Use omega0_ratio=1 for the kernel of nrg." << std::endl;
+     F << std::endl;
      F << "Optional parameters:" << std::endl;
-     F << " -h -- show help (when used as sole cmd line switch)" << std::endl;
+     F << " -h, --help -- show help (when used as sole cmd line switch)" << std::endl;
       F << " -v -- print resolved configuration and enable verbose diagnostics" << std::endl;
       F << " -vv -- enable very verbose diagnostics" << std::endl;
       F << " -V, --version -- show version and exit" << std::endl;
@@ -227,7 +231,7 @@ class Broaden {
      F << " -m <min> -- minimal mesh frequency" << std::endl;
      F << " -M <max> -- maximal mesh frequency" << std::endl;
      F << " -r <ratio> -- ratio between two consecutive frequency points" << std::endl;
-     F << " -o -- one .dat file" << std::endl;
+     F << " -o -- for Nz=1, read <name> directly instead of 1/<name>" << std::endl;
      F << " -2 -- use the 2nd column for weight values (complex spectra)" << std::endl;
      F << " -3 -- use the 3rd column for weight values (complex spectra)" << std::endl;
      F << " -n -- normalization-conserving broadening kernel" << std::endl;
@@ -235,11 +239,11 @@ class Broaden {
      F << " -s -- compute weighted integrals for testing sum-rules" << std::endl;
      F << " -c -- compute cumulative spectrum" << std::endl;
      F << " -g -- Gaussian broadening (width alpha)" << std::endl;
-     F << " -f -- final Gaussian broadening pass" << std::endl;
-     F << " -x -- final derFD broadening pass" << std::endl;
-     F << " -a -- accumulation point for the mesh" << std::endl;
-     F << " -l -- filter out low-frequency raw data" << std::endl;
-     F << " -h -- filter out high-frequency raw data" << std::endl;
+     F << " -f <gamma> -- final Gaussian broadening pass, standard deviation gamma*T" << std::endl;
+     F << " -x <gamma> -- final broadening pass with the derivative of the Fermi function, width gamma*T" << std::endl;
+     F << " -a <omega> -- accumulation points of the mesh at +omega and -omega" << std::endl;
+     F << " -l <omega> -- filter out raw data at frequencies below omega" << std::endl;
+     F << " -h <omega> -- filter out raw data at frequencies above omega" << std::endl;
      F << " -P -- keep only positive input frequencies" << std::endl;
      F << " -N -- keep only negative input frequencies" << std::endl;
      F << " -A -- output only positive frequencies" << std::endl;
@@ -261,7 +265,7 @@ class Broaden {
    }
 
    void cmd_line(int argc, char *argv[]) {
-     if (argc == 2 && std::string(argv[1]) == "-h") {
+     if (argc == 2 && (std::string(argv[1]) == "-h" || std::string(argv[1]) == "--help")) {
        usage();
        std::exit(EXIT_SUCCESS);
      }

@@ -173,7 +173,9 @@ A dash marks a zero or sign reversal in the differences.
 {chr(10).join(rows)}
 
 The resonant level uses hybridization $V$; the Kondo rows vary `keepenergy`
-at $k=1$, $S=1/2$, $J=0.4$. Both models have particle–hole symmetry and a
+at $k=1$, $S=1/2$, $J=0.4$ in the
+[discretized Hamiltonian](README.md#exchange-constants-in-the-sp2k-reports).
+Both models have particle–hole symmetry and a
 flat band of half-width one. The Kondo calculation reconstructs $Y$ from
 the chain end. The larger temperature ratio on the odd shell makes the
 result particularly sensitive to the retained energy range. The last

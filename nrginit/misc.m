@@ -50,11 +50,29 @@ silentGet[x__] := Module[{ret},
   ret
 ];
 
+(* A line break ends a complete expression. If the next line continues a sum, it is a separate statement: its value is
+   calculated and lost without a message. Stop if a file contains a statement that is only a sum or a product. The file is
+   read here without evaluation, in a separate context, so that its symbols are defined only by Get. *)
+checkstatements[file_String] := Block[{$Context = "checkstatements`", $ContextPath = {"checkstatements`", "System`"}, statements, lost},
+  statements = Quiet[Import[file, {"Package", "HeldExpressions"}]];
+  If[!ListQ[statements], Return[]]; (* a syntax error, reported by Get *)
+  lost = Select[statements, MatchQ[#, HoldComplete[_Plus | _Times] | HoldComplete[CompoundExpression[_Plus | _Times, Null]]] &];
+  If[lost =!= {},
+    MyError[file, ": statement without effect: ",
+      StringTrim[StringTake[ToString[First[lost], InputForm], {14, -2}], (WhitespaceCharacter | ";")..],
+      ". A line break ends a complete expression. Put the operator + or - at the end of the preceding line."]
+  ];
+];
+
 (* Load an external module (another .m) file. *)
-loadmodule[filename_String, exitonfailure_:True] := Module[{path = modulespath, ret},
+loadmodule[filename_String, exitonfailure_:True] := Module[{path = modulespath, ret, file},
   If[ValueQ[readdir], path = Join[path, readdir]];
   path = Union[path];
   MyPrint["Loading module ", filename, " path: ", path];
+  file = Block[{$Path = path}, FindFile[filename]];
+  If[StringQ[file] && !(ValueQ[NRGDIR] && ExpandFileName[file] === ExpandFileName[FileNameJoin[{NRGDIR, filename}]]),
+    checkstatements[file]
+  ];
   ret = silentGet[filename, Path -> path];
   If[ret === $Failed,
     MyWarning["Can't load " <> filename <> ". " <>

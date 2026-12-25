@@ -48,10 +48,10 @@ alpha=${ALPHA:-$alpha}
 fixed=$(awk -v a="$alpha" -v l="$lambda" -v n="$nz" 'BEGIN {printf "%.17g", a*log(l)/n}')
 for spin in u d; do
   input=spec_FDM_dens_A_d-A_d-$spin.h5
-  "${BROADEN:-broaden}" -L mesh.dat "${linear[@]}" "$input" "$nz" "$alpha" "$temperature"
+  "${BROADEN:-broaden}" -L mesh.dat ${linear[@]+"${linear[@]}"} "$input" "$nz" "$alpha" "$temperature"
   mv spec.dat adaptive-$spin.dat
   if [[ ${COMPARE_FIXED:-1} == 1 ]]; then
-    "${BROADEN:-broaden}" --fixed-width -n -L mesh.dat "${linear[@]}" "$input" "$nz" "$fixed" "$temperature"
+    "${BROADEN:-broaden}" --fixed-width -n -L mesh.dat ${linear[@]+"${linear[@]}"} "$input" "$nz" "$fixed" "$temperature"
     mv spec.dat fixed-$spin.dat
   fi
 done

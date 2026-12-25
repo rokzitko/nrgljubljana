@@ -68,6 +68,6 @@ for my $mode ($full, 'cpp') {
     cmp_ok(abs($energy - $ground[0] - $ground[1]), '<', 1e-13, "$mode seed includes the distinct baths");
     unlink 'solutions/FSOLNEG.dat2' or die "FSOLNEG.dat2: $!";
     isnt(generate($mode, 2), 0, "$mode requires a second negative table");
-    is(read_data(), $data, "$mode missing channel input preserves the previous seed");
+    ok(!-e 'data', "$mode missing channel input leaves no data");
 }
 done_testing();

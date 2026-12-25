@@ -340,15 +340,19 @@ If[BAND == "manual_V",
 
 hook[BAND];
 
+(* Integral of the hybridization form function over the band in energy units.
+   The weights of the bands defined on [-1,1] acquire one factor of bandrescale.
+   Tabulated (asymode) and imported weights are already in energy units. *)
+bandWeight[a_] := If[MemberQ[{"asymode", "manual", "manual_V"}, BAND], thetaCh[a], bandrescale thetaCh[a]];
+
 (* This is called from maketable[]. *)
 inittheta0ch[] := Module[{},
   (* Here we take into account the overall hybridization strength. *)
   If[DownValues[theta0Ch] === {} && realGamma >= 0,
-    theta0Ch[a_] = bandrescale thetaCh[a] realGamma; (* YYY *)
-    (* A single factor of bandrescale here! *)
+    theta0Ch[a_] := bandWeight[a] realGamma; (* YYY *)
   ];
   If[DownValues[theta0Ch] === {} && realGamma < 0,
-    theta0Ch[a_] = bandrescale thetaCh[a]; (* YYY *)
+    theta0Ch[a_] := bandWeight[a]; (* YYY *)
   ];
 
   MyPrintForm["thetaCh=``", cstr10 /@ Array[thetaCh, COEFCHANNELS] ];
@@ -581,30 +585,35 @@ dothelanczosrkpw[] := Module[{a, poles, coefficients, symmetric, n},
 
 (* Added 12.9.2012 *)
 (* Removed discfaktor[n] on 21 Sep 2016 *)
+(* Coefficient files are in energy units, as written by nrgchain and mixchain.
+   The arrays xi, zeta, xiR, zetaR, scdelta and sckappa are in units of
+   bandrescale, which is applied once, on output. *)
+ImportCoefficients[fn_] := Flatten[ImportTable[fn]]/bandrescale;
+
 loaddiscretizationtables[] := Module[{imp1,imp2},
   MyPrint["Loading discretization data from files."];
   If[COEFCHANNELS == 1,
     (* Load xi[a], dzeta[a]. *)
-    imp1=Flatten[ImportTable["xi.dat"]];
+    imp1=ImportCoefficients["xi.dat"];
     Print["xi=", Table[ xi[_][n] = imp1[[n+1]], {n,0,DISCNMAX} ]];
     (* Attention: zeta vs. dzeta ! *)
-    imp2=Flatten[ImportTable["zeta.dat"]];
+    imp2=ImportCoefficients["zeta.dat"];
     Print["zeta=", Table[ dzeta[_][n] = imp2[[n+1]], {n,0,DISCNMAX} ]];
   ];
   If[COEFCHANNELS > 1,
     Do[
       Print["nrch=", nrch];
-      imp1=Flatten[ImportTable["xi" <> ToString[nrch] <> ".dat"]];
+      imp1=ImportCoefficients["xi" <> ToString[nrch] <> ".dat"];
       Print["xi=", Table[ xi[nrch][n] = imp1[[n+1]], {n,0,DISCNMAX} ]];
-      imp2=Flatten[ImportTable["zeta" <> ToString[nrch] <> ".dat"]];
+      imp2=ImportCoefficients["zeta" <> ToString[nrch] <> ".dat"];
       Print["zeta=", Table[ dzeta[nrch][n] = imp2[[n+1]], {n,0,DISCNMAX} ]],
       {nrch, COEFCHANNELS}];
     If[RUNGS,
       Do[
         Print["nrch=", nrch];
-        imp1=Flatten[ImportTable["xiR" <> ToString[nrch] <> ".dat"]];
+        imp1=ImportCoefficients["xiR" <> ToString[nrch] <> ".dat"];
         Print["xiR=", Table[ xiR[nrch][n] = imp1[[n+1]], {n,0,DISCNMAX} ]];
-        imp2=Flatten[ImportTable["zetaR" <> ToString[nrch] <> ".dat"]];
+        imp2=ImportCoefficients["zetaR" <> ToString[nrch] <> ".dat"];
         Print["zetaR=", Table[ zetaR[nrch][n] = imp2[[n+1]], {n,0,DISCNMAX} ]],
         {nrch, COEFCHANNELS}];
     ];
@@ -614,12 +623,12 @@ loaddiscretizationtables[] := Module[{imp1,imp2},
 loadtablescdelta[] := Module[{imp1,imp2},
   MyPrint["Loading scdelta from a file."];
   If[COEFCHANNELS == 1,
-    imp1=Flatten[ImportTable["scdelta.dat"]];
+    imp1=ImportCoefficients["scdelta.dat"];
     Print["scdelta=", Table[ scdelta[_][n] = imp1[[n+1]], {n,0,DISCNMAX} ]];
   ];
   If[COEFCHANNELS > 1,
     Do[
-      imp1=Flatten[ImportTable["scdelta" <> ToString[nrch] <> ".dat"]];
+      imp1=ImportCoefficients["scdelta" <> ToString[nrch] <> ".dat"];
       Print["scdelta=", Table[ scdelta[nrch][n] = imp1[[n+1]], {n,0,DISCNMAX} ]],
       {nrch, COEFCHANNELS}];
   ];
@@ -628,12 +637,12 @@ loadtablescdelta[] := Module[{imp1,imp2},
 loadtablesckappa[] := Module[{imp1,imp2},
   MyPrint["Loading sckappa from a file."];
   If[COEFCHANNELS == 1,
-    imp1=Flatten[ImportTable["sckappa.dat"]];
+    imp1=ImportCoefficients["sckappa.dat"];
     Print["sckappa=", Table[ sckappa[_][n] = imp1[[n+1]], {n,0,DISCNMAX} ]];
   ];
   If[COEFCHANNELS > 1,
     Do[
-      imp1=Flatten[ImportTable["sckappa" <> ToString[nrch] <> ".dat"]];
+      imp1=ImportCoefficients["sckappa" <> ToString[nrch] <> ".dat"];
       Print["sckappa=", Table[ sckappa[nrch][n] = imp1[[n+1]], {n,0,DISCNMAX} ]],
       {nrch, COEFCHANNELS}];
   ];

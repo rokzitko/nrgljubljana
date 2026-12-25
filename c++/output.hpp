@@ -57,11 +57,11 @@ class ExpvOutput {
    // Output the current values for the label and for all the fields
    void field_values(const double labelvalue, const bool cout_dump = true) {
      F << ' ' << formatted_output(labelvalue, P) << ' ';
-     std::transform(fields.cbegin(), fields.cend(), std::ostream_iterator<std::string>(F, " "), [this](const auto op) { return formatted_output(m[op], P); }); // NOTE: only real part stored
+     std::transform(fields.cbegin(), fields.cend(), std::ostream_iterator<std::string>(F, " "), [this](const auto op) { return formatted_output(m[op], P); }); // NOTE: only the real part is stored
      F << std::endl;
      if (cout_dump)
        for (const auto &op: fields)
-         color_print(P.pretty_out, fmt::emphasis::bold | fg(fmt::color::red), "<{}>={}\n", op, formatted_output(m[op], P)); // NOTE: real and imaginary part shown
+         color_print(P.pretty_out, fmt::emphasis::bold | fg(fmt::color::red), "<{}>={}\n", op, formatted_output(m[op], P)); // NOTE: only the real part is shown
    }
     ExpvOutput(const std::string &fn, std::map<std::string, t_expv> &m_,
                std::list<std::string> fields_, const Params &P_) : m(m_), fields(std::move(fields_)), P(P_) {
@@ -145,13 +145,15 @@ struct Output {
   std::ofstream Freport;    // select state energies and diagonal matrix elements of singlet operators
   std::unique_ptr<ExpvOutput<S>> custom;
   std::unique_ptr<ExpvOutput<S>> customfdm;
+  std::unique_ptr<ExpvOutput<S>> customfloquet;
   std::unique_ptr<H5Easy::File> h5raw;
   Output(const RUNTYPE &runtype_, const Operators<S> &operators, Stats<S> &stats, const Params &P_,
          const std::string filename_energies= "energies.nrg"s,
          const std::string filename_states = "states.nrg"s,
          const std::string filename_report = "report.nrg"s,
          const std::string filename_custom = "custom",
-         const std::string filename_customfdm = "customfdm")
+         const std::string filename_customfdm = "customfdm",
+         const std::string filename_customfloquet = "customfloquet")
     : runtype(runtype_), P(P_), annotated(P_), flow(P_), tdtrunc(P_, runtype_ == RUNTYPE::NRG && P_.td_truncation)
     {
       if (runtype == RUNTYPE::NRG) {
@@ -166,6 +168,8 @@ struct Output {
         custom = std::make_unique<ExpvOutput<S>>(filename_custom, stats.expv, ops, P);
       else if (runtype == RUNTYPE::DMNRG && P.fdmexpv)
         customfdm = std::make_unique<ExpvOutput<S>>(filename_customfdm, stats.fdmexpv, ops, P);
+      if (runtype == RUNTYPE::NRG && P.floquet)
+        customfloquet = std::make_unique<ExpvOutput<S>>(filename_customfloquet, stats.floquetexpv, ops, P);
       if (P.h5raw) {
         const auto filename_h5 = runtype == RUNTYPE::NRG ? "raw.h5" : "raw-dm.h5";
         h5raw = std::make_unique<H5Easy::File>(filename_h5, H5Easy::File::Overwrite);

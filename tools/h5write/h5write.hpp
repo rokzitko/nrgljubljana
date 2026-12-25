@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <getopt.h>
 
 #include <traits.hpp>
 #include <basicio.hpp>
@@ -40,14 +41,21 @@ class H5Write {
 
    void usage() {
       std::cout << "\nUsage: h5write [-h] [-v|-vv] [-s] [-t] <hdf5 file> <path> <input_file|scalar>\n"
+                << "  -h, --help      show this help\n"
+                << "  -s              store the scalar given as the last argument instead of a matrix read from a file\n"
+                << "  -t              truncate the HDF5 file; by default the dataset is added to it\n"
                 << "  -v              print resolved configuration to stderr\n"
                 << "  -vv             enable very verbose diagnostics\n"
                 << "  -V, --version   print version and exit\n";
    }
 
    void parse_cmd_line(int argc, char *argv[]) {
+     static const option long_options[] = {
+       {"help", no_argument, nullptr, 'h'},
+       {nullptr, 0, nullptr, 0}
+     };
      int c;
-      while ((c = getopt(argc, argv, "hvst")) != -1) {
+      while ((c = getopt_long(argc, argv, "hvst", long_options, nullptr)) != -1) {
        switch (c) {
         case 'h': usage(); std::exit(EXIT_SUCCESS);
         case 'v':

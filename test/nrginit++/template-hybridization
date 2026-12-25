@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# A template of nrginit contains the coupling to the bath as gammaPolCh[1]. With band=flat, instantiate must give the seed
+# energies and the chain of direct generation: the coupling from Gamma, the chain and the correction of the discretization
+# scheme, and the current energy scale. Without Gamma it stops. For a tabulated band the table contains the strength.
+set -euo pipefail
+source_root=$1
+initializer=$2
+instantiate=$3
+adapt=$4
+template=$source_root/test/mixchain+nrgrun/templates/QS
+
+work=$(mktemp -d "$PWD/template-hybridization.XXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+cd "$work"
+mkdir direct
+
+# The template is eps1 n_d + U1 n_d,up n_d,down. The built-in model has the additional constant U/2, and delta = eps1 + U/2.
+U=0.8
+common=$'[param]\nsymtype=QS\nLambda=2.5\nNmax=6\nops=A_d\n'
+impurity=$'\n[extra]\nU=0.8\ndelta=-0.13\nU1=0.8\neps1=-0.53\n'
+
+# SCALE, energies, ground-state energy and chain
+compare() {
+  perl -e '
+    sub values_of {
+      my ($file, $shift) = @_;
+      open my $in, "<", $file or die "$file: $!";
+      local $/; my $text = <$in>;
+      my ($scale) = $text =~ /^# SCALE\s+(\S+)/m or die "$file: SCALE";
+      $text =~ s/^#.*\n//mg;
+      my ($energies) = $text =~ /\A(.*?)^f 0 0$/ms or die "$file: energies";
+      my ($ground) = $text =~ /^e\n(\S+)$/m or die "$file: ground state";
+      my ($chain) = $text =~ /^z\n(.*)\z/ms or die "$file: chain";
+      return ($scale, split(" ", $energies), $ground + $shift, split(" ", $chain));
+    }
+    my @direct = values_of("direct/data", -$ARGV[0]/2);
+    my @data = values_of("data", 0);
+    @direct == @data or die "Different number of values\n";
+    abs($direct[$_] - $data[$_]) < $ARGV[1] or die "Different values: $direct[$_] $data[$_]\n" for 0 .. $#data;
+  ' "$U" "$1"
+}
+
+for settings in \
+    'discretization=Z' 'discretization=Y' 'discretization=C' \
+    $'discretization=Y\nz=0.6\nbandrescale=1.7' $'discretization=Z\nz=0.6\ndata_has_rescaled_energies=false'; do
+  for Gamma in 0.04 0.23; do
+    printf '%s%s\nband=flat\n%sGamma=%s\n' "$common" "$settings" "$impurity" "$Gamma" > param
+    cp param direct/param
+    (cd direct && "$initializer" > init.log)
+    "$instantiate" --template-dir "$template" > instantiate.log 2> warnings.log || { cat warnings.log >&2; exit 1; }
+    test ! -s warnings.log
+    compare 1e-12 || { printf 'for %s Gamma=%s\n' "$settings" "$Gamma" >&2; exit 1; }
+  done
+done
+
+# There is no default strength
+printf '%sband=flat\n%s' "$common" "$impurity" > param
+if "$instantiate" --template-dir "$template" > instantiate.log 2> error.log; then exit 1; fi
+grep -Fq 'This template requires Gamma in [extra]' error.log
+test ! -e data
+
+# Tabulated hybridization function. Gamma has no effect: a warning.
+awk 'BEGIN {for (i = -500; i <= 500; ++i) print i/500, 0.05}' > Delta.dat
+printf '%sband=asymode\nadapt=false\ndos=Delta.dat\nsolpath=.\nz=0.6\n%s' "$common" "$impurity" > param
+"$adapt" P > adapt.log
+"$adapt" N >> adapt.log
+cp param Delta.dat FSOL.dat FSOLNEG.dat direct/
+(cd direct && "$initializer" > init.log)
+"$instantiate" --template-dir "$template" > instantiate.log 2> warnings.log
+test ! -s warnings.log
+compare 1e-5 # nrgchain integrates the table numerically
+cp data reference
+printf 'Gamma=0.23\n' >> param
+"$instantiate" --template-dir "$template" > instantiate.log 2> warnings.log
+grep -Fq 'WARNING: Gamma is not used.' warnings.log
+cmp reference data

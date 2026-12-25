@@ -29,3 +29,12 @@ foreach(tool IN LISTS NRG_VERSIONED_EXECUTABLES)
       -P ${CMAKE_CURRENT_SOURCE_DIR}/check-version.cmake
   )
 endforeach()
+foreach(tool IN LISTS NRG_VERSIONED_EXECUTABLES)
+  add_test(
+    NAME tool_help_${tool}
+    COMMAND ${CMAKE_COMMAND}
+      -DTOOL=$<TARGET_FILE:${tool}>
+      -DTOOL_NAME=${tool}
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/check-help.cmake
+  )
+endforeach()

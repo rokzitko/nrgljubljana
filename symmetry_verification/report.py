@@ -80,7 +80,7 @@ def write_report(path, entries, results, energy_tol, thermal_tol, flow_tol, resp
         "## Finite-chain results",
         "",
         "Each row combines real and complex calculations, including the seed and every subsequent shell.",
-        r"Both SP2K rows require all six impurity spins $S=1/2,1,3/2,2,5/2,3$ in each arithmetic mode.",
+        r"The SP2K rows require all six impurity spins $S=1/2,1,3/2,2,5/2,3$ in each arithmetic mode.",
         "The last five columns give maximum absolute errors across these runs.",
         "Thermal and local errors include the fixed-temperature FDM checks where applicable.",
         "The last two columns compare the complex correlator and the complex weight of every",
@@ -168,7 +168,7 @@ $p_a^\dagger=c_{a\uparrow}^\dagger c_{a\downarrow}^\dagger$. Channels start at z
   `X`: $0.08s_0^x$, with an additional $0.06s_0^y$ in the complex run.
 - `F`: $0.09(s_0^+s_1^+ + s_0^-s_1^-)$, which changes spin projection by two.
 - `D`: pair creation with amplitude 0.11 on every site (complex run: $0.11+0.07i$),
-  plus 0.04 at site zero, and the Hermitian conjugate. Only `D` and `X` introduce
+  plus 0.04 at site zero, and the Hermitian conjugate. Only `D`, `X` and `Kr` in `SP2K` introduce
   imaginary couplings; the other complex runs use complex arithmetic on real Hamiltonians.
 - `V`: spinless levels $(0.07,-0.11,0.16)$ in channel order, using the first two
   for `SL`, and repulsion $0.23\sum_{a<b} n_a n_b$.
@@ -182,7 +182,16 @@ $p_a^\dagger=c_{a\uparrow}^\dagger c_{a\downarrow}^\dagger$. Channels start at z
   The longitudinal and transverse exchange, axial anisotropy and field
   $(J_z,J_\perp,D,B)$ are $(0.24,0.24,0,0)$ and $(0.24,0.18,0.05,0.07)$,
   respectively. The impurity terms are $D(S_{\rm imp}^z)^2+B S_{\rm imp}^z+D_4(S_{\rm imp}^z)^4$,
-  with $D_4=0.013$ for `Ka` at $S\ne 1$ and zero otherwise."""
+  with $D_4=0.013$ for `Ka` at $S\ne 1$ and zero otherwise.
+- `Kg` and `Kga`: isotropic exchange 0.24 with channel 0 and 0.15 with channel 1, each channel
+  a separate symplectic group. `Kga` adds the impurity terms of `Ka`.
+- `Kr`: the exchange, $D$ and $D_4$ of `Ka` with the rhombic term $0.04[(S_{\rm imp}^x)^2-(S_{\rm imp}^y)^2]$.
+  A field 0.07 acts along the axis of the conserved $\pi$ rotation. In `SP2K`, where no rotation is
+  conserved, it acts along $x$ and $z$, with an additional $-0.03S_{\rm imp}^y$ in the complex run.
+
+All exchange constants are those of the discretized Hamiltonian, $J_0=A_\Lambda J$. The input files
+contain $J=J_0/A_\Lambda$, with $A_\Lambda=\frac{\Lambda+1}{2(\Lambda-1)}\ln\Lambda$ the correction
+that `instantiate` applies for the Yoshida discretization. The comparison therefore also tests this factor."""
 
 
 METHOD = r"""[The driver](verify.py) generates fresh [model inputs](models.py), runs
@@ -195,7 +204,10 @@ space dimension. No broadening, energy fitting or truncation enters the comparis
 in the occupation basis and diagonalises the complete finite Hamiltonian anew
 at each length. It uses the independent [Kondo reference](../test/scientific/validate_spin1_kondo.py)
 for the spin–Fock product Hamiltonian, symplectic weights and analytical chain
-formulas. It reads no solver coefficients, seed eigenvectors or reference outputs.
+formulas. For `Kr` it builds the complete spin–Fock matrix in the laboratory frame and
+projects it onto the eigenspaces of $\exp(-i\pi S^\alpha_{\rm tot})$ obtained from the total
+spin along the rotation axis $\alpha$. It reads no solver coefficients, seed eigenvectors
+or reference outputs.
 
 - Each reduced level is expanded into physical spin, charge, orbital or total
   angular momentum projections. Isospin contributes $Q=2I_z$. For the symplectic
@@ -206,7 +218,7 @@ formulas. It reads no solver coefficients, seed eigenvectors or reference output
 - For mirror symmetry ED diagonalises the signed fermionic channel exchange.
   In `ISO2LR` each isospin lowering reverses parity. `P` and `PP` use fermion
   parity, globally or by channel. The `SSZ` label is $2S_z+1$, reduced modulo four
-  for `QSZ4` and `SPZ4`. Spinless charges count particles in the seed and subtract
+  for `QSZ4` and `SPZ4`. The `R4` label is $2S_\alpha$ modulo four. Spinless charges count particles in the seed and subtract
   one per added orbital. For the electronic models ED checks for forbidden couplings
   before splitting the matrix. The Kondo reference builds each conserved block directly.
 - The shell ending at site $N$ has scale $\omega_N=(1+x)\Lambda^{(1-N)/2}/2$
@@ -242,30 +254,29 @@ $10^{-8}$ to $10$ on each sign. Trimming and broadening are disabled.
   the absolute energy, heat capacity, free energy and entropy in `tdfdm` at $T_\ast$.
   For all electronic models it checks the local mean in `customfdm` at `fdmexpvn=0`.
   `SP2KSZ` supports FDM spectra but not `fdmexpv`.
-- **FT (`SP2KSU2`):** the spin tensor gives one Cartesian component. The solver
-  includes the seed and one extension. ED sums their separate Matsubara correlators.
-  For the real axis each contributes its bins in the open window
-  $a\omega_N<\lvert\omega\rvert<a\Lambda\omega_N$. To sample the exchange splitting,
-  `goodE` is $a=0.15$ for $S<2$ and $a=0.30$ for $S\ge 2$. Both steps have patch index
-  zero, so their in-window factors are one. This checks the shell-patched output,
-  not a final-shell FDM spectrum.
+- **FT (all other `SP2K` types):** the solver evaluates the correlator with the canonical
+  density matrix of a shell. Without truncation the Matsubara correlator is that of the complete
+  finite chain. With one site added to the seed there is a single patch, so the real-frequency bins
+  also contain the full spectrum of this chain. ED uses the same formula as for FDM. For the
+  spin tensors of `SP2KSU2` and `SP2KGSU2` the output refers to one Cartesian component.
+  This does not test the patching of several shells.
 
-### Local spin correlation in `SP2KSU2`
+### Local spin correlation in `SP2KSU2` and `SP2KGSU2`
 
-ED traces $S_{\rm imp}^z s_0^z$ directly in the spin–occupation basis at each shell
-temperature. The solver supplies a spin tensor rather than a scalar `custom` column.
-With $A=S_{\rm imp}^z$ and isotropic exchange $J=0.24$, the first moment obeys
+ED traces $S_{\rm imp}^z\sum_a(J_a/J_0)s_{0a}^z$ directly in the spin–occupation basis at each shell
+temperature, with $a$ the channel. The solver supplies a spin tensor rather than a scalar `custom` column.
+With $A=S_{\rm imp}^z$ and isotropic exchange $J_a$ (equal for both channels in `SP2KSU2`), the first moment obeys
 
 $$
 \sum_{ij} p_i(E_j-E_i)\lvert A_{ji}\rvert^2
 =\tfrac12\langle[A,[H,A]]\rangle
-=-J\langle S_{\rm imp}^z s_0^z\rangle .
+=-\sum_a J_a\langle S_{\rm imp}^z s_{0a}^z\rangle .
 $$
 
 Here $p_i$ is evaluated at the shell temperature. The double commutator gives minus
 the transverse exchange, whose two components have equal means by isotropy.
 The solver side uses the unpatched energies and `S_imp` matrix blocks in `raw.h5`,
-with the [one-component reduction factor](../docs/docs/output-formats.md#sp2ksu2-spin-tensors).
+with the [one-component reduction factor](../docs/docs/operator-conventions.md#sp2ksu2-spin-tensors).
 The equal-time weight must also equal $S(S+1)/3$."""
 
 

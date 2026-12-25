@@ -20,7 +20,7 @@ $$
 \Omega_N=\frac{\Omega}{s_N}.
 $$
 
-Here $\Omega$ is the physical input value from `[extra]` in bandwidth units.
+Here $\Omega$ is the input value from `[extra]`, in the same [unit of energy](parameter-reference.md#energy-units) as `U` and `Gamma`.
 
 ## Recalculated Mode Operator
 
@@ -108,6 +108,9 @@ $$
 
 The raw energy array remains available in extended-zone form; corrected-energy
 and criterion arrays carry their respective reference shifts.
+
+The shifted energies $\widetilde e$ also enter the Boltzmann weights of all averages.
+See [the meaning of these averages](floquet-formalism.md#meaning-of-the-averages).
 
 ## Retained-State Selection
 

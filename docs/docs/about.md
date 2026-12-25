@@ -29,4 +29,4 @@ The framework started during Rok Zitko's PhD work at the University of Ljubljana
 
 ## License
 
-The project is distributed under the GNU General Public License. See `COPYING` for the full text.
+The project is distributed under the GNU General Public License, version 3 or later. See `COPYING` for the full text.

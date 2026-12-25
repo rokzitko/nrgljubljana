@@ -388,6 +388,7 @@ void spin_mixed(std::ostream &out, Params &P, size_t nmax, const SP2KKondo &mode
   const SubspaceStructure structure(impurity,sym);
   DiagParams dp(P,1.);
   dp.diag = "default";
+  const auto correction = P.discretization_correction();
   for (const auto &[sector,layout] : structure) {
     // The impurity is an Sp singlet: all rows in a seed sector have the
     // same bath irrep and local spin j=(k-a)/2, with explicit projections.
@@ -405,8 +406,8 @@ void spin_mixed(std::ostream &out, Params &P, size_t nmax, const SP2KKondo &mode
         for (const auto p : range0(bra.size()))
           for (const auto q : range0(ket.size())) {
             const int m = bra[p], n = ket[q];
-            const auto exchange = model.jz*spin[2](m,n)*bath[2](u,v)
-                + model.jperp*(spin[0](m,n)*bath[0](u,v)+spin[1](m,n)*bath[1](u,v));
+            const auto exchange = correction*(model.jz*spin[2](m,n)*bath[2](u,v)
+                + model.jperp*(spin[0](m,n)*bath[0](u,v)+spin[1](m,n)*bath[1](u,v)));
             h(layout.offset(i)+p,layout.offset(j)+q) = MatrixChain::value_as<S>(exchange + (u == v ? local(m,n) : 0.));
           }
       }
@@ -454,6 +455,7 @@ void grouped(std::ostream &out, Params &P, const size_t nmax, const SP2KKondo &m
   const SubspaceStructure structure(impurity,sym);
   DiagParams dp(P,1.);
   dp.diag = "default";
+  const auto correction = P.discretization_correction();
   std::map<std::string,MatrixElements<S>> scalars;
   for (const auto &[sector,layout] : structure) {
     const int total = sym.spin(sector);
@@ -472,7 +474,7 @@ void grouped(std::ostream &out, Params &P, const size_t nmax, const SP2KKondo &m
                                                                  sym.site_projection(a),sym.site_projection(b),2,1.,1.);
         for (const auto g : range0(count)) {
           exchange[g](i,j) = spin*sym.group_spin(g,b,a);
-          h(i,j) += model.exchange[g]*exchange[g](i,j);
+          h(i,j) += correction*model.exchange[g]*exchange[g](i,j);
         }
       }
     }
@@ -531,6 +533,18 @@ void grouped(std::ostream &out, Params &P, const size_t nmax, const SP2KKondo &m
     offset += groups[g];
   }
   out << "e\n" << ground << '\n';
+}
+
+// The couplings to site zero with the correction A_Lambda of the discretization: a factor sqrt(A_Lambda) per bath
+// operator. Even site tensors are taken as bilinear in f0, like the exchange, and odd ones as linear, like the hopping.
+SP2KImpurity corrected(SP2KImpurity model, const double correction) {
+  for (auto &x : model.exchange) {
+    x.jz *= correction;
+    x.jperp *= correction;
+  }
+  model.symplectic_exchange *= correction;
+  for (auto &term : model.contractions) term.coefficient *= model.tensors.at(term.impurity).parity == -1 ? std::sqrt(correction) : correction;
+  return model;
 }
 
 template<scalar S>
@@ -628,8 +642,9 @@ void SP2KSeedBuilder::write(std::ostream &out, Params &P, const size_t nmax, con
     if (!model.tensors.contains(op) && std::none_of(model.products.begin(),model.products.end(),[&](const auto &p) { return p.name == op; }))
       throw std::invalid_argument("Unknown " + P.symtype.value() + " impurity operator: " + op);
   }
-  if (complex_data) build<std::complex<double>>(out,P,nmax,model);
-  else build<double>(out,P,nmax,model);
+  const auto discretized = corrected(model,P.discretization_correction());
+  if (complex_data) build<std::complex<double>>(out,P,nmax,discretized);
+  else build<double>(out,P,nmax,discretized);
 }
 
 } // namespace NRG::SP2K

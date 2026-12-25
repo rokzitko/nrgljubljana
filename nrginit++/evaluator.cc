@@ -782,6 +782,17 @@ void Evaluator::set_fermion_arguments(FermionArguments describe) {
   fermion_arguments = std::move(describe);
 }
 
+// The parameters of the [extra] block are symbols in the model, so that templates can contain them. If value depends on one,
+// name the variable with its number.
+std::string Evaluator::symbolic_parameter_hint(const Value &value) const {
+  if (const auto *symbol = std::get_if<Symbol>(&value); symbol && has_value("extra" + symbol->name))
+    return ". The parameter " + symbol->name + " is symbolic; use extra" + symbol->name + " for its value in [extra]";
+  if (const auto *call = std::get_if<CallPtr>(&value))
+    for (const auto &argument : (*call)->arguments)
+      if (auto hint = symbolic_parameter_hint(argument); !hint.empty()) return hint;
+  return {};
+}
+
 bool Evaluator::has_value(const std::string_view name) const {
   return values.contains(name);
 }
@@ -1199,7 +1210,7 @@ Value Evaluator::evaluate(const Expression &expression, const Bindings &locals, 
     if (arguments.size() != 2 && arguments.size() != 3) location.fail("If expects two or three arguments");
     const auto condition = evaluate(arguments[0], locals, depth + 1);
     const auto *decision = std::get_if<bool>(&condition);
-    if (!decision) arguments[0].location.fail("If condition must evaluate to True or False");
+    if (!decision) arguments[0].location.fail("If condition must evaluate to True or False" + symbolic_parameter_hint(condition));
     if (*decision) return evaluate(arguments[1], locals, depth + 1);
     return arguments.size() == 3 ? evaluate(arguments[2], locals, depth + 1) : Value{};
   }
@@ -1212,7 +1223,7 @@ Value Evaluator::evaluate(const Expression &expression, const Bindings &locals, 
     for (const auto &argument : arguments) {
       const auto value = evaluate(argument, locals, depth + 1);
       const auto *condition = std::get_if<bool>(&value);
-      if (!condition) argument.location.fail(std::string(name) + " operands must evaluate to True or False");
+      if (!condition) argument.location.fail(std::string(name) + " operands must evaluate to True or False" + symbolic_parameter_hint(value));
       if (*condition == short_circuit_value) return short_circuit_value;
     }
     return !short_circuit_value;

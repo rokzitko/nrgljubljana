@@ -8,11 +8,12 @@ import tempfile
 
 import numpy as np
 
-from validate_spin1_kondo import compare, expanded, run_command, run_solver, wilson_hopping
+from validate_spin1_kondo import bath_correction, compare, expanded, run_command, run_solver, wilson_hopping
 
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "docs/docs/examples/sp2k"
 TEMP = 0.17
+EXCHANGE = bath_correction(10)  # multiplies the exchange couplings of the model files, and its square root the hoppings
 MODES = ("SP2KSU2", "SP2KSZ")
 
 
@@ -97,7 +98,7 @@ def anderson(args, root, mode):
         d, down, *bath = [creation(4+2*n, i) for i in range(4+2*n)]
         identity = np.eye(len(d))
         up0, down0 = d @ d.T - identity/2, down @ down.T - identity/2
-        h = 0.4*up0 @ down0 + 0.16*(hopping(d, bath[0])+hopping(down, bath[1]))
+        h = 0.4*up0 @ down0 + 0.16*np.sqrt(EXCHANGE)*(hopping(d, bath[0])+hopping(down, bath[1]))
         if n:
             h += wilson_hopping(0, 10)*sum(hopping(bath[i], bath[i+2]) for i in range(2))
         e, u = np.linalg.eigh(h)
@@ -143,7 +144,7 @@ def cluster(args, root, mode, count):
         up, down, *rest = [creation(2+2*n, i) for i in range(2+2*n)]
         plus = up @ down.T
         spin = [(plus+plus.T)/2, (plus-plus.T)/(2j), (up @ up.T-down @ down.T)/2]
-        h = np.kron(h0, np.eye(len(up))) + j*sum(np.kron(a, b) for a, b in zip(vector, spin))
+        h = np.kron(h0, np.eye(len(up))) + EXCHANGE*j*sum(np.kron(a, b) for a, b in zip(vector, spin))
         if n:
             h += wilson_hopping(0, 10)*np.kron(np.eye(len(h0)), hopping(up, rest[0])+hopping(down, rest[1]))
         e, u = np.linalg.eigh(h)
@@ -178,7 +179,7 @@ contract G g 0.1
     settings = "ops=G\n" + ("spect" if mode == "SP2KSU2" else "specs") + "=G-G"
     _, direct = run(args, root, "casimir", mode, base+"sp_exchange 0.2\n", settings)
     _, reduced = run(args, root, "contract", mode, base+interaction, settings)
-    compare(direct[0], [-0.15, 0, 0, 0, 0, 0.05, 0.05, 0.05], "isospin singlet and triplet", 1e-13)
+    compare(direct[0], EXCHANGE*np.array([-0.15, 0, 0, 0, 0, 0.05, 0.05, 0.05]), "isospin singlet and triplet", 1e-13)
     for a, b in zip(direct, reduced):
         compare(a, b, "generator exchange vs adjoint contraction", 1e-12)
 
@@ -189,7 +190,7 @@ def sp4(args, root):
     form = np.kron([[0., 1.], [-1., 0.]], np.eye(2))
     g = [creation(4, i) for i in range(4)]
     dual = np.einsum("ij,jab->iab", form, g)
-    seed = 0.05*np.block([[g[j] @ g[i].T - dual[i] @ dual[j].T for j in range(4)] for i in range(4)])
+    seed = 0.05*EXCHANGE*np.block([[g[j] @ g[i].T - dual[i] @ dual[j].T for j in range(4)] for i in range(4)])
     second = np.kron(seed, np.eye(16))
     parity = np.diag([(-1)**i.bit_count() for i in range(16)])
     link = sum(np.kron(c @ parity, c.T) for c in g)
@@ -286,12 +287,12 @@ product BA B A 0 0 0 (0,1)
 
     # The spinor coupled from S and f0 must have the same phase and
     # normalization as [H_K, f0^dagger], also in a mixed response.
-    text = """sp2k 1 1
+    text = f"""sp2k 1 1
 sector i 2 1 0 1 0
 spin_exchange total 0.4
 tensor S 2 1 0
 block S i i 0 1.4142135623730951
-product F S f0 1 1 0 -0.34641016151377546
+product F S f0 1 1 0 {-0.34641016151377546*EXCHANGE}
 """
     settings = "ops=F T_imp\nspecd=F-F F-T_imp T_imp-T_imp"
     work, _ = run(args, root, "spinor", "SP2KSU2", text, settings)
@@ -305,7 +306,6 @@ def malformed(args, root):
     work = root / "malformed"
     work.mkdir()
     (work / "param").write_text(parameters("SP2KSU2", ""))
-    (work / "data").write_text("previous data")
     base = "sp2k 1 1\nsector a 1 1 0 1 0\n"
     for extra, message in [
         ("sector a 1 1 0 1 0", "duplicate sector"),
@@ -327,10 +327,11 @@ def malformed(args, root):
         ("sp_exchange 0.2 trailing", "Unexpected field"),
     ]:
         (work / "model").write_text(base+extra+"\n")
+        (work / "data").write_text("previous data")
         result = subprocess.run([args.instantiate, "--sp2k-impurity", "model"], cwd=work, text=True, capture_output=True)
         if not result.returncode or message not in result.stderr:
             raise AssertionError(f"expected {message}: {result.stdout}\n{result.stderr}")
-        assert (work / "data").read_text() == "previous data"
+        assert not (work / "data").exists()
 
 
 def main():

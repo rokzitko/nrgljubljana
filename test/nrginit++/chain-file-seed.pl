@@ -82,16 +82,16 @@ sub paired_chain_file {
     return $text;
 }
 
-# Manual tables of the same coefficients, one set per coefficient channel (spin-up channels before spin-down). The
-# manual route multiplies the tables by bandrescale, and its coupling by the square root of bandrescale.
+# Manual tables of the same coefficients, one set per coefficient channel (spin-up channels before spin-down). Like
+# chain.dat they are in the units of the calculation and include bandrescale.
 sub manual_tables {
-    my ($blocks, $band) = @_;
+    my ($blocks) = @_;
     for my $index (0 .. $#$blocks) {
         my $suffix = @$blocks == 1 ? '.dat' : ($index + 1) . '.dat';
         my $b = $blocks->[$index];
-        write_file("theta$suffix", sprintf("%.17g\n", $b->{V}**2 / $band));
-        write_file("zeta$suffix", join('', map { sprintf "%.17g\n", $_ / $band } @{$b->{E}}));
-        write_file("xi$suffix", join('', map { sprintf "%.17g\n", $_ / $band } @{$b->{T}}, 0));
+        write_file("theta$suffix", sprintf("%.17g\n", $b->{V}**2));
+        write_file("zeta$suffix", join('', map { sprintf "%.17g\n", $_ } @{$b->{E}}));
+        write_file("xi$suffix", join('', map { sprintf "%.17g\n", $_ } @{$b->{T}}, 0));
     }
 }
 
@@ -158,13 +158,13 @@ sub pair {
         is(run_in($reference, $initializer), 0, "$name: reference seed") or diag(read_file("$reference/log"));
         $modes = [flat_band_block(read_file("$reference/data"), $case{gamma})];
     } elsif (my $pairing = $case{pairing}) {
-        manual_tables($modes, $band);
-        write_file('scdelta.dat', join('', map { sprintf "%.17g\n", $_ / $band } @{$pairing->{delta}}));
-        write_file('sckappa.dat', join('', map { sprintf "%.17g\n", $_ / $band } @{$pairing->{kappa}}, 0));
+        manual_tables($modes);
+        write_file('scdelta.dat', join('', map { sprintf "%.17g\n", $_ } @{$pairing->{delta}}));
+        write_file('sckappa.dat', join('', map { sprintf "%.17g\n", $_ } @{$pairing->{kappa}}, 0));
         write_file('param', common_param("$settings\nband=manual\ntri=manual_nambu_new\nGamma=-1"));
         is(run_in($reference, $initializer), 0, "$name: reference seed") or diag(read_file("$reference/log"));
     } else {
-        manual_tables($modes, $band);
+        manual_tables($modes);
         write_file('param', common_param("$settings\nband=manual\ntri=manual\nGamma=-1"));
         is(run_in($reference, $initializer), 0, "$name: reference seed") or diag(read_file("$reference/log"));
     }

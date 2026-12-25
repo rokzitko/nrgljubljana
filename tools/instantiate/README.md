@@ -49,6 +49,9 @@ electron and the exchange vertex for the T-matrix. For `SP2KGSU2` or `SP2KGSZ`, 
 `groups` and `exchange` in `[extra]`, e.g. `groups=3 2`, `exchange=0.404 0.394`
 for five channels. Request `f0_A`, `T_imp_A`, `f0_B`, `T_imp_B` separately.
 `SP2KGSZ` also accepts `anisotropy`, `B` and `D4` and provides `Sz_imp` and `Qzz_imp`.
+The exchange constants and hoppings of all SP2K seeds are physical values: with
+`discretization=Y` `instantiate` multiplies them by $A_\Lambda$ and $\sqrt{A_\Lambda}$,
+respectively ([rule](../../docs/docs/sp2k-impurities.md#couplings-to-the-bath-and-the-discretization)).
 Use `--bath-only` with
 the same chain settings in a separate directory, omitting operator and correlator requests,
 to prepare the thermodynamic reference. See the
@@ -79,6 +82,15 @@ quantum numbers, dimensions and Hamiltonian recipes) and of the generated
 the same basis fingerprint, and their eigenvectors give the seed overlap
 $V_fV_i^T$ of a quench for [time-dependent NRG](../../docs/docs/tdnrg.md).
 
+## Templates of nrginit
+
+In a template of `nrginit` the coupling to the bath has the form `gammaPolCh[1]`. With `band=flat` it is
+calculated from `Gamma` (in `[extra]` or `[param]`; required), and the chain and the coupling follow `discretization`, as in
+direct generation. For a tabulated $\Gamma(\omega)$ the table contains the strength: `Gamma` is not used, and a warning is
+printed if it is given. `--wilson-only` always calculates the chain like `nrgchain`, i.e. for
+`band=flat` with `discretization=Z` and $\theta=1$.
+[Details](../../docs/docs/nrginit-differences.md#templates-and-the-hybridization-strength)
+
 ## Scalar Star Inputs
 
 Wilson generation uses the shared [`nrgchain` pipeline](../nrgchain/README.md),
@@ -104,8 +116,11 @@ Full instantiation and `--diag-seed-only` require `rescalexi=false` in `[param]`
 coefficients; the rescaled hopping convention is not supported in these modes.
 With `rescalexi=true`, both modes fail before configuration reporting, chain
 generation, seed diagonalization, or creating/publishing any output files.
-Existing `data`, parameter-section sidecars, and temporary artifacts are left
+Parameter-section sidecars and temporary artifacts are left
 unchanged, including when `--generate-temporaries` is requested.
+Full instantiation deletes `data`, `seed.vec` and `dhdz.in` of an earlier run at the start
+([reason](../../docs/docs/nrginit-workflow.md#files-of-an-earlier-run)); `--diag-seed-only` and
+`--wilson-only` keep them.
 
 `instantiate --wilson-only` still accepts `rescalexi=true` for rescaled chain
 output. This restriction is specific to seed-producing `instantiate` modes;

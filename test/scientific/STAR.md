@@ -2,7 +2,7 @@
 
 This independent suite lives entirely under `test/scientific` and is enabled
 by `TEST_SCIENTIFIC`. It needs only the existing optional Python/NumPy
-dependencies for license-free runs. It does not use flat-SIAM reference outputs,
+dependencies, except for the tests of the legacy initializer. It does not use flat-SIAM reference outputs,
 another backend's results, or any `mix*` inputs or templates.
 
 ## Coverage And Commands
@@ -20,7 +20,8 @@ For each enabled member of `CHAIN_TEST_BACKENDS`, the compact suite registers:
 The native initializer test requires `SYM_ALL`. The legacy initializer test
 requires `Mathematica_FOUND AND SYM_ALL`. All tests have labels
 `scientific`, `chain-qualification`, and `chain-legacy` or `chain-rkpw`.
-Fresh initialization also has `chain-generation`. There are no cross-backend
+Fresh initialization also has `chain-generation`, and the legacy initializer
+`mathematica`. There are no cross-backend
 dependencies. Parent options `TEST_CHAIN_LEGACY` and `TEST_CHAIN_RKPW` determine
 `CHAIN_TEST_BACKENDS`; the suite does not change their defaults.
 
@@ -35,12 +36,12 @@ Discovery contracts run the complete Python suite in isolated copies with
 disabled backend asset directories absent, including the empty-list case.
 
 With both backends and `SYM_ALL` enabled, the compact suite registers eight
-license-free tests and two legacy initializer tests when Mathematica is
+tests without Mathematica and two legacy initializer tests when Mathematica is
 available. Its primary case is `D=2`, `T=0.05`,
 `absolute=false`. The scientific-subdirectory option
 `TEST_SCIENTIFIC_STAR_EXTENDED=ON` adds the other seven combinations of
 `D={1,2}`, `T={0.05,0.2}`, and `absolute={false,true}` per frontend/backend.
-That gives 64 license-free tests, or 80 including the legacy initializer. The
+That gives 64 tests without Mathematica, or 80 including the legacy initializer. The
 additional entries have a `_D1_T005_absolute`-style name component and the
 `scientific-extended` label. The option defaults OFF.
 It is independent of `TEST_CHAIN_QUALIFICATION_EXTENDED` (also OFF), which
@@ -53,7 +54,7 @@ targets, run from the repository root:
 cmake --build build --target nrg nrginit++ nrgchain instantiate --parallel 2
 ctest --test-dir build -R '^scientific_star_' --output-on-failure --no-tests=error
 ctest --test-dir build -R '^scientific_star_.*_rkpw$' \
-  -LE '^chain-generation$' --output-on-failure --no-tests=error
+  -LE '^mathematica$' --output-on-failure --no-tests=error
 ```
 
 Each entry has its own build-tree work root and uses `SCIENTIFIC_TEST_ENV`,
@@ -136,6 +137,9 @@ Lehmann Green functions of each prefix.
 - The initializer hook sets `thetaCh=theta`, `df=thetaCh*du_pos^2`, and
   `dfminus=thetaCh*du_neg^2`. `Gamma=1/D` makes
   `theta0=D*Gamma*thetaCh=theta`, hence `sqrt(theta0/pi)=V`.
+- The native lane imports the unmodified `xi.dat`, `zeta.dat` and `theta.dat`
+  of `nrgchain` with `band=manual`, `tri=manual`. These tables are already in
+  the energy units of the calculation, so there `Gamma=1`.
 - `import_star.m` runs through `hook_pre_lanczosinit`; it overrides only star
   inputs. Actual normalization, reconstruction, model construction, seed
   diagonalization, operator generation and serialization still execute.

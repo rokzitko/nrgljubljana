@@ -164,7 +164,7 @@ MODEL
     write_file('model.m', 'def1ch[1]; H = H0; BASISRULE = number[d[]];');
     isnt(run($initializer), 0, 'a number operator with eigenvalue two is rejected as a projection');
     like(read_file('run.log'), qr/BASISRULE must be a projector/, 'reports the invalid basis rule');
-    is(read_data(), $data, 'invalid basis rule preserves the previous seed');
+    ok(!-e 'data', 'invalid basis rule leaves no data');
     unlink 'modeloperators.m' or die "unlink modeloperators.m: $!";
 
     write_file('param', $base . "symtype=QS\n");
@@ -333,11 +333,10 @@ subtest 'spectator spin and finite charge ladder hooks' => sub {
         is_deeply([map { scalar @$_ } values %$sectors], [3, 3, 3], "$name triples every sector");
         cmp_ok(abs(ground($data) + 1), '<', 1e-12, "$name spectrum");
     }
-    my $ladder = read_data();
     write_file('basis.m', 'bvc = {};');
     isnt(run($initializer), 0, 'a legacy basis assignment requires a native basis declaration');
     like(read_file('run.log'), qr/Native basis hooks require/, 'reports the required basis operation');
-    is(read_data(), $ladder, 'an unsupported basis hook preserves the seed');
+    ok(!-e 'data', 'an unsupported basis hook leaves no data');
 };
 
 subtest 'parity-matched oscillator basis' => sub {
@@ -362,7 +361,7 @@ MODEL
     write_file('model.m', $model . 'H = hop[f[0], d[]];');
     isnt(run($initializer), 0, 'reject a Hamiltonian that leaves the projected space');
     like(read_file('run.log'), qr/H changes the matched local parity/, 'reports the parity mismatch');
-    is(read_data(), $matched, 'failed projection preserves the published seed');
+    ok(!-e 'data', 'failed projection leaves no data');
 };
 
 done_testing();

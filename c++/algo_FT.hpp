@@ -140,14 +140,14 @@ class Algo_GT : public Algo<S> {
              t_coef factor, const Invar &Ip, const Invar &I1, const DensMatElements<S> &, const Stats<S> &stats) override
    {
      const double temperature = P.gtp * step.scale(); // in absolute units! stats.Zgt is evaluated for this temperature.
-     const auto stat_factor = [&, beta = 1.0/temperature, Z = stats.Zgt](const auto E1, const auto Ep) {
+     const auto stat_factor = [&, beta = 1.0/temperature, Z = stats.Zgt, E0 = stats.thermal_min](const auto E1, const auto Ep) {
        if (P.parity_projection()) {
          // Integrate the projected spectral weight against -df/domega.
          const auto q = std::exp(-beta * std::abs(E1 - Ep));
          const auto w = stats.boltzmann(Ip, Ep, temperature) + stats.boltzmann(I1, E1, temperature);
          return beta * q / ((1 + q) * (1 + q)) * w * std::pow(E1 - Ep, n) / Z;
        }
-       return beta / (std::exp(+beta*E1) + std::exp(+beta*Ep)) * std::pow(E1 - Ep, n)/Z; // n is template parameter
+       return beta / (std::exp(+beta*(E1 - E0)) + std::exp(+beta*(Ep - E0))) * std::pow(E1 - Ep, n)/Z; // n is template parameter
      };
      ct->add(temperature, factor * detail::sum_kept_response(diagIp, diagI1, op1, op2, stat_factor));
    }

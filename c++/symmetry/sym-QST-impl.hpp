@@ -110,8 +110,7 @@ class SymmetryQST : public Symmetry<SC> {
     return Ip.get("SS") * su2_triplet_factor(2 * Ip.get("T") + 1, 2 * I1.get("T") + 1);
   }
 
-  // Creation operator is a spin-doublet, angular-momentum-triplet !
-  // See clebsch_gordan_qst.nb
+  // Creation operator is a spin-doublet, angular-momentum-triplet: (2 S1+1)/2 * (2 T1+1)/3, see su2_doublet_factor().
   double specdens_factor(const Invar &Ip, const Invar &I1) const override {
     check_diff(Ip, I1, "Q", 1);
     return su2_doublet_factor(Ip.get("SS"), I1.get("SS")) * orbital_triplet_factor(2 * Ip.get("T") + 1, 2 * I1.get("T") + 1);

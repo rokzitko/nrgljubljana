@@ -10,19 +10,19 @@ import tempfile
 import numpy as np
 
 from validate_sp2k_impurity import TEMP, check_mats, creation, matsubara, parameters
-from validate_spin1_kondo import compare, dimension, expanded, move, run_command, run_solver, wilson_hopping
+from validate_spin1_kondo import bath_correction, compare, dimension, expanded, move, run_command, run_solver, wilson_hopping
 from validate_spin1_kondo_cross import read_native_seed
 
 
 MODE = "SP2KSU2"
 COMMAND = "--sp2k-fundamental-kondo"
-JSP = 0.4
+JSP = 0.4  # in the seed: the parameter file holds JSP/A_Lambda
 
 
 def create_case(root, k, name, settings="", jsp=JSP):
     work = root/name
     work.mkdir()
-    (work/"param").write_text(parameters(MODE, f"{settings}\n[extra]\nchannels={k}\njsp={jsp}"))
+    (work/"param").write_text(parameters(MODE, f"{settings}\n[extra]\nchannels={k}\njsp={jsp/bath_correction(10)}"))
     return work
 
 
@@ -159,7 +159,7 @@ def seed_checks(args, root):
     flow, _, _ = run_solver(args.nrg, work, 2)
     spin = root/"spin-half"
     spin.mkdir()
-    (spin/"param").write_text(parameters(MODE, f"ops=S_imp\nspect=S_imp-S_imp\n[extra]\nchannels=1\nspin=1/2\njz={JSP}"))
+    (spin/"param").write_text(parameters(MODE, f"ops=S_imp\nspect=S_imp-S_imp\n[extra]\nchannels=1\nspin=1/2\njz={JSP/bath_correction(10)}"))
     run_command([args.instantiate,"--sp2k-kondo"], spin, "init.log")
     control, _, _ = run_solver(args.nrg, spin, 2)
     for x, y in zip(flow, control):
@@ -187,8 +187,9 @@ def bath_and_rejections(args, root):
         (MODE, "ops=C_imp", "channels=1\njsp=0"),
     ]:
         (work/"param").write_text(parameters(mode, f"{settings}\n[extra]\n{extra}"))
+        (work/"data").write_bytes(good)
         p = subprocess.run([args.instantiate, COMMAND], cwd=work, capture_output=True)
-        assert p.returncode and (work/"data").read_bytes() == good
+        assert p.returncode and not (work/"data").exists()
 
 
 if __name__ == "__main__":

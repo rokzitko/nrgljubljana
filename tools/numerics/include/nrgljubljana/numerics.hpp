@@ -102,7 +102,8 @@ SpectrumBins load_spectrum_bins(const std::string &, SpectrumLayout = SpectrumLa
 // Exact-key map averaging in input order, divided once by the outer size
 // (which must be nonzero, including empty contributions). Signed weights and
 // unsorted duplicate bins are supported. The explicit mesh must be nonempty,
-// finite and strictly increasing; hybrid kernels reject zero destinations.
+// finite and strictly increasing. At a zero destination frequency the hybrid
+// kernels use the Gaussian term with the selected crossover weight.
 // All options must be finite; alpha, temperature, omega0_ratio, optional gamma
 // and their width products must be positive. Require 0<=filter_low<=filter_high
 // and jobs>=1. Filters include both boundaries and classify zero as nonnegative.

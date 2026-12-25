@@ -2,8 +2,24 @@
 
 `nrgchain` determines the Wilson-chain hopping coefficients `xi`, on-site
 energies `zeta`, and hybridization weight `theta`. For a tabulated band it uses
+the hybridization function $\Gamma(\omega)$ (`dos=Delta.dat`, in the energy units of
+the calculation) and the tables
 `FSOL.dat` and `FSOLNEG.dat` produced by `adapt`; adaptive meshes additionally
 require `GSOL.dat` and `GSOLNEG.dat`.
+
+The coefficients `xi` and `zeta` are written in the energy units of the
+calculation, i.e. they contain the half-bandwidth `bandrescale`. The initializers
+read these files with `band=manual` and `tri=manual` and do not apply
+`bandrescale` again. The hopping $V$ between the impurity and site zero follows
+from $V^2=\Gamma_{\rm p}\theta/\pi$, where $\Gamma_{\rm p}$ is the parameter `Gamma`:
+
+| Bath | `theta` | `Gamma` in `param` |
+| --- | --- | --- |
+| Table of $\Gamma(\omega)$ | $\int\Gamma(\omega)\thinspace d\omega$ | `1` |
+| `band=flat` | 1 | $2D\Gamma$ |
+
+See [imported coefficient tables](../../docs/docs/initializer-parameters.md#imported-coefficient-tables)
+for the discretization `Y` and for baths with several channels.
 
 ## Usage
 
@@ -25,6 +41,28 @@ legacy misspelling `nrgchains_tridiag` remains a fallback when
 `nrgchain_tridiag` is absent. Without a command-line override,
 `nrgchain_tables_save=true` and `nrgchain_tables_load=true` are mutually
 exclusive. `instantiate` requires tridiagonalization to be enabled.
+
+## Parameters
+
+`nrgchain` reads the block `[param]`:
+
+| Parameter | Default | Meaning |
+| --- | --- | --- |
+| `Lambda` | `2` | Discretization parameter $\Lambda>1$. |
+| `z` | `1` | Twist parameter, $0<z\le1$. |
+| `bandrescale` | `1` | Half-bandwidth $D$ in the energy units of the calculation. |
+| `band` | `adapt` | `flat` needs no tables. Any other value reads `dos` and `FSOL*.dat` in the working directory. |
+| `dos` | `Delta.dat` | Table of $\Gamma(\omega)$. |
+| `Nmax` | `0` | Index of the last site. The files have `Nmax+1` entries. `Tmin` is not used: set `Nmax` explicitly. |
+| `mMAX` | `2*Nmax` | Index of the last interval of the star. If the calculation stops with "Representative energies must be positive and finite", the `FSOL` tables end before `z+mMAX+1`: increase `xmax` in `adapt` or reduce `mMAX`. |
+| `xmax` | `30` | Extent of the tables. |
+| `adapt` | `false` | Adaptive mesh; reads `GSOL*.dat`. |
+| `density_interpolation` | `linear` | `linear` or `steffen`; see [below](#density-interpolation). |
+| `hardgap`, `boundary` | `false`, `0` | See [bounded hard gaps](#bounded-hard-gaps). |
+| `tridiag_method` | `lanczos` | `lanczos` or `rkpw`. |
+| `preccpp` | from `Nmax` and `Lambda` | Precision of the Lanczos method in bits. |
+| `rescalexi` | `false` | Divide the hoppings by the scale of the shell. The solver and the initializers expect `false`. |
+| `nrgchain_tables_save`, `nrgchain_tables_load`, `nrgchain_tridiag` | `false`, `false`, `true` | See [usage](#usage). |
 
 ## Scalar tridiagonalization backend
 
@@ -66,8 +104,8 @@ files.
 The backend does not change `theta`, normalization, file precision, or
 coefficient conventions: both `xi` and `zeta` have `Nmax+1` entries and
 `xi[n]` couples sites `n` and `n+1`. `rescalexi=true` divides hoppings only by
-`SCALE(n+1)`; on-site energies are never rescaled this way. `bandrescale`
-multiplies both coefficient arrays afterward. Runtime `tri=cpp` applies
+`SCALE(n+1)`; on-site energies are never rescaled this way. The coefficients of
+the band mapped to $[-1,1]$ are then multiplied by `bandrescale`. Runtime `tri=cpp` applies
 `bandrescale` but has no `rescalexi` step.
 RKPW rejects a nonfinite scaled coefficient or a nonzero coefficient that
 underflows to zero during scaling, rather than silently emitting a broken

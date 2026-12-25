@@ -12,7 +12,7 @@ import time
 
 import numpy as np
 
-from validate_spin1_kondo import run_command, shell_scale, wilson_hopping
+from validate_spin1_kondo import bath_correction, run_command, shell_scale, wilson_hopping
 
 
 # k: (Lambda, keepenergy). Each calculation adds all k channels at once.
@@ -38,6 +38,7 @@ def grid_settings(k, grid):
 
 
 def parameters(k, m, grid, *, nmax=SITES-1, extra="", symtype="SP2KSU2", jz=0.4, jperp=0.4, fixeps="1e-10", safeguard="1e-8"):
+    """Input for given couplings J_0 of the discretized Hamiltonian, where J_0 = A_Lambda J for discretization=Y."""
     lam, cutoff = grid_settings(k, grid)
     return f"""[param]
 symtype={symtype}
@@ -62,8 +63,8 @@ dumpgroups=false
 [extra]
 channels={k}
 spin={m}/2
-jz={jz}
-jperp={jperp}
+jz={jz/bath_correction(lam)}
+jperp={jperp/bath_correction(lam)}
 """
 
 
@@ -222,7 +223,8 @@ bath error.
 
 ## Parameters and free-bath check
 
-The `SP2KSU2` runs use a half-filled flat band of half-width one, $J_z=J_\perp=0.4$,
+The `SP2KSU2` runs use a half-filled flat band of half-width one, $J_z=J_\perp=0.4$
+in the [discretized Hamiltonian](README.md#exchange-constants-in-the-sp2k-reports),
 zero field and anisotropies, Yoshida discretization at $z=1$, `betabar={BETA}`,
 `Nmax={SITES-1}` and `keep={KEEP}` multiplets. The main-grid peak is the maximum kept
 over all spins, the bath and all iterations. Temperatures delimit the averaging window.

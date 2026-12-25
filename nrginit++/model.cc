@@ -1514,7 +1514,7 @@ std::variant<Model, ModelDescription> evaluate(const ParameterSection &settings,
       for (const auto i : range1(3)) {
         const auto channel = std::to_string(i);
         if (const auto width = evaluator.lookup("extraGamma" + channel)) {
-          const auto factor = (2.0 / std::numbers::pi_v<double> * correction) * WL::real(*width, {});
+          const auto factor = (2.0 / std::numbers::pi_v<double> * correction) * params.bandrescale * WL::real(*width, {});
           evaluator.bind("gammaPolch" + channel, WL::machine_number(std::sqrt(WL::Complex(factor)), {}));
         }
       }
@@ -1562,13 +1562,10 @@ std::variant<Model, ModelDescription> evaluate(const ParameterSection &settings,
       for (const auto channel : range1(count)) {
         const auto suffix = count == 1 ? std::string(".dat") : std::to_string(channel) + ".dat";
         const auto load = [&](const std::string &name) {
-          auto table = [&] {
-            if (complex_data) return Tools::NrgChain::load_manual_complex_table(name + suffix, nmax + 1);
-            const auto coefficients = Tools::NrgChain::load_manual_table(name + suffix, nmax + 1);
-            return std::vector<WL::Complex>(coefficients.begin(), coefficients.end());
-          }();
-          SIAM::scale_wilson_table(table, params.bandrescale, name);
-          return table;
+          // In energy units, like the other imported tables: bandrescale is already included.
+          if (complex_data) return Tools::NrgChain::load_manual_complex_table(name + suffix, nmax + 1);
+          const auto coefficients = Tools::NrgChain::load_manual_table(name + suffix, nmax + 1);
+          return std::vector<WL::Complex>(coefficients.begin(), coefficients.end());
         };
         pairing.delta.push_back(load("scdelta"));
         pairing.kappa.push_back(load("sckappa"));
@@ -1638,7 +1635,8 @@ std::variant<Model, ModelDescription> evaluate(const ParameterSection &settings,
     }
     const auto weight = integrated_weight ? chain_for(layout.channels).coefficients.at(channel).theta : 2.0;
     if (band == "asymode") return SIAM::asymode_hybridization(weight);
-    return SIAM::hybridization(gamma, params.bandrescale, correction, weight);
+    // theta.dat holds the integral over the band in energy units; the other weights refer to the band [-1,1].
+    return SIAM::hybridization(gamma, band == "manual" ? 1.0 : params.bandrescale.value(), correction, weight);
   });
   const auto script = load_model(model);
   evaluator.evaluate(script);
@@ -1833,8 +1831,10 @@ std::vector<Observable> prepare_observables(const std::string &requested, ModelO
                                       Registration{tz_doublet.data(), TensorRank::doublet},
                                       Registration{"mtTripletOp", TensorRank::triplet}, Registration{"mtGlobalOp", TensorRank::singlet, true},
                                       Registration{"mtOrbTripletComponents", TensorRank::orbital_triplet}};
-  const auto requested_operator = [&names](const WL::Value &value) {
+  std::set<std::string> defined; // names of all operators defined for this symmetry type
+  const auto requested_operator = [&names, &defined](const WL::Value &value) {
     const auto *name = std::get_if<std::string>(&value);
+    if (name) defined.insert(*name);
     return !name || names.contains(*name);
   };
   bool custom_operators = false;
@@ -1858,8 +1858,15 @@ std::vector<Observable> prepare_observables(const std::string &requested, ModelO
               index = checked_integer(args[2], std::numeric_limits<int>::min(), std::numeric_limits<int>::max(), location,
                                       "Expected an integer sublattice index");
             }
-            observables.push_back({name, rank, tensor_components(rank, args[1], location, orbitals, symtype, evaluator, index), global, {},
-                                   custom_operators && rank == TensorRank::singlet});
+            try {
+              observables.push_back({name, rank, tensor_components(rank, args[1], location, orbitals, symtype, evaluator, index), global, {},
+                                     custom_operators && rank == TensorRank::singlet});
+            } catch (const std::runtime_error &error) {
+              if (custom_operators || orbitals.layout.impurity_basis.empty()) throw;
+              throw std::invalid_argument(std::string(error.what()) + ". The built-in definition of " + name +
+                                          " uses the orbitals d[], a[], b[]. Define it for the orbitals of impuritybasis in modeloperators.m under"
+                                          " a new name, e.g. mtSingletOp[\"n1\", number[d[1]]] or mtDoubletOp[\"A1\", d[1]], and request this name in ops");
+            }
           }
           return WL::make_call("List", location, {});
         }, WL::Evaluator::BuiltinArguments::symbolic, requested_operator);
@@ -1954,7 +1961,12 @@ std::vector<Observable> prepare_observables(const std::string &requested, ModelO
     // The archived reflected seed omits the singlet spin components it requests.
     for (const auto name : {"S1X", "S1Z", "S1X2", "S1Y2", "S1Z2"}) names.erase(name);
   }
-  if (!names.empty()) throw std::invalid_argument("param: unsupported observable " + *names.begin());
+  if (!names.empty()) {
+    const auto &name = *names.begin();
+    const auto by_spin = defined.contains(name + "_u") && defined.contains(name + "_d")
+        ? "; for symtype=" + std::string(symtype) + " request " + name + "_u and " + name + "_d" : std::string{};
+    throw std::invalid_argument("param: unsupported observable " + name + by_spin);
+  }
   return observables;
 }
 

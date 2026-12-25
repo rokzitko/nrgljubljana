@@ -6,9 +6,12 @@ one of several primary broadening kernels, and optionally perform a final
 Gaussian or Fermi-derivative convolution.
 
 The finite-temperature hybrid kernels used here are implemented in
-`c++/broadening.hpp` and shared with the main NRG executable. The two programs
-select the same legacy kernel by default. The standalone tool additionally
-provides the normalization-conserving `-n` mode.
+`c++/broadening.hpp` and shared with the main NRG executable. The default form of
+the kernel is the same in both programs, but the **default crossover scale is
+not**: `nrg` uses $\omega_0=T$, `broaden` uses $\omega_0=10^{-9}T$. To obtain the same
+curve as `nrg` with `broaden=true`, give the last argument `omega0_ratio=1`. See
+[choosing `omega0`](../../docs/docs/parameter-reference.md#choosing-omega0).
+The standalone tool additionally provides the normalization-conserving `-n` mode.
 
 ## Usage
 
@@ -24,7 +27,7 @@ The positional arguments are:
 | `Nz` | Number of spectra to average. Must be at least one. |
 | `alpha` | Positive width of the logarithmic broadening kernel. It is also the width of the primary Gaussian selected by `-g`. |
 | `T` | Positive temperature. It sets the crossover and optional final-convolution scales. |
-| `omega0_ratio` | Optional positive ratio $r=\omega_0/T$. See [Crossover scale](#crossover-scale). |
+| `omega0_ratio` | Optional positive ratio $r=\omega_0/T$. Default: $10^{-9}$, intended for a second convolution with `-x` or `-f`. Use `1` otherwise. See [Crossover scale](#crossover-scale). |
 
 Without `-o`, the input files are read as
 

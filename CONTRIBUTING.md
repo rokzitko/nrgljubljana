@@ -170,53 +170,21 @@ reasons unrelated to your contribution, ask a maintainer for help.
 The remaining instructions are for changes to the C++ solver, numerical tools,
 or build system. They are not prerequisites for the contribution types above.
 
-### Local Build
+### Local Build And Tests
 
-```sh
-cmake -S . -B build -DCMAKE_INSTALL_PREFIX=$HOME/nrgljubljana/
-cmake --build build --parallel
-```
+[Getting started](docs/docs/getting-started.md#build) has the build commands and
+the configure options, [Testing](docs/docs/testing.md) the test suites and their
+selection. For a debug build add `-DCMAKE_BUILD_TYPE=Debug`. Run the tests that match the change first:
 
-For a debug build:
+| Change | Tests |
+| --- | --- |
+| Containers, parsing, numerical helpers | `ctest --test-dir build --output-on-failure --no-tests=error -R '^(store\|test_clean\|test0_clean)$'` and the unit tests of the file |
+| `tools/adapt`, `tools/nrgchain` | `ctest --test-dir build --output-on-failure --no-tests=error -R '^(adapt\|nrgchain)'` |
+| Spectral algorithms | `ctest --test-dir build --output-on-failure --no-tests=error -R '^(test_dmnrg_only\|test_fdm_only\|test65_algorithms_mats)$'` |
+| `nrginit++` | `ctest --test-dir build --output-on-failure --no-tests=error -L '^nrginit-cpp$'` |
+| Shared numerical code | the whole suite, and the [scientific tests](docs/docs/testing.md#scientific-validation) |
 
-```sh
-cmake -S . -B build -DCMAKE_INSTALL_PREFIX=$HOME/nrgljubljana/ -DCMAKE_BUILD_TYPE=Debug
-```
-
-### Local Tests
-
-Run the default test suite with:
-
-```sh
-ctest --test-dir build --output-on-failure
-```
-
-Useful focused runs:
-
-```sh
-ctest --test-dir build --output-on-failure -R '^(store|test_clean|test0_clean)$'
-ctest --test-dir build --output-on-failure -R '^(adapt|nrgchain)'
-ctest --test-dir build --output-on-failure -R '^(test_dmnrg_only|test_fdm_only|test65_algorithms_mats)$'
-```
-
-Some tests are only enabled when Mathematica is detected during configuration.
-Long-running suites are enabled with `-DTEST_LONG=ON`.
-
-Scalar-chain producers have independent `base_legacy` and `base_rkpw` tests.
-`TEST_CHAIN_LEGACY` and `TEST_CHAIN_RKPW` default to `ON`; use
-`-DTEST_CHAIN_LEGACY=OFF -DTEST_CHAIN_RKPW=ON` for RKPW-only registration.
-Inspect enabled coverage with `ctest --test-dir build -N -L '^chain-rkpw$'`,
-then run it with:
-
-```sh
-ctest --test-dir build -L '^chain-rkpw$' --output-on-failure --no-tests=error
-```
-
-The `chain-legacy`/`chain-rkpw` labels promise independence from the other
-production backend and its generated artifacts. `TEST_CHAIN_CROSSCHECK`
-defaults to `OFF`, requires both backends when enabled, and uses only
-`chain-crosscheck` and `chain-uses-legacy`/`chain-uses-rkpw` labels. These test
-options do not change production defaults.
+### Adding Tests
 
 When adding cases, use the [chain staging contract](test/README.md#staging-contract):
 declare inputs through `ChainBackendTests.cmake`, let `chain-backend.pl` pin
@@ -225,34 +193,9 @@ Do not regenerate golden files to make a new backend pass. Retain shared
 fixtures and helpers when removing legacy registrations. Distinguish
 `chain-fixed-seed` runtime checks from fresh `chain-preparation` coverage.
 
-For finite-chain SIAM checks against a model-driven ED reference, follow the
-[scientific-suite setup](test/scientific/README.md) to enable
-`-DTEST_SCIENTIFIC=ON` with Python and NumPy. Its prepared-data tests need no
-Mathematica license and do not qualify chain generation:
-
-```sh
-ctest --test-dir build -L '^scientific$' -LE '^chain-generation$' \
-  --output-on-failure --no-tests=error
-```
-
-Omit `-LE` to include separately registered fixture regeneration: three fresh
-candidates per enabled backend, each checked against ED in both modes at both
-temperatures. These tests additionally require Mathematica and `SYM_ALL` and
-never modify committed fixtures during `--check`.
-
-Scalar mapping qualification uses the `scalar_chain_qualification` target and
-independent `_legacy` / `_rkpw` CTest entries. Its compact cases run by default
-with those backends enabled. `-DTEST_CHAIN_QUALIFICATION_EXTENDED=ON` opts into
-the extended accuracy sweep, independently of `TEST_LONG`. Only RKPW hop index
-19 of the exact `gap_large_lambda` case is a non-blocking advisory; all other
-hops/onsites, finite/positive checks, and reference convergence remain fatal.
-Legacy is unchanged. The unchanged `2e-12` is a provisional engineering target
-reused from earlier tests, not a theoretical/paper bound or demonstrated physics
-requirement. Do not relax tolerances globally, use `WILL_FAIL`, or change
-production algorithms/defaults for this miss. Success neither proves a universal
-`2e-12` bound nor recommends a default switch. See
-[the numerical qualification guide](test/CHAIN_QUALIFICATION.md) for the exact
-case, advisory/report contract, and commands.
+Do not change tolerances to make a test pass. The
+[qualification guide](test/CHAIN_QUALIFICATION.md) describes the accuracy tests of the
+chain coefficients and the one known exception.
 
 ### Optional Core Checks
 
@@ -260,15 +203,15 @@ Sanitizers:
 
 ```sh
 cmake -S . -B build -DCMAKE_INSTALL_PREFIX=$HOME/nrgljubljana/ -DASAN=ON -DUBSAN=ON -DCMAKE_BUILD_TYPE=Debug
-cmake --build build --parallel
-ctest --test-dir build --output-on-failure
+cmake --build build --parallel 4
+ctest --test-dir build --output-on-failure --timeout 3600 --no-tests=error
 ```
 
 Static analysis:
 
 ```sh
 cmake -S . -B build -DCMAKE_INSTALL_PREFIX=$HOME/nrgljubljana/ -DANALYZE_SOURCES=ON
-cmake --build build --target nrgljubljana_c --parallel
+cmake --build build --target nrgljubljana_c --parallel 4
 ```
 
 Tests and tools are configured to prefer the freshly built `nrgljubljana_c`

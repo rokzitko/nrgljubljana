@@ -314,8 +314,8 @@ $$
 ## Spectral Function After the Quench
 
 The two-time retarded Green function of an impurity fermion $d$ (for
-example $d_\uparrow$), with the reference time $t$ at the later creation
-operator,
+example $d_\uparrow$), with the reference time $t$ at the creation
+operator, which acts first; the annihilation operator follows at $t+t'$ with $t'>0$,
 
 $$
 G(t+t',t)=-i\thinspace\theta(t')\thinspace\mathrm{Tr}\left[\rho^i\lbrace d(t+t'),d^\dagger(t)\rbrace\right],

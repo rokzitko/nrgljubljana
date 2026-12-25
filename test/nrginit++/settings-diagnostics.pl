@@ -1,0 +1,109 @@
+#!/usr/bin/env perl
+# Settings that would give wrong or missing results: errors and warnings of nrg, and the hints in the
+# error messages of nrginit++.
+use strict;
+use warnings;
+use File::Spec;
+use File::Temp qw(tempdir);
+use Test::More;
+
+my ($initializer, $nrg) = map { File::Spec->rel2abs($_) } @ARGV[0, 1];
+my $more_symmetries = $ARGV[2] // 1;
+my $workdir = tempdir(CLEANUP => 1);
+chdir $workdir or die "$workdir: $!";
+
+sub write_file {
+    my ($name, $text) = @_;
+    open my $out, '>', $name or die "$name: $!";
+    print {$out} $text;
+    close $out or die "$name: $!";
+}
+
+sub run {
+    my ($program) = @_;
+    my $status = system("'$program' > log 2>&1");
+    open my $in, '<', 'log' or die "log: $!";
+    my $log = do { local $/; <$in> };
+    return ($status, $log);
+}
+
+my $common = "[param]\nLambda=3\nNmax=2\nkeep=1000\nT=0.05\nops=A_d n_d\n";
+
+# nrg. The first element of each case is added to param after data has been generated.
+sub solver {
+    my ($title, $settings, $failure, $expected) = @_;
+    write_file('param', "$common$settings");
+    my ($status, $log) = run($nrg);
+    ok($failure ? $status != 0 : $status == 0, "$title: " . ($failure ? 'refused' : 'accepted')) or diag($log =~ s/.*(?=(.*\n){3}\z)//sr);
+    if (defined $expected) { like($log, $expected, "$title: message"); }
+    else { unlike($log, qr/WARNING: (?:spec|fdmexpvn)/, "$title: no warning"); }
+}
+
+write_file('param', "${common}symtype=QS\n");
+is((run($initializer))[0], 0, 'QS seed');
+solver('valid spectrum', "symtype=QS\nspecd=A_d-A_d\nspecs=n_d-n_d\nfdm=true\nfdmexpv=true\n", 0);
+solver('spectrum without algorithm', "symtype=QS\nspecd=A_d-A_d\n", 1, qr/require an algorithm: set fdm=true/);
+solver('fdmexpv is not an algorithm for spectra', "symtype=QS\nspecd=A_d-A_d\nfdmexpv=true\n", 1, qr/require an algorithm/);
+solver('conductance needs no algorithm', "symtype=QS\nspecgt=A_d-A_d\n", 0);
+solver('rescaled seed with absolute=true', "symtype=QS\nabsolute=true\n", 1, qr/absolute=true requires data_has_rescaled_energies=false/);
+solver('unknown operator', "symtype=QS\nspecd=A_d-A_d self_d-A_d\nfinite=true\n", 0, qr/WARNING: specd: no operators in data match self_d-A_d;/);
+solver('operator of another type', "symtype=QS\nspect=n_d-n_d\nfdm=true\n", 0, qr/WARNING: spect: no operators in data match n_d-n_d;/);
+{
+    open my $in, '<', 'log' or die "log: $!";
+    is(scalar(grep { /WARNING: spect:/ } <$in>), 1, 'one warning for two sweeps');
+}
+solver('fdmexpvn beyond the chain', "symtype=QS\nfdmexpv=true\nfdmexpvn=2\n", 0, qr/WARNING: fdmexpvn=2 is outside the calculated shells 0 to 1;/);
+write_file('param', "${common}symtype=QS\nNinit=1\n");
+is((run($initializer))[0], 0, 'QS seed with two Wilson orbitals');
+solver('fdmexpvn before the first shell', "symtype=QS\nNinit=1\nfdmexpv=true\n", 0, qr/WARNING: fdmexpvn=0 is outside the calculated shells 1 to 1;/);
+solver('fdmexpvn=Ninit', "symtype=QS\nNinit=1\nfdmexpv=true\nfdmexpvn=1\n", 0);
+{
+    open my $in, '<', 'customfdm' or die "customfdm: $!";
+    is(scalar(grep { !/^#/ } <$in>), 1, 'customfdm with one row');
+}
+
+# nrginit++
+sub initializer_refuses {
+    my ($title, $param, $model, $expected) = @_;
+    write_file('param', $param);
+    write_file('model.m', $model);
+    my ($status, $log) = run($initializer);
+    isnt($status, 0, "$title: refused");
+    like($log, $expected, "$title: message");
+}
+
+my $local = "[param]\nsymtype=QS\nmodel=model.m\nLambda=2\nNmax=2\nops=";
+my $indexed = "def1ch[1];\nimpuritybasis={d[1]};\nH = H0 + 0.1 number[d[1]] + 0.2 hop[f[0], d[1]];\n";
+for my $name (qw(n_d A_d n_d^2)) {
+    initializer_refuses("$name with impuritybasis", "$local$name\n", $indexed,
+        qr/The built-in definition of \Q$name\E uses the orbitals d\[\], a\[\], b\[\]\. .* mtSingletOp\["n1", number\[d\[1\]\]\]/);
+}
+# The definitions recommended in the message
+write_file('modeloperators.m', "mtSingletOp[\"n1\", number[d[1]]];\nmtDoubletOp[\"A1\", d[1]];\n");
+write_file('param', "${local}n1 A1 n_f\n");
+is((run($initializer))[0], 0, 'local definitions with impuritybasis') and do {
+    open my $in, '<', 'data' or die "data: $!";
+    is(scalar(grep { /^(?:sn1|dA1|sn_f)$/ } <$in>), 3, 'three operators in data');
+};
+unlink 'modeloperators.m';
+
+for my $condition ('eps > 0', 'eps > 0 && U > 0', '!(eps < 0)') {
+    initializer_refuses("If[$condition]", "${local}n_d\n[extra]\neps=0.1\n", "def1ch[1];\nH1 = If[$condition, eps, 0] number[d[]];\nH = H0 + H1;\n",
+        qr/The parameter eps is symbolic; use extraeps for its value in \[extra\]/);
+}
+write_file('model.m', "def1ch[1];\nH1 = If[extraeps > 0, eps, 0] number[d[]];\nH = H0 + H1;\n");
+is((run($initializer))[0], 0, 'If[extraeps > 0]');
+
+if ($more_symmetries) {
+    for my $symtype (qw(P NONE)) {
+        for my $name (qw(A_d A_f)) {
+            initializer_refuses("$name in $symtype", "[param]\nsymtype=$symtype\nLambda=2\nNmax=2\nops=$name\n", '',
+                qr/unsupported observable $name; for symtype=$symtype request ${name}_u and ${name}_d/);
+        }
+        write_file('param', "[param]\nsymtype=$symtype\nLambda=2\nNmax=2\nops=A_d_u A_d_d A_f_u A_f_d\n");
+        is((run($initializer))[0], 0, "$symtype operators for one spin");
+    }
+}
+initializer_refuses('unknown operator', "[param]\nsymtype=QS\nLambda=2\nNmax=2\nops=n_d nosuch\n", '', qr/unsupported observable nosuch$/m);
+chdir File::Spec->rootdir();
+done_testing();

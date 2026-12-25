@@ -21,6 +21,7 @@
 #include "time_mem.hpp"
 #include "oprecalc.hpp"
 #include "dmnrg.hpp"
+#include "floquet.hpp"
 #include "mp.hpp"
 
 namespace NRG {
@@ -31,7 +32,7 @@ using std::string_literals::operator""s;
 template<scalar S, typename MF>
 bool measure_singlet(const double factor, Stats<S> &stats, const Operators<S> &a, MF mult, const DiagInfo<S> &diag, const Params &P) {
   double minimum = 0.;
-  if (P.parity_projection()) {
+  if (P.parity_projection() || P.floquet) { // the lowest state of the shell might not be in the ensemble
     minimum = std::numeric_limits<double>::infinity();
     for (const auto &[I, eig] : diag)
       for (const auto e : eig.value_corr_msr()) minimum = std::min(minimum, e);
@@ -56,6 +57,28 @@ bool measure_singlet(const double factor, Stats<S> &stats, const Operators<S> &a
   nrglog('Z', "Z_expv=" << Z);
   for (const auto &[name, m] : a.ops)  stats.expv[name] = trace_singlet(m) / Z;
   for (const auto &[name, m] : a.opsg) stats.expv[name] = trace_singlet(m) / Z;
+  return true;
+}
+
+// Period averages of singlet operators in a Floquet calculation, see floquet_period_weights(). Returns false if the stored
+// states contain no replica with |<m>| < 1.
+template<scalar S, typename MF>
+bool measure_singlet_floquet(const double factor, const double Omega, Stats<S> &stats, const Operators<S> &a, MF mult, const DiagInfo<S> &diag) {
+  const auto weights = floquet_period_weights(diag, a.ops.at("m"), Omega, factor);
+  const auto Z = ranges::accumulate(weights, 0.0, {}, [&](const auto &x) { return mult(x.first) * ranges::accumulate(x.second, 0.0); });
+  if (!(Z > 0.0)) return false;
+  const auto average = [&](const auto &m) {
+    S sum{};
+    for (const auto &[I, w] : weights) {
+      const auto &op = m.at({I, I});
+      S tr{};
+      for (size_t i = 0; i < w.size(); i++) tr += w[i] * op(i, i);
+      sum += mult(I) * tr;
+    }
+    return sum / Z;
+  };
+  for (const auto &[name, m] : a.ops)  stats.floquetexpv[name] = average(m);
+  for (const auto &[name, m] : a.opsg) stats.floquetexpv[name] = average(m);
   return true;
 }
 
@@ -250,7 +273,7 @@ void fdm_thermodynamics(const ThermoStore<S> &store, Stats<S> &stats, const Symm
 
 // We calculate thermodynamic quantities before truncation to make better use of the available states. Here we
 // compute quantities which are defined for all symmetry types. Other calculations are performed by calculate_TD
-// member functions defined in symmetry.h
+// member functions defined in symmetry.hpp
 template<scalar S>
 void calculate_TD(const Step &step, const DiagInfo<S> &diag, Stats<S> &stats,
                   const Symmetry<S> &Sym, const Params &P, const double additional_factor = 1.0, const double minimum = 0.) {
@@ -276,9 +299,10 @@ void calculate_TD(const Step &step, const DiagInfo<S> &diag, Stats<S> &stats,
 
 template<scalar S, typename MF>
 void calc_Z(const Step &step, Stats<S> &stats, const DiagInfo<S> &diag, MF mult, const Params &P) {
-  if (P.parity_projection()) {
+  if (P.parity_projection() || P.floquet) { // the lowest state of the shell might not be in the ensemble
     stats.thermal_min = thermal_minimum(diag);
     stats.Zft = shifted_partition(diag, mult, stats.thermal_min, P.T);
+    nrglog('Z', "Z_ft=" << stats.Zft);
     if (P.transport_requested()) stats.Zgt = shifted_partition(diag, mult, stats.thermal_min, P.gtp * step.scale());
     if (P.susceptibility_requested()) stats.Zchit = shifted_partition(diag, mult, stats.thermal_min, P.chitp * step.scale());
     return;
@@ -323,6 +347,14 @@ void calculate_spectral_and_expv_impl(const Step &step,
       output.custom->field_values(step.Teff(), !P.silent);
     else
       std::cerr << "Skipping custom at N=" << step.get_trueN() << ": no stored states of the selected parity. Increase keep or use strategy=all.\n";
+    if (P.floquet) {
+      if (stats.thermal_min > 0.) stats.floquet_lowest_discarded.push_back(step.get_trueN());
+      if (measure_singlet_floquet(step.TD_factor(), P.floquet_omega() / step.scale(), stats, operators, Sym.multfnc(), thermal))
+        output.customfloquet->field_values(step.Teff(), false);
+      else
+        std::cerr << "Skipping customfloquet at N=" << step.get_trueN() << ": all stored states have |<m>|>=1. "
+                  << "The truncation has retained only states at the edge of the mode window. Increase Ncut.\n";
+    }
     operators.dump_diagonal(P.dumpdiagonal);
     if (P.reportdiagonal)
       output.reportdiagonal(step, stats, thermal, operators, P);

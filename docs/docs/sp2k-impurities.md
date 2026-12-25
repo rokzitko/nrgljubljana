@@ -9,7 +9,7 @@ uses the same seed builder.
 
 ## A symmetric Anderson impurity
 
-Use a build with `SYM_MORE=ON`. In a new calculation directory, save this as
+In a new calculation directory, save this as
 `param`:
 
 ```ini
@@ -50,20 +50,22 @@ nrg
 ```
 
 Here $k=1$ and $\mathrm{Sp}(2)$ is charge SU(2). The odd spin doublet
-and even charge doublet have energies $-U/4$ and $U/4$. The seed Hamiltonian is
+and even charge doublet have energies $-U/4$ and $U/4$. The model is
 
 $$
 H_0=U(n_\uparrow-1/2)(n_\downarrow-1/2)
-+ V\sum_\sigma (d^\dagger_\sigma f_{0\sigma}+f^\dagger_{0\sigma}d_\sigma),
+{}+ V\sum_\sigma (d^\dagger_\sigma f_{0\sigma}+f^\dagger_{0\sigma}d_\sigma),
 \qquad U=0.4,\quad V=0.16.
 $$
 
+With `discretization=Y` the initializer multiplies $V$ by $\sqrt{A_\Lambda}$, here
+$\sqrt{1.155}$; see [couplings to the bath](#couplings-to-the-bath-and-the-discretization).
 The two `d` blocks have opposite signs in the staggered Nambu convention.
 `spec_FT_dens_d-d.bin` gives the local spectral density per spin.
 `spin_FT_dens_I-I.bin` gives the response of $I_z=(n-1)/2$; multiply by
 four for the charge response. Setting $U=0$ gives a resonant level. At
-site zero the sixteen states then have energies $-2V,-V,0,V,2V$ with
-degeneracies $1,4,6,4,1$. Detuning the level away from particle–hole
+site zero the sixteen states then have energies $-2V_0,-V_0,0,V_0,2V_0$, with
+$V_0=\sqrt{A_\Lambda}\thinspace V$, and degeneracies $1,4,6,4,1$. Detuning the level away from particle–hole
 symmetry would split the charge doublet and break this symmetry.
 
 ## Fundamental symplectic Kondo impurity
@@ -86,7 +88,7 @@ labels describe physical spin and channel in $\mathrm{Sp}(2k)$. In particular,
 `Tchi_z` measures isospin fluctuations. The impurity has $I=0$.
 `--sp2k-kondo` instead couples an ordinary spin to the SU(2) current.
 
-For example, use the following `param` in a `SYM_MORE=ON` build to measure
+For example, use the following `param` to measure
 the Sp(6) impurity responses in a flat band of half-width one:
 
 ```ini
@@ -112,14 +114,15 @@ jsp=0.4
 Run `instantiate --sp2k-fundamental-kondo` followed by `nrg`. The seed uses
 the [Casimir difference](#boundary-terms) with $C_2(\omega_1)=(2k+1)/4$.
 For positive `jsp` its lowest level is a symplectic singlet with
-$I=(k-1)/2$ and energy $-(2k+1)J_{\rm Sp}/4$.
+$I=(k-1)/2$ and energy $-(2k+1)A_\Lambda J_{\rm Sp}/4$, where $A_\Lambda$ is the
+[correction for `discretization=Y`](#couplings-to-the-bath-and-the-discretization).
 
 - `G_imp` is an impurity generator (adjoint $2\omega_1$). For $k>1$,
   `C_imp` is a traceless complementary operator ($\omega_2$). Each
   autocorrelator is for **one** component of trace norm squared $1/2$.
   At $k=1$ the three generators exhaust the traceless impurity operators.
 - `T_imp` is the scattering vertex $[H_K,\psi^\dagger_\alpha]$ for one
-  flavor, including `jsp`. `f0` is the corresponding local electron.
+  flavor, including $A_\Lambda J_{\rm Sp}$. `f0` is the corresponding local electron.
 - For $S_{\rm imp}=S_{\rm full}-S_{\rm bath}$, run the same chain in a
   separate directory with `--sp2k-fundamental-kondo --bath-only`, omitting
   operator and spectrum requests. At `jsp=0` the difference is $\ln(2k)$.
@@ -134,7 +137,7 @@ of the microscopic island Hamiltonian, Eq. (4), are separate physical inputs.
 
 `instantiate --sp2k-anderson-hund` couples $k$ degenerate impurity orbitals
 to $k$ equivalent particle–hole-symmetric bath channels, with $1\le k\le6$.
-Use `SP2KSU2` in a build with `SYM_MORE=ON`. With $\mathbf S_d$ the sum of the impurity
+Use `symtype=SP2KSU2`. With $\mathbf S_d$ the sum of the impurity
 orbital spins, the local and hybridization terms in physical energy units are
 
 $$
@@ -178,7 +181,9 @@ maximum spin, and no orbital degeneracy. At $k=2$ the atomic spectrum is:
 | $1/2$ | 4 | $N_d=1,3$: one orbital doublet at each occupancy | $-3J_H/4$ |
 | $0$ | 5 | $N_d=0,4$: singlets; $N_d=2$: orbital triplet | $0$ |
 
-Thus addition or removal costs $5J_H/4$ in this example. Hybridization
+Thus addition or removal costs $5J_H/4$ in this example. `V` is the physical
+hopping: with `discretization=Y` the initializer multiplies it by
+$\sqrt{A_\Lambda}$. Hybridization
 mixes impurity occupancies; the total charge of impurity plus bath is conserved.
 An independent charging term proportional to $(N_d-k)^2$ would split
 states within a symplectic multiplet for $k>1$ and is not part of this model.
@@ -318,6 +323,28 @@ Consequently, a tensor of parity $p_A$ and irrep $\mu$ acquires
 $(p_A z_\mu)^a$ on a spectator of degree $a$. This is unity for an ordinary
 electron. Allowed Hamiltonian contractions conserve $p z_\lambda$.
 
+### Couplings to the bath and the discretization
+
+The coefficients in the model file are the physical constants of the model. In
+the Yoshida discretization the discretized band has a density of states that is
+lower by a factor $A_\Lambda$, and the initializer corrects the couplings for it:
+
+| Record | Factor for `discretization=Y` |
+| --- | --- |
+| `spin_exchange`, `sp_exchange`, `jz`, `jperp`, `exchange`, `jsp` | $A_\Lambda$ |
+| `hybridize`, `V` | $\sqrt{A_\Lambda}$ |
+| `contract` with an impurity tensor of odd grade | $\sqrt{A_\Lambda}$ |
+| `contract` with an impurity tensor of even grade | $A_\Lambda$ |
+| `sector` energies, `axial` | 1 |
+
+A `contract` record with an even impurity tensor is thus taken to be bilinear in
+the site-zero electron operators, like an exchange or a potential scattering. For
+a flat band $A_\Lambda=\frac{1}{2}\frac{\Lambda+1}{\Lambda-1}\ln\Lambda$ (1.155 at
+$\Lambda=4$). For `band=powerlaw` the factor
+[depends on the exponent](howto-multichannel.md#structured-baths).
+All factors are 1 for `discretization=C` and `Z`. `T_imp` is the commutator with
+the discretized Hamiltonian and contains the same factors.
+
 ## Coupled observables
 
 In `SP2KSU2`, define an observable on the complete site-zero seed by
@@ -381,7 +408,7 @@ Use the same commands with the corresponding filename. For spectra replace
 3. [Symplectic Kondo impurity](examples/sp2k/sp4.sp): a spin singlet in the
    fundamental of $\mathrm{Sp}(4)$, with $J_{\rm Sp}=0.2$.
    The fundamental has $C_2=5/4$; the site-zero symplectic singlet has
-   energy $-0.25$. Use `ops=G` and `spect=G-G` for a generator response.
+   energy $-0.25\thinspace A_\Lambda$. Use `ops=G` and `spect=G-G` for a generator response.
 
 See [operator selection](parameter-reference.md) and
-[reduced matrices and spectral normalization](output-formats.md#general-symplectic-tensors).
+[reduced matrices and spectral normalization](operator-conventions.md#general-symplectic-tensors).

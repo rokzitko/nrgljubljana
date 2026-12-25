@@ -89,11 +89,10 @@ is(generate(tri => 'cpp', z => 0.37), 0, 'generate an off-grid twist') or BAIL_O
 my ($ep) = tables(read_data(), 'T', 4);
 my $fraction = (5.37 - 5.25) / 0.125;
 near($ep->[4], (1 - $fraction) * energy(5.25, $gap) + $fraction * energy(5.375, $gap), 'interpolate the representative energy');
-my $previous = read_data();
 for my $name ('FSOL.dat', 'FSOLNEG.dat') {
     write_table($name, $gap, @grid[0 .. $#grid - 1]);
     isnt(generate(), 0, "reject incomplete $name even at large xmax");
-    is(read_data(), $previous, 'coverage error preserves the previous seed');
+    ok(!-e 'data', 'coverage error leaves no data');
     write_table($name, $gap, @grid);
 }
 write_table('FSOL.dat', $gap, reverse @grid);
@@ -106,7 +105,7 @@ isnt(generate(band => 'flat'), 0, 'reject a hard gap with the flat-band construc
 for my $boundary (-0.1, 1, 'Infinity') {
     isnt(generate(boundary => $boundary), 0, "reject boundary $boundary");
 }
-is(read_data(), $previous, 'validation errors preserve the previous seed');
+ok(!-e 'data', 'validation errors leave no data');
 for my $name ('FSOL.dat', 'FSOLNEG.dat') {
     write_table($name, 0, @grid);
 }

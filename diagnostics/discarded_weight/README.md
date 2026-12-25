@@ -147,7 +147,7 @@ python3 plot.py 01_keepenergy_sweep     # figure.png and summary.dat
 
 Symmetric SIAM with the parameters of the paper: $U=0.2$, $\epsilon_d=-U/2$,
 $\Gamma=0.01$, $\Lambda=2$, $N_\mathrm{max}=60$, `QS`
-($T_K\approx1.2\times10^{-5}$). `keepenergy` $E_K$ runs from 3 to 10. The run
+($T_K=\sqrt{\Gamma U/2}\thinspace e^{-\pi U/8\Gamma}\approx1.2\times10^{-5}$). `keepenergy` $E_K$ runs from 3 to 10. The run
 with $E_K=10$ is the reference. Observables:
 
 - the FDM expectation value $\langle n_d^2\rangle = 1 + 2\langle n_{d\uparrow}n_{d\downarrow}\rangle$

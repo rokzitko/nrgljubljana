@@ -8,8 +8,8 @@ The expensive dense diagonalisation kernels should run inside a threaded BLAS/LA
 
 - Build with `NRGLJUBLJANA_ENABLE_APP_OPENMP=OFF`, which is the default.
 - Use threaded MKL or threaded OpenBLAS for BLAS/LAPACK.
-- Control numerical threads with environment variables such as `MKL_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, and `OMP_NUM_THREADS`.
-- For MKL `mkl_rt` builds, use `-DNRGLJUBLJANA_MKL_THREADING_LAYER=GNU`, `INTEL`, or `LLVM` when the threading backend must be explicit.
+- Control numerical threads with the environment variable of the library: `MKL_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, on macOS with Accelerate `VECLIB_MAXIMUM_THREADS`, and `OMP_NUM_THREADS` for libraries based on OpenMP.
+- For MKL `mkl_rt` builds, `NRGLJUBLJANA_MKL_THREADING_LAYER` selects the threading backend: `GNU`, `INTEL` or `LLVM`; `COMPILER` takes the OpenMP library of the compiler; `AUTO` (default) leaves the choice to MKL and the environment.
 - Use MPI for parallelising independent diagonalisation work across ranks when desired.
 - Size MPI jobs as `mpi_ranks * blas_threads <= allocated_cpus` unless oversubscription is intentional and controlled by the scheduler.
 
@@ -81,6 +81,6 @@ The `nrg` executable reports parallel configuration at startup on rank 0, includ
 - MKL version, threading layer, max threads, BLAS-domain max threads, and dynamic mode when MKL service symbols are visible
 - clear errors when `MKL_THREADING_LAYER` requests an OpenMP backend whose runtime symbols are not visible
 - OpenBLAS config, core, thread count, and threading model when OpenBLAS reporting symbols are visible
-- MPI rank count times BLAS/LAPACK thread count, with an oversubscription warning when this exceeds online CPUs
+- MPI rank count times BLAS/LAPACK thread count, with an oversubscription warning when this exceeds online CPUs. The thread count is known only for MKL and OpenBLAS; with other libraries, e.g. Accelerate, there is no warning
 
 If startup reports multiple OpenMP runtime families, rebuild or adjust the BLAS/LAPACK selection before trusting threaded runs.

@@ -177,7 +177,7 @@ To keep an otherwise unused operator available, put it in `ops` when generating
 `data`, then register `hooks.requested.emplace("d", "A_d")`, for example.
 The first argument selects the family: `s` singlet, `p` odd-parity singlet,
 `g` global singlet, `d` doublet, `t` triplet, `q` quadruplet, `ot` orbital
-triplet. The solver propagates it in both requested sweeps without requiring
+triplet, `quint` quintet. The solver propagates it in both requested sweeps without requiring
 a spectrum as a side effect. A missing seed operator fails the run. The two
 events expose live shell objects; neither can recover an observable that was
 never seeded or discarded data from an already completed run.

@@ -5,7 +5,8 @@ uses $\mathrm{SU}(2)_{\rm spin}\times\mathrm{Sp}(6)\times\mathrm{Sp}(4)$.
 The three A channels and the two B channels have identical half-filled
 flat bands of half-width one. At zero field and zero single-ion anisotropy,
 write $E_g=\mathbf S\cdot\mathbf s_g$, with the site-zero spin densities
-summed within each group. Vary $\delta J=J_A-J_B$ at fixed mean:
+summed within each group. Vary $\delta J=J_A-J_B$
+at fixed mean, with the exchange constants of the [discretized Hamiltonian](README.md#exchange-constants-in-the-sp2k-reports):
 
 $$
 J_A=0.4+2\delta J/5,\qquad J_B=0.4-3\delta J/5,\qquad

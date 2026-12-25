@@ -91,7 +91,7 @@ above the observed interval.
 
 ## Reproduction
 
-From the repository root, use a Release build with `SYM_MORE=ON` and
+From the repository root, use a Release build and
 Python with NumPy. The commands below create separate run directories;
 `--jobs` sets concurrency. Each run uses one BLAS thread. The grids fit
 within 100 MB of solver-reported memory per process on the validation host.

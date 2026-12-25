@@ -21,6 +21,14 @@ def wilson_hopping(n, lam):
     )
 
 
+def bath_correction(lam):
+    """A_Lambda of the Yoshida discretization. The seed contains the coupling J_0 = A_Lambda J or V_0 = sqrt(A_Lambda) V.
+
+    The Hamiltonians below use J_0, and the parameter files J = J_0/A_Lambda.
+    """
+    return (1/2 + 1/(lam-1)) * math.log(lam)
+
+
 def shell_scale(n, lam):
     return (1 + 1 / lam) / 2 * lam ** ((1 - n) / 2)
 
@@ -174,6 +182,7 @@ def run(args, directory, k, sites, coupling, mode, *, lam=10, complex_data=False
         bath=False, keepenergy=-1, resume=False, nrg_prefix=(), discretization="Y", twist=1, twice_spin=2, absolute=False):
     directory.mkdir(exist_ok=True, parents=True)
     jz, jperp, anisotropy = coupling
+    correction = bath_correction(lam) if discretization == "Y" else 1.
     (directory / "param").write_text(
         f"[param]\nsymtype={mode}\nLambda={lam}\nz={twist}\ndiscretization={discretization}\nNmax={sites-1}\n"
         "calc0=true\ndumpgroups=false\ndumpannotated=1000000\ndumpprecision=17\n"
@@ -182,7 +191,7 @@ def run(args, directory, k, sites, coupling, mode, *, lam=10, complex_data=False
         f"keepenergy={keepenergy}\nresume={str(resume).lower()}\n"
         + ("dumpabs=true\ndumpscaled=false\n" if absolute else "")
         + ("options=COMPLEX\ndiag=zheevd\n" if complex_data else "diag=dsyevd\n")
-        + f"[extra]\nchannels={k}\njz={jz}\njperp={jperp}\nanisotropy={anisotropy}\n"
+        + f"[extra]\nchannels={k}\njz={jz/correction}\njperp={jperp/correction}\nanisotropy={anisotropy}\n"
         + (f"spin={twice_spin}/2\n" if twice_spin != 2 else "")
     )
     # Keep exercising the original command and omitted spin for S=1.

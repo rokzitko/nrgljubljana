@@ -12,7 +12,9 @@ does not recursively remove that caller-owned directory.
 Important file families stored there include:
 
 - unitary/eigenspectrum snapshots via `unitaryfn(...)`
-- shell density matrices via `rhofn(...)`
+- shell density matrices via `rhofn(...)`: `rho`, `rhofdm`, `rhogs` (ground-state projector) and
+  `rhodd` (weights of the discarded states for `tdnrg=initial`)
+- `seed.vec` and `tdnrg_scales`, which a later `tdnrg=final` run reads
 
 With `resume=false` (the default), DM-NRG and FDM serialize and reload these
 files between sweeps and check their structure on read. This same-run use
@@ -30,7 +32,7 @@ in-place payload edits that leave the IDs intact.
 
 Cached shells are replayed without diagonalization to rebuild statistics,
 stores, operators, and result files. If the complete unitary chain is reused,
-each requested density family (`rho` or `rhofdm`) can be reused only if all
+each requested density family (`rho`, `rhofdm` or `rhogs`) can be reused only if all
 its required files are compatible and name the final unitary's UUID (the
 chain tip). A fixed-parity calculation always rebuilds its density matrices.
 Otherwise incompatible families are rebuilt individually. A partial restart computes the
@@ -102,11 +104,15 @@ interrupted run.
 It may open and manage:
 
 - `annotated.dat`
+- `flow.json` and `flow.jsonl`
+- `td_truncation.dat`
+- the `tdnrg_*` files
 - `energies.nrg`
 - `states.nrg`
 - `report.nrg`
 - `custom`
 - `customfdm`
+- `customfloquet`
 - `raw.h5` or `raw-dm.h5`
 
 This makes `Output<S>` the phase-local front-end for persistence, while `ThermoStore` and `BackiterStore` are the cross-phase in-memory archive.

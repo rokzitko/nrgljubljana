@@ -70,7 +70,8 @@ void Symmetry<S>::diag_function_impl(const Step &step, const size_t i, const dou
                                           Matrix &h, const SubspaceDimensions &qq, const double f) const
 {
   my_assert(1 <= i && i <= qq.combs());
-  // For convenience we subtract the average site occupancy. XXX: how does this affect the total energy??
+  // The on-site term is zeta*(n - <n>), where <n> = f*spin/2 is the occupancy at half filling. Total energies therefore
+  // include the constant -zeta*<n> for each added site; energy differences and thermal averages do not depend on it.
   const auto avgoccup = (double)P.spin / 2; // multiplicity divided by 2
   // Energy shift of the diagonal matrix elements in the NRG Hamiltonian.
   for (const auto j: qq.view_mma(i)) h(j, j) += sc_zeta * (number - f*avgoccup) / step.scale();

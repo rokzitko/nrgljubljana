@@ -1,6 +1,56 @@
 # Testing
 
-The project uses a mix of unit tests, executable regression tests, tool tests, and Mathematica-dependent integration suites.
+The project uses unit tests, regression tests of the solver and of the tools,
+tests of the initializers, and comparisons with independent exact solutions.
+This page describes the suites and how to select them. The harness, the comparison of
+output files and the rules for new test cases are in the
+[test guide](https://github.com/rokzitko/nrgljubljana/blob/master/test/README.md).
+
+## Running The Tests
+
+After [building](getting-started.md#build), run the default suite:
+
+```sh
+ctest --test-dir build -j 4 --output-on-failure --timeout 3600 --no-tests=error
+```
+
+A name (`-R`) or a label (`-L`) selects a part; `-N` only lists the tests:
+
+```sh
+ctest --test-dir build --output-on-failure --no-tests=error -R '^(store|test_clean|test0_clean)$'
+ctest --test-dir build --output-on-failure --no-tests=error -R '^(adapt|nrgchain)'
+ctest --test-dir build --output-on-failure --no-tests=error -R '^(test_dmnrg_only|test_fdm_only|test65_algorithms_mats)$'
+ctest --test-dir build -N -L '^scientific$'
+```
+
+| Label | Tests |
+| --- | --- |
+| `nrginit-cpp` | Native initializer: evaluator, models, templates and the solver runs that follow; `nrginit-cpp-complex` and `nrginit-cpp-dmft` are parts of it |
+| `conventions` | Agreement between symmetry types |
+| `scientific` | Independent exact solutions; needs `TEST_SCIENTIFIC=ON` |
+| `autosym`, `autosym-chain` | Local models checked against occupation-space spectra; parts of `scientific` |
+| `tdnrg` | Time-dependent NRG |
+| `adaptive-broadening` | Adaptive broadening |
+| `matrix-discretization` | Matrix-valued Wilson chains |
+| `chain-qualification` | [Accuracy of the chain coefficients](#scalar-mapping-qualification) |
+| `chain-legacy`, `chain-rkpw` | [Tests of each tridiagonalization method](#independent-chain-backends) |
+| `chain-fixed-seed`, `chain-preparation`, `chain-generation` | Chain tests with a stored seed, with a seed generated anew, and generation only |
+| `diagnostics`, `flowviewer` | Convergence diagnostics, `autotune`, and the flow viewer |
+| `mathematica` | Tests that start a Wolfram kernel |
+
+These options of `cmake` decide which suites exist. A suite whose
+conditions are not met is absent from the list and is not reported as skipped.
+
+| Condition | Suites |
+| --- | --- |
+| `Build_Tests=ON` (default) | All |
+| `SYM_MORE=ON`, `SYM_ALL=ON` (default) | Tests of the corresponding symmetry types |
+| `TEST_SCIENTIFIC=ON` | [Scientific validation](#scientific-validation); Python 3.10 or newer, NumPy 1.26 or newer, below 3 |
+| `TEST_LONG=ON` | Long regression tests |
+| Wolfram kernel found, `NRGLJUBLJANA_ENABLE_MATHEMATICA=ON`, `SYM_ALL=ON` | [Legacy initializer](#legacy-mathematica-suites) |
+| `TEST_CHAIN_LEGACY=ON`, `TEST_CHAIN_RKPW=ON` (default) | Tests of the two tridiagonalization methods |
+| `TEST_CHAIN_CROSSCHECK=ON` | Direct comparison of the two methods |
+| `TEST_CHAIN_QUALIFICATION_EXTENDED=ON` | Extended accuracy tests |
 
 ## Unit Tests
 
@@ -32,8 +82,9 @@ the solver and require Mathematica.
 
 ### Solver Coverage And Limits
 
-With both symmetry build sets enabled, 30 symmetry types have prepared
-solver regressions. `SP2KSU2` and `SP2KSZ` add
+All 38 symmetry types are compared with exact diagonalization by the separate program
+[`symmetry_verification`](https://github.com/rokzitko/nrgljubljana/blob/master/symmetry_verification/REPORT.md),
+and most also have prepared solver regressions. `SP2KSU2` and `SP2KSZ` add
 end-to-end runs in the opt-in scientific suite, including cross-symmetry
 comparisons with `QS` and `QSZ` for ranks 1 through 5. Independent Fock-space
 checks cover both symplectic types through rank 6, including every overscreened
@@ -47,9 +98,9 @@ including nonzero single-ion anisotropy in the `3 2` partition.
 | Area | What the tests check |
 | --- | --- |
 | Hamiltonians | The convention suite compares thermodynamics, expectation values and spectra across symmetry types. It includes complex pairing, nonzero anomalous hopping, polarized and channel-mixing chains, and interleaved steps. The `mixchain_u1_rotation` test checks the sign of spin mixing through a rotated observable. |
-| Physics settings | Prepared cases exercise changes to `Lambda`, `z`, `bandrescale`, `T`, `betabar`, truncation, projection, patching, binning, and broadening. The independent SIAM tests check both rescaled and absolute energies. Checkpoint regressions compare resumed and uninterrupted physical outputs. |
+| Physics settings | Prepared cases exercise changes to `Lambda`, `z`, `bandrescale`, `T`, `betabar`, truncation, projection, patching, binning, and broadening. Multiplying all energies and `bandrescale` by the same number must change only the unit of the results; the test runs with both initializers. `instantiate` with a template of `nrginit` is compared with direct generation for several `Gamma`, `z`, `bandrescale` and discretization schemes. The coupling constants of the symplectic models are compared with those of `nrginit++`, and the period averages of Floquet runs with the solution of the one-particle problem. The independent SIAM tests check both rescaled and absolute energies. Checkpoint regressions compare resumed and uninterrupted physical outputs. |
 | Response files | Strict references cover the FT, DM-NRG, CFS and FDM families, including Matsubara and signed greater/lesser files. The kept-state tests check CHIT and the three transport moments analytically. The scientific tensor tests check `orbspin` and `specq` signed bin weights on a two-site chain. |
-| Tables and diagnostics | Strict comparisons cover `td`, `custom`, `tdfdm`, `customfdm`, `annotated.dat`, `energies.nrg`, `absolute_energies.dat`, `report.nrg`, and `subspaces.dat`. The state-vector validator also checks dimensions, energies and orthonormality. |
+| Tables and diagnostics | Strict comparisons cover `td`, `custom`, `tdfdm`, `customfdm`, `customfloquet`, `annotated.dat`, `energies.nrg`, `absolute_energies.dat`, `report.nrg`, and `subspaces.dat`. The state-vector validator also checks dimensions, energies and orthonormality. |
 | Spectral bin files | Native `.bin` widths, bin order, and signed weights have direct checks for both solver scalar types. Adaptive tests check HDF5 metadata, sensitivity and elastic weights, and parity between the ordinary HDF5 bins and actual `.bin` output. |
 
 Coverage is sampled per feature. `NNtanh`, `keepall`, and the shifted bin
@@ -71,15 +122,11 @@ smaller set of model and parameter combinations.
 The `nrginit-cpp` suite covers the Wolfram evaluator, SNEG expressions,
 local model and basis hooks, and seed, template, and solver regressions.
 It runs without Mathematica, including comparisons to archived seeds
-from the legacy initializer. Enable `SYM_MORE` and `SYM_ALL` for the
-extended and full symmetry coverage.
+from the legacy initializer.
 
 ```sh
-cmake --build build --parallel 2
 ctest --test-dir build -L '^nrginit-cpp$' --output-on-failure --no-tests=error
 ```
-
-<a id="mathematica-dependent-suites"></a>
 
 ## Legacy Mathematica suites
 
@@ -104,10 +151,6 @@ The Conda recipe additionally defaults its
 `nrgljubljana_enable_mathematica` and `nrgljubljana_build_tests` variants to
 `OFF`; CMake kernel hints do not override those recipe variants.
 
-## Long Tests
-
-Long-running suites are gated behind `-DTEST_LONG=ON`.
-
 ## Scalar Mapping Qualification
 
 `scalar_chain_qualification_legacy` and `scalar_chain_qualification_rkpw`
@@ -124,24 +167,15 @@ ctest --test-dir build -R '^scalar_chain_qualification_(legacy|rkpw|report_(lega
   --output-on-failure --no-tests=error
 ```
 
-`TEST_CHAIN_QUALIFICATION_EXTENDED=ON` separately enables the larger numerical
-acceptance sweep. It defaults OFF and is not enabled by `TEST_LONG`. On the
-tested GCC/x86-64 build, RKPW hop index 19 of the exact `gap_large_lambda` case
-has relative error around `4.35e-12`. Only this hop's relative-error miss is a
-non-blocking advisory; all other hops/onsites, finite/positive checks, and
-independent reference convergence remain fatal. Legacy is unchanged. The
-unchanged `2e-12` is a provisional engineering target reused from earlier tests,
-not a theoretical/paper bound or demonstrated physics requirement.
-
-The report contract records the hop as `known_gap_hop` (`gated=0`), prints
-`ADVISORY` on exceedance, and counts exceeding frontend rows (including repeats)
-in JSON `advisories`. `passed-with-advisories` requires completed real execution
-with advisories and no fatal failures or skips, never a no-op. Platform rounding
-may meet the target without an advisory. There is no global tolerance relaxation,
-`WILL_FAIL` inversion, numerical fix, or production-default change. Success
-neither proves a universal `2e-12` bound nor recommends a default switch. The
-exact tuple, full report contract, commands and measured limit are documented
-in `test/CHAIN_QUALIFICATION.md`.
+`TEST_CHAIN_QUALIFICATION_EXTENDED=ON` adds a larger set of cases; it is
+independent of `TEST_LONG`. The relative accuracy required of each hopping is
+$2\times10^{-12}$, a target chosen for the tests and not a bound that follows
+from theory. There is one known exception: for the case
+`gap_large_lambda` the RKPW method can miss the target at the hop with index 19, with a relative error of
+$4.35\times10^{-12}$ on the tested x86-64 build. This is reported as `ADVISORY` and does not
+fail the test. All other deviations do. The exact case, the format of the report
+and the commands are in the
+[qualification guide](https://github.com/rokzitko/nrgljubljana/blob/master/test/CHAIN_QUALIFICATION.md).
 
 With `TEST_SCIENTIFIC=ON`, `scientific_star_*_legacy` and
 `scientific_star_*_rkpw` additionally qualify a four-pole asymmetric,
@@ -221,8 +255,8 @@ ctest --test-dir build -R '^scientific_lehmann_' --output-on-failure --no-tests=
 # Local models with nrginit++ and each enabled chain algorithm:
 ctest --test-dir build -L '^autosym$' -L '^nrginit-cpp$' \
   --output-on-failure --no-tests=error
-# License-free scientific coverage, even if regeneration tests are registered:
-ctest --test-dir build -L '^scientific$' -LE '^chain-generation$' \
+# Scientific coverage without a Wolfram kernel, even if CMake has found one:
+ctest --test-dir build -L '^scientific$' -LE '^mathematica$' \
   --output-on-failure --no-tests=error
 # Independently regenerated RKPW coverage, when its gates are enabled:
 ctest --test-dir build -R '^scientific_prepare_.*_rkpw$' \
@@ -232,29 +266,14 @@ ctest --test-dir build -R '^scientific_prepare_.*_rkpw$' \
 See the [scientific suite guide](https://github.com/rokzitko/nrgljubljana/blob/master/test/scientific/README.md)
 for Python requirements, model conventions, and validation limits.
 
-## Local Commands
-
-Build and run the default test suite:
-
-```sh
-cmake -S . -B build -DCMAKE_INSTALL_PREFIX=$HOME/nrgljubljana/
-cmake --build build --parallel
-ctest --test-dir build --output-on-failure
-```
-
-Useful focused runs from `CONTRIBUTING.md`:
-
-```sh
-ctest --test-dir build --output-on-failure -R '^(store|test_clean|test0_clean)$'
-ctest --test-dir build --output-on-failure -R '^(adapt|nrgchain)'
-ctest --test-dir build --output-on-failure -R '^(test_dmnrg_only|test_fdm_only|test65_algorithms_mats)$'
-```
-
 ## CI Coverage
 
 The current CI (`.github/workflows/build.yml`) exercises:
 
-- Linux and macOS build matrices
+- Linux (GCC 12 and 14, Clang 15 and 18; x86-64 and arm64) and macOS 15 and 26, with
+  OpenBLAS, MKL (32-bit and 64-bit integers) and Accelerate
+- the scientific tests, in two of the Linux jobs
+- a build with CUDA
 - sanitizer builds (ASan/UBSan, Debug): weekly and on manual dispatch only, because the full suite takes several hours
 - static analysis builds
 - documentation builds
@@ -262,5 +281,3 @@ The current CI (`.github/workflows/build.yml`) exercises:
 All jobs of `build.yml` also run weekly (Mondays 02:00 UTC), and the conda packaging
 workflow (`conda.yml`) weekly on Mondays 04:00 UTC, to detect changes in dependencies
 and runner images between pushes. Scheduled runs use the default branch.
-
-The CI setup is strict enough that it also catches test harness issues such as shared workdir races and platform-specific exception or filesystem behavior.

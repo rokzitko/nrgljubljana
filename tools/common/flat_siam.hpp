@@ -280,11 +280,7 @@ inline NrgChain::FlatBandDiscretization discretization(const Params &params) {
   return Scheme::Z;
 }
 
-inline double hybridization_correction(const Params &params) {
-  if (discretization(params) != NrgChain::FlatBandDiscretization::Y) return 1.0;
-  const auto lambda = params.Lambda.value();
-  return (0.5 + 1.0 / (lambda - 1.0)) * std::log(lambda);
-}
+inline double hybridization_correction(const Params &params) { return params.discretization_correction(); }
 
 inline double hybridization(const double gamma, const double bandrescale, const double correction, const double weight = 2.0) {
   // The full flat-band weight is two. Negative Gamma selects the band weight without a multiplier.

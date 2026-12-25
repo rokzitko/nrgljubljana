@@ -223,11 +223,10 @@ H = H - ({field}) spinz[f[0]];
         names = '"SpLoc", "SmLoc"' if symmetry == "QSTZ" else '"SpLoc", "SpLoc"'
         param = case / "param"
         param.write_text(re.sub(r"^ops=.*$", "ops=SpLoc", param.read_text(), flags=re.M))
-        seed = (case / "data").read_bytes()
         error = initialize(case, symmetry, f'mtQSZTZLadderOps[{names}, spinplus[f[0]]];', status=1)
         reason = "requires QSZTZ symmetry" if symmetry == "QSTZ" else "requires distinct raising and lowering names"
         require("mtQSZTZLadderOps" in error and reason in error, error)
-        require((case / "data").read_bytes() == seed, "invalid ladder definition replaced the seed")
+        require(not (case / "data").exists(), "invalid ladder definition left the previous seed")
     return rows
 
 

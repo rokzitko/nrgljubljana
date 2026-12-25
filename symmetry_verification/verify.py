@@ -14,7 +14,7 @@ from itertools import product
 from pathlib import Path
 
 import numpy as np
-from exact import FREQUENCIES, MESH, diagonalize, kondo_ed
+from exact import FREQUENCIES, MESH, bath_correction, diagonalize, kondo_ed
 from models import MODELS, TEMPERATURE, Case, impurity_spins, write_input
 from observables import CTESTS
 from report import write_report
@@ -51,19 +51,29 @@ def spin_weights(dimension):
     return range(1 - dimension, dimension, 2)
 
 
+def symplectic_weights(dynkin):
+    """Channel charges of the components of one Sp(2k) irrep."""
+    require(min(dynkin) >= 0, f"negative Dynkin label in {dynkin}")
+    hi = kondo_ed.high_weight(tuple(dynkin))
+    weights = []
+    for q in product(range(-hi[0], hi[0] + 1), repeat=len(hi)):
+        weights.extend([q] * kondo_ed.weight_count(hi, kondo_ed.dominant(q)))
+    return weights
+
+
 @cache
 def expanded(name, labels, irrep):
     """Physical weights in one reduced level. Keep repeated weights."""
     if name.startswith("SP2K"):
-        spin, *dynkin = irrep
-        require(min(dynkin) >= 0, f"negative Dynkin label in {irrep}")
-        hi = kondo_ed.high_weight(tuple(dynkin))
-        spin_z = spin_weights(spin) if name == "SP2KSU2" else [spin - 1]
-        weights = []
-        for q in product(range(-hi[0], hi[0] + 1), repeat=len(hi)):
-            count = kondo_ed.weight_count(hi, kondo_ed.dominant(q))
-            weights.extend([(m, *q) for m in spin_z] * count)
-        return weights
+        spin, dynkin = ((), irrep) if name == "SP2K" else (irrep[:1], irrep[1:])
+        if name in ("SP2KSU2", "SP2KGSU2"):
+            spin = spin_weights(*spin)
+        elif name in ("SP2KSZ", "SP2KGSZ"):
+            spin = [spin[0] - 1]
+        # The grouped model has two groups of one channel each.
+        factors = [symplectic_weights([a]) for a in dynkin] if name.startswith("SP2KG") else [symplectic_weights(dynkin)]
+        charges = [sum(q, ()) for q in product(*factors)]
+        return charges if name == "SP2K" else [(m, *q) for m in spin for q in charges]
     factors = []
     for label, value in zip(labels, irrep, strict=True):
         if label in ("SS", "II", "II1", "II2", "JJ"):
@@ -106,7 +116,7 @@ def run_command(directory, command):
 
 def run_solver(case, build, directory):
     directory.mkdir()
-    write_input(case, directory)
+    write_input(case, directory, bath_correction(case))
     init = [build / "tools/instantiate", "--sp2k-kondo"] if case.kondo else [build / "nrginit++/nrginit++"]
     run_command(directory, init)
     run_command(directory, [build / "c++/nrg"])
@@ -132,12 +142,13 @@ class Result:
 
 
 def tensor_correlation(case, directory, n, temperature):
-    """Extract <Sz_imp sz_0> from the unpatched first moment of the solver's spin tensor."""
+    """Extract sum_a (J_a/J_0) <Sz_imp sz_a> at site zero from the unpatched first moment of the solver's spin tensor."""
     import h5py
 
     def multiplicity(label):
         ss, *dynkin = map(int, label.split("_"))
-        return ss * kondo_ed.dimension(tuple(dynkin))
+        irreps = [(a,) for a in dynkin] if case.grouped else [tuple(dynkin)]
+        return ss * int(np.prod([kondo_ed.dimension(irrep) for irrep in irreps]))
 
     with h5py.File(directory / "raw.h5", "r") as raw:
         shell = raw[str(n)]
@@ -157,7 +168,7 @@ def tensor_correlation(case, directory, n, temperature):
                 total += weights.sum()
                 first += np.sum(weights * gap)
     require(abs(total - case.spin*(case.spin+1)/3) <= THERMAL_TOL, f"N={n}: spin equal-time weight {total}")
-    return -first / 0.24  # <[Sz_imp,[H,Sz_imp]]>/2 = -J <Sz_imp sz_0> by isotropy
+    return -first / case.coupling["jz"][0]  # <[Sz_imp,[H,Sz_imp]]>/2 = -sum_a J_a <Sz_imp sz_a> by isotropy
 
 
 def check_grid(label, rows, grid, values):
@@ -173,9 +184,8 @@ def check_grid(label, rows, grid, values):
 
 
 def check_response(case, directory, shells, result):
-    require(len(shells) == (case.sites if case.tensor else 1), "missing ED response")
-    if not case.tensor:
-        expected = shells[0]
+    expected, = shells
+    if case.fdm:
         td, = read_table(directory / "tdfdm", 1)
         require(td.keys() == expected.tdfdm.keys() and abs(td["T"] - TEMPERATURE) < 1e-14,
                 "unexpected tdfdm fields or temperature")
@@ -191,15 +201,14 @@ def check_response(case, directory, shells, result):
             require(error <= THERMAL_TOL, f"customfdm {case.probe}={row[case.probe]:.16g}, ED={expected.local:.16g}")
             result.local = max(result.local, error)
 
-    prefix = "spin_FT" if case.tensor else "corr_FDM"
+    prefix = ("spin" if case.tensor else "corr") + ("_FDM" if case.fdm else "_FT")
     suffix = f"_dens_{case.probe}-{case.probe}"
     mats = np.loadtxt(directory / f"{prefix}mats{suffix}.dat", ndmin=2)
     path = directory / f"{prefix}{suffix}.bin"
     require(path.stat().st_size == 2 * len(MESH) * 3 * 8, f"wrong size of {path.name}")
     bins = np.fromfile(path, dtype=np.float64).reshape(-1, 3)
-    positive = sum(s.bins for s in shells)
-    result.mats = check_grid("Matsubara", mats, FREQUENCIES, sum(s.mats for s in shells))
-    result.bins = check_grid("bins", bins, np.r_[MESH, -MESH], np.r_[positive, -positive])
+    result.mats = check_grid("Matsubara", mats, FREQUENCIES, expected.mats)
+    result.bins = check_grid("bins", bins, np.r_[MESH, -MESH], np.r_[expected.bins, -expected.bins])
 
 
 def check_shell(case, n, record, annotated, td, custom, result):

@@ -155,7 +155,7 @@ class ChainTempDependence {
 template<scalar S>
 class SpectrumRealFreq {
  private:
-   const std::string name, algoname, filename; // e.g. "A_d-A_d", "FT", "spec_A_d-A_d_dens_FT.dat"
+   const std::string name, algoname, filename; // e.g. "A_d-A_d", "FT", "spec_FT_dens_A_d-A_d"
    const Params &P;
    Bins<S> fspos, fsneg; // Full spectral information, separately for positive and negative frequencies
    std::unique_ptr<AdaptiveBins<weight_traits<S>>> adaptive;

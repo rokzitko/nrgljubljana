@@ -24,7 +24,8 @@ The three fixed points of Krishna-murthy, Wilkins and Wilson [Phys. Rev. B
 The panels show $\tilde\Delta$ and $\tilde U/\pi\tilde\Delta$ of the
 quasiparticle fit. At strong coupling, $\tilde\Delta=2.126\times10^{-5}D$,
 $\tilde U/\pi\tilde\Delta=0.9990$ (the Kondo limit is 1), $R=1.9990$,
-$T_K=6.90\times10^{-6}D$, and $z=\tilde\Delta/\Gamma=0.0266$. At high energy the
+$T_K=6.90\times10^{-6}D$ ([Wilson's definition](../../README.md#fermi-liquid-parameters)), and
+$z=\tilde\Delta/\Gamma=0.0266$. At high energy the
 fit approaches the bare parameters: $\tilde\Delta=7.9\times10^{-4}D\approx\Gamma$
 and $\tilde U/\pi\tilde\Delta=4.6$ at $N=2$ ($U/\pi\Gamma=4$). The peak at $N\approx18$ is in the
 crossover, where the quasiparticle description does not apply.

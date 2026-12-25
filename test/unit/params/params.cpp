@@ -189,6 +189,39 @@ TEST(params, fdm_sqrt) {
   EXPECT_EQ(P.discard_immediately, 2.e-15);
 }
 
+TEST(params, spectra_require_algorithm) {
+  for (const auto spectra : {&Params::specs, &Params::specd, &Params::spect, &Params::specq, &Params::specot}) {
+    Params P;
+    P.validate();
+    P.*spectra = "A-B";
+    EXPECT_THROW(P.validate(), std::invalid_argument);
+    P.fdmexpv = true; // calculates no spectra
+    EXPECT_THROW(P.validate(), std::invalid_argument);
+  }
+  for (const auto algorithm : {&Params::finite, &Params::finitemats, &Params::dmnrg, &Params::dmnrgmats, &Params::cfs, &Params::cfsgt,
+                               &Params::cfsls, &Params::fdm, &Params::fdmgt, &Params::fdmls, &Params::fdmmats}) {
+    Params P;
+    P.specd = "A-B";
+    P.*algorithm = true;
+    EXPECT_NO_THROW(P.validate());
+  }
+  Params P; // transport and susceptibility curves have their own algorithms
+  P.specgt = P.speci1t = P.speci2t = P.specchit = "A-B";
+  EXPECT_NO_THROW(P.validate());
+}
+
+TEST(params, absolute_requires_unscaled_seed) {
+  Params P;
+  P.symtype = "QS";
+  P.absolute = true;
+  EXPECT_THROW(P.validate(), std::invalid_argument);
+  P.data_has_rescaled_energies = false;
+  EXPECT_NO_THROW(P.validate());
+  P.data_has_rescaled_energies = true;
+  P.symtype = "SP2KSU2"; // instantiate writes unscaled energies
+  EXPECT_NO_THROW(P.validate());
+}
+
 TEST(params, flags_fdmexpv) {
   Params P;
   P.Nmax = 1;

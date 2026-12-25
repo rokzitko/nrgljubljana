@@ -62,9 +62,8 @@ for my $mmax (80, 998) {
             ok($star[0][-1] > 0, "$label keeps the last star pole nonzero");
         }
     }
-    my $previous = read_data();
     my $option = $mmax == 80 ? 'CHOP' : 'EPSCLIP';
     isnt(generate($full, $width, $mmax, "options=$option\n"), 0, "reject $option");
-    is(read_data(), $previous, "rejecting $option preserves data");
+    ok(!-e 'data', "rejecting $option leaves no data");
 }
 done_testing();

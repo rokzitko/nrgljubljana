@@ -176,7 +176,9 @@ by a local field $B_i S_z^d$ and switches the field off at $t=0$
 ($U=12\Gamma$, $\varepsilon_d=-U/2$, $\Gamma=10^{-3}$, $T_K=2.2\times10^{-5}$,
 $T=0.01\thinspace T_K$, $B_i=10\thinspace T_K$ and $100\thinspace T_K$; `symtype=QSZ`,
 `variant=MAGFIELDEPS`, $\Lambda=2$, keep 1500, $N_z=8$). The thermodynamic
-value of $\langle S_z^d\rangle$ in the final state is zero.
+value of $\langle S_z^d\rangle$ in the final state is zero. In this README
+$T_K=\sqrt{\Gamma U/2}\thinspace\exp[\pi\varepsilon_d(\varepsilon_d+U)/2\Gamma U]$; other
+[definitions](../docs/docs/tools.md#definitions-of-the-kondo-temperature) differ by constant factors.
 
 ![Field switch-off](examples/03_siam_field_switch_off/figure.png)
 

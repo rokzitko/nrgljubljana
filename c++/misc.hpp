@@ -4,6 +4,7 @@
 #ifndef _misc_hpp_
 #define _misc_hpp_
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstddef>
@@ -143,10 +144,21 @@ class string_token {
  private:
    std::istringstream iss;
    std::set<std::string> l;
+   mutable std::set<std::string> found; // tokens for which find() returned true
  public:
    explicit string_token(const std::string &s) : iss(s),
      l(std::istream_iterator<std::string>(iss), std::istream_iterator<std::string>()) {};
-   [[nodiscard]] auto find(const std::string &x) const { return l.count(x) != 0; }
+   [[nodiscard]] auto find(const std::string &x) const {
+     const auto present = l.count(x) != 0;
+     if (present) found.insert(x);
+     return present;
+   }
+   // Tokens that no call of find() has asked for
+   [[nodiscard]] std::vector<std::string> not_found() const {
+     std::vector<std::string> result;
+     std::set_difference(l.begin(), l.end(), found.begin(), found.end(), std::back_inserter(result));
+     return result;
+   }
 };
 
 // Skip comment lines in the input stream 'f'.

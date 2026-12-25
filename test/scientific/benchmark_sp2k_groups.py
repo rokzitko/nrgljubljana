@@ -14,7 +14,7 @@ import numpy as np
 from benchmark_sp2k import BETA, KEEP
 from benchmark_sp2k_scattering import GTP, reconstruct
 from sp2k_scaling import log_density
-from validate_spin1_kondo import run_command, shell_scale
+from validate_spin1_kondo import bath_correction, run_command, shell_scale
 from validate_sp2k_groups import expand, multiplicity
 
 
@@ -44,7 +44,9 @@ def parameters(name, exchange, cutoff, last=LAST, safeguard="0.003", *, grouped_
         probes += "\nops=Channel_imp\nh5raw=true\nh5all=true\nh5ops=true"
     # Avoid dsyevd ordering warnings on highly degenerate control spectra.
     diag = ("dsyev" if name == "bath" else "dsyevr\ndiagratio=0.02" if partial or name in ("equal", "onlyA", "onlyB") else "dsyevd")
-    couplings = "jz=0.4" if single else f"groups=3 2\nexchange={exchange[0]:.17g} {exchange[1]:.17g}"
+    # The exchange values are those of the discretized Hamiltonian, J_0 = A_Lambda J.
+    correction = bath_correction(LAM)
+    couplings = f"jz={0.4/correction}" if single else f"groups=3 2\nexchange={exchange[0]/correction:.17g} {exchange[1]/correction:.17g}"
     safeguard_limit = "" if safeguardmax is None else f"\nsafeguardmax={safeguardmax}"
     return f"""[param]
 symtype={'SP2KSU2' if single else grouped_sym}
@@ -228,7 +230,8 @@ def linear_check(args, pool):
         if params[key] != value:
             raise ValueError(f"Wrong reference {key}")
     for key, value in (("channels", 5), ("Lambda", LAM), ("z", 1), ("bandrescale", 1),
-                       ("jz", 0.4), ("jperp", 0.4), ("keepenergy", args.cutoff), ("keep", KEEP)):
+                       ("jz", 0.4/bath_correction(LAM)), ("jperp", 0.4/bath_correction(LAM)),
+                       ("keepenergy", args.cutoff), ("keep", KEEP)):
         if float(params[key]) != value:
             raise ValueError(f"Wrong reference {key}")
     predicted = prediction(args.boundary/"raw.h5", last)

@@ -1,4 +1,4 @@
-// symmetry.cc - Classes representing various symmetry types
+// symmetry.hpp - Classes representing various symmetry types
 // Copyright (C) 2009-2020 Rok Zitko
 
 #ifndef _symmetry_hpp_
@@ -47,7 +47,8 @@ inline auto u1_equality(const int q1, const int q2, const int q3) { return q1 ==
 inline auto z2_equality(const int p1, const int p2, const int p3) { return p1 == p2 * p3; }
 
 // Factors due to the SU(2) multiplet structure in the traces over the invariant subspaces. Arguments are the
-// multiplicities (2j+1) of the subspaces Ip and I1. See spectral_density_clebschgordan.nb and DMNRG_clebschgordan.nb.
+// multiplicities (2j+1) of the subspaces Ip and I1. For one component q of an operator of rank k, the sum over the
+// projections is \sum_{mp,m1} <jp,mp;k,q|j1,m1>^2 = (2 j1+1)/(2k+1), by the orthogonality of the CG coefficients.
 // Doublet operator (spectral functions), j1 = jp +- 1/2:
 inline double su2_doublet_factor(const int mp, const int m1) {
   my_assert(std::abs(m1 - mp) == 1);
@@ -268,8 +269,8 @@ class Symmetry {
    // to the orbital moment degeneracy when calculating the trace of Tz.Tz.
    [[nodiscard]] virtual double dynamic_orb_susceptibility_factor([[maybe_unused]] const Invar &Ip, [[maybe_unused]] const Invar &I1) const { return 1.0; }
 
-   // Called from calc_specdens().
-   // See spectral_density_clebschgordan.nb and DMNRG_clebschgordan.nb.
+   // Called from calc_specdens(). Sum over the multiplet components of the squared Clebsch-Gordan coefficients
+   // <Ip;op|I1> for one component of the operator, see su2_doublet_factor() for SU(2).
    [[nodiscard]] virtual double specdens_factor([[maybe_unused]] const Invar &Ip, [[maybe_unused]] const Invar &I1) const { return 1.0; }
    [[nodiscard]] virtual double specdensquad_factor([[maybe_unused]]  const Invar &Ip, [[maybe_unused]]  const Invar &I1) const { return 1.0; }
 

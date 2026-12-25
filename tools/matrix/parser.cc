@@ -1779,6 +1779,7 @@ yyreturn:
 }
 #line 180 "parser.yy" /* yacc.c:1906  */
 
+#include <getopt.h>
 #include <common/version.hpp>
 
 #include "../common/diagnostics.hpp"
@@ -1813,19 +1814,23 @@ void addfunc(const char *name, double (*func)(double))
 void usage()
 {
   std::cout << "Usage: matrix [options] <file1> <file2> ...\n"
-            << "  -h             show this help\n"
+            << "  -h, --help     show this help\n"
             << "  -v             show resolved configuration and verbose diagnostics on standard error\n"
             << "  -vv            also show detailed parser diagnostics\n"
             << "  -V, --version  show project version\n"
             << "  -c channels    use numbered coefficient files for this many channels\n"
-            << "  -s             use superconducting/Nambu coefficient files\n"
+            << "  -s             accepted for compatibility; every coefficient file that exists is now read\n"
             << "  -p | -P        omit or add '= ' to output lines" << std::endl;
 }
 
 void parse_param(int argc, char *argv[])
 {
+  static const option long_options[] = {
+    {"help", no_argument, nullptr, 'h'},
+    {nullptr, 0, nullptr, 0}
+  };
   int c;
-  while ((c = getopt(argc, argv, "hc:vpPs")) != -1) {
+  while ((c = getopt_long(argc, argv, "hc:vpPs", long_options, nullptr)) != -1) {
   switch (c) {
     case 'h':
       usage();

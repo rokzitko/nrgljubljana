@@ -53,7 +53,7 @@ supported configurations.
 
 The [symmetry validation suite](symmetry_verification/REPORT.md) compares NRG
 without truncation against independent exact diagonalization of short Wilson
-chains for all 32 registered symmetry types. In both real and complex arithmetic,
+chains for all 38 registered symmetry types. In both real and complex arithmetic,
 it checks many-body energies, thermodynamics, a local expectation value,
 Matsubara correlators, and unbroadened real-frequency spectral weights.
 
@@ -116,7 +116,7 @@ nrginit++ && nrg
 ```
 
 To adapt the Hamiltonian, start with the
-[local model example](docs/docs/nrginit-workflow.md#models-and-local-operators).
+[local model example](docs/docs/native-models.md#models-and-local-operators).
 To extract additional observables from a running solver, see the
 [compiled C++ hook manual and SIAM examples](hooks/README.md).
 
@@ -215,14 +215,18 @@ the definition of an impurity problem, numerical parameters, observables,
 normalization conventions, and advanced numerical considerations. Useful
 starting points are:
 
-- [specifying the impurity problem and numerical parameters](docs/docs/input-and-configuration.md)
-- [complete parameter reference](docs/docs/parameter-reference.md)
-- [physical quantities and output conventions](docs/docs/output-formats.md)
-- [bath discretization and spectral-analysis programs](docs/docs/tools.md)
-- [native model initialization, custom Hamiltonians, and legacy compatibility](docs/docs/nrginit-workflow.md)
-- [single-frequency Floquet formalism, model construction, and truncation](docs/docs/floquet-formalism.md)
-- [compilation from source](docs/docs/getting-started.md)
-- [parallel execution and numerical-library threading](docs/docs/parallelism.md)
+- first steps: [getting started](docs/docs/getting-started.md), [parameter files](docs/docs/input-and-configuration.md), [parameters to set first](docs/docs/parameter-reference.md#parameters-to-set-first)
+- the model: [catalogue of built-in models](docs/docs/model-catalogue.md), [model initialization](docs/docs/nrginit-workflow.md), [your own Hamiltonian and operators](docs/docs/native-models.md), [symmetry types](docs/docs/choosing-symmetry.md), [differences between `nrginit` and `nrginit++`](docs/docs/nrginit-differences.md)
+- the bath: [discretization and Wilson chain](docs/docs/initializer-parameters.md#discretization-and-wilson-chain), [superconducting baths](docs/docs/howto-superconducting.md), [matrix-valued hybridization](docs/docs/matrix-wilson-chains.md), [many equivalent channels](docs/docs/howto-multichannel.md)
+- the results: [output files and units](docs/docs/output-formats.md), [HDF5 output](docs/docs/hdf5-output.md), [broadening and other tools](docs/docs/tools.md), [self-energy](docs/docs/siam-self-energy.md), [adaptive broadening](docs/docs/adaptive-broadening.md)
+- is the result converged? [Diagnostics](diagnostics/README.md), [`autotune`](docs/docs/tools.md#autotune-observable-convergence), [RG flow viewer](tools/flowviewer/README.md)
+- time dependence: [quenches with TDNRG](docs/docs/tdnrg.md), [periodic driving with Floquet NRG](docs/docs/floquet-formalism.md)
+- fixed points: [boundary conformal spectra of Kondo models](docs/docs/kondo-bcft.md)
+- extensions: [compiled hooks](hooks/README.md), [C++ library](docs/docs/solver-workflow.md), [developer guide](docs/docs/developer-guide.md)
+- complete lists: [runtime parameters](docs/docs/parameter-reference.md), [initializer parameters](docs/docs/initializer-parameters.md), [observables](docs/docs/native-observables.md)
+
+Release notes: [2026.12](docs/docs/release-2026-12.md), [2026.09](WHATS_NEW_2026.md).
+[Removed features](REMOVED_FEATURES.md) lists settings that no longer exist and their replacements.
 
 ## Citation
 
@@ -253,111 +257,29 @@ Most users should install the conda-forge distribution. Compile from source
 when modifying the NRG implementation, enabling CUDA diagonalization, or using
 a specific BLAS/LAPACK installation.
 
-### Requirements
-
-Source builds require CMake 3.25 or newer and C and C++ compilers with
-C++20 support. The following dependencies must be provided by the system in
-all dependency modes:
-
-- threaded BLAS and LAPACK, typically MKL or OpenBLAS
-- MPI with C++ support
-- Boost 1.68 or newer, including the MPI and serialization components
-- GSL 2.0 or newer
-- GMP, including the C++ library
-- HDF5 with the C and high-level components
-
-OpenMP is required only when application-level OpenMP regions are enabled or
-when the selected BLAS/LAPACK threading implementation requires it. The native
-initializer and solver build and run without a Wolfram kernel. Mathematica is
-used by the legacy `nrginit` launcher and its integration tests. CUDA support
-is optional and requires a CUDA Toolkit that provides cuSOLVER, cuBLAS, and cuDART.
-
-By default, `NRGLJUBLJANA_USE_SYSTEM_DEPS` is `OFF`. Configuration downloads
-CPM.cmake and uses it to obtain GoogleTest 1.15.2 when tests are enabled,
-Eigen 3.4.0 when a compatible system Eigen package is unavailable, HighFive
-3.1.0, fmt 12.2.0, and range-v3 0.12.0. The first configure therefore requires
-Git and network access unless these sources are already present in the CPM
-source cache.
-
-For a network-free build, install CMake config packages for Eigen 3.4 or newer,
-HighFive, fmt 11 or newer, and range-v3, then configure with
-`-DNRGLJUBLJANA_USE_SYSTEM_DEPS=ON`. GoogleTest must also be installed when the
-default test build is enabled. The test suite also uses Perl with `Test::More`
-and `JSON::PP`, and the HDF5 command-line tools. Set `-DPERL_EXECUTABLE=/path/to/perl`
-to select a different Perl installation. Use `-DBuild_Tests=OFF` to build without tests.
-
-### Compilation and Tests
-
-CMake requires an explicit absolute install prefix. Configure, build, install,
-and load the installed environment with:
+The programs require CMake 3.25 or newer, C and C++ compilers with C++20
+support, threaded BLAS and LAPACK, MPI, Boost (with MPI and serialization), GSL,
+GMP and HDF5. The default build with tests also needs Python 3 and Perl. The
+configuration step downloads the remaining libraries. Mathematica is not needed.
 
 ```sh
 cmake -S . -B build -DCMAKE_INSTALL_PREFIX=$HOME/nrgljubljana/
-cmake --build build --parallel
+cmake --build build --parallel 4
+ctest --test-dir build -j 4 --output-on-failure --timeout 3600 --no-tests=error
 cmake --install build
 source "$HOME/nrgljubljana/share/nrgljubljanavars.sh"
 ```
 
-Source `nrgljubljanavars.sh` in each new shell that will use the installation.
-For a nondefault `CMAKE_INSTALL_DATADIR`, the script is under that directory
-instead of `share`; CMake prints its exact path during configuration. The
-script configures the executable, library, include, and CMake package search
-paths.
+CMake requires an explicit absolute install prefix. Source
+`nrgljubljanavars.sh` in each new shell that uses the installation. Details:
 
-On macOS, the installed executables locate the NRG Ljubljana library through a
-loader-relative RPATH and do not depend on `DYLD_LIBRARY_PATH`. Tested conda-forge
-and Homebrew dependency recipes are in the
-[getting-started guide](docs/docs/getting-started.md#macos).
-
-Run the default test suite with:
-
-```sh
-ctest --test-dir build --output-on-failure --timeout 3600 --no-tests=error
-```
-
-Increase `--timeout` for slow machines or debug builds.
-
-Useful CMake options:
-
-- `-DCMAKE_BUILD_TYPE=Debug`
-- `-DBuild_Tests=ON|OFF` controls the test build (default: `ON` for a top-level build)
-- `-DTEST_LONG=ON`
-- `-DTEST_SCIENTIFIC=ON` enables [finite-chain SIAM validation against independent NumPy ED](test/scientific/README.md) (default: `OFF`; requires Python >=3.10 and NumPy >=1.26,<3)
-- `-DASAN=ON -DUBSAN=ON`
-- `-DANALYZE_SOURCES=ON`
-- `-DNRGLJUBLJANA_ENABLE_APP_OPENMP=ON|OFF` enables application-level OpenMP regions such as simultaneous diagonalization scheduling (default: `OFF`)
-- `-DNRGLJUBLJANA_ENABLE_CUDA=ON|OFF` requests CUDA/cuSOLVER support (default: `OFF`)
-- `-DNRGLJUBLJANA_ENABLE_MATHEMATICA=ON|OFF` controls `FindMathematica` (default: `OFF` on `aarch64`, `ON` otherwise)
-- `-DNRGLJUBLJANA_BLAS_ILP64=ON|OFF` selects the 64-bit or 32-bit BLAS/LAPACK integer ABI (default: `OFF`)
-- `-DNRGLJUBLJANA_INSTALL_NRGINIT=ON|OFF` controls installation of the legacy `nrginit` scripts (default: `ON`). `nrginit++` is installed in either configuration.
-- `-DNRGLJUBLJANA_USE_SYSTEM_DEPS=ON|OFF` uses preinstalled dependencies instead of CPM downloads (default: `OFF`)
-
-### BLAS/LAPACK Integer ABI
-
-The default LP64 BLAS/LAPACK interface uses 32-bit integers even on a 64-bit
-system. `NRGLJUBLJANA_BLAS_ILP64=ON` changes the project declarations and
-library search to the 64-bit-integer ILP64 interface. BLAS, LAPACK, and the
-project must use the same ABI; mixing LP64 and ILP64 can link but is unsafe.
-Use a matching implementation, such as `BLA_VENDOR=Intel10_64lp` for MKL LP64
-or `BLA_VENDOR=Intel10_64ilp` for MKL ILP64. An ILP64 OpenBLAS build must also
-export a compatible symbol convention. Apple Accelerate and the standard
-Conda variants are LP64. See the
-[getting-started guide](docs/docs/getting-started.md#blaslapack-integer-abi) for
-the full compatibility constraints.
-
-### Parallelism Model
-
-NRG Ljubljana normally obtains parallelism from threaded BLAS/LAPACK. A
-calculation should use one numerical threading library, either threaded MKL or
-threaded OpenBLAS. Application-level OpenMP regions are disabled by default so
-that GNU `libgomp` and Intel `libiomp5` are not inadvertently loaded into the
-same process.
-
-Use `MKL_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS`, and scheduler CPU binding to control numerical kernel threading. When running with MPI, choose the BLAS/LAPACK thread count together with the rank count; `mpi_ranks * blas_threads` should usually not exceed the CPUs allocated to the job.
-
-For MKL builds that use the `mkl_rt` dispatcher, set `-DNRGLJUBLJANA_MKL_THREADING_LAYER=GNU`, `INTEL`, or `LLVM` when an explicit threading layer is needed. This links the matching compiler OpenMP runtime through CMake's `OpenMP::OpenMP_CXX` target while keeping application-level OpenMP regions disabled unless `NRGLJUBLJANA_ENABLE_APP_OPENMP=ON` is also set.
-
-`-DNRGLJUBLJANA_ENABLE_APP_OPENMP=ON` is an expert option for simultaneous diagonalization scheduling (`diag_mode=OpenMP`, `diagth>1`) and a few non-BLAS loops. It can create nested parallelism when BLAS/LAPACK is also threaded, so CMake checks the visible link line for mixed OpenMP runtime families and the executable prints startup diagnostics and warnings about the detected MKL/OpenBLAS/OpenMP/MPI threading configuration.
+- [versions of the dependencies, builds without network access](docs/docs/getting-started.md#dependencies)
+- [recipes for macOS with conda-forge and Homebrew](docs/docs/getting-started.md#macos)
+- [all configure options](docs/docs/getting-started.md#configure-options)
+- [32-bit and 64-bit integers in BLAS and LAPACK](docs/docs/getting-started.md#blaslapack-integer-abi)
+- [parallel execution: threads, OpenMP runtimes and MPI](docs/docs/parallelism.md)
+- [test suites](docs/docs/testing.md)
+- [building Conda packages](README.conda.md)
 
 ## Contents of the Distribution
 
@@ -369,6 +291,11 @@ For MKL builds that use the `mkl_rt` dispatcher, set `-DNRGLJUBLJANA_MKL_THREADI
 - `test/`: numerical checks, native initialization and solver regressions, and optional Mathematica integration tests
 - `share/`: CMake and environment files installed with NRG Ljubljana
 - `scripts/`: utilities for inspecting and combining numerical results
+- `hooks/`: examples of compiled observation hooks
+- `diagnostics/`: checks of convergence with truncation, $z$ and chain length
+- `tdnrg/`: worked quench calculations with time-dependent NRG
+- `broadening/`: examples of adaptive broadening
+- `symmetry_verification/`: comparison of all symmetry types with exact diagonalization
 - `docs/`: current documentation
 
 ## Contributing

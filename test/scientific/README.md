@@ -114,6 +114,17 @@ and unitary reference chains. The [fully screened control](SP2K_SCREENED.md)
 compares the one-channel Kondo model with an untruncated resonant level
 at matched shell temperatures. Each report includes reproduction commands.
 
+#### Exchange constants in the SP2K reports
+
+The reports and the reference values quote the exchange constant $J_0$ of the
+Hamiltonian of the **discretized** band. For the Yoshida discretization
+`instantiate` multiplies the physical exchange $J$ in `param` by the correction
+$A_\Lambda=\frac{1}{2}\frac{\Lambda+1}{\Lambda-1}\ln\Lambda$ (1.155 for $\Lambda=4$, 1.207 for
+$\Lambda=5$, 1.297 for $\Lambda=7$, 1.337 for $\Lambda=8$). The benchmark programs therefore write
+$J=J_0/A_\Lambda$ to `param`. Runs with the same $J_0$ and different $\Lambda$ belong to different
+physical couplings, so compare only universal quantities, such as residual
+entropies and scattering amplitudes, between them.
+
 ## Running Tests
 
 The suite requires Python >=3.10 and NumPy >=1.26,<3, in addition to the normal
@@ -177,8 +188,10 @@ With `SYM_ALL`, the `nrginit_cpp_scientific_prepare_*` tests regenerate
 the three inputs with `nrginit++` on each enabled chain backend. Each
 generated seed runs all four independent ED comparisons. The
 [Mathematica fixture preparation](#fixture-preparation) tests exercise the
-legacy initializer when enabled. To run the prepared-data checks, exclude
-the `chain-generation` label.
+legacy initializer when enabled. All tests of this suite that start a Wolfram
+kernel have the label `mathematica`; exclude it to run on a system without a
+license. To run only the prepared-data checks, exclude the `chain-generation`
+label.
 
 ```sh
 ctest --test-dir build -L '^scientific$' -LE '^chain-generation$' \
@@ -798,7 +811,7 @@ weights, allowing for the split between adjacent logarithmic bins.
   component on the first site, with weight $1/2$ at each of $\pm t$.
 
 The `data` inputs in `fixtures/tensor_spectra` were generated with
-Mathematica and are sufficient for the license-free tests. The
+Mathematica and are sufficient for all tests without the `mathematica` label. The
 `_generated` variants run the same checks with fresh initializer output
 in a scratch directory, using the checked-in model and QST basis files.
 
@@ -1024,8 +1037,8 @@ runs as well.
 
 The 12 prepared-data comparisons consume committed `data` and `provenance.json`
 files and need no Mathematica kernel or license. Regeneration is separate
-coverage requiring a licensed Wolfram kernel and a built `nrg`; it is not part
-of the license-free tests. Each generation run creates a fresh candidate and
+coverage requiring a licensed Wolfram kernel and a built `nrg`; these tests
+have the label `mathematica`. Each generation run creates a fresh candidate and
 qualifies it against the same independent ED oracle at both temperatures in
 both execution modes, not against output from the other backend.
 

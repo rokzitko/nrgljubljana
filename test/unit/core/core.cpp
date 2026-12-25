@@ -276,6 +276,63 @@ TEST(Core, FloquetCriterionAcceptsRoundoffScaleImaginaryPart) { // NOLINT
   EXPECT_NO_THROW(calculate_floquet_criteria(diag, mode, 1.0, {-1.0, 1.0}));
 }
 
+// Two states with the period-averaged energies 0 and 1 and the mean mode numbers 0.25 and -0.4, Omega=3
+TEST(Core, FloquetPeriodWeightsCountEachStateOnce) { // NOLINT
+  const auto weights = [](const int first, const int last, const double shift) {
+    std::vector<double> energies, modes;
+    for (int l = first; l <= last; l++)
+      for (const auto &[mean_energy, mu] : {std::pair{0.0, 0.25}, std::pair{1.0, -0.4}}) {
+        energies.push_back(mean_energy + (mu + l) * 3.0 + shift);
+        modes.push_back(mu + l);
+      }
+    const Invar sector;
+    DiagInfo<double> diag;
+    diag[sector] = NRG::Eigen<double>(energies, 1.0);
+    MatrixElements<double> mode;
+    mode[Twoinvar(sector, sector)] = zero_matrix<double>(modes.size());
+    for (size_t i = 0; i < modes.size(); i++) mode.at(Twoinvar(sector, sector))(i, i) = modes[i];
+    std::vector<double> sums(2);
+    const auto result = floquet_period_weights(diag, mode, 3.0, 2.0);
+    for (size_t i = 0; i < modes.size(); i++) sums[i % 2] += result.at(sector)[i];
+    return sums;
+  };
+  // The result depends neither on the number of replicas nor on the zero of energy.
+  for (const auto &sums : {weights(-1, 1, 0.0), weights(-6, 6, 0.0), weights(-1, 9, 0.0), weights(-1, 1, 1e4)}) {
+    EXPECT_NEAR(sums[0], 1.0, 1e-9);
+    EXPECT_NEAR(sums[1], std::exp(-2.0), 1e-9);
+  }
+  // Only replicas at the edge of the mode window
+  EXPECT_EQ(weights(-5, -3, 0.0), (std::vector<double>{0.0, 0.0}));
+}
+
+// The truncation can discard the lowest replicas. The weights of the retained states must not underflow.
+TEST(Core, FloquetEnsembleStartsAtLowestRetainedState) { // NOLINT
+  const auto results = [](const double lowest) {
+    auto P = Params();
+    P.floquet = true;
+    P.T = 0.5;
+    auto Sym = set_symmetry<double>(P, "QS", 1);
+    const Step step(P);
+    const Invar I(0, 2); // doublet: the multiplicity is 2
+    DiagInfo<double> diag;
+    diag[I] = NRG::Eigen<double>(std::vector<double>{lowest, lowest + 1.0}, step.scale());
+    Operators<double> a;
+    a.ops["op"][{I, I}] = id_matrix<double>(2);
+    a.ops.at("op").at({I, I})(1, 1) = 3.0;
+    Stats<double> stats(P, {}, 0.0);
+    EXPECT_TRUE(measure_singlet(2.0, stats, a, Sym->multfnc(), diag, P));
+    calc_Z(step, stats, diag, Sym->multfnc(), P);
+    const auto rho = init_rho(step, diag, *Sym, P).at(I);
+    return std::vector<double>{std::real(stats.expv.at("op")), stats.Zft, rho(0, 0), rho(1, 1)};
+  };
+  const auto reference = results(0.0);
+  const auto w = std::exp(-2.0);
+  EXPECT_NEAR(reference[0], (1.0 + 3.0 * w) / (1.0 + w), 1e-14);
+  EXPECT_NEAR(2.0 * (reference[2] + reference[3]), 1.0, 1e-14);
+  const auto shifted = results(1e4);
+  for (size_t i = 0; i < reference.size(); i++) EXPECT_NEAR(shifted[i], reference[i], 1e-11);
+}
+
 TEST(Core, FloquetModeOperatorIsRetainedForDmSweep) { // NOLINT
   Params P;
   P.floquet = true;

@@ -97,6 +97,7 @@ class Evaluator {
   void set_listable(std::string name);
   void set_fermion_arguments(FermionArguments describe);
   [[nodiscard]] bool has_value(std::string_view name) const;
+  [[nodiscard]] std::string symbolic_parameter_hint(const Value &value) const;
   [[nodiscard]] std::optional<Value> lookup(std::string_view name);
   Value evaluate(const Expression &expression);
   Value evaluate_call(std::string_view name, const Location &location, std::vector<Value> arguments);

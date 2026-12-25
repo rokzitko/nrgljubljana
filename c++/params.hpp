@@ -1,4 +1,4 @@
-// param.cc - Parameter parsing
+// params.hpp - Parameter parsing
 // Copyright (C) 2009-2022 Rok Zitko
 
 #ifndef _param_hpp_
@@ -200,9 +200,10 @@ class Params {
 
   // Support of the hybridisation function, [-bandrescale:bandrescale]. The automatic rescaling is implemented as
   // follows: 1. The spectral function is rescaled on the x-axis by 1/bandrescale and on the y-axis by bandrescale.
-  // 2. The Wilson chain coefficients are scaled by bandrescale. 3. In the data file, all eigenvalues are reduced by
-  // the factor of bandrescale. 4. In the NRG code, the current scale is multiplied by bandrescale in function
-  // SCALE(N).
+  // 2. The Wilson chain coefficients of the band discretized on [-1:1] are scaled by bandrescale. Imported tables
+  // (tri=manual, chain_file) are already in the units of the model parameters and are not scaled again. 3. In the data
+  // file, all eigenvalues are reduced by the factor of bandrescale. 4. In the NRG code, the current scale is multiplied
+  // by bandrescale in function SCALE(N).
   param<double> bandrescale{"bandrescale", "Band rescaling factor", "1.0", all}; // C
 
   // If polarized=true, the Wilson chain depends on the spin.
@@ -278,14 +279,14 @@ class Params {
 
   // ******************************************************
   // Physical temperature for finite-temperature quantities
-  param<double> T{"T", "Temperature, k_B T/D,", "0.001", all}; // S
+  param<double> T{"T", "Temperature k_B T, in the energy units of the model parameters", "0.001", all}; // S
 
   // \bar{\beta}, defines the effective temperature for computing the
   // thermodynamic quantities at iteration N. See Krishna-Murthy,
   // page 1009. The default value is 1.0, which is somewhat large,
   // but it is a safer default compared to 0.46 that requires large
   // truncation cutoff energy to obtain converged results.
-  param<double> betabar{"betabar", "Parameter \bar{\beta} for thermodynamics", "1.0", all}; // N
+  param<double> betabar{"betabar", "Parameter \\bar{\\beta} for thermodynamics", "1.0", all}; // N
 
   // *************************************************************
   // Parameters controlling the problem and quantities of interest
@@ -333,7 +334,7 @@ class Params {
   param<bool> dmnrg{"dmnrg", "Perform DMNRG (density-matrix NRG) calculation", "false", all}; // S
 
   // Perform complete-Fock-space calculation. R. Peters, T. Pruschke,
-  // F. B. Anders, Phys. Rev. B 74, 245113 (2006)
+  // F. B. Anders, Phys. Rev. B 74, 245114 (2006)
   param<bool> cfs{"cfs", "Perform CFS (complete Fock space) calculation", "false", all}; // S
 
   // Support for calculating greater and lesser correlation functions
@@ -443,9 +444,9 @@ class Params {
   // gain in efficiency with "strategy=kept" we can increase the
   // number of states taken into account, this can be easily
   // compensated since the contributions are weighted with
-  // exponentially decreasing Boltzmann factors. Note 2: for CFS/FDM
-  // calculations, where all eigenpairs need to be recalculated, the
-  // strategy is automatically switched to "all"!
+  // exponentially decreasing Boltzmann factors. Note 2: the backward
+  // (density-matrix) sweep of CFS, FDM and TDNRG calculations always
+  // uses all eigenpairs. Any value other than "kept" means "all".
   param<std::string> strategy{"strategy", "Recalculation strategy", "kept", all}; // N
 
   // It is possible to include more than the zero-th site in the
@@ -570,29 +571,35 @@ class Params {
   /* Fine-grained control over data logging with the following tokens:
    @ - follow the program flow
    0 - functions calls in recalculations, etc. [high-level]
+   1 - Floquet: diagonal matrix elements of the mode-number operator
+   2 - Floquet: truncation criterion of each state, energies in units of the shell scale
+   3 - Floquet: same, energies in the units of the model parameters
+   4 - Floquet: eigenvalues after sorting by the criterion
    i - iteration (subspaces list)
    s - dump ancestor subspaces during Hamiltonian matrix building
    e - dump eigenvalues in function diagonalize_h()
    A - eigensolver diagnostics (routine used, matrix size)
+   ( - start of each diagonalization, with the scheduler, task and thread numbers
+   # - LAPACK workspace sizes
    t - timing for eigensolver routines
    m - dump Hamiltonian matrix of each subspace [very verbose!]
    f - follow recalc_f() [low-level]
    F - matrix elements in recalc_f() [very verbose!]
    r - follow recalc_general() [low-level]
    R - matrix elements in recalc_general() [very verbose!]
-   g - follow calc_generic() [low-level]
    w - calculation of weights w_n
    M - MPI parallelization details
    ! - debug internal variables
-    D - DMNRG calculation details
-    Y - DMNRG profiling summary
-    Z - report the values of different partition functions
+   D - DMNRG calculation details
+   Y - DMNRG profiling summary
+   Z - report the values of different partition functions
    Useful combinations:
     @0 - high-level calculation flow
     is - debug matrix construction
     eAt - debug diagonalisation
     fr - debug recalculation of irreducible matrix elements <||f||>
-   OBSOLETE:
+   OBSOLETE (no output):
+   g - follow calc_generic() [low-level]
    H - details about storing unitary matrices to files
    c - details about spectral function calculation [high-level]
    d - eigenvalue computation [low-level]
@@ -620,7 +627,7 @@ class Params {
   // If only dmnrg is enabled, setting lastall=true will force "keeping" all states in the last step and the density
   // matrix will be initialized with all the states. Note that by default this feature is disabled, which is
   // especially appropriate for T->0 calculations.
-  param<bool> lastall{"lastall", "Keep all states in the last iteratio for DMNRG", "false", all}; // N
+  param<bool> lastall{"lastall", "Keep all states in the last iteration for DMNRG", "false", all}; // N
 
   // If lastalloverride=true, then "lastall" is not set to true automatically for full-Fock-space (CFS and FDM)
   // approaches.
@@ -641,7 +648,7 @@ class Params {
   param<bool> dumpcrit{"dumpcrit", "Dump criterion values to file [energies.nrg]?", "false", all};  // N - new
   param<bool> dumpstates{"dumpstates", "Dump (all) energies and vectors to file [states.nrg]?", "false", all};  // N - new
 
-  // applies to the output enabled by dumpenergis, dumpcorr, dumpcrit and dumpstates
+  // applies to the output enabled by dumpenergies, dumpcorr, dumpcrit and dumpstates
   param<bool> dumpenergiesunscaled{"dumpenergiesunscaled", "Dump unscaled energies, i.e. no scaled by SCALE(N)", "false", all};
 
   param<bool> dumpabsenergies{"dumpabsenergies", "Dump (all) absolute energies to file?", "false", all};  // N - new
@@ -679,20 +686,19 @@ class Params {
   bool embedded;           // If true, the code is being called as a library from some application, not stand-alone.
   size_t channels = 0;     // Number of channels
   std::vector<int> sp_groups; // Ordered ranks from the grouped symplectic seed
+  double bath_exponent{};  // Density of states |omega|^r of the bath, set by instantiate for band=powerlaw
   size_t coeffactor = 0;   // coefchannels = coeffactor * channels (typically coeffactor=1)
   size_t coefchannels = 0; // Number of coefficient sets (typically coefchannels=channels)
   size_t perchannel = 0;   // f-matrices per channel (typically 1)
   size_t combs = 0;        // dimension of new shell Hilbert space, 4 for single-channel, 16 for two-channel, etc.
-  size_t Nlen = 0;         // Nlen=Nmax for regular calculations. Nlen=1 for ZBW [unsupported]. Length of wn, wnfactor, ZnD and dm vectors.
-
-  // obsolete: [[nodiscard]] bool ZBW() const noexcept { return Nmax == Ninit; } // Zero-bandwidth calculation
+  size_t Nlen = 0;         // Nlen=Nmax. Length of wn, wnfactor, ZnD and dm vectors.
 
   // Spin expressed in terms of the spin multiplicity, 2S+1. For SL & SL 3 symmetry types, P.spin is 1. Default value
   // of 2 is valid for all other symmetry types.
   size_t spin = 2;
 
   // Sets 'channels', then sets 'combs' and related parameters accordingly, depending on the spin of the conduction
-  // band electrons. Called from read_data() in read-input.hpp
+  // band electrons. Called from set_symmetry() in mk_sym.hpp
   void set_channels_and_combs(const int channels_) {
     my_assert(channels_ >= 1);
     channels = channels_;
@@ -734,6 +740,14 @@ class Params {
   bool store_unitaries() const noexcept { return dm || resume || discarded_weight_sweep(); }
   // The backward sweep of the discarded weight also provides the entanglement spectra.
   bool discarded_weight_sweep() const noexcept { return discarded_weight || entanglement_flow > 0; }
+  // Pairs of operators for which a dynamical correlation function is requested, and algorithms that calculate it. The
+  // quantities with the prefixes gt, i1t, i2t and chit need no algorithm.
+  [[nodiscard]] bool spectra_requested() const noexcept {
+    return specs != "" || specd != "" || spect != "" || specq != "" || specot != "";
+  }
+  [[nodiscard]] bool spectral_algorithm_selected() const noexcept {
+    return finite || finitemats || dmnrg_flags() || cfs_flags() || fdm || fdmgt || fdmls || fdmmats;
+  }
   [[nodiscard]] bool transport_requested() const noexcept {
     return specgt != "" || speci1t != "" || speci2t != "";
   }
@@ -875,6 +889,12 @@ class Params {
     if (transport_requested()) require_positive(gtp, "gtp");
     if (chitp_ratio > 0.0) chitp = chitp_ratio / betabar;
     if (susceptibility_requested()) require_positive(chitp, "Effective chitp");
+    if (spectra_requested() && !spectral_algorithm_selected())
+      throw std::invalid_argument("specs, specd, spect, specq and specot require an algorithm: set fdm=true, or another one of finite, dmnrg, cfs, "
+                                  "cfsgt, cfsls, fdmgt, fdmls, finitemats, dmnrgmats, fdmmats.");
+    // The symplectic seeds of instantiate have unscaled energies in both cases.
+    if (absolute && data_has_rescaled_energies && !symtype.value().starts_with("SP2K"))
+      throw std::invalid_argument("absolute=true requires data_has_rescaled_energies=false. Set it in param and generate data again.");
     if (!std::isfinite(fdm_cutoff.value()) || fdm_cutoff < 0.0)
       throw std::invalid_argument("fdm_cutoff must be finite and non-negative.");
     if (fdm_sqrt) {
@@ -952,6 +972,9 @@ class Params {
   void validate_after_data_file() {
     if (Nmax == 0) throw std::invalid_argument("Nmax must be greater than 0.");
     if (Nmax <= first_iteration()) throw std::invalid_argument("Nmax must be greater than Ninit.");
+    if (fdmexpv && (fdmexpvn < first_iteration() || fdmexpvn >= Nmax))
+      std::cout << "WARNING: fdmexpvn=" << fdmexpvn << " is outside the calculated shells " << first_iteration() << " to " << Nmax - 1
+                << "; customfdm will contain no values." << std::endl;
   }
 
   // Call f(keyword, value, supplied) for every user-configurable parameter, in keyword order.
@@ -1061,6 +1084,21 @@ class Params {
       scale *= std::pow(Lambda, -N / (2. * double(channels)) + 3 / 2. - z); // NOLINT
     scale = scale * bandrescale; // RESCALE   // XXX: is this the appropriate place for rescaling? compatible with P.absolute==true?
     return scale;
+  }
+
+  // The factor A_Lambda that corrects the coupling to the bath in the discretization of Yoshida, Whitaker and Oliveira:
+  // the discretized band has a density of states lower by 1/A_Lambda. An exchange coupling (two bath operators) is
+  // multiplied by A_Lambda and a hopping (one bath operator) by its square root. The other schemes need no correction.
+  // Flat band: Krishna-murthy, Wilkins, Wilson, PRB 21, 1003 (1980). For |omega|^r, the shells [x/Lambda,x] with
+  // weight W x^(1+r) and mean energy E x give the average density E^-(1+r) W |omega|^r/log(Lambda).
+  double discretization_correction() const noexcept {
+    if (discretization != "Y"s) return 1.0;
+    if (bath_exponent == 0.0) return (0.5 + 1.0 / (Lambda - 1.0)) * std::log(Lambda);
+    const double p = 1.0 + bath_exponent;
+    const double log_lambda = std::log(Lambda);
+    const double weight = -std::expm1(-p * log_lambda) / p;
+    const double energy = -std::expm1(-(p + 1.0) * log_lambda) / (p + 1.0) / weight;
+    return log_lambda * std::pow(energy, p) / weight;
   }
 
   // Energy scale at the last NRG iteration. Used in binning and broadening code.

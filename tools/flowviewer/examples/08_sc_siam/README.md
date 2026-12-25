@@ -1,7 +1,8 @@
 # 08 — Anderson impurity in a superconductor, $\Delta\gg T_K$
 
 Anderson model as `12` ($U=0.01D$, $\Gamma=0.0008D$, particle-hole symmetric,
-$T_K\approx7\times10^{-6}D$) in a BCS superconductor with
+$T_K\approx7\times10^{-6}D$ in [Wilson's definition](../../README.md#fermi-liquid-parameters))
+in a BCS superconductor with
 $\Delta=10^{-3}D\gg T_K$. `symtype=SPSU2`.
 
 ```sh

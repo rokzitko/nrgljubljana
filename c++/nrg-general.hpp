@@ -5,7 +5,7 @@
  Copyright (C) 2005-2024 Rok Zitko
 
    This program is free software; you can redistribute it and/or modify it under the terms of the GNU General Public
-   License as published by the Free Software Foundation; either version 2 of the License, or (at your option) any
+   License as published by the Free Software Foundation; either version 3 of the License, or (at your option) any
    later version.
 
    This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied
@@ -227,6 +227,10 @@ private:
     color_print(P.pretty_out, fmt::emphasis::bold | fg(fmt::color::red), FMT_STRING("\nTotal energy: {:.18}\n"), stats.total_energy);
     stats.GS_energy = stats.total_energy;
     if (step.nrg()) {
+      if (!stats.floquet_lowest_discarded.empty())
+        std::cerr << fmt::format("Warning: the states with the lowest quasienergies were discarded at N={}. custom and the FT and DMNRG spectra "
+                                 "contain only the remaining replicas and can change abruptly at these shells.\n",
+                                 fmt::join(stats.floquet_lowest_discarded, ","));
       if (P.impurity_entanglement) measure_impurity_entanglement(*input.impurity, diag, operators, Sym->multfnc(), P);
       if (z_derivative) z_derivative->save();
       stats.finish_energy_offsets();

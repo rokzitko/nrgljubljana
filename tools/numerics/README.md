@@ -12,6 +12,8 @@ struct Table { std::vector<double> x; std::vector<double> y; };
 struct Lattice { Table real; Table spectral; };
 
 double integrate(const Table &);
+double integrate_range(const Table &, double lower, double upper);
+double integrate_moment(const Table &, unsigned moment);
 double integrate_abs(const Table &);
 double integrate_fermi(const Table &, double temperature,
                        double epsabs = 1e-10, double epsrel = 1e-9);
@@ -66,6 +68,9 @@ transform algorithm. The implementation uses the library interface of
 - Table coordinates and values must be finite, grids strictly increasing,
   domain widths finite, and x/y lengths equal. Inputs are never sorted or
   modified. Interpolation requires at least three points.
+- `integrate_range` integrates over the part of `[lower,upper]` that lies in the
+  tabulated domain. `integrate_moment` integrates `x^moment` times the
+  represented cubic, not a cubic through `x^moment*y`.
 - `integrate_abs` integrates the absolute value of the represented cubic,
   partitioned at its roots. It does not interpolate the absolute sample values.
 - `integrate_fermi` uses `f(x)=1/(exp(x/T)+1)` with Fermi level zero. `T=0`
@@ -183,6 +188,11 @@ setting. The CLI retains its existing options, defaults and reporting.
   component becomes the signed weight. Record lengths and **all components**,
   including the unselected component, are validated. Truncation, failed I/O,
   nonfinite values and invalid layouts throw; empty files are valid.
+- `omega0_ratio` defaults to `1e-9`, as in the program `broaden`. Then even the bins at
+  `|omega| < T` have a width proportional to their frequency, which leaves narrow
+  artificial peaks there. For a spectrum at finite temperature
+  set it to 1, the default of `nrg` and of `SelfEnergyOptions` in the workflow library. See
+  [choosing `omega0`](../../docs/docs/parameter-reference.md#choosing-omega0).
 - Loading preserves input order and duplicates. Broadening accepts unsorted
   bins, signed weights and empty individual contributions, but the outer list
   of spectra or filenames must be nonempty. In list order, and then record

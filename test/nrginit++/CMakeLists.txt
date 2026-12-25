@@ -74,7 +74,24 @@ if(SYM_MORE)
   endforeach()
 endif()
 
+add_test(NAME nrginit_cpp_bandrescale
+  COMMAND ${PERL_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/bandrescale.pl $<TARGET_FILE:nrginit++> $<TARGET_FILE:adapt>
+          $<TARGET_FILE:nrgchain> $<TARGET_FILE:instantiate> $<BOOL:${SYM_MORE}>)
+add_test(NAME nrginit_cpp_template_hybridization
+  COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/template-hybridization ${PROJECT_SOURCE_DIR} $<TARGET_FILE:nrginit++>
+          $<TARGET_FILE:instantiate> $<TARGET_FILE:adapt>)
+add_test(NAME nrginit_cpp_total_observables
+  COMMAND ${PERL_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/total-observables.pl $<TARGET_FILE:nrginit++> $<BOOL:${SYM_MORE}>)
+add_test(NAME nrginit_cpp_settings_diagnostics
+  COMMAND ${PERL_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/settings-diagnostics.pl $<TARGET_FILE:nrginit++> $<TARGET_FILE:nrg> $<BOOL:${SYM_MORE}>)
+set_tests_properties(nrginit_cpp_bandrescale nrginit_cpp_settings_diagnostics nrginit_cpp_template_hybridization nrginit_cpp_total_observables PROPERTIES LABELS nrginit-cpp ENVIRONMENT "${TEST_BUILD_ENV}")
+
 if(SYM_MORE)
+  add_test(NAME nrginit_cpp_sp2k_couplings
+    COMMAND ${PERL_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/sp2k-couplings.pl $<TARGET_FILE:nrginit++> $<TARGET_FILE:instantiate>)
+  add_test(NAME nrginit_cpp_floquet_period
+    COMMAND ${PERL_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/floquet-period.pl $<TARGET_FILE:nrginit++> $<TARGET_FILE:nrg>)
+  set_tests_properties(nrginit_cpp_sp2k_couplings nrginit_cpp_floquet_period PROPERTIES LABELS nrginit-cpp ENVIRONMENT "${TEST_BUILD_ENV}")
   add_test(NAME nrginit_cpp_chain_file_seed
     COMMAND ${PERL_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/chain-file-seed.pl $<TARGET_FILE:nrginit++> $<TARGET_FILE:nrg>)
   set_tests_properties(nrginit_cpp_chain_file_seed PROPERTIES LABELS nrginit-cpp

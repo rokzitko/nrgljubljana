@@ -12,11 +12,28 @@ The conda recipe lives in:
 - `recipe/meta.yaml`
 - `recipe/build.sh`
 
-Build with:
+## Which source is built
+
+The recipe does not build the files in the working directory. By default it
+clones the branch `master` from GitHub. Two environment variables select
+another source:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `NRGLJUBLJANA_CONDA_GIT_URL` | `https://github.com/rokzitko/nrgljubljana.git` | Repository |
+| `NRGLJUBLJANA_CONDA_GIT_REV` | `master` | Branch, tag or commit |
+
+To build the last commit of the local repository, run from its root:
 
 ```bash
+export NRGLJUBLJANA_CONDA_GIT_URL="file://$PWD"
+export NRGLJUBLJANA_CONDA_GIT_REV="$(git rev-parse HEAD)"
 conda build -c conda-forge recipe
 ```
+
+Uncommitted changes are not included. The script `local_conda_build_test.sh`
+sets the same variables, installs `conda-build` in the `base` environment, builds the
+package with two jobs and runs the default tests.
 
 ## Prerequisites
 
@@ -98,7 +115,7 @@ To build with one job count and test with another:
 conda build -c conda-forge --variants "{nrgljubljana_build_tests: ['ON'], nrgljubljana_build_jobs: ['64'], nrgljubljana_test_jobs: ['8']}" recipe
 ```
 
-CTest uses a one-hour per-test timeout by default. To use a longer timeout for slow or debug builds:
+Each test may take at most 7200 s by default. To use a longer limit for slow or debug builds:
 
 ```bash
 conda build -c conda-forge --variants "{nrgljubljana_build_tests: ['ON'], nrgljubljana_test_timeout: ['14400']}" recipe
@@ -123,6 +140,25 @@ To include long tests as well:
 ```bash
 conda build -c conda-forge --variants "{nrgljubljana_build_tests: ['ON'], nrgljubljana_test_long: ['ON']}" recipe
 ```
+
+To run only the tests whose names match a regular expression:
+
+```bash
+conda build -c conda-forge --variants "{nrgljubljana_build_tests: ['ON'], nrgljubljana_test_regex: ['^(adapt|nrgchain)']}" recipe
+```
+
+### Variants of the recipe
+
+| Variant | Default | Meaning |
+| --- | --- | --- |
+| `blas_impl` | `mkl` on `linux-64`, `accelerate` on macOS, `openblas` on `linux-aarch64` | BLAS and LAPACK library; `nvpl` is also available on `linux-aarch64` |
+| `nrgljubljana_build_tests` | `OFF` | Build and run the tests |
+| `nrgljubljana_test_long` | `OFF` | Include the long tests |
+| `nrgljubljana_test_regex` | empty | Run only the matching tests |
+| `nrgljubljana_test_timeout` | `7200` | Limit for one test, in seconds |
+| `nrgljubljana_build_jobs`, `nrgljubljana_test_jobs` | `0` | Number of simultaneous jobs; `0` means `CPU_COUNT` |
+| `nrgljubljana_enable_mathematica` | `OFF` | Search for a Wolfram kernel |
+| `nrgljubljana_strict_floating_point` | `OFF` | Compile with `NRGLJUBLJANA_STRICT_FLOATING_POINT=ON` |
 
 ## Install from local build
 

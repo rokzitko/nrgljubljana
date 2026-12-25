@@ -14,7 +14,7 @@ import numpy as np
 from benchmark_sp2k import BETA
 from benchmark_sp2k_groups import GROUPS, LAM, LAST as CHANNEL_LAST, cases as channel_cases, crossing, solve as channel_run, spectra
 from validate_sp2k_groups import multiplicity
-from validate_spin1_kondo import run_command, shell_scale
+from validate_spin1_kondo import bath_correction, run_command, shell_scale
 
 
 KEEP = 6000
@@ -29,7 +29,8 @@ def directory(args, kind, d):
 def solve(args, kind, d, last):
     bath, grouped = kind == "bath", kind == "grouped"
     mode = "SP2KSU2" if bath else "SP2KGSZ" if grouped else "SP2KSZ"
-    couplings = "groups=3 2\nexchange=0.4 0.4" if grouped else "jz=0.4"
+    j = 0.4/bath_correction(LAM)
+    couplings = f"groups=3 2\nexchange={j} {j}" if grouped else f"jz={j}"
     # The easy-plane flow develops nearly degenerate free-bath levels.
     diag = "dsyev" if bath else "dsyevr\ndiagratio=0.02"
     param = f"""[param]

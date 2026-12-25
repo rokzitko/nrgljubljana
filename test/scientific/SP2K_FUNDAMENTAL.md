@@ -33,7 +33,8 @@ fusion branches in $\omega_1\otimes\omega_a$ and their physical degeneracies.
 
 ## Low-temperature comparison
 
-Use $J_{\rm Sp}=0.4$, a flat band of half-width one, the Yoshida mesh at
+Use $J_{\rm Sp}=0.4$ in the [discretized Hamiltonian](README.md#exchange-constants-in-the-sp2k-reports),
+a flat band of half-width one, the Yoshida mesh at
 $z=1$ (unshifted here), and 64 bath sites added without interleaving.
 Lotem et al. use $\Lambda=4$, one twist (their $z=0$), and a nominal cap
 of 2000 multiplets. The symmetry used to keep multiplets need not be the
@@ -222,7 +223,7 @@ chains. Each pair has the same conformal weight and physical degeneracy
 $(2j+1)\dim\omega_b$ in the two descriptions.
 
 The numerical check uses a separate `--sp2k-kondo` run with `spin=1/2`
-and `jz=jperp=0.4`. All chain, diagonalization and truncation settings
+and $J_z=J_\perp=0.4$. All chain, diagonalization and truncation settings
 match the fundamental run. These bare couplings do not set equal Kondo
 temperatures: even the free-moment entropies differ, $\ln 2$ and $\ln(2k)$.
 For each shell, subtract each model's ground energy and match its lowest

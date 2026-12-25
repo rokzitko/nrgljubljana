@@ -4,10 +4,13 @@ The NRG never sees the hybridization function $\Gamma(\omega)$ directly. It
 sees the Wilson chain: onsite energies $\zeta_n$ and hoppings $\xi_n$ obtained
 by discretizing $\Gamma(\omega)$ (`adapt`, `nrginit++`) and tridiagonalizing
 the resulting star. Errors in any of these steps are not visible in the NRG
-output. Examples are wrong units or normalization of `Delta.dat`, a tabulation
+output. Examples are a tabulation
 that misses a feature, loss of precision in the tridiagonalization, or a chain
 that is too short. `chaincheck.py` reconstructs the bath from the chains and
-compares it with the input.
+compares it with the input. It compares the **shape** of $\Gamma(\omega)$, normalized to unit area. A wrong total
+hybridization, e.g. a wrong factor $\pi$ in `Delta.dat` or a wrong `Gamma`, is not detected; compare
+`theta` in the output of the initializer with $\int\Gamma(\omega)\thinspace d\omega$, see
+[meaning of `Gamma`](../../docs/docs/initializer-parameters.md#meaning-of-gamma-for-each-band).
 
 For each $z$, the chain Hamiltonian truncated to the sites $0\dots N$ is
 diagonalized. The weights $w_k=\vert\langle f_0\vert k\rangle\vert^2$ at the

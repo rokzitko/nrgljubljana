@@ -5,6 +5,7 @@
 
 #include "chain-length.hpp"
 #include "common/flat_siam.hpp"
+#include "common/previous_seed.hpp"
 #include "matrix-chain.hpp"
 #include "common/scalar-derivative.hpp"
 #include "nrgchain/nrgchain.hpp"
@@ -14,6 +15,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -28,6 +30,7 @@
 #include <string_view>
 #include <system_error>
 #include <utility>
+#include <vector>
 
 namespace NRG::Initializer {
 namespace {
@@ -44,16 +47,17 @@ double band_center(const ParameterSection &settings) {
   return field / 2.0;
 }
 
-void apply_onsite_parameters(auto &onsite, const ParameterSection &settings, const Params &params, const double spin_sign) {
+// The fields are in units of the half bandwidth; unit is that energy in the units of onsite.
+void apply_onsite_parameters(auto &onsite, const ParameterSection &settings, const Params &params, const double spin_sign, const double unit = 1.0) {
   if (!params.polarized) return;
   const auto &symtype = params.symtype.value();
   if (find_symmetry_traits(symtype)->pairing) {
     const auto field = Tools::parse_parameter_double(SIAM::setting(settings, "globalh", "0"), "globalh");
-    for (auto &value : onsite) value += spin_sign * field / 2.0;
+    for (auto &value : onsite) value += spin_sign * field * unit / 2.0;
   } else {
     const auto field = Tools::parse_parameter_double(SIAM::setting(settings, "globalB", "0"), "globalB");
     // The site-zero term is part of the seed through either chain path.
-    onsite.front() += spin_sign * (symtype == "U1" ? -field : field) / 2.0;
+    onsite.front() += spin_sign * (symtype == "U1" ? -field : field) * unit / 2.0;
   }
 }
 
@@ -150,6 +154,7 @@ SeedChain prepare_chain(const ParameterSection &settings, const ParameterSection
         theta = Chain::load_manual_table(theta_file, 1).front();
         if (theta < 0.0) throw std::invalid_argument(theta_file + " requires a nonnegative hybridization weight");
       }
+      // The tables are in the energy units of the calculation, as written by nrgchain: bandrescale is already included.
       const auto load = [&](const std::string &name) {
         if (complex_data) return Chain::load_manual_complex_table(name + suffix, nmax + 1);
         const auto values = Chain::load_manual_table(name + suffix, nmax + 1);
@@ -159,18 +164,10 @@ SeedChain prepare_chain(const ParameterSection &settings, const ParameterSection
       auto zeta = load("zeta");
       if (std::ranges::any_of(zeta, [](const auto value) { return value.imag() != 0.0; }))
         throw std::invalid_argument("Manual Wilson onsite energies must be real");
-      apply_onsite_parameters(zeta, settings, params, index < channels ? 1.0 : -1.0);
-      SIAM::scale_wilson_table(xi, params.bandrescale, "hopping");
-      SIAM::scale_wilson_table(zeta, params.bandrescale, "onsite energy");
+      apply_onsite_parameters(zeta, settings, params, index < channels ? 1.0 : -1.0, params.bandrescale);
       result.coefficients.push_back({theta, std::move(xi), std::move(zeta)});
 
-      if (params.rungs) {
-        auto xi_r = load("xiR");
-        auto zeta_r = load("zetaR");
-        SIAM::scale_wilson_table(xi_r, params.bandrescale, "rung hopping");
-        SIAM::scale_wilson_table(zeta_r, params.bandrescale, "rung onsite");
-        result.rungs.push_back({std::move(xi_r), std::move(zeta_r)});
-      }
+      if (params.rungs) result.rungs.push_back({load("xiR"), load("zetaR")});
     }
     return result;
   }
@@ -278,7 +275,24 @@ void publish_outputs(const fs::path &staged, const std::vector<std::string> &fil
   }
 }
 
+std::vector<std::string> option_tokens(const ParameterSection &settings) {
+  std::istringstream input(SIAM::setting(settings, "options"));
+  return {std::istream_iterator<std::string>{input}, std::istream_iterator<std::string>{}};
+}
+
+bool generates_template(const std::vector<std::string> &options) { return std::ranges::find(options, "GENERATE_TEMPLATE") != options.end(); }
+
 } // namespace
+
+void remove_previous_output() {
+  const auto text = read_text("param");
+  bool template_mode = false;
+  try {
+    const auto sections = read_parameter_sections(text);
+    template_mode = sections.contains("param") && generates_template(option_tokens(sections.at("param")));
+  } catch (const std::exception &) {} // initialize() reports the error in param
+  if (!template_mode) Tools::remove_previous_seed();
+}
 
 ModelDescription describe() {
   const auto sections = read_parameter_sections(read_text("param"));
@@ -306,9 +320,7 @@ std::string initialize() {
   const Workdir staging(".", true);
   Params params("param", "param", std::make_unique<Workdir>(staging.get(), true), true, true);
   params.silent = true;
-  const auto options = SIAM::setting(settings, "options");
-  std::istringstream option_stream(options);
-  const std::vector<std::string> tokens(std::istream_iterator<std::string>{option_stream}, std::istream_iterator<std::string>{});
+  const auto tokens = option_tokens(settings);
   for (const auto &token : tokens) {
     const auto name = std::string_view(token).substr(0, token.find('='));
     if (name == "TEMPLATE")
@@ -316,7 +328,7 @@ std::string initialize() {
     if (name == "MPVCSLOW")
       throw std::invalid_argument("param: options=MPVCSLOW has been removed. Omit MPVCSLOW to use the standard matrix construction.");
   }
-  const bool template_mode = std::ranges::find(tokens, "GENERATE_TEMPLATE") != tokens.end();
+  const bool template_mode = generates_template(tokens);
   bool complex_data = false;
   std::optional<int> floquet_cutoff;
   if (template_mode) {

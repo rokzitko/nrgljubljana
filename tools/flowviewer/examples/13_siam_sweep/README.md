@@ -18,7 +18,7 @@ empty-orbital regimes.
 *Parameter sweep* with runs `13_siam_sweep/*`, $x$ =
 `(p.delta-p.U/2)/p.U` ($\epsilon_d/U$), and five panels: the plateau values of
 the Fermi-liquid fit for each run — $\delta/\pi$, the Friedel occupancy
-$n=2\delta/\pi$, $T_K$, the Wilson ratio $R$ — and the lowest levels of each
+$n=2\delta/\pi$, $T_K$ ([Wilson's definition](../../README.md#fermi-liquid-parameters)), the Wilson ratio $R$ — and the lowest levels of each
 sector at $N=30$.
 
 - $\delta(\epsilon_d)$ is antisymmetric about $\epsilon_d=-U/2$,

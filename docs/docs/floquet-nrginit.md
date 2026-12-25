@@ -13,7 +13,7 @@ described below for workflows that depend on Mathematica.
 
 ## Configuration
 
-Use a build with `SYM_MORE=ON` for `SPU1`. The example below drives the
+The example below drives the
 level of an Anderson impurity as $\epsilon_d(t)=\epsilon_d+2g\cos(\Omega t)$
 in units with $\hbar=1$. In a new directory, save the following as `param`,
 then add the [model](#custom-model-file) and [operators](#mode-operator-export)
@@ -192,6 +192,11 @@ about 0.25992. In `custom`, check that
 $-1\leq\langle m\rangle\leq1$ and $0\leq\langle m^2\rangle\leq1$.
 These bounds follow from the three-mode cutoff. This short run checks
 the basis and operator export; it does not establish convergence in `Ncut`.
+The averages in `custom` use Boltzmann weights of the quasienergies.
+[`customfloquet`](floquet-formalism.md#averages-over-one-period) contains averages over one period, with each
+Floquet state counted once. Neither is the driven steady state; read
+[the meaning of the averages](floquet-formalism.md#meaning-of-the-averages) before
+interpreting them.
 
 For an example with an additional basis hook, see the
 [SPU1 model files](https://github.com/rokzitko/nrgljubljana/tree/master/test/nrginit+nrgrun/floquet_spu1).

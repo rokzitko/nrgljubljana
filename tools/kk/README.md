@@ -5,7 +5,7 @@ function. If $S(E)$ is the selected interpolant on $[a,b]$, the reported value
 at an interior point is
 
 $$
-K(z)=\frac{1}{\pi}\operatorname{PV}\int_a^b\frac{S(E)}{E-z}\,dE.
+K(z)=\frac{1}{\pi}\operatorname{PV}\int_a^b\frac{S(E)}{E-z}\thinspace dE.
 $$
 
 For a real NRG spectral density $\rho=-\operatorname{Im}G^R/\pi$, supply
@@ -139,7 +139,7 @@ value
 
 $$
 K_{\mathrm{sub}}(z)=\frac{1}{\pi}\int_a^b
-\frac{S(E)-S(z)}{E-z}\,dE.
+\frac{S(E)-S(z)}{E-z}\thinspace dE.
 $$
 
 With the analytic algorithm, the displayed `Sum` is evaluated from the interval

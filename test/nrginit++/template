@@ -27,11 +27,16 @@ layout() {
     /^#!/ {print}
     /^#/ || NF == 0 {next}
     !seen {remaining = 1 + 3 * $3; seen = 1}
+    /^ENERGY_OFFSET / {print; next}
     remaining > 0 || /^f[[:space:]]|^e$|^[sgdt][[:alpha:]_]/ {$1 = $1; print}
     remaining > 0 {--remaining}
   ' "$1"
 }
-diff -u <(layout "$fixture/ref/data.in") <(layout bundle/data.in)
+diff -u <(layout "$fixture/ref/data.in") <(layout bundle/data.in | grep -v '^ENERGY_OFFSET ')
+
+# nrginit++ removes the constant from the Hamiltonian matrices and writes it as a recipe. In the Anderson model it is the U/2 of
+# (U/2) (n_d - 1)^2. The references are shared with nrginit, which keeps the constant in the matrices.
+diff -u <(printf '# SCALE\nENERGY_OFFSET 0 + (1) * U * 0.5\n') <(sed -n '/^# SCALE/{s/ [0-9.e+-]*$//;p;n;p;}' bundle/data.in)
 
 sed '/^options=/d' param > direct/param
 (cd direct && "$initializer")
