@@ -207,6 +207,14 @@ class Oprecalc {
        return b;
      }
 
+   // Operators in the requested correlators whose matrix elements are all zero
+   std::set<std::string> zero_operators;
+
+   // Zero matrix elements in the seed remain zero in all iterations.
+   static bool is_zero(const MatrixElements<S> &op) {
+     return ranges::all_of(op | ranges::views::values, [](const auto &matrix) { return frobenius_norm(matrix) == 0.0; });
+   }
+
     void loopover(const CustomOp<S> &set1, const CustomOp<S> &set2,
                   const string_token &stringtoken, FactorFnc ff, CheckFnc cf,
                   const std::string &prefix,
@@ -214,6 +222,10 @@ class Oprecalc {
      for (const auto &[name1, op1] : set1) {
        for (const auto &[name2, op2] : set2) {
          if (const auto name = spectrum_correlator(name1, name2, spin); stringtoken.find(name)) {
+           if (runtype == RUNTYPE::NRG) {
+             if (is_zero(op1)) zero_operators.insert(name1);
+             if (is_zero(op2)) zero_operators.insert(name2);
+           }
            const S *elastic = nullptr;
            if (runtype == RUNTYPE::DMNRG && prefix == "corr" && (type1 == "g" || type2 == "g") && (P.fdmmats || P.fdmgt || P.fdmls))
              elastic = &environments.emplace_back(op1, op2, type1 == "g", type2 == "g").elastic;
@@ -331,6 +343,10 @@ class Oprecalc {
     // Spectral functions (quadruplet operators)
     string_token stq(P.specq);
     loopover(a.opq, a.opq, stq, Sym->SpecdensquadFactorFnc(), Sym->TrivialCheckSpinFnc(),  "specq", "q", "q", gf_type::fermionic, 0);
+    for (const auto &name : zero_operators)
+      std::cout << "WARNING: all matrix elements of the operator " << name << " in data are zero, and so are its spectra and susceptibilities. "
+                << "This is correct if it vanishes for these parameters, e.g. self_d for U=0. Otherwise it changes the quantum numbers of symtype="
+                << P.symtype.value() << ", or acts on states that are not in the seed." << std::endl;
     if (runtype == RUNTYPE::NRG)
       for (const auto &[param, tokens] : {std::pair{"specs", &sts}, std::pair{"specchit", &stchit}, std::pair{"spect", &stt}, std::pair{"specot", &stot},
                                           std::pair{"specd", &std}, std::pair{"specgt", &stgt}, std::pair{"speci1t", &sti1t}, std::pair{"speci2t", &sti2t},

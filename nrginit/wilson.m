@@ -238,10 +238,35 @@ MyImport[fn_String, opts___] := Module[{l},
   l
 ];
 
+(* A number for messages: -2.9e-6 rather than -2.9*^-6, and 20 rather than 20. *)
+numbertext[x_] := StringReplace[ToString[N[x], CForm], "." ~~ EndOfString -> ""];
+
+(* Tables FSOL.dat and FSOLNEG.dat. The first line, written by adapt, gives the parameters of the calculation:
+   # Lambda=2 bandrescale=1 adapt=false boundary=0 *)
+importMeshTable[filename_] := Module[{tab, header, values, required},
+  tab = MyImport[filename, "Table"];
+  If[!ListQ[tab], Return[tab]];
+  header = Select[tab, StringMatchQ[ToString[First[#, ""]], "#*"]&];
+  tab = DeleteCases[Select[tab, !StringMatchQ[ToString[First[#, ""]], "#*"]&], {}];
+  values = Association @ Flatten @ StringCases[ToString /@ Flatten[header],
+    StartOfString ~~ key:("Lambda" | "bandrescale" | "adapt" | "boundary") ~~ "=" ~~ value__ ~~ EndOfString :> (key -> value)];
+  If[Length[values] == 0,
+    MyPrint[filename, " does not give the parameters of the calculation of the mesh; they are not checked."];
+    Return[tab]];
+  If[Lookup[values, "adapt", "false"] == "true",
+    MyError[filename, " was calculated with adapt=true, but the mesh of nrginit is not adapted. Run adapt again with adapt=false."]];
+  required = <|"Lambda" -> lambda, "bandrescale" -> bandrescale, "boundary" -> HARDGAPBOUNDARY|>;
+  KeyValueMap[
+    If[KeyExistsQ[values, #1] && Abs[ImportString[values[#1], "Table"][[1, 1]] - #2] > 10^-10 Max[1, Abs[#2]],
+      MyError[filename, " was calculated with ", #1, "=", values[#1], ", but ", #1, "=", ToString[N[#2], InputForm],
+        " now. Run adapt again for both signs of the energy."]]&, required];
+  tab
+];
+
 (* A gap-edge f grows exponentially. Interpolate the energies within the
    supplied table instead, and never continue a last f towards zero. *)
 hardGapEnergyTable[filename_] := Module[{tab, xs},
-  tab = MyImport[filename, "Table"];
+  tab = importMeshTable[filename];
   If[!MatrixQ[tab] || Length[tab] < 2 || Last[Dimensions[tab]] != 2 ||
       !And @@ (MatchQ[Quiet[N[#]], _Real] & /@ Flatten[tab]),
     MyError[filename, ": expected a finite two-column hard-gap table."]];
@@ -588,7 +613,12 @@ dothelanczosrkpw[] := Module[{a, poles, coefficients, symmetric, n},
 (* Coefficient files are in energy units, as written by nrgchain and mixchain.
    The arrays xi, zeta, xiR, zetaR, scdelta and sckappa are in units of
    bandrescale, which is applied once, on output. *)
-ImportCoefficients[fn_] := Flatten[ImportTable[fn]]/bandrescale;
+ImportCoefficients[fn_] := Module[{l = Flatten[ImportTable[fn]]},
+  If[!option["COMPLEX"] && !FreeQ[l, _Complex],
+    MyError[fn, " has two numbers per line. Write one coefficient per line, without an index column. ",
+      "The real and the imaginary part of a coefficient require options=COMPLEX."]];
+  l/bandrescale
+];
 
 loaddiscretizationtables[] := Module[{imp1,imp2},
   MyPrint["Loading discretization data from files."];
@@ -864,7 +894,7 @@ If[DZ,
       If[a > 1, lfn = lfn <> ToString[a]];
       If[HARDGAPBOUNDARY > 0,
         fsol[a] = hardGapEnergyTable[lfn],
-        fsol[a] = MyImport[lfn, "Table"];
+        fsol[a] = importMeshTable[lfn];
         fsol[a] = Interpolation[fsol[a], InterpolationOrder -> 1]
       ];
 
@@ -882,7 +912,7 @@ If[DZ,
       If[a > 1, lfn = lfn <> ToString[a]];
       If[HARDGAPBOUNDARY > 0,
         fsolneg[a] = hardGapEnergyTable[lfn],
-        fsolneg[a] = MyImport[lfn, "Table"];
+        fsolneg[a] = importMeshTable[lfn];
         fsolneg[a] = Interpolation[fsolneg[a], InterpolationOrder -> 1]
       ];
 
@@ -896,6 +926,13 @@ If[DZ,
 
       de[a_, m_] := de[a, m] = setpr @ Eps[a, 1+m+z];
       deminus[a_, m_] := deminus[a, m] = setpr @ Epsneg[a, 1+m+z];
+      (* The error of the ODE method of adapt grows as Lambda^x and can change the sign of f(x). *)
+      Do[
+        If[!TrueQ[First[branch][a, m] > 0],
+          MyError["Representative energies must be positive and finite: ", Last[branch], If[a > 1, ToString[a], ""],
+            " gives E=", numbertext[First[branch][a, m]], " at x=", numbertext[Min[1+m+z, xmax-1]],
+            ". Calculate the tables with adapt --integral."]],
+        {m, 0, mMAX}, {branch, {{de, "FSOL.dat"}, {deminus, "FSOLNEG.dat"}}}];
       If[HARDGAPBOUNDARY > 0,
         Do[With[{lo = eps[a, m+1], hi = eps[a, m], ep = de[a, m], em = deminus[a, m]},
           If[!TrueQ[HARDGAPBOUNDARY < lo < hi <= 1],

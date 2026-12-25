@@ -13,7 +13,7 @@ z=1
 Nmax=20
 keep=100
 
-ops=q_d
+ops=q_d^2
 
 strategy=kept
 safeguard=0.001

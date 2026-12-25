@@ -1,0 +1,37 @@
+#!/bin/sh
+# Every error ends the program with nonzero status and a message with the file and the line. The rows before the
+# error are printed.
+set -eu
+export PATH="$1:$PATH"
+
+printf '1\n' >xi.dat
+printf '0\n' >zeta.dat
+
+rejects() {
+  printf '%b' "$1" >input
+  if matrix param input >result 2>error; then
+    echo "accepted: $1"
+    exit 1
+  fi
+  if ! grep -qF "matrix: $2" error; then
+    echo "wrong message for: $1"
+    cat error
+    exit 1
+  fi
+}
+
+rejects '{{U,Pi}}\n' 'input:1: Pi is not defined'
+rejects '{{U,name}}\n' 'input:1: name is not defined'
+rejects '{{1,\n2}}\n{{Sqrt}}\n' 'input:3: Sqrt needs an argument'
+rejects '{{1}}\n{{1,}}\n{{5}}\n' 'input:2: syntax error'
+test "$(cat result)" = 1
+rejects '{{1/(U-4)}}\n' 'input:1: divide by zero'
+rejects '{{U[1]}}\n' 'input:1: U is not a function'
+rejects '{{f(1)}}\n' 'input:1: f is not a function'
+rejects '{{1,2}\n' 'input:1: missing } at the end of the file'
+rejects '1}\n' 'input:1: } without {'
+rejects '{{coefxi[1,1]}}\n' 'input:1: coefxi[1,1]: the table has 1 coefficients'
+rejects '{{coefzeta[2,0]}}\n' 'input:1: coefzeta: channel 2 is not in 1..1'
+rejects 'parse missing\n' "input:1: can't open missing for reading"
+printf 'V=3\n{{V}}\n{{W}}\n' >included
+rejects '{{1}}\nparse included\n' 'included:3: W is not defined'

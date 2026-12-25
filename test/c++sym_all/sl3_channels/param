@@ -1,0 +1,26 @@
+# Three channels with unequal couplings. ref/ holds the spectra calculated with symtype=SL for the same model, so that
+# the test checks the spectral functions of all three channels in SL3 independently.
+[extra]
+eps1=-0.3
+eps2=0.1
+eps3=0.25
+V=0.4
+Gamma1=0.05
+Gamma2=0.1
+Gamma3=0.2
+
+[param]
+symtype=SL3
+model=model.m
+discretization=Z
+Lambda=3
+tri=old
+Nmax=4
+keep=60
+ops=A_dd A_aa A_bb
+specd=A_dd-A_dd A_aa-A_aa A_bb-A_bb
+fdmexpv=true
+dmnrgmats=true
+fdmmats=true
+mats=5
+T=0.01

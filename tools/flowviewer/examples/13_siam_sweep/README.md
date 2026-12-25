@@ -1,9 +1,9 @@
-# 13 — Anderson model, sweep of the level energy
+# 13: Anderson model, sweep of the level energy
 
 Anderson model with $U=0.01D$, $\Gamma=0.0008D$ ($U/\pi\Gamma=4$), $\Lambda=2$,
-for 15 values of the asymmetry parameter `delta` (file `sweep`), i.e. of the
-level energy $\epsilon_d=\delta-U/2$ from $-1.7U$ to $0.7U$: through the
-doubly-occupied, mixed-valence, Kondo ($-U<\epsilon_d<0$), mixed-valence, and
+for 15 values of the asymmetry parameter `delta` (file `sweep`). The
+level energy $\epsilon_d=\delta-U/2$ goes from $-1.7U$ to $0.7U$, through the
+doubly occupied, mixed-valence, Kondo ($-U<\epsilon_d<0$), mixed-valence, and
 empty-orbital regimes.
 
 ```sh
@@ -15,11 +15,11 @@ empty-orbital regimes.
 
 ![Sweep of the level energy](figure.png)
 
-*Parameter sweep* with runs `13_siam_sweep/*`, $x$ =
-`(p.delta-p.U/2)/p.U` ($\epsilon_d/U$), and five panels: the plateau values of
-the Fermi-liquid fit for each run — $\delta/\pi$, the Friedel occupancy
-$n=2\delta/\pi$, $T_K$ ([Wilson's definition](../../README.md#fermi-liquid-parameters)), the Wilson ratio $R$ — and the lowest levels of each
-sector at $N=30$.
+*Parameter sweep* with runs `13_siam_sweep/*`, $x$ = `(p.delta-p.U/2)/p.U` ($\epsilon_d/U$),
+and five panels: the plateau values of the Fermi-liquid fit for each run ($\delta/\pi$, the
+Friedel occupancy $n=2\delta/\pi$, $T_K$
+([Wilson's definition](../../README.md#fermi-liquid-parameters)), the Wilson ratio $R$) and the
+lowest levels of each sector at $N=30$.
 
 - $\delta(\epsilon_d)$ is antisymmetric about $\epsilon_d=-U/2$,
   $\delta(-U-\epsilon_d)=\pi-\delta(\epsilon_d)$, to $10^{-4}$ in these runs.

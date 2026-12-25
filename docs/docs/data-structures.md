@@ -1,50 +1,27 @@
 # Data Structures
 
-This page summarizes the C++ types that are most useful to understand before making nontrivial changes.
-
-## How To Read This Page
-
-The most useful mental split is:
-
-- configuration and labels
-- current-iteration state
-- operator and measurement state
-- cross-iteration stores
-- phase-local helpers
-
-The types below are grouped in that order.
+This page describes the main C++ types of the solver, the data they contain and who owns them. The functions
+that use them are in [Iteration engine](iteration-engine.md). The template parameter `S` is `double` or
+`std::complex<double>`.
 
 ## `Params`
 
-Defined in `c++/params.hpp`.
+Defined in `c++/params.hpp`. `Params` contains
 
-`Params` is the central runtime configuration object. It owns:
+- the parameters from the `[param]` block, one `param<T>` object with name, description and default for each
+- values derived from `data`: `channels`, `Nmax`, `Nlen`, `combs`, `perchannel` and `coeffactor`; see [Input
+  and configuration](input-and-configuration.md#implementation-in-the-solver)
+- the `[extra]` block in `extra_params`, with the parameters of the model
+- the `Workdir` and the identifiers of the checkpoints
 
-- user-facing parameters parsed from `param`
-- derived runtime values such as `Nmax` and `Nlen`
-- optional `extra_params`
-- the `Workdir`
-
-This object influences nearly every major runtime decision: solver choice, truncation, algorithm selection, output behavior, and optional DM/FDM phases.
-
-Typical ownership:
-
-- owned by `NRG_calculation`
-- referenced by nearly every subsystem
-- partly mutable during startup because some values are derived from `data`
+`NRG_calculation` owns the object, and the other parts of the solver use references to it. The parameters
+change only during the initialization, because some values are known only after `data` has been read.
 
 ## `Invar` And `Twoinvar`
 
-Defined in `c++/invar.hpp`.
-
-`Invar` represents an invariant subspace label. It is the indexing language used throughout the codebase for:
-
-- eigenspectra
-- operator blocks
-- subspace transitions
-- recalculation routines
-
-`Twoinvar` is the paired index used for block-structured matrices such as operator matrix elements between two invariant subspaces.
+Defined in `c++/invar.hpp`. `Invar` is the list of the quantum numbers of an invariant subspace, e.g.
+$(Q,2S+1)$ for `QS`. `Twoinvar` is a pair of them and labels a block of an operator matrix between the bra and
+the ket subspace. Eigenspectra are maps with the key `Invar`, and operators are maps with the key `Twoinvar`.
 
 `Invar` stores up to `Invar::MAX_INVDIM` (7) quantum numbers inline, so copies do not allocate memory.
 The six-channel symplectic types use one spin label and six Dynkin labels.
@@ -52,96 +29,76 @@ Ordering is lexicographic, and the serialized form (checkpoints, MPI messages) i
 `std::vector<int>`. The names and combination rules of the quantum numbers are static metadata set by `initInvar()`
 when the symmetry object is constructed.
 
-Why it matters:
-
-- it is the common index space for block matrices
-- many maps in `operators.hpp` and recalculation code are keyed by `Invar` or `Twoinvar`
-
 ## `Symmetry<S>`
 
-Defined in `c++/symmetry.hpp`.
-
-`Symmetry<S>` is the core abstraction that tells the solver how to:
-
-- generate allowed new subspaces
-- enumerate ancestor relations
-- check coupling rules
-- build Hamiltonian blocks
-- recalculate operators
-- provide multiplicity and spectral prefactors
-
-Concrete symmetry implementations are listed in `symmetries.def` and selected through `mk_sym.hpp`.
-
-Typical ownership:
-
-- constructed once during input loading
-- owned through `std::shared_ptr<Symmetry<S>>`; functions that only use it take `const Symmetry<S> &`
-- consulted in nearly every iteration step
+Defined in `c++/symmetry.hpp`. The derived class of each symmetry type supplies the allowed subspaces, the
+coupling rules, the Hamiltonian blocks, the recalculation of the operators and the multiplicities; see
+[Symmetry framework](symmetry-framework.md#solver-interface). `InputData` constructs one object with
+`set_symmetry(...)` (`c++/mk_sym.hpp`) and holds it in a `std::shared_ptr`. Functions that only use it take
+`const Symmetry<S> &`.
 
 ## `DiagInfo<S>` And `Eigen<S>`
 
-Defined in `c++/eigen.hpp`.
+Defined in `c++/eigen.hpp`. `DiagInfo<S>` maps each `Invar` to an `Eigen<S>`, the result of the
+diagonalization in one subspace:
 
-These classes represent the eigenspectrum at one iteration.
+| Member | Content |
+| --- | --- |
+| `values` (`Values<S>`) | eigenvalues |
+| `vectors` (`Vectors<S>`) | eigenvectors, one per row, until they are split into blocks |
+| `U` (`Blocks<S>`) | eigenvectors split into one block per ancestor subspace, used for the recalculation of operators |
+| `getnrkept()`, `getdim()` | number of kept states, dimension of the subspace |
 
-- `DiagInfo<S>` is the map from `Invar` to `Eigen<S>`
-- `Eigen<S>` stores one block's eigenvalues, eigenvectors, truncation metadata, and block-separated eigenvectors used for recalculation
+`Values<S>` stores the computed eigenvalues in units of the scale of the shell, the values corrected by
+`fixeps`, and the truncation criterion, which differs from the energy only for Floquet calculations. Access
+functions give the energies with different origins and units:
 
-Supporting types in the same file include:
+| Function | Energy |
+| --- | --- |
+| `rel` | as computed, in units of the shell scale |
+| `rel_zero`, `corr` | relative to the ground state of the shell, without and with the `fixeps` correction |
+| `abs_zero` | `rel_zero` in absolute units |
+| `abs_T` | total energy, in absolute units |
+| `abs_G` | relative to the ground state of the last shell, in absolute units; available after the forward sweep |
 
-- `Values<S>`: raw and derived eigenvalue views
-- `Vectors<S>`: dense eigenvector storage
-- `Blocks<S>`: eigenvectors split according to ancestor subspaces
-- `StoredEigen<S>`: compact representation for archived thermodynamic storage
-
-Lifecycle notes:
-
-- `RawEigen<S>` is a short-lived LAPACK-facing result object
-- `Eigen<S>` is the runtime object used during the current step
-- `StoredEigen<S>` is the compact archived form kept in stores
+`RawEigen<S>` contains the output of the LAPACK routine before it is moved to an `Eigen<S>`. `StoredEigen<S>`
+has the eigenvalues and dimensions without the eigenvectors, for the stores described below.
 
 ## `Operators<S>` And `MatrixElements<S>`
 
-Defined in `c++/operators.hpp`.
+Defined in `c++/operators.hpp`. `MatrixElements<S>` maps `Twoinvar` to a matrix block. `DensMatElements<S>`
+maps `Invar` to a block of a density matrix, which is diagonal in the quantum numbers. `Operators<S>`
+contains, for each name of an operator, its `MatrixElements<S>`:
 
-These structures store physical operators and density matrices in block form.
+| Member | Operators |
+| --- | --- |
+| `opch` (`Opch<S>`) | chain-end operators $f^\dagger$, for each channel; for the symplectic symmetry types, for each symplectic group |
+| `ops`, `opsp`, `opsg` | singlets of even parity, of odd parity, and global singlets |
+| `opd`, `opt`, `opquint`, `opq`, `opot` | doublets, triplets, quintuplets, quadruplets, orbital triplets |
+| `tensors` | general tensor operators of the symplectic symmetry types |
+| `impurity` | additional singlets for the impurity entanglement entropy |
 
-- `MatrixElements<S>` maps `Twoinvar` to a matrix block
-- `Opch<S>` stores channel-resolved `f` operators
-- `Operators<S>` groups all operator families used by the runtime
-- `DensMatElements<S>` stores density-matrix blocks
-
-The main operator categories in `Operators<S>` include singlet, parity-odd singlet, global singlet, doublet, triplet, quintuplet, quadruplet, orbital-triplet, and general symplectic tensor operators.
-
-Lifecycle notes:
-
-- `InputData` seeds `Operators<S>` from the `data` file
-- `Oprecalc<S>` determines which operator families actually need recalculation
-- `core.hpp` trims operator matrices after each step to reduce memory footprint
+`InputData` reads the seed operators from `data`. `Oprecalc<S>` determines which operators are transformed to
+the basis of the next shell. After each iteration the matrices are trimmed to the kept states.
 
 ## `SubspaceDimensions`, `SubspaceStructure`, And `TaskList`
 
 Defined in `c++/subspaces.hpp`.
 
-These types are the bridge between one iteration and the next.
+- `SubspaceDimensions` describes one new subspace: its ancestors, the number of kept states that each
+  contributes, and their offsets in the Hamiltonian matrix. The symplectic types also store the multiplet of
+  the added site and the fusion copy.
+- `SubspaceStructure` maps every new `Invar` to its `SubspaceDimensions`.
+- `TaskList` is the list of the nonempty subspaces ordered by decreasing dimension, in which they are
+  diagonalized.
 
-- `SubspaceDimensions` describes how one new subspace is assembled from ancestor subspaces and what each ancestor contributes
-- `SubspaceStructure` maps every new `Invar` to its `SubspaceDimensions`
-- `TaskList` turns the structure into an ordered list of diagonalization jobs
-
-If you want to understand Hamiltonian construction and block splitting, this is one of the first files to read.
-
-In practice these types form the handoff boundary between:
-
-- the previous iteration's eigenspectra
-- the next set of diagonalization tasks
-- the block structure used in recalculation
+The construction of the Hamiltonian, the splitting of the eigenvectors into blocks and the recalculation of
+the operators use the same structure.
 
 ## `Coef<S>`
 
-Defined in `c++/coef.hpp`.
-
-`Coef<S>` contains the Wilson-chain and related discretization coefficients loaded from the `data` file. It is the numerical bridge between the initialization stage and the iterative Hamiltonian construction.
+Defined in `c++/coef.hpp`. `Coef<S>` contains the coefficients of the Wilson chain from the `data` file or
+from `chain_file`.
 
 Each kind of coefficient (`xi`, `zeta`, `delta`, `kappa`, ...) is a `set_of_coef_tables<S>` with one table per channel.
 For spin-polarized bands (`polarized=true`) there is one block of tables per spin, and for the full 2x2 spin
@@ -150,65 +107,41 @@ structure (`pol2x2=true`) further blocks for the spin-mixing terms; `coef.xi(N, 
 
 ## `Stats<S>`
 
-Defined in `c++/stats.hpp`.
+Defined in `c++/stats.hpp`. `Stats<S>` contains the numbers calculated for each shell and for the whole
+calculation:
 
-`Stats<S>` tracks thermodynamic and per-phase aggregate quantities such as partition-function-like values, energies, and reporting data that are accumulated as the run proceeds.
+- ground-state energy of each shell (`Egs`, `rel_Egs`, `abs_Egs`), their sum `total_energy`, and the energies
+  of the shells relative to the last one (`shell_offsets`)
+- partition functions of the current shell and expectation values (`expv`, `fdmexpv`, `floquetexpv`)
+- FDM weights of the shells `wn` and the FDM thermodynamic quantities (`Z_fdm`, `F_fdm`, `E_fdm`, `C_fdm`,
+  `S_fdm`)
 
-It also owns the in-memory values later written into `td`, `tdfdm`, and optional HDF5 outputs.
+It also writes the files `td` and `tdfdm`.
 
 ## `ThermoStore<S>` And `BackiterStore`
 
-Defined in `c++/store.hpp`.
+Defined in `c++/store.hpp`. Both contain, for each shell, a map from `Invar` to the data of the subspace, and
+remain in memory until the end of the calculation.
 
-These structures archive information across iterations.
-
-- `ThermoStore<S>` keeps compact eigenspectrum information needed for thermodynamic and FDM calculations
-- `BackiterStore` keeps per-iteration subspace metadata needed by backward-style passes
-
-These stores become especially important once the runtime moves beyond the plain forward NRG sweep.
+- `ThermoStore<S>` (`store`) contains a `StoredEigen<S>`: all eigenvalues, the number of kept states and the
+  dimension. The FDM weights and thermodynamics are calculated from it. The iteration over its states runs
+  over the discarded states, and over all states at the last shell.
+- `BackiterStore` (`store_all`) contains the `SubspaceDimensions`, the number of kept states and the
+  dimension. The backward recursion for the density matrices uses it.
 
 ## Phase-Local Coordination Objects
 
-Some important types are not long-lived stores but are central to the flow:
+`run_phase(...)` creates these objects for each sweep:
 
-- `InputData<S>` in `c++/read-input.hpp`: reads the seed eigenspectrum, operators, and chain coefficients from `data`
-- `Output<S>` in `c++/output.hpp`: owns text and HDF5 output sinks for the current phase
-- `Oprecalc<S>` in `c++/oprecalc.hpp`: decides which operators and spectra need work and manages spectral algorithm instances
-- `Step` in `c++/step.hpp`: packages iteration index, energy scale, runtime mode, and convenience helpers used throughout the loop
+- `Oprecalc<S>` in `c++/oprecalc.hpp`: sets of the operators to recalculate, and the list `sl` of spectral
+  functions with their algorithms
+- `Output<S>` in `c++/output.hpp`: [output files](state-and-persistence.md#output-front-end-outputs) of the
+  sweep
+- `Step` in `c++/step.hpp`: index of the iteration, energy scale, effective temperature, and kind of sweep
+- `DiagInfo<S>` and `Operators<S>` of the current shell, initially copies of the seed
 
 ## Ownership Sketch
 
-At runtime, the main ownership picture looks roughly like this:
-
-```text
-NRG_calculation
-  ├── Params
-  ├── InputData
-  │    ├── Symmetry<S>
-  │    ├── DiagInfo<S> (seed)
-  │    ├── Operators<S> (seed)
-  │    └── Coef<S>
-  ├── Stats<S>
-  ├── ThermoStore<S>
-  └── BackiterStore
-
-Per phase:
-  run_phase(...)
-    ├── Oprecalc<S>
-    ├── Output<S>
-    ├── Step
-    └── current DiagInfo<S> / Operators<S>
-```
-
-## How They Fit Together
-
-At a high level:
-
-1. `Params` and `InputData` set up the run.
-2. `Symmetry<S>` defines how invariant subspaces combine.
-3. `DiagInfo<S>` stores the current eigenspectra.
-4. `SubspaceStructure` and `TaskList` define the next diagonalization work.
-5. `Operators<S>` are recalculated in the new basis.
-6. `Stats<S>`, `ThermoStore<S>`, and `BackiterStore` preserve information needed for reporting and later phases.
-
-If you want the function-level sequencing that moves these objects around, see [Iteration engine](iteration-engine.md).
+`NRG_calculation` owns `Params`, `InputData<S>`, `Stats<S>` and both stores for the whole calculation, see
+[Ownership after initialization](input-and-configuration.md#ownership-after-initialization). The objects of
+the previous section exist during one sweep.

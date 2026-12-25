@@ -502,6 +502,30 @@ TEST(Diag, diagonalise_complex) {
   }
 }
 
+// LAPACK returns degenerate levels in ascending order only up to the rounding error.
+TEST(Diag, copy_val_order) {
+  const auto output = [](const std::vector<double> &values) {
+    std::vector<double> copy;
+    ::testing::internal::CaptureStdout();
+    copy_val(values, copy, values.size());
+    EXPECT_EQ(copy, values);
+    return ::testing::internal::GetCapturedStdout();
+  };
+  EXPECT_EQ(output({}), "");
+  EXPECT_EQ(output({-3.0, 0.1, 0.1, 7.0}), "");
+  EXPECT_EQ(output({-3.0, 0.1, 0.1 - 1e-16, 7.0}), "");
+  EXPECT_EQ(output({-1e-15, -1.2e-15, 7.0}), "");
+  EXPECT_NE(output({-3.0, 0.1, 0.1 - 1e-12, 7.0}).find("not in ascending order"), std::string::npos);
+  EXPECT_NE(output({2.0, 1.0}).find("not in ascending order"), std::string::npos);
+}
+
+TEST(Diag, routine_for_type) {
+  for (const auto *diag : {"default", "dsyev", "dsyevd", "dsyevr"}) EXPECT_NO_THROW(validate_diagonalisation_routine<double>(diag));
+  for (const auto *diag : {"default", "zheev", "zheevd", "zheevr"}) EXPECT_NO_THROW(validate_diagonalisation_routine<std::complex<double>>(diag));
+  for (const auto *diag : {"zheev", "dsyevx", ""}) EXPECT_THROW(validate_diagonalisation_routine<double>(diag), std::invalid_argument);
+  EXPECT_THROW(validate_diagonalisation_routine<std::complex<double>>("dsyev"), std::invalid_argument);
+}
+
 int main(int argc, char **argv) {
    ::testing::InitGoogleTest(&argc, argv);
    return RUN_ALL_TESTS(); // NOLINT

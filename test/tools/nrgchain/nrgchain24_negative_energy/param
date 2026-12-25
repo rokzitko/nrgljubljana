@@ -1,0 +1,6 @@
+[param]
+dos=Delta.dat
+xmax=20
+Lambda=2
+z=1
+Nmax=20

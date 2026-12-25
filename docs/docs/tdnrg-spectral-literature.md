@@ -9,20 +9,22 @@ published TDNRG calculations for the Anderson model:
 - I. Weymann, J. von Delft and A. Weichselbaum, Phys. Rev. B 92, 155435
   (2015): the hybridization switched on.
 
-The exact checks of the same code are on
-[the exact-tests page](tdnrg-spectral-tests.md). Both scripts are in
-`tdnrg/use-cases/`. Each writes `summary*.dat` and `figure.png`; the solver
-outputs in `run*/` are not kept. Each $z$ is reduced to broadened spectra in
-its run directory (`reduced.npz`), and its weight file
-`tdnrg_spec_<name>.bin` (about 0.2 GB) is then deleted. The $z$-average is
-the mean of the reduced spectra, which is exact because $A(\omega,t)$ is
-linear in the weights.
+The main results are in the [summary](#summary). Tests against exact diagonalization are on
+[a separate page](tdnrg-spectral-tests.md).
 
-Throughout, the model is the Anderson model with a flat band of half-width
+The model is the Anderson model with a flat band of half-width
 $D=1$ and hybridization $\Gamma$. The Kondo temperature is a crossover scale without a unique
 definition, see [the definitions used in this documentation](tools.md#definitions-of-the-kondo-temperature). Each
 section uses the formula of the respective paper, so that the times $tT_K$ and frequencies
 $\omega/T_K$ can be compared.
+
+The two scripts are in
+`tdnrg/use-cases/`. Each writes `summary*.dat` and `figure.png`; the solver
+outputs in `run*/` are not kept in git. Each $z$ is reduced to broadened spectra in
+its run directory (`reduced.npz`), and its weight file
+`tdnrg_spec_<name>.bin` (about 0.2 GB) is then deleted. The $z$ average is
+the mean of the reduced spectra, which is exact because $A(\omega,t)$ is
+linear in the weights.
 
 ## Nghiem and Costi, PRL 119, 156601 (2017)
 
@@ -34,7 +36,7 @@ $$
 T_K=\sqrt{\frac{\Gamma U}{2}}\exp\left[-\frac{\pi U}{8\Gamma}+\frac{\pi\Gamma}{2U}\right].
 $$
 
-$\Gamma=10^{-3}$, $T=10^{-12}$ (zero temperature in practice), reference
+$\Gamma=10^{-3}$, $T=10^{-12}$ ($T/T_K<10^{-7}$ for both $H^f$), reference
 time $t=t_2>0$, and two quenches:
 
 | | Initial $H^i$ | Final $H^f$ | $T_K$ of $H^f$ | $N_z$ | Snapshots $tT_K$ |
@@ -60,7 +62,7 @@ Differences from the paper:
   $\pm\omega$), and also at 0.01, 0.03 and $0.3\thinspace T_K$ in `summary_*.dat`.
   At finite $t$, $A(\omega,t)$ is resolved only for
   $\omega\gtrsim1/t$. Below that, spectra at fixed $z$ oscillate strongly
-  in $\omega$, and the $z$-average converges slowly; this is visible in
+  in $\omega$, and the $z$ average converges slowly; this is visible in
   the figure at $|\omega|\lesssim10^{-2}T_K$.
 
 ### Results
@@ -82,7 +84,7 @@ $|\omega|=0.1\thinspace T_K$, $N_z$-averaged):
 | Friedel value $\sin^2(\pi n_d/2)$ | 1.000 | 0.761 | |
 | Final state, equilibrium FDM | 0.968 | 0.969 | |
 | $t\to\infty$, log-Gaussian | 0.807 | 0.785 | |
-| $t\to\infty$, Lorentzian $\lvert x\rvert/N_z$ | 0.863 | 0.808 | within about 15% of 1 |
+| $t\to\infty$, Lorentzian $\lvert x\rvert/N_z$ | 0.863 | 0.808 | within 15% of 1 |
 | $\max_{t>0}\lvert\int A\thinspace d\omega-1\rvert$ | 0.014 | 0.009 | sum rule to 1% or better |
 | $\int A\thinspace d\omega-1$ at $t=0$ | $2\times10^{-15}$ | $2\times10^{-16}$ | exact |
 
@@ -90,10 +92,10 @@ Agreement with the paper:
 
 - **Initial state.** The Friedel sum rule of the initial equilibrium state
   holds to 2.2% in both cases (A: 0.978 against 1; B: 0.744 against 0.761).
-- **Hubbard satellites.** They appear at all $t>0$, at
-  $\omega=\pm5.6\Gamma$ for A and $\pm3.6\Gamma$ for B, where the
-  equilibrium spectral function of $H^f$ on the same $\omega$ grid has
-  them ($\pm5.6\Gamma$ and $\pm3.8\Gamma$). For quench A, the satellite
+- **Hubbard satellites.** They appear at all $t>0$. For A they are at
+  $\omega=\pm5.6\Gamma$, as in the
+  equilibrium spectral function of $H^f$ on the same $\omega$ grid. For B they are at $-3.6\Gamma$ and $+4.2\Gamma$
+  at $tT_K=10^{-4}$, and at $\pm3.6\Gamma$ for $tT_K\ge1$; in equilibrium they are at $\pm3.8\Gamma$. For quench A, the satellite
   of $H^i$ at $15\Gamma$ is gone already at $tT_K=10^{-3}$.
 - **Formation of the Kondo resonance.** For quench A, at $tT_K=10^{-3}$
   $\pi\Gamma A$ at $0.1\lesssim|\omega|/T_K\lesssim1$ is about 0.6. By
@@ -104,17 +106,17 @@ Agreement with the paper:
   $tT_K\ge1$ they are equal within 0.01. The low-energy spectral function
   exceeds $1/(\pi\Gamma)$ at short times: $\pi\Gamma A(0.1\thinspace T_K,t)$
   reaches 1.03 at $tT_K\approx0.03$ (panel f), and at $tT_K=10^{-4}$,
-  $\pi\Gamma A(\omega,t)$ has peaks of 1.2–1.4 at $0<\omega\lesssim T_K$.
+  $\pi\Gamma A(\omega,t)$ has peaks of up to 1.4 at $2\times10^{-3}\lesssim|\omega|/T_K\lesssim1$, for both signs of $\omega$.
 - **Long-time limit.** $\pi\Gamma A(0.1\thinspace T_K,\infty)$ lies below the
   equilibrium value (incomplete thermalization on the Wilson chain). With
   the Lorentzian scheme of the paper it is 0.86 (A), 14% below the unitary
   value, consistent with the paper's statement. For B it is 0.81, 19%
-  below. Log-Gaussian broadening gives values about 0.05 lower.
+  below. Log-Gaussian broadening gives values lower by 0.06 (A) and 0.02 (B).
 - **Sum rule.** It holds to 1.4% (A) and 0.9% (B) for $z$-averaged
   results at all $t>0$, and to 3–4% for $z=1$ alone.
 
-The remaining scatter of $A(0.1\thinspace T_K,t)$ at $tT_K\gtrsim1$ (about
-$\pm0.05$) is the $z$-averaging noise of the oscillating terms. It is
+At $tT_K\ge1$, $\pi\Gamma A(0.1\thinspace T_K,t)$ with log-Gaussian broadening still varies between 0.77 and 0.86 (A) and between
+0.72 and 0.87 (B), because the $z$ average does not remove the oscillating terms completely. This scatter is
 comparable to the difference between the two broadening schemes.
 
 ### Running
@@ -139,15 +141,15 @@ ground state as the initial state.
 Here: QSZ symmetry (so that `keep` counts states), $\Lambda=2$,
 $N_{\max}=50$, `keep=1024`, $T=10^{-9}$, the spin-up spectral function
 `A_d-A_d-u`, log-Gaussian broadening $b=0.4$, $z=1$ as in the paper, and
-an average over $N_z=8$.
+an average over $N_z=8$ values of $z$.
 
 Their long-time spectral function is $A_{\rm diag}$, the spectral function
 of the diagonal ensemble in the complete Anders–Schiller basis. The
 $t\to\infty$ limit here is Eq. (21) of Nghiem and Costi 2020: the diagonal
 elements of $\rho^{i\to f}(m)$ on all states of each shell, plus
 coherences between degenerate states. The two constructions treat
-coherences between kept states of different shells differently. Close, but
-not identical, values are therefore expected.
+the coherences of kept states differently, so the values
+need not be identical.
 
 ### Results
 
@@ -170,23 +172,22 @@ From `summary.dat` ($\pi\Gamma A$, mean of $\pm\omega$):
 Agreement with the paper:
 
 - **Long-time height.** The long-time Kondo resonance has
-  $\pi\Gamma A\approx0.69$ at $0.1\thinspace T_K$, with a spread of about 0.06
-  between the probe energies and between $z=1$ and $N_z=8$. This agrees
-  with their value of about 0.7, against about 0.95 for the ground state of
-  the same broadened calculation. The quench injects an energy that
+  $\pi\Gamma A\approx0.69$ at $0.1\thinspace T_K$. The values at the four probe energies differ by up to 0.06
+  for $N_z=8$ and 0.10 for $z=1$. This agrees
+  with the value of the paper, about 0.7, against about 0.95 for the ground state of
+  the same broadened calculation. According to the paper, the energy injected by the quench
   corresponds to an effective temperature somewhat below $T_K$.
-- **Formation time.** $\pi\Gamma A(0.1\thinspace T_K,t)$ rises from 0.43 at
+- **Formation time.** For $N_z=8$, $\pi\Gamma A(0.1\thinspace T_K,t)$ rises from 0.42 at
   $tT_K=10^{-3}$ to its long-time value at $tT_K\approx0.3$. It then
-  fluctuates about 0.67 by $\pm0.04$ ($N_z=8$) and $\pm0.15$
-  ($z=1$). The resonance therefore forms on the time scale $1/T_K$, as
+  varies between 0.63 and 0.73, with mean 0.68 (for $z=1$ between 0.53 and 0.85, with mean 0.70). The resonance therefore forms on the time scale $1/T_K$, as
   in the paper.
 - **Sum rule.** It holds to 3.4% ($N_z=8$) and 5.9% ($z=1$) at
   $t>0$, and is +2.6% at $t\to\infty$. This is larger than for the
   Nghiem–Costi runs at $\Lambda=4$ with $E_{\rm cut}=18$; with 1024 kept
   states at $\Lambda=2$, the truncation is the coarser one.
 
-Low-energy artifacts: at $\omega\lesssim10^{-2}T_K$ the long-time spectrum
-has sharp spikes, up to $\pi\Gamma A\approx5$ for $z=1$. The figure
+At $\omega\lesssim10^{-2}T_K$ the long-time spectrum
+has unphysical sharp spikes, up to $\pi\Gamma A\approx5$ for $z=1$. The figure
 clips them. Runs at fixed $z$ show that they come from the truncation:
 
 - they are unchanged when the initial temperature is lowered from
@@ -204,12 +205,12 @@ python3 run.py ../../../build 8        # about 30 minutes
 
 ## Summary
 
-| Claim | Paper | Here |
+| Result | Paper | Here |
 |---|---|---|
-| Friedel sum rule of the initial state | within 3% | 2.2% (NC A and B) |
+| Friedel sum rule of the initial state, Nghiem and Costi (NC) | within 3% | 2.2% (A and B) |
 | Sum rule of $A(\omega,t)$ at $t>0$ | 1% or better | 0.9–1.4% (NC, $N_z$-averaged); 3.4% (Weymann, $N_z=8$) |
-| Satellites at $\pm\varepsilon_d^f$ for all $t>0$ | yes | yes, at the positions of the equilibrium NRG satellites |
+| Satellites at $\pm\varepsilon_d^f$ for all $t>0$ | yes | yes, within $0.5\Gamma$ of the equilibrium NRG satellites |
 | Asymmetric satellites at short $t$ (NC B) | yes | 0.26 against 0.11 at $tT_K=10^{-4}$ |
 | Kondo resonance forms for $t\gtrsim1/T_K$ | yes | yes (NC A, Weymann) |
-| Long-time $\pi\Gamma A(0)$, NC A | within about 15% of 1 | 0.86 (Lorentzian), 0.81 (log-Gaussian) |
+| Long-time $\pi\Gamma A(0)$, NC A | within 15% of 1 | 0.86 (Lorentzian), 0.81 (log-Gaussian) |
 | Long-time $\pi\Gamma A(0)$, Weymann | about 0.7 | 0.69 |

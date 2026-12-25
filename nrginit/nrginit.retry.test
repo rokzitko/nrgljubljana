@@ -57,6 +57,11 @@ case "$SCENARIO:$attempt" in
     exit 7
     ;;
   status-139:*)
+    echo 'Diagonalizing'
+    exit 139
+    ;;
+  status-139-complete:*)
+    echo 'Success!'
     exit 139
     ;;
   *)
@@ -140,9 +145,13 @@ assert_file $'-batchinput -batchoutput\n' "$TESTDIR/calls" \
   'unrelated failure must not retry'
 assert_file '' "$TESTDIR/sleeps" 'unrelated failure retry delay'
 
-run_scenario status-139 0
+run_scenario status-139 139
 assert_file $'-batchinput -batchoutput\n' "$TESTDIR/calls" \
   'status 139 must not retry without the message'
 assert_file '' "$TESTDIR/sleeps" 'status 139 retry delay'
+
+run_scenario status-139-complete 0
+assert_file $'-batchinput -batchoutput\n' "$TESTDIR/calls" \
+  'a crash after the last message must not retry'
 
 echo 'nrginit retry tests passed'

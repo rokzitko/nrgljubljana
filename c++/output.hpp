@@ -38,6 +38,7 @@ using std::string_literals::operator""s;
 template<scalar S, typename t_expv = expv_traits<S>>
 class ExpvOutput {
  private:
+   const std::string filename;
    std::ofstream F;                     // output stream
    std::map<std::string, t_expv> &m;    // reference to the name->value mapping (e.g. from class Stats)
    const std::list<std::string> fields; // list of fields to be output (may be a subset of the fields actually present in m)
@@ -64,11 +65,12 @@ class ExpvOutput {
          color_print(P.pretty_out, fmt::emphasis::bold | fg(fmt::color::red), "<{}>={}\n", op, formatted_output(m[op], P)); // NOTE: only the real part is shown
    }
     ExpvOutput(const std::string &fn, std::map<std::string, t_expv> &m_,
-               std::list<std::string> fields_, const Params &P_) : m(m_), fields(std::move(fields_)), P(P_) {
-      F = safe_open(fn);
+               std::list<std::string> fields_, const Params &P_) : filename(fn), m(m_), fields(std::move(fields_)), P(P_) {
+      F = safe_open(filename);
       field_numbers();
       field_names();
     }
+    void close() { safe_close(F, filename); }
 };
 
 // scaled = true -> output scaled energies (i.e. do not multiply by the rescale factor). note: dumpEscale is not applied here.
@@ -81,6 +83,7 @@ inline auto scaled_energy(const T e, const Step &step, const Stats<S> &stats, co
 class Annotated {
  private:
    std::ofstream F;
+   std::string name;
    const Params &P;
  public:
    explicit Annotated(const Params &P_) : P(P_) {}
@@ -90,6 +93,7 @@ class Annotated {
       if (!P.dumpannotated) return;
       if (!F.is_open()) { // open output file
         F = safe_open(filename);
+        name = filename;
         F << std::setprecision(P.dumpprecision);
       }
       std::vector<std::pair<double, Invar>> seznam;
@@ -129,6 +133,7 @@ class Annotated {
      }
      F << std::endl; // Consecutive iterations are separated by an empty line
    }
+   void close() { safe_close(F, name); }
 };
 
 // Handle all output
@@ -136,6 +141,7 @@ template<scalar S>
 struct Output {
   const RUNTYPE runtype;
   const Params &P;
+  const std::string filename_energies, filename_states, filename_report;
   Annotated annotated;
   FlowOutput flow;          // "flow.json", "flow.jsonl"
   TDTruncation tdtrunc;     // "td_truncation.dat"
@@ -148,13 +154,14 @@ struct Output {
   std::unique_ptr<ExpvOutput<S>> customfloquet;
   std::unique_ptr<H5Easy::File> h5raw;
   Output(const RUNTYPE &runtype_, const Operators<S> &operators, Stats<S> &stats, const Params &P_,
-         const std::string filename_energies= "energies.nrg"s,
-         const std::string filename_states = "states.nrg"s,
-         const std::string filename_report = "report.nrg"s,
+         const std::string filename_energies_= "energies.nrg"s,
+         const std::string filename_states_ = "states.nrg"s,
+         const std::string filename_report_ = "report.nrg"s,
          const std::string filename_custom = "custom",
          const std::string filename_customfdm = "customfdm",
          const std::string filename_customfloquet = "customfloquet")
-    : runtype(runtype_), P(P_), annotated(P_), flow(P_), tdtrunc(P_, runtype_ == RUNTYPE::NRG && P_.td_truncation)
+    : runtype(runtype_), P(P_), filename_energies(filename_energies_), filename_states(filename_states_), filename_report(filename_report_),
+      annotated(P_), flow(P_), tdtrunc(P_, runtype_ == RUNTYPE::NRG && P_.td_truncation)
     {
       if (runtype == RUNTYPE::NRG) {
         if (P.dumpenergies) Fenergies = safe_open(filename_energies);
@@ -176,6 +183,18 @@ struct Output {
         P.h5save(*h5raw);
       }
     }
+  // Close all files at the end of a sweep. Throws if any of them could not be written completely.
+  void close() {
+    annotated.close();
+    flow.close();
+    tdtrunc.close();
+    safe_close(Fenergies, filename_energies);
+    safe_close(Fstates, filename_states);
+    safe_close(Freport, filename_report);
+    for (const auto &expv : {custom.get(), customfdm.get(), customfloquet.get()})
+      if (expv) expv->close();
+    if (h5raw) h5raw->flush();
+  }
   // Dump eigenvalues from the diagonalisation to a file.
   void dump_energies(const int N, const DiagInfo<S> &diag, const double rescaled_by = 1.0) {
     if (!Fenergies) return;

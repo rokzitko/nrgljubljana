@@ -1,4 +1,4 @@
-# 02 — Spin-1/2 Kondo model
+# 02: Spin-1/2 Kondo model
 
 $H=H_{\rm band}+J\thinspace\mathbf S\cdot\mathbf s(0)$ with $S=1/2$, $J=0.3$, flat band
 of half-width $D=1$ (density of states $\rho=1/2D$, so $\rho J=0.15$),
@@ -15,13 +15,13 @@ At high energies the impurity spin is nearly free: the levels are those of the
 band (`01`) combined with a decoupled spin 1/2, which the fixed-point analysis
 labels `~LM` (approximate, because the coupling flows logarithmically). Below
 the Kondo scale the spectrum becomes that of the band with a phase shift
-$\delta=\pi/2$ — the strong-coupling fixed point of Wilson [Rev. Mod. Phys.
+$\delta=\pi/2$. This is the strong-coupling fixed point of Wilson [Rev. Mod. Phys.
 **47**, 773 (1975)], where the impurity spin is screened.
 
-The panels show the quasiparticle phase shift and the Wilson ratio from the
-fit of Hewson, Oguri and Meyer [Eur. Phys. J. B **40**, 177 (2004)]
-(see the main README, *Analysis*). Open symbols mark ill-conditioned records
-deep in the Fermi-liquid regime. Plateau values (even $N$ from 42 to 50):
+The panels show the quasiparticle phase shift and the Wilson ratio from the fit of Hewson,
+Oguri and Meyer [Eur. Phys. J. B **40**, 177 (2004)] (see
+[Fermi-liquid parameters](../../README.md#fermi-liquid-parameters)). Open symbols mark
+ill-conditioned fits deep in the Fermi-liquid regime. Plateau values (even $N$ from 42 to 50):
 
 | Quantity | Value |
 | --- | --- |

@@ -1,15 +1,9 @@
 # Research using NRG Ljubljana
 
-NRG Ljubljana is used in research on quantum dots, Kondo systems,
-superconducting impurities, molecular magnets, dynamical mean-field theory
-(DMFT), and correlated materials.
-
-The papers below are a representative, non-exhaustive selection of published
-applications. Each paper explicitly identifies NRG Ljubljana, its project
+This is a selection of published applications. Each paper names NRG Ljubljana, its
 website, or its archived software record in connection with the calculations.
-The selection includes work from independent research groups as well as
-application papers co-authored by project maintainers; core software papers
-are not counted as applications.
+The authors are independent research groups and, for some papers, project
+maintainers. Papers about the software itself are not included.
 
 If you publish work using NRG Ljubljana, please
 [submit a pull request](https://github.com/rokzitko/nrgljubljana/edit/master/docs/docs/publications.md)

@@ -238,6 +238,10 @@ def main():
     ref = np.array([[reference(wv, t) / 2 for t in (0.0, 70.0, np.inf)] for wv in res[:, 0]])
     dev = np.max(np.abs(res[:, 1:] - ref) / (1 + np.abs(ref)))
     check(dev < 2e-3, f"--spec command line, average of two runs (max relative deviation {dev:.1e})")
+    for option in (["--alpha", "1"], ["--spread"]):
+        r = subprocess.run([sys.executable, SCRIPT, os.path.join(work, "spec0"), "--spec", "A_d-A_d", "--times", "0", "--broaden", str(b),
+                            "--out", out] + option, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        check(r.returncode != 0 and "--spec does not support --alpha and --spread" in r.stderr, f"--spec refuses {option[0]}")
     print("tdnrgavg:", "FAILED" if failures else "OK")
     return 1 if failures else 0
 

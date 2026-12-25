@@ -1,24 +1,28 @@
 # Approach to the overscreened Kondo fixed point
 
-For all 15 overscreened models through six channels the leading correction
-to the reconstructed scattering weight has a shell exponent within
-**0.348%** of $2/(k+2)$ on the main grid. Complementary spins
-$S$ and $S'=k/2-S$ approach the same rescaled multiplet spectrum **one
-Wilson site apart**. The largest difference between the exponents extracted
-from the spectral mismatch and from scattering on either parity is 2.17e-06.
+The exponent of the leading correction to scaling is extracted from the shell
+dependence of the scattering weights in the
+[scattering benchmark](SP2K_SCATTERING.md) and compared with the boundary CFT
+value $\Delta=2/(k+2)$. For all 15 overscreened models with $2\le k\le 6$ they
+agree within **0.348%** on the main grid.
+
+Complementary spins $S$ and $S'=k/2-S$ approach the same rescaled multiplet
+spectrum **one Wilson site apart**. The exponent of the remaining difference
+between their spectra agrees with the exponent from scattering on either parity
+within 2.17e-06.
 
 ## Extracting the exponent
 
-The leading irrelevant boundary operator has dimension $1+\Delta$,
-$\Delta=2/(k+2)$. To first order in its coupling, the correction to the
-dimensionless T-matrix scales as $T^\Delta$ at fixed $\omega/T$. Integration
-against the negative Fermi derivative preserves the power. See
+The leading irrelevant boundary operator has dimension $1+\Delta$. To first
+order in its coupling, the correction to the dimensionless T-matrix scales as
+$T^\Delta$ at fixed $\omega/T$. The thermal average, an integral against the
+negative derivative of the Fermi function, preserves the power. See
 [Affleck and Ludwig, Phys. Rev. B 48, 7297 (1993)](https://doi.org/10.1103/PhysRevB.48.7297)
 and [Affleck, Sec. VI](https://arxiv.org/abs/cond-mat/9512099), Eqs. (238) and (260)–(261).
 
-Use the [chain-end reconstruction](SP2K_SCATTERING.md#normalization-and-reconstruction)
-of the electron and exchange-vertex weights $X_N$ and $Y_N$.
-Allow a different plateau and coefficient for each parity $p=N\bmod 2$:
+Let $X_N$ and $Y_N$ be the [electron and vertex weights](SP2K_SCATTERING.md#normalization-and-reconstruction)
+on shell $N$. Allow a different plateau and coefficient for each parity
+$p=N\bmod 2$:
 
 $$
 Y_N=Y_{\star,p}+a_p T_N^\Delta+\cdots,\qquad
@@ -28,11 +32,13 @@ $$
 Since $T_{N+2}=T_N/\Lambda$, the slope of $\ln\lvert Y_{N+2}-Y_N\rvert$
 against $\ln T_N$ gives the exponent without assuming the CFT plateau or a
 Kondo scale. Fit by unweighted least squares over shells 48–63
-(7 differences per parity). The absolute relative error compares the mean
-of the two slopes with $\Delta$. The last three columns use the complementary
-spin checks below, taking maxima over the final even and odd shells for $D$ and $R$.
+(7 differences per parity). The relative error is the absolute deviation of the
+mean of the two slopes from $\Delta$. The last three columns use the comparison
+of complementary spins below: the exponent from the level differences
+$\delta_N$, and the maxima of $\delta_N$ and of the weight difference $R_N$ over
+shells 62 and 63.
 
-| $k$ | $S$ | CFT | Even | Odd | Relative error | From levels | $D$ | $R$ |
+| $k$ | $S$ | CFT | Even | Odd | Relative error | From levels | $\delta$ | $R$ |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 2 | 1/2 | 0.500000 | 0.500000 | 0.500000 | 4.14e-05% | 0.500000 | 4.56e-08 | 2.88e-09 |
 | 3 | 1/2 | 0.400000 | 0.399966 | 0.399967 | 0.00833% | 0.399967 | 1.35e-06 | 9.08e-08 |
@@ -53,8 +59,8 @@ spin checks below, taking maxima over the final even and odd shells for $D$ and 
 The largest even–odd slope difference is 1.62e-06, and the largest
 absolute fit residual in log units is 2.91e-06. On either parity the
 exponent changes by at most 9.18e-07 when using $X$ instead of $Y$
-and 7.87e-07 when reweighting at the alternate shell temperature.
-These checks use the same main-grid flows.
+and by at most 7.87e-07 when the temperature is 0.5 instead of 0.4 times the
+shell scale. These checks use the same main-grid runs.
 
 ## Complementary spins and shell parity
 
@@ -66,14 +72,15 @@ adjacent shells of the same model.
 
 For each shell $N$ match **every kept multiplet** to its counterpart at
 $(S',N-1)$ by total spin and all $k$ symplectic Dynkin labels, sorting
-repeated copies by energy. The sector multiplicities agree throughout
-the fit window on all three grids. Let $D_N$ be the maximum absolute
-difference of the matched excitation energies, each in its own shell units.
-The levels column fits $\ln D_N$ directly against $\ln T_N$ on each parity
-and averages the slopes. This check uses energies alone, with no fermion
-matrix elements. The two determinations share the same truncated Hamiltonians.
+repeated copies by energy. The number of multiplets in each subspace agrees
+throughout the fit window on all three grids. Let $\delta_N$ be the maximum
+absolute difference of the matched excitation energies, each in units of its
+own shell scale. The column "From levels" fits $\ln\delta_N$ directly against
+$\ln T_N$ on each parity and averages the slopes. This check uses energies
+alone, with no fermion matrix elements, but shares the truncated Hamiltonians
+with the scattering weights.
 
-There is a corresponding check on the reconstructed weights. At fixed
+The reconstructed weights can be compared in the same way. At fixed
 transition energy in shell units, shifting the chain by one site exchanges
 the electron and vertex factors in the backward recursion. In the tail
 $\sqrt{\Lambda}t_{i+1}/t_i\to1$, so the shifted recursion has the same
@@ -92,44 +99,45 @@ R_N=\lvert Y_N(S)-C_\Lambda X_{N-1}(S')\rvert .
 $$
 
 The factor $\sqrt{\Lambda}=T_{N-1}/T_N$ comes from the thermal kernel;
-$\rho_\Lambda$ is the log-averaged density in the scattering benchmark.
-The product uses 32 factors. If the dimensionless chain-end transition
-weights also coincide at the fixed point, $R_N$ should tend to zero.
+$\rho_\Lambda$ is the log-averaged density of states in the scattering
+benchmark. The product uses 32 factors. If the dimensionless chain-end
+transition weights also coincide at the fixed point, $R_N$ should tend to zero.
 Comparing at the same $N$ instead gives a maximum residual of 0.149
 on the final two main-grid shells. Shifting by one site but setting
-$C_\Lambda=1$ gives 5.55e-04. The [scattering amplitudes](SP2K_SCATTERING.md#scattering-amplitudes)
-use the original $Y_N$ without a shift or a fitted normalization.
+$C_\Lambda=1$ gives 5.55e-04. The
+[scattering amplitudes](SP2K_SCATTERING.md#scattering-amplitudes) use $Y_N$
+without this shift.
 
 ## Sensitivity and scope
 
-Maxima over all models on each grid. The pair difference compares the
-parity-averaged exponents of the six distinct complementary pairs. The window
-shift is the largest absolute change on either parity when fitting shells
-40–55 instead of 48–63. The
-`cut` grid reduces `keepenergy` by one; `mesh` increases $\Lambda$ by one.
+The table gives maxima over all 15 models on each [grid](SP2K_ENTROPY.md#parameters-and-free-bath-check):
+`cut` reduces `keepenergy` by one and `mesh` increases $\Lambda$ by one. The
+pair difference compares the parity-averaged exponents of the six distinct
+complementary pairs. The window shift is the largest absolute change on either
+parity when fitting shells 40–55 instead of 48–63.
 
-| Grid | Relative exponent error | Pair difference | Window shift | $D$ at 48–49 | $D$ at 62–63 | $R$ at 48–49 | $R$ at 62–63 |
+| Grid | Relative exponent error | Pair difference | Window shift | $\delta$ at 48–49 | $\delta$ at 62–63 | $R$ at 48–49 | $R$ at 62–63 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | main | 0.348% | 1.69e-06 | 8.16e-06 | 7.08e-05 | 1.70e-06 | 5.74e-06 | 1.52e-07 |
 | cut | 1.198% | 1.71e-06 | 1.83e-02 | 7.09e-05 | 1.63e-06 | 7.17e-06 | 1.67e-07 |
 | mesh | 0.604% | 8.55e-07 | 3.74e-06 | 3.40e-05 | 7.38e-07 | 3.08e-06 | 6.69e-08 |
 
 The largest window shift on the lower-cutoff grid occurs at $k=4$,
-$S=1$. At the start of the earlier window the solver retains
-141 multiplets at shell 40 and 142 at shell 42.
+$S=1$, where the solver keeps 141 multiplets at shell 40, the start of the
+earlier window, and 142 at shell 42.
 
-The exponents describe the approach to a finite-cutoff NRG fixed point.
-The fully screened $k=1$, $S=1/2$ control illustrates the distinction
+The exponents describe the approach to an NRG fixed point at finite cutoff.
+The fully screened $k=1$, $S=1/2$ control shows the difference
 from continuum transport. Its continuum scattering correction is quadratic
-in $T$ (Affleck, Eq. (263)), yet the same shell analysis gives:
+in $T$ (Affleck, Eq. (263)), yet the same shell analysis gives these exponents:
 
 | Shells | $X$ even | $X$ odd | $Y$ even | $Y$ odd |
 | --- | ---: | ---: | ---: | ---: |
 | 16–23 | 1.9998 | 1.9998 | 0.9870 | 1.0052 |
 | 32–39 | 0.9962 | 0.9961 | 0.9996 | 0.9996 |
 
-The two windows lie on opposite sides of a change in the retained
-multiplets. Only the earlier electron-weight window shows the quadratic power.
+The set of kept multiplets changes between the two windows. Only the
+electron weight in the earlier window shows the quadratic power.
 The vertex weight has a near-linear shell correction even there. A stable
 shell slope alone cannot identify a continuum transport exponent.
 The [fully screened benchmark](SP2K_SCREENED.md) isolates this linear term
@@ -146,5 +154,6 @@ python3 -B test/scientific/benchmark_sp2k_scattering.py --analyze --work-root bu
 
 The [analysis](sp2k_scaling.py) uses the shell weights in `scattering.tsv`
 and the kept part of `annotated.dat` for each run. It writes `SP2K_SCALING.md`
-and `scaling.tsv`, with the multiplet count, $D_N$, $C_\Lambda$ and the
-signed weight difference before taking the absolute value in $R_N$.
+and `scaling.tsv`, with the multiplet count, $\delta_N$ (`max_gap_difference`),
+$C_\Lambda$ (`shift_factor`) and the signed difference
+$Y_N(S)-C_\Lambda X_{N-1}(S')$.

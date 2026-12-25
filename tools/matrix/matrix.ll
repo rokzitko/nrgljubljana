@@ -4,6 +4,8 @@
 #include <cstdlib>
 #include <iostream>
 #include <ostream>
+#include <string>
+#include <vector>
 
 #include "parser.hh"
 #include "matrix.h"
@@ -23,6 +25,18 @@ void parse_file(const char *);
 
 int count_braces = 0;
 int include_depth = 0;
+
+// Position for error messages. A line break belongs to the line that it ends.
+string file_name = "<stdin>";
+int line_number = 1;
+bool line_ended = false;
+#define YY_USER_ACTION { if (line_ended) line_number++; line_ended = yytext[0] == '\n'; }
+
+struct include_position {
+  string file_name;
+  int line_number;
+};
+vector<include_position> include_stack;
 
 %}
 
@@ -62,12 +76,7 @@ parse      { BEGIN(incl); }
 	 return INTEGER;
        }
 
-([1-9]e[-+]?[0-9]+) {
-  yylval.dval = atof(yytext);
-  return NUMBER;
-  }
-
-([0-9]+|([0-9]*\.[0-9]*)([eE][-+]?[0-9]+)?) {
+([0-9]+\.?[0-9]*|\.[0-9]+)([eE][-+]?[0-9]+)? {
 		yylval.dval = atof(yytext);
 		return NUMBER;
 	}
@@ -75,9 +84,11 @@ parse      { BEGIN(incl); }
 
 [ \t]	;		 /* ignore white space */
 
-\[{ALPHANAME}\] ;          /* ignore sections (param) */
+^[ \t]*\[{ALPHANAME}\] ;    /* ignore sections (param); elsewhere [name] is the argument of a function */
 
-{ALPHANAME}={TEXT} { 
+{ALPHANAME}[ \t]*=[ \t]*/\n ; /* ignore parameters without a value */
+
+{ALPHANAME}[ \t]*=[ \t]*{TEXT} { 
                      if (veryverbose) {
                        cerr << yytext << endl;
 		     } 
@@ -94,20 +105,28 @@ parse      { BEGIN(incl); }
            if (verbose) {
              cerr << "EOF" << endl;
 	   }
-	   FILE *finished = nullptr;
-	   if (include_depth > 0 && yyin) {
-	     finished = yyin;
+	   if (count_braces > 0) fail("missing } at the end of the file");
+	   // A line break ends the last statement of each file.
+	   if (include_depth > 0) {
+	     FILE *finished = yyin;
 	     include_depth--;
-	   }
-           yypop_buffer_state();
-	   if (finished) {
+	     yypop_buffer_state();
 	     fclose(finished);
+	     file_name = include_stack.back().file_name;
+	     line_number = include_stack.back().line_number;
+	     include_stack.pop_back();
+	     return '\n';
 	   }
-
-	   if (!YY_CURRENT_BUFFER) {
-	     yyterminate();
-	     return EXIT;
- 	   }
+	   if (next_file()) {
+	     yyrestart(yyin);
+	     return '\n';
+	   }
+	   static bool finished = false;
+	   if (!finished) {
+	     finished = true;
+	     return '\n';
+	   }
+	   yyterminate();
 	}
 
 "$"	{ return 0; }
@@ -116,10 +135,7 @@ parse      { BEGIN(incl); }
           return yytext[0];
 	}
 	
-"}"     { if (count_braces == 0) {
-             cerr << "Brace mismatch." << endl;
-	     exit(1);
-	  }
+"}"     { if (count_braces == 0) fail("} without {");
           count_braces--;
           return yytext[0];
 	}
@@ -140,15 +156,25 @@ void parse_file(const char *filename)
 {
    printf("parsing \"%s\"\n", filename);
    FILE *F = fopen(filename, "r");
-   if (!F) {
-     printf("Can't open %s for reading.\n", filename);
-     exit(1);
-   }
+   if (!F) fail(string("can't open ") + filename + " for reading");
    YY_BUFFER_STATE buffer = yy_new_buffer(F, YY_BUF_SIZE);
-   if (!buffer) {
-     printf("yy_new_buffer() failed.\n");
-     exit(1);
-   }
+   if (!buffer) fail("yy_new_buffer() failed");
    include_depth++;
+   include_stack.push_back({file_name, line_number});
+   enter_file(filename);
    yypush_buffer_state(buffer);
+}
+
+void enter_file(const string &name)
+{
+   file_name = name;
+   line_number = 1;
+   line_ended = false;
+}
+
+void fail(const string &message)
+{
+   cout.flush(); // keep the order of the results and the message
+   cerr << "matrix: " << file_name << ":" << line_number << ": " << message << endl;
+   exit(1);
 }

@@ -8,7 +8,7 @@
 // the entropy and heat capacity at T_{N+1} are then evaluated with and without these states.
 //
 // The differences estimate the single-shell truncation error of S and C in "td". In the tested SIAM sweeps they
-// exceed the actual error by a factor of about 1.5-2. See diagnostics/td_truncation/README.md.
+// exceed the actual error by a factor of about 1.3-2. See diagnostics/td_truncation/README.md.
 
 #ifndef _td_truncation_hpp_
 #define _td_truncation_hpp_
@@ -66,6 +66,7 @@ class TDTruncation {
  private:
    const Params &P;
    std::ofstream F;
+   std::string name;
    std::vector<std::pair<double, double>> discarded; // discarded multiplets of the previous shell: (E/omega_N, m)
    double prev_scale = 0;
    TDTruncationRow max_row;
@@ -75,6 +76,7 @@ class TDTruncation {
    explicit TDTruncation(const Params &P_, const bool enabled, const std::string &filename = "td_truncation.dat") : P(P_) {
      if (!enabled) return;
      F = safe_open(filename);
+     name = filename;
      F << "# Truncation-error estimate for td: missing states of shell N rebuilt from the multiplets discarded at shell N-1\n";
      F << "# d=" << P.combs << " betabar=" << P.betabar << "\n";
      F << "# N ndx T truncated w dS dC\n";
@@ -117,6 +119,7 @@ class TDTruncation {
        fmt::print("td truncation estimate: max w={:.3e} at T={:.3e}, max |dS|={:.3e} at T={:.3e}, max |dC|={:.3e} at T={:.3e}\n",
                   max_row.w, T_w, std::abs(max_row.dS), T_dS, std::abs(max_row.dC), T_dC);
    }
+   void close() { safe_close(F, name); }
 };
 
 } // namespace NRG

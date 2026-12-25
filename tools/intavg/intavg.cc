@@ -14,7 +14,8 @@
 #include <ostream>
 #include <cmath>
 #include <cstdlib>
-#include <cassert>
+#include <cerrno>
+#include <climits>
 #include <cfloat>
 #include <utility>
 #include <vector>
@@ -28,6 +29,7 @@
 #include <common/version.hpp>
 
 #include "../common/diagnostics.hpp"
+#include "../common/tabulated.hpp"
 
 using namespace std;
 
@@ -75,8 +77,15 @@ void cmd_line(int argc, char *argv[]) {
     exit(1);
   }
   name = string(argv[optind]);   // Name of spectral density files
-  Nz   = atoi(argv[optind + 1]); // Number of z-values
-  assert(Nz >= 1);
+  // Number of z-values
+  char *end = nullptr;
+  errno = 0;
+  const auto count = strtol(argv[optind + 1], &end, 10);
+  if (end == argv[optind + 1] || *end != '\0' || errno != 0 || count < 1 || count > INT_MAX) {
+    cerr << "intavg: Nz must be a positive integer: " << argv[optind + 1] << endl;
+    exit(1);
+  }
+  Nz = static_cast<int>(count);
 }
 
 string tostring(int i) {
@@ -98,20 +107,19 @@ Vec load(int i) {
   if (verbosity >= 1) { cerr << "Reading " << filename << endl; }
 
   Vec data;
-
-  while (f) {
-    if (f.peek() == '#') { // skip comment lines
-      string line;
-      getline(f, line);
-    } else {
-      double x, y;
-      f >> x >> y;
-
-      if (f.fail()) break;
-
-      assert(std::isfinite(x) && std::isfinite(y));
-      data.push_back(make_pair(x, y));
-    }
+  try {
+    data = NRG::Tools::read_strict_pairs(f, filename);
+  } catch (const std::exception &error) {
+    cerr << "intavg: " << error.what() << endl;
+    exit(1);
+  }
+  // The interpolation needs increasing abscissas. A point may be repeated, but it must have a single value.
+  sort(data.begin(), data.end());
+  data.erase(unique(data.begin(), data.end()), data.end());
+  const auto conflict = adjacent_find(data.begin(), data.end(), [](const Pair &a, const Pair &b) { return a.first == b.first; });
+  if (conflict != data.end()) {
+    cerr << "intavg: " << filename << " has several values at x=" << setprecision(16) << conflict->first << endl;
+    exit(1);
   }
 
   if (data.size() < 2) {
@@ -221,7 +229,7 @@ double LinInt::operator()(double x) {
 
 const double EPS = 1e-6;
 
-inline bool eq_approx(double a, double b) { return std::abs((a - b) / a) < EPS; }
+inline bool eq_approx(double a, double b) { return a == b || std::abs((a - b) / a) < EPS; }
 
 dvec merge_meshes() {
   dvec mesh_;
@@ -287,6 +295,11 @@ void save(const Vec &result, string filename) {
 
   const int len = result.size();
   for (int j = 0; j < len; j++) { f_ << result[j].first << " " << result[j].second << endl; }
+  f_.close();
+  if (!f_) {
+    cerr << "Error writing " << filename << endl;
+    exit(1);
+  }
 }
 
 int main(int argc, char *argv[]) {

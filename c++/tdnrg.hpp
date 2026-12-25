@@ -60,15 +60,14 @@ inline const auto fn_tdnrg_scales {"tdnrg_scales"s}; // energy scales omega_N of
 // the individual ground-state shifts in physical units, before they are added to the total energy.
 template<scalar S>
 void write_tdnrg_scales(const std::string &filename, const Params &P, const Stats<S> &stats, const std::uint64_t seed_data) {
-  std::ofstream F(filename);
+  auto F = safe_open(filename);
   F << "# N omega_N ground_energy_increment (seed energy at Ninit) of the tdnrg=initial run\n";
   F << "# seed-data-fingerprint " << seed_data << ' ' << P.checkpoint_data_fingerprint << ' ' << P.checkpoint_param_fingerprint << '\n';
   for (size_t N = 0; N <= P.Nmax; N++) {
     const auto shift = N < P.first_iteration() ? 0. : N == P.first_iteration() ? stats.seed_energy : stats.abs_Egs[N - 1];
     F << fmt::format("{} {:.17e} {:.17e}\n", N, P.SCALE(static_cast<int>(N)), shift);
   }
-  F.close();
-  if (!F) throw std::runtime_error(fmt::format("Error writing {}", filename));
+  safe_close(F, filename);
 }
 
 inline std::vector<double> check_tdnrg_scales(const std::string &filename, const Params &P,
@@ -552,7 +551,7 @@ class TDNRG {
        if (std::none_of(spectral.begin(), spectral.end(), [&name](const auto &r) { return r.name == name; }))
          throw std::invalid_argument(fmt::format("tdnrg_spec: {} is not a correlator of the doublet operators", name));
      if (!local) initialize_overlap();
-     shells.open("tdnrg_shells.dat");
+     shells = safe_open("tdnrg_shells.dat");
      shells << "# N omega_N trace_contribution\n";
    }
 
@@ -665,7 +664,8 @@ class TDNRG {
      }
    }
 
-   void write() const {
+   void write() {
+     safe_close(shells, "tdnrg_shells.dat");
      if (local && (!std::isfinite(trace) || std::abs(trace - 1.0) > 1e-8))
        throw std::runtime_error(fmt::format("TDNRG: normalized local state has trace {} (p_A={})", trace, preparation_weight));
      const auto tmax = P.tdnrg_tmax > 0.0 ? P.tdnrg_tmax.value() : 100.0 / P.SCALE(P.Nmax);
@@ -677,7 +677,8 @@ class TDNRG {
      if (work) work->write(times);
      for (const auto &[name, spec] : spectra) {
        const auto &kd = spectra_kd.at(name);
-       std::ofstream F("tdnrg_" + name + ".dat");
+       const auto fn = "tdnrg_" + name + ".dat";
+       auto F = safe_open(fn);
        F << "# TDNRG O(t) after the quench, docs/docs/tdnrg.md. Static part " << fmt::format("{:.16e}", spec.static_part())
          << ", damping alpha " << P.tdnrg_alpha.value() << (local ? fmt::format(", p_A={:.16e}", preparation_weight) : "")
          << ", trace of rho " << fmt::format("{:.16e}", trace)
@@ -688,18 +689,23 @@ class TDNRG {
        for (const auto t : times)
          if (t == 0) row(t, spec.total(), kd.total());
          else row(t, spec.at(t, P.tdnrg_alpha), kd.at(t, P.tdnrg_alpha));
-       std::ofstream B("tdnrg_" + name + ".bin");
+       safe_close(F, fn);
+       const auto fn_bins = "tdnrg_" + name + ".bin";
+       auto B = safe_open(fn_bins);
        B << "# |omega| weight omega_m sine_weight; O(t) = sum [weight cos(omega t) + sine_weight sin(omega t)] exp(-alpha omega_m t), here alpha="
          << P.tdnrg_alpha.value() << "\n";
        spec.write_bins(B);
+       safe_close(B, fn_bins);
        fmt::print("tdnrg {}: O(0)={:.12g} O(t->inf)={:.12g}\n", name, spec.total(), spec.static_part());
      }
      for (const auto &req : spectral) {
-       std::ofstream F("tdnrg_spec_" + req.name + ".bin");
+       const auto fn = "tdnrg_spec_" + req.name + ".bin";
+       auto F = safe_open(fn);
        F << "# TDNRG spectral function after the quench, docs/docs/tdnrg.md: A(omega,t) = sum [a(t) delta(omega-x) + b(t) P/(pi (omega-x))],\n"
          << "# a(t) = ac cos(Omega t) + as sin(Omega t), b(t) = bs sin(Omega t) + bc cos(Omega t). Sum rule at t=0: "
          << fmt::format("{:.16e}", req.weights.weight(0.0)) << "\n# x Omega ac as bs bc\n";
        req.weights.write(F);
+       safe_close(F, fn);
        fmt::print("tdnrg spectral function {}: {} cells, integral at t=0 {:.15g}\n", req.name, req.weights.size(), req.weights.weight(0.0));
      }
      fmt::print("tdnrg trace of the projected initial density matrix: {:.15g}\n", trace);

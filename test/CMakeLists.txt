@@ -61,7 +61,11 @@ add_test(NAME installed_hooks COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOUR
 set_tests_properties(installed_hooks PROPERTIES TIMEOUT 600 PROCESSORS 2 ENVIRONMENT "${TEST_BUILD_ENV}")
 
 if(SYM_ALL)
-  foreach(suite spinless splitting auto entropy spectral)
+  set(autotune_suites spinless auto entropy spectral)
+  if(SYM_MORE)
+    list(APPEND autotune_suites splitting)
+  endif()
+  foreach(suite ${autotune_suites})
     add_test(NAME autotune_${suite} COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/autotune/test_driver.py ${suite}
       ${PROJECT_BINARY_DIR}/tools/autotune $<TARGET_FILE:nrginit++> $<TARGET_FILE:nrg> ${CMAKE_CURRENT_BINARY_DIR})
     set_tests_properties(autotune_${suite} PROPERTIES TIMEOUT 120 LABELS diagnostics ENVIRONMENT "${TEST_BUILD_ENV}")
@@ -125,20 +129,24 @@ add_test(NAME diagnostics_chaincheck COMMAND ${Python3_EXECUTABLE}
 set_tests_properties(diagnostics_chaincheck PROPERTIES TIMEOUT 300 LABELS diagnostics SKIP_RETURN_CODE 77
   ENVIRONMENT "${TEST_BUILD_ENV}")
 # Templates of the built-in SIAM for all supported symmetry types against direct generation (solver results).
-add_test(NAME templates_symmetries COMMAND ${Python3_EXECUTABLE}
-  ${CMAKE_CURRENT_SOURCE_DIR}/templates/check_templates.py $<TARGET_FILE:nrginit++> $<TARGET_FILE:instantiate> $<TARGET_FILE:nrg>
-  ${CMAKE_CURRENT_BINARY_DIR}/templates_symmetries)
-set_tests_properties(templates_symmetries PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77 ENVIRONMENT "${TEST_BUILD_ENV}")
+if(SYM_ALL AND SYM_MORE)
+  add_test(NAME templates_symmetries COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/templates/check_templates.py $<TARGET_FILE:nrginit++> $<TARGET_FILE:instantiate> $<TARGET_FILE:nrg>
+    ${CMAKE_CURRENT_BINARY_DIR}/templates_symmetries)
+  set_tests_properties(templates_symmetries PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77 ENVIRONMENT "${TEST_BUILD_ENV}")
+endif()
 # Uniform superconducting gaps (bcsgap, bcsgap1, bcsgap2, ...) on every Wilson-chain site: untruncated NRG against exact
 # diagonalization, for nrginit++ and (with Mathematica) nrginit; SDS needs opposite gaps; ambiguous gaps are refused.
 set(pairing_mathematica)
 if(Mathematica_FOUND)
   set(pairing_mathematica ${PROJECT_SOURCE_DIR}/test/nrginit/run ${Mathematica_KERNEL_EXECUTABLE})
 endif()
-add_test(NAME pairing_uniform_gaps COMMAND ${Python3_EXECUTABLE}
-  ${CMAKE_CURRENT_SOURCE_DIR}/pairing/check_pairing.py $<TARGET_FILE:nrginit++> $<TARGET_FILE:nrg>
-  ${CMAKE_CURRENT_BINARY_DIR}/pairing_uniform_gaps ${pairing_mathematica})
-set_tests_properties(pairing_uniform_gaps PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77 ENVIRONMENT "${TEST_BUILD_ENV}")
+if(SYM_ALL AND SYM_MORE)
+  add_test(NAME pairing_uniform_gaps COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/pairing/check_pairing.py $<TARGET_FILE:nrginit++> $<TARGET_FILE:nrg>
+    ${CMAKE_CURRENT_BINARY_DIR}/pairing_uniform_gaps ${pairing_mathematica})
+  set_tests_properties(pairing_uniform_gaps PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77 ENVIRONMENT "${TEST_BUILD_ENV}")
+endif()
 # QSZ templates of the built-in SIAM (with and without the local field) against direct generation.
 add_test(NAME templates_qsz COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/templates_qsz/check_qsz_template.py $<TARGET_FILE:nrginit++> $<TARGET_FILE:instantiate>

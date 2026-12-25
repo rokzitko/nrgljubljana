@@ -1,0 +1,29 @@
+#!/bin/sh
+# f(x) must be positive. For a band that ends at 0.2 D the differential equation (f_method=ode) gives negative values at
+# large x. The integral method, the default on the fixed mesh, gives f = 1/(2 ln 2) in all intervals below the edge.
+set -eu
+export PATH="$1:$PATH"
+cp "$3/param" param
+adapt P >/dev/null
+adapt N >/dev/null
+nrgchain >/dev/null
+awk '!/^#/ && $1 >= 5 { n++; if (($2 - 0.7213475204444817)^2 > 1e-12) exit 1 } END { if (n < 100) exit 1 }' FSOL.dat
+cp FSOL.dat table
+cp FSOLNEG.dat tableneg
+adapt --integral P >/dev/null
+cmp FSOL.dat table
+
+echo f_method=ode >>param
+adapt P >/dev/null
+if nrgchain >/dev/null 2>error; then exit 1; fi
+grep -q 'Representative energies must be positive and finite: FSOL.dat gives E=-.* at x=17. Calculate the tables with adapt --integral.' error
+cp table FSOL.dat
+adapt N >/dev/null
+if nrgchain >/dev/null 2>error; then exit 1; fi
+grep -q 'Representative energies must be positive and finite: FSOLNEG.dat gives E=-.* at x=17. Calculate the tables with adapt --integral.' error
+cp tableneg FSOLNEG.dat
+for value in -0.76 0; do
+  awk -v value="$value" '!/^#/ && $1 >= 18 { $2 = value } { print }' table >FSOL.dat
+  if nrgchain >/dev/null 2>error; then exit 1; fi
+  grep -q 'Representative energies must be positive and finite: FSOL.dat gives E=.* at x=18. Calculate the tables with adapt --integral.' error
+done

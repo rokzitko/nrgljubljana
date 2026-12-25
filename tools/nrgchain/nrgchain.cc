@@ -44,6 +44,8 @@ using namespace std;
 #include "load.h"
 #include "nrgchain.hpp"
 #include "../common/log_mesh.hpp"
+#include "../common/mesh_header.hpp"
+#include "../common/star_length.hpp"
 
 using NRG::Tools::NrgChain::FlatBandDiscretization;
 
@@ -63,6 +65,7 @@ Vec vecrho_pos, vecrho_neg; // rho, for positive and negative energies
 NRG::Tools::TabulatedDensity rho_pos, rho_neg;
 NRG::Tools::LogMesh<LinInt> mesh_pos, mesh_neg;
 LinInt f_pos, f_neg;
+string f_pos_file, f_neg_file; // empty for a flat band
 
 using Table = vector<double>;
 
@@ -256,6 +259,7 @@ void set_parameters() {
   // Keep the historical misspelling as a fallback for existing parameter files.
   nrgchain_tridiag = params.contains("nrgchain_tridiag") ? Pbool("nrgchain_tridiag", true)
                                                           : Pbool("nrgchains_tridiag", true);
+  if (nrgchain_tridiag && !finite_gap()) NRG::Tools::check_star_length(Lambda, Nmax, mMAX);
 
   cout << "# Lambda=" << Lambda;
   cout << " bandrescale=" << bandrescale;
@@ -291,13 +295,22 @@ void init_rho() {
   rho_neg = NRG::Tools::TabulatedDensity(vecrho_neg, density_interpolation);
 }
 
+// Compare the parameters of the mesh in the first line of a table of adapt with the present ones.
+void check_mesh_header(const string &filename) {
+  const NRG::Tools::MeshHeader header{double(Lambda), bandrescale, adapt, finite_gap() ? boundary : 0.0};
+  if (!header.check(filename))
+    cout << "# " << filename << " has no line with the parameters of the mesh; make sure that it was calculated with Lambda=" << Lambda << endl;
+}
+
 void load_g() {
   const string gfn_pos = "GSOL.dat";
   Vec vecg_pos         = load_g(gfn_pos);
+  check_mesh_header(gfn_pos);
   mesh_pos.g           = LinInt(vecg_pos);
 
   const string gfn_neg = "GSOLNEG.dat";
   Vec vecg_neg         = load_g(gfn_neg);
+  check_mesh_header(gfn_neg);
   mesh_neg.g           = LinInt(vecg_neg);
 }
 
@@ -305,6 +318,7 @@ void load_f(const filesystem::path &directory, const bool initializer_asymode, c
   const auto load = [&](const string &name) {
     const auto filename = (directory / (name + suffix)).string();
     Vec values = load_g(filename); // same file layout as g
+    check_mesh_header(filename);
     if (initializer_asymode && !finite_gap() &&
         adjacent_find(values.begin(), values.end(), [](const auto &a, const auto &b) { return a.first >= b.first; }) != values.end())
       throw runtime_error(filename + ": representative-energy table requires increasing abscissas.");
@@ -332,6 +346,8 @@ void load_f(const filesystem::path &directory, const bool initializer_asymode, c
   };
   f_pos = load("FSOL.dat");
   f_neg = load("FSOLNEG.dat");
+  f_pos_file = (directory / ("FSOL.dat" + suffix)).string();
+  f_neg_file = (directory / ("FSOLNEG.dat" + suffix)).string();
 }
 
 // The factor that multiplies eigenvalues of the Wilson chain Hamiltonian
@@ -385,10 +401,15 @@ void tables(const FlatBandDiscretization flat_band, const double flat_band_cente
     throw runtime_error("Integrated hybridisation weight must be positive and finite.");
   // Ungapped asymode continues the coefficient at xmax-1 with the logarithmic decay.
   const auto f_limit = ungapped_asymode ? xmax - 1.0 : numeric_limits<double>::infinity();
-  // The legacy asymode star uses de_pos and -de_neg as signed energies.
-  // Shell weights stay with their original entries if a representative crosses zero.
-  const auto valid_energy = [ungapped_asymode](const double energy) {
-    return std::isfinite(energy) && (ungapped_asymode || energy > 0.0);
+  // Energies are measured from the Fermi level on each branch. The error of the ODE method of adapt grows as Lambda^x
+  // and can change the sign of f(x).
+  const auto check_energy = [f_limit](const double energy, const double x, const string &file) {
+    if (std::isfinite(energy) && energy > 0.0) return;
+    ostringstream message;
+    message << "Representative energies must be positive and finite";
+    if (!file.empty())
+      message << ": " << file << " gives E=" << energy << " at x=" << min(x, f_limit) << ". Calculate the tables with adapt --integral";
+    throw runtime_error(message.str() + ".");
   };
   
   Table du0_neg(mMAX + 1), du0_pos(mMAX + 1);
@@ -410,8 +431,8 @@ void tables(const FlatBandDiscretization flat_band, const double flat_band_cente
     } else {
       de_pos[m] = de_neg[m] = flat_interval_energy(flat_band, m, lp, up);
     }
-    if (!valid_energy(de_pos[m]) || !valid_energy(de_neg[m]))
-      throw runtime_error(ungapped_asymode ? "Representative energies must be finite." : "Representative energies must be positive and finite.");
+    check_energy(de_pos[m], z + m + 1, f_pos_file);
+    check_energy(de_neg[m], z + m + 1, f_neg_file);
     if (finite_gap()) {
       const auto inside = [](const double energy, const double lower, const double upper, const double amplitude) {
         return amplitude > 0.0 ? lower < energy && energy < upper : lower <= energy && energy <= upper;
@@ -785,6 +806,8 @@ void reset_calculation_state() {
   mesh_neg = NRG::Tools::LogMesh<LinInt>();
   f_pos = LinInt();
   f_neg = LinInt();
+  f_pos_file.clear();
+  f_neg_file.clear();
   de_pos.clear();
   de_neg.clear();
   du_pos.clear();
@@ -1006,8 +1029,11 @@ std::vector<double> load_manual_table(const filesystem::path &path, const std::s
   for (std::string line; values.size() < count && std::getline(input, line);) {
     if (const auto comment = line.find('#'); comment != std::string::npos) line.resize(comment);
     std::istringstream row(line);
-    for (std::string value; values.size() < count && row >> value;)
-      values.push_back(parse_parameter_double(value, filename));
+    std::string value, extra;
+    if (!(row >> value)) continue;
+    if (row >> extra)
+      throw std::runtime_error(filename + " requires one coefficient per line, without an index column: " + line);
+    values.push_back(parse_parameter_double(value, filename));
   }
   if (values.size() < count)
     throw std::runtime_error(filename + " requires at least " + std::to_string(count) + " coefficients");

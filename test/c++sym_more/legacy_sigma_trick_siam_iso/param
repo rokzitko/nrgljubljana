@@ -14,7 +14,7 @@ keepmin=100
 keepenergy=10.0
 keep=1000
 
-ops=n_d A_d B_d
+ops=q_d^2 A_d B_d
 specd=A_d-A_d B_d-B_d B_d-A_d A_d-B_d
 
 safeguard=0.001

@@ -15,6 +15,7 @@ nav:
     - Choosing a symmetry type: choosing-symmetry.md
     - Tools: tools.md
     - Parallelism: parallelism.md
+    - Log and error messages: troubleshooting.md
   - How-To:
     - Choosing a self-energy estimator: siam-self-energy.md
     - Adaptive spectral broadening: adaptive-broadening.md

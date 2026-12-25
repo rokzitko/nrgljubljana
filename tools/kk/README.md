@@ -1,17 +1,26 @@
 # `kk`
 
-`kk` performs the real principal-value Kramers-Kronig transform of a tabulated
-function. If $S(E)$ is the selected interpolant on $[a,b]$, the reported value
-at an interior point is
+`kk` calculates the Kramers–Kronig transform of a tabulated real
+function $S(E)$ on $[a,b]$,
 
 $$
-K(z)=\frac{1}{\pi}\operatorname{PV}\int_a^b\frac{S(E)}{E-z}\thinspace dE.
+K(z)=\frac{1}{\pi}\operatorname{PV}\int_a^b\frac{S(E)}{E-z}\thinspace dE,
 $$
 
-For a real NRG spectral density $\rho=-\operatorname{Im}G^R/\pi$, supply
-$S=-\pi\rho$ to obtain $\operatorname{Re}G^R$. Equivalently, multiply the
-transform of $\rho$ by $-\pi$. Use the frequency and density columns of
-the broadened text output.
+at the points $z$ of the input grid. $S$ is interpolated between the points and
+is zero outside $[a,b]$.
+
+With $S=\operatorname{Im}G^R$ the result is $\operatorname{Re}G^R$. For a
+real NRG spectral density $\rho=-\operatorname{Im}G^R/\pi$, supply
+$S=-\pi\rho$. Equivalently, multiply the transform of $\rho$ by $-\pi$.
+
+## Example
+
+The real part of the Green function from the broadened spectrum `spec.dat`:
+
+```sh
+awk '{print $1, -3.14159265358979*$2}' spec.dat | kk - > re.dat
+```
 
 ## Usage
 
@@ -20,127 +29,99 @@ kk [options] input output
 kk [options] -
 ```
 
-The second form reads two-column `x y` data from standard input and writes only
-numeric result rows to standard output. Diagnostics and errors are written to
-standard error.
+The second form reads from standard input and writes only the result to standard
+output. The output has two columns, $z$ and $K(z)$, with 16 significant digits; $K$
+has the unit of $S$.
 
-Input is line-oriented. Blank lines and full-line comments whose first
-non-whitespace character is `#` are skipped. Every other physical line must
-contain exactly two finite representable numbers. Inline comments, partial or
-extra records, malformed fields, and values that overflow or underflow to zero
-are errors reported with the source and line number.
+With an output file, `kk` prints on standard output the range of the grid, the integral of
+the interpolated $S$ (`Sum`) and the elapsed time, with `-v` also the
+[performance](../README.md#threads-and-elapsed-time). Errors and warnings go to standard error.
 
-Input is sorted by `x`. The coordinates must then be strictly increasing and
-their total span must be finite. The input must contain an even number of
-points on a grid symmetric around zero. The result is evaluated on that grid.
+## Input
 
-In file mode, input and output must not be the same filesystem object,
-including through a symbolic or hard link. Parsing and transformation finish
-before the output is opened, so an existing output survives those failures.
-Output open, write, flush, and close failures are fatal. Writing is not an
-atomic replacement: a failure after the destination is opened can leave it
-truncated or incomplete.
+Each row contains `x y`, two finite numbers. Blank lines and lines that begin with `#` are
+skipped. Comments after the numbers, other numbers of columns, and values that overflow or
+underflow to zero are errors reported with the file name and line number.
+
+The rows are sorted by `x`. Then
+
+- the coordinates must be strictly increasing, with a finite total span;
+- the grid must be symmetric around zero, within a relative tolerance of $10^{-8}$;
+- the number of points must be even, so the grid cannot contain zero. The generated two-sided
+  mesh of [adaptive broadening](../../docs/docs/adaptive-broadening.md#conditions-for-broaden)
+  does: remove this row with `awk '$1!=0'`.
 
 ## Options
 
 | Option | Meaning |
 | --- | --- |
 | `-h`, `--help` | Print help. |
-| `-a ALGORITHM`, `--algorithm ALGORITHM` | Select `qag` or `analytic`. Default: `qag`. |
-| `-i METHOD`, `--interpolation METHOD` | Select `linear`, `cspline`, `akima`, or `steffen`. Default: `akima`. |
-| `-j N`, `--jobs N` | Request `N` positive worker threads. The default is the first `OMP_NUM_THREADS` value, or one when the variable is unset. |
+| `-a ALGORITHM`, `--algorithm ALGORITHM` | Select adaptive quadrature (`qag`) or the [analytic](#analytic-algorithm) transform (`analytic`). Default: `qag`. |
+| `-i METHOD`, `--interpolation METHOD` | Select `linear`, `cspline`, `akima`, or `steffen` ([described here](../README.md#interpolation)). Default: `akima`. |
+| `-j N`, `--jobs N` | Calculate the points with `N` threads. `N` must be positive. Default: first value of `OMP_NUM_THREADS`, or 1 ([rules](../README.md#threads-and-elapsed-time)). |
 | `--epsabs VALUE` | Set the QAG absolute tolerance. Default: `1e-12`. |
 | `--epsrel VALUE` | Set the QAG relative tolerance. Default: `1e-8`. |
-| `--workspace-limit N` | Set each QAG worker's positive workspace capacity. Default: `1000`. |
+| `--workspace-limit N` | Set the largest number of subintervals. Default: `1000` for each thread. |
 | `--quadrature-rule RULE` | Select QAG rule `15`, `21`, `31`, `41`, `51`, or `61`. Default: `15`. |
-| `--gsl-error-policy POLICY` | Handle QAG failures with `ignore`, `warn`, or `fail`. Default: `ignore`. |
-| `-v` | Print the resolved configuration to standard error. |
+| `--gsl-error-policy POLICY` | If the quadrature misses its tolerance: `ignore`, `warn`, or `fail`. Default: `warn`. [Meaning](../README.md#integration) |
+| `-v` | Print the parameters in use to standard error. |
 | `-vv` | Increase verbosity further. |
 | `-V`, `--version` | Print the project version. |
 
-`linear` is piecewise linear and requires at least two points. `cspline` is a
-natural cubic spline and requires at least three points. `akima` is a local
-piecewise-cubic interpolant and requires at least five points. `steffen` is a
-monotonicity-preserving piecewise-cubic interpolant and requires at least three
-points. `cspline` and `akima` can overshoot between samples. `steffen` stays
-within each interval's endpoint range, but its second derivative can be
-discontinuous and its shape can be conservative near extrema.
+The options from `--epsabs` to `--gsl-error-policy` apply to the default algorithm. Together with
+`--algorithm analytic` they are an error.
 
-The QAG controls apply to the default algorithm. Specifying them together with
-`--algorithm analytic` is an error.
+## Limitations and errors
 
-## QAG Algorithm (Default)
-
-The default algorithm is the historical adaptive Gauss-Kronrod calculation.
-For each nonnegative integration coordinate it combines the positive and
-negative interpolant contributions before integration. QAG arguments must lie
-inside the interpolation domain; command-line operation satisfies this because
-output is evaluated on the input grid.
-
-QAG is generally the faster choice for large smooth tables, but its result has
-adaptive-quadrature error. Select the analytic algorithm when its stronger
-accuracy and extreme-range guarantees are required.
-
-The workspace limit applies independently to every worker. A failed QAG target
-is ignored, reported, or made fatal according to `--gsl-error-policy`.
-Nonfinite interpolation, integration, correction, or output values are always
-fatal under every policy.
-
-## Analytic Algorithm
-
-With `--algorithm analytic`, the selected GSL interpolant is materialized once
-as a polynomial on each input interval: degree one for `linear` and degree three
-for the other methods. `kk` integrates each polynomial divided by $E-z$
-analytically using polynomial division and logarithms, then combines the
-interval contributions with compensated summation. It does not use adaptive
-quadrature, so QAG controls are not accepted in this mode. A guarded real-valued
-far-interval path uses direct extended-precision error bounds for ordinary
-finite data. If cancellation, overflow, underflow, or convergence cannot be
-certified, that interval is restarted with the logarithmic, wider, and
-exact-arithmetic implementation.
-
-## Parallel Execution
-
-Output points are independent. `--jobs N` requests up to `N` workers while
-preserving input order and per-point numerical operation order. The actual
-worker count is the smaller of the requested count and the number of output
-points. Each QAG worker owns a separate GSL interpolation accelerator and
-integration workspace.
-
-When `--jobs` is omitted, `kk` uses the first positive integer in
-`OMP_NUM_THREADS`. Thus `OMP_NUM_THREADS=8` and `OMP_NUM_THREADS=8,4` both select
-eight workers. An explicit `--jobs` value overrides the environment. If the
-variable is unset, one worker is used. Invalid and nonpositive values are
-errors. The `-v` configuration report shows the resolved requested count and
-its source; the file-mode performance line shows the actual worker count.
-
-## Timing
-
-After a successful file-mode run, `kk` reports total wall time on standard
-output:
-
-```text
-Time elapsed: 1.234 s
-```
-
-The time includes command parsing, input, interpolant setup, transformation,
-and output-file writing. With `-v`, a second line reports process CPU time,
-effective parallelism (`CPU time / wall time`), total throughput, actual worker
-count, and algorithm. Effective parallelism describes observed CPU use; it is
-not a measured speedup against a separate serial run. If process CPU time is
-unavailable, the fields are reported as `cpu=n/a effective_parallelism=n/a`.
-
-Stream mode (`kk -`) emits no timing report and keeps standard output strictly
-numeric. Library construction and calls are likewise silent.
-
-At $z=a$ or $z=b$, the ordinary one-sided transform generally has a logarithmic
-divergence. For compatibility, `kk` reports the finite endpoint-subtracted
-value
+**The values at the first and last point are not principal values.** At $z=a$ and $z=b$ the
+transform generally diverges logarithmically. `kk` writes the finite value
 
 $$
 K_{\mathrm{sub}}(z)=\frac{1}{\pi}\int_a^b
 \frac{S(E)-S(z)}{E-z}\thinspace dE.
 $$
 
-With the analytic algorithm, the displayed `Sum` is evaluated from the interval
-polynomials. With QAG it is evaluated by GSL from the selected spline.
+The choice of the algorithm is a compromise between time and accuracy. The time of the
+analytic algorithm grows about as the square of the number of points. For a Lorentzian of width
+$10^{-3}$ on 500 logarithmically spaced points over five decades, `qag` took 0.1 s
+and `analytic` about 15 s with one thread. The results differed by at most $1.4\times10^{-7}$ of
+the maximum.
+
+If the quadrature misses its tolerance, `kk` writes the result and prints one line, here
+
+```text
+kk: warning: the quadrature missed its tolerance (epsabs=1e-12, epsrel=1e-08) at 500 of 500 points. Largest estimated error of the output: 0.00690251 at z=-0.000218776 (roundoff error). Compare with --algorithm analytic.
+```
+
+The default tolerance is often below the rounding error of the integrand near $E=z$, so the message alone does not
+mean that the result is inaccurate. Compare the estimated error with the accuracy that you need. The estimate is usually too
+large: in this example it is $1.4\times10^{-5}$ of the maximum, a hundred times the difference from `analytic`.
+
+Input and output must not be the same file, also through a symbolic or hard link. The
+output is opened after the calculation, so an existing file survives an error in the
+input or in the transform. An error while writing can leave an incomplete file.
+
+## Numerical algorithms
+
+### Adaptive quadrature (default)
+
+The singularity is subtracted, and its contribution is added analytically:
+
+$$
+K(z)=\frac{1}{\pi}\left[\int_a^b\frac{S(E)-S(z)}{E-z}\thinspace dE
++S(z)\ln\frac{b-z}{z-a}\right].
+$$
+
+The integral is evaluated with the adaptive Gauss-Kronrod routine of GSL. On a grid with
+$a=-b$ the contributions of $E$ and $-E$ are added before the integration. Nonfinite
+values are errors for every `--gsl-error-policy`.
+
+### Analytic algorithm
+
+The interpolant is a polynomial on each interval of the grid, of degree one for `linear` and
+three for the other methods. `kk` integrates each polynomial divided by $E-z$
+with polynomial division and logarithms and combines the
+intervals with compensated summation. There is no quadrature error. The contribution of an
+interval far from $z$ is first calculated from a series with an error
+bound in extended precision. If cancellation, overflow, underflow, or convergence cannot be
+excluded, it is recalculated with logarithms and in wider or exact arithmetic.

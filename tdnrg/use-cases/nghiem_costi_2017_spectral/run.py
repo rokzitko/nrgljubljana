@@ -18,7 +18,7 @@ Friedel sum rule of the initial state, pi Gamma A_i(0) = sin^2(pi n_i/2), within
 
 Difference from the paper: E_cut = 18 instead of 24. With E_cut = 24 at Lambda = 4, the shells keep 500-1200 multiplets
 (up to 2800 on shells 4-6, scales 0.26-0.06) and the n_a^2 n_b cost of the spectral weights is about 25 minutes per z;
-E_cut = 18 takes under a minute. The number of kept multiplets is also capped at 1200.
+E_cut = 18 takes about 1.5 minutes. The number of kept multiplets is also capped at 1200.
 Each z is reduced to broadened spectra (reduced.npz in its run directory) and its weight file
 tdnrg_spec_A_d-A_d.bin (about 0.2 GB) is deleted; the averages over z are averages of the reduced spectra (all
 quantities are linear in the weights). Log-Gaussian broadening b = 0.3 (eta_0 = 0.3 of Nghiem and Costi, PRB 101,

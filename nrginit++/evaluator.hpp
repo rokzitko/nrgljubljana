@@ -99,6 +99,9 @@ class Evaluator {
   [[nodiscard]] bool has_value(std::string_view name) const;
   [[nodiscard]] std::string symbolic_parameter_hint(const Value &value) const;
   [[nodiscard]] std::optional<Value> lookup(std::string_view name);
+  // Record whether the model reads a variable: as a symbol with a value or through a replacement rule.
+  void track(std::string name);
+  [[nodiscard]] bool was_read(std::string_view name) const;
   Value evaluate(const Expression &expression);
   Value evaluate_call(std::string_view name, const Location &location, std::vector<Value> arguments);
   Value evaluate_function(const PureFunction &function, Arguments arguments);
@@ -141,7 +144,10 @@ class Evaluator {
   std::map<std::string, std::vector<std::shared_ptr<const Definition>>, std::less<>> definitions;
   std::set<std::string, std::less<>> listable;
   FermionArguments fermion_arguments;
+  std::map<std::string, bool, std::less<>> tracked;
   std::size_t module_serial = 0;
+
+  void mark_read(std::string_view name);
 
   std::vector<Pattern> parse_patterns(std::span<const Expression> signature, const Bindings &locals, std::size_t depth);
   static bool bind_pattern(const std::string &name, const Value &value, Bindings &bindings);

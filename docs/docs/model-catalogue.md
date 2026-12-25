@@ -1,7 +1,7 @@
 # Model Catalogue
 
-`model` and `variant` in `param` select a built-in model. The parameters of
-the model go to the block `[extra]`; `U`, `delta`, `Gamma` and `t` can also be
+`model` and `variant` in `param` select a built-in model. Set the parameters of
+the model in the block `[extra]`; `U`, `delta`, `Gamma` and `t` can also be
 in `[param]`. For example, a spin-1/2 Kondo impurity in a magnetic field:
 
 ```ini
@@ -21,11 +21,10 @@ Jkondo=0.2
 B=0.01
 ```
 
-If the model you need is not in the tables, write a
-[local model file](native-models.md): most of the built-in models are files of
+For a model that is not in the tables write a
+[local model file](native-models.md), for example by changing a copy of a built-in model. Most of these are files of
 three to ten lines in
-[`nrginit++/models`](https://github.com/rokzitko/nrgljubljana/tree/master/nrginit%2B%2B/models)
-which can be copied and changed.
+[`nrginit++/models`](https://github.com/rokzitko/nrgljubljana/tree/master/nrginit%2B%2B/models).
 
 ## Conventions
 
@@ -50,16 +49,21 @@ $$
   $J>0$. $\mathbf s_k$ is the spin of the normalized Wilson orbital. For a flat band
   its density of states is $\rho=1/2D$, so the dimensionless coupling is $\rho J=J/2D$.
 - A magnetic field enters as $+B S_z$: the field includes the factor
-  $g\mu_{\rm B}$, and $B>0$ favours spin down.
+  $g\mu_{\rm B}$, and $B>0$ favors spin down.
 - For `discretization=Y` the initializer multiplies $V_0^2$ and $J$ by the
-  [Yoshida correction](initializer-parameters.md#discretization-and-wilson-chain).
-  Set the physical values.
+  [Yoshida correction](initializer-parameters.md#correction-factor-of-the-yoshida-discretization) $A_\Lambda$.
+  Set the physical values of $\Gamma$ and $J$ in `param`.
 - The symmetry type must be a symmetry of the complete Hamiltonian. The
   columns "Symmetry" name the largest one for generic parameters;
   see [Choosing a symmetry type](choosing-symmetry.md).
 
-The variant `—` means that `variant` is omitted. A parameter in the column
-`[extra]` without a default must be set. $H_{\rm band}$ is not repeated.
+In the tables, the variant `—` means that `variant` is omitted, and $H_{\rm band}$ is not repeated. The column
+`[extra]` lists the parameters. The defaults are 0.1 for `U`, 0 for `delta`, 0.1 for `Gamma`, and the
+value of `Gamma` for `Gamma1`…`Gamma3`. All other parameters without a given default must be set, also those that are zero. If one is missing, `nrginit++` stops with
+`Unresolved symbol` or `requires ... in [extra]`.
+
+> **Warning.** Parameters that the selected variant does not use have no effect. `B=0.1` in `[extra]` does nothing with `model=SIAM` unless `variant=MAGFIELD` is set, and `eps`
+> requires `variant=EPS`. `nrginit++` prints a [warning](native-models.md#parameters-of-the-model) for each of them; `nrginit` does not.
 
 ## Models of nrginit++ and nrginit
 
@@ -84,7 +88,7 @@ The variant `—` means that `variant` is omitted. A parameter in the column
 ### Kondo models
 
 `Ninit=0` in all these models. The impurity is a localized spin of any
-size, or an orbital $d$ restricted to one electron, i.e. a spin 1/2.
+size, or an orbital $d$ restricted to one electron, i.e. a spin 1/2. Write `spin`, `spin1` and `spin2` as a fraction or a decimal number, up to 6: `1/2` or `0.5`, `1`, `3/2`.
 
 | `model` | `variant` | Channels, spins | $H_{\rm imp}+H_{\rm c}$ | `[extra]` | Symmetry |
 | --- | --- | --- | --- | --- | --- |
@@ -93,7 +97,7 @@ size, or an orbital $d$ restricted to one electron, i.e. a spin 1/2.
 | `3CH1` | `KONDO` | 3, orbital $d$ | $\sum_{k}J_k\mathbf S_d\cdot\mathbf s_{k-1}$ | `Jkondo1`, `Jkondo2`, `Jkondo3` | `QS`, `ISO` |
 | `KONDO` | — | 1, spin $S$ | $J\thinspace\mathbf S\cdot\mathbf s_0+BS_z$ | `spin`, `Jkondo`, `B` | `QS` for `B=0`; `QSZ`, `ISOSZ` |
 | | `ANISONEW` | | `—` $+\thinspace DS_z^2+E(S_x^2-S_y^2)$ | also `anD`, `anE` | `QSZ` for `anE=0`; `QSZ4` |
-| | `FIELDXYZ` | | $J\thinspace\mathbf S\cdot\mathbf s_0+B_xS_x+B_yS_y+B_zS_z$ | `spin`, `Jkondo`, `Bx`, `By`, `Bz` | `U1` |
+| | `FIELDXYZ` | | $J\thinspace\mathbf S\cdot\mathbf s_0+B_xS_x+B_yS_y+B_zS_z$ | `spin`, `Jkondo`, `Bx`, `By`, `Bz`; `options=COMPLEX` for a nonzero `By` | `U1` |
 | `KONDO2CH` | — | 2, spin $S$ | $J_1\mathbf S\cdot\mathbf s_0+J_2\mathbf S\cdot\mathbf s_1+BS_z$ | `spin`, `Jkondo1`, `Jkondo2`, `B` | as `KONDO` |
 | | `ANISONEW` | | the same with $DS_z^2+E(S_x^2-S_y^2)$ | also `anD`, `anE` | as `KONDO` |
 | `ONEKONDO2CH` | `FULL` | 2, spin $S_1$ | $J_1\mathbf S_1\cdot\mathbf s_0+J_1'\mathbf S_1\cdot\mathbf s_1+g_1(BS_{1}^z+B_xS_{1}^x)+\sum_i A_{i}(S_1^i)^2$ | `spin1`, `Jkondo1`, `Jkondo1ch2`, `g1`, `B`, `Bx`, `an1x`, `an1y`, `an1z` | `SU2`, `U1`, `QSZ` |
@@ -101,8 +105,7 @@ size, or an orbital $d$ restricted to one electron, i.e. a spin 1/2.
 | `TWOKONDO` | — | 1, spins $S_1$, $S_2$ | $J_1\mathbf S_1\cdot\mathbf s_0+J_2\mathbf S_2\cdot\mathbf s_0+B(S_1^z+S_2^z)$ | `spin1`, `spin2`, `Jkondo1`, `Jkondo2`, `B` | `QSZ`, `ISOSZ` |
 | `TWOKONDO2CH` | `FULL` | 2, spins $S_1$, $S_2$ | $\sum_{i}\mathbf S_i\cdot(J_i\mathbf s_0+J_i'\mathbf s_1)+J_{12}\mathbf S_1\cdot\mathbf S_2+\sum_i[g_i(BS_i^z+B_xS_i^x)+\sum_{\alpha}A_{i\alpha}(S_i^\alpha)^2]$ | as above for both spins, with `Jkondo2`, `Jkondo2ch2`, `g2`, `an2x`, `an2y`, `an2z`, and `J12` | `SU2`, `U1` |
 
-Set unused fields and anisotropies to zero; a missing parameter is an error
-(`Unresolved symbol`). The constant in the anisotropy term is not subtracted, so
+The constant part of the anisotropy term is not subtracted, so
 $DS_z^2$ contributes to the absolute energies.
 
 ### Bath without impurity
@@ -133,8 +136,8 @@ six equivalent channels, are initialized with `instantiate`:
 
 The Mathematica initializer has further models and variants, defined in
 [`nrginit/models.m`](https://github.com/rokzitko/nrgljubljana/blob/master/nrginit/models.m).
-Many of them were written for one publication. Read the definition of the
-Hamiltonian in the file before using them.
+Many of them were written for one publication; read the definition of the
+Hamiltonian in this file before using them.
 
 | `model` | Variants only in `nrginit` |
 | --- | --- |
@@ -153,6 +156,10 @@ Hamiltonian in the file before using them.
 | `TWO` | two spins in series between two channels, `DQDKONDO`, `JDQDKONDO` |
 | `THREE` | three orbitals in series between two channels, `NEWTQD`, `NEWTQD3` |
 
+The exchange in the variants `SW` and `SWU` is that of the Schrieffer–Wolff transformation,
+$J=2V^2\left(\frac{1}{\lvert U/2-\delta\rvert}+\frac{1}{\lvert U/2+\delta\rvert}\right)$, where $V$ is the hopping between the impurity and $f_0$, including $A_\Lambda$. For a flat band
+$V^2=2DA_\Lambda\Gamma/\pi$ with $D$ = `bandrescale`. The Dzyaloshinskii–Moriya coupling `JkondoDM` of the variant `DM` is multiplied by $A_\Lambda$, like `Jkondo`.
+
 Most of these Hamiltonians can be written as a short local model for
 `nrginit++`, for example two dots in series:
 
@@ -164,12 +171,11 @@ H = H0 + H1 + Ha + Hc + t hop[d[], a[]];
 
 ## Checking a model
 
-For a new model or an unfamiliar variant, compare a limit that you know:
+Test a new model or an unfamiliar variant as follows:
 
 - Without coupling to the bath (`Gamma=0` or $J=0$) the high-temperature
-  impurity entropy is the logarithm of the number of impurity states, for example
+  impurity entropy must be the logarithm of the number of impurity states, for example
   $\ln4$ for one orbital and $\ln(2S+1)$ for a spin.
-- `ops=Himp Hhyb` writes the expectation values of the two parts of the
-  Hamiltonian.
-- `nrginit++` checks that the Hamiltonian conserves the selected symmetry.
-  Legacy `nrginit` does not check it for all terms of a custom model.
+- Compare the energies: `ops=Himp Hhyb` writes the expectation values of the [impurity Hamiltonian and of its coupling to the bath](native-observables.md#impurity-and-hybridization-energy).
+- `nrginit++` stops if the Hamiltonian does not conserve the selected symmetry.
+  `nrginit` does not check all terms of a custom model.

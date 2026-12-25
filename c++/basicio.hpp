@@ -143,6 +143,13 @@ inline std::ofstream safe_open(const std::string &filename, const bool binary = 
   return F;
 }
 
+// Close an output file. Buffered data can fail to reach the disk as late as here, e.g. if the disk is full.
+inline void safe_close(std::ofstream &F, const std::string &filename) {
+  if (!F.is_open()) return;
+  F.close();
+  if (!F) throw std::runtime_error(fmt::format("Error writing {}", filename));
+}
+
 inline std::ifstream safe_open_for_reading(const std::string &filename, const bool binary = false) {
   my_assert(filename != "");
   std::ios::openmode flag = std::ios::in;

@@ -142,5 +142,15 @@ for my $case (@models) {
         isnt(difference(\@y, \@bare), '', "$name, $bath: the correction changes the seed");
     }
 }
+
+# A misspelled coupling is an error, since the seed would be that of another model.
+for my $name (qw(Jz Jperp D Gamma)) {
+    open my $out, '>', 'param' or die "param: $!";
+    print {$out} "[param]\nLambda=2\nNmax=3\nsymtype=SP2KSU2\n[extra]\nchannels=2\njz=0.3\n$name=0.1\n";
+    close $out or die "param: $!";
+    my $log = `'$instantiate' --sp2k-kondo 2>&1`;
+    isnt($?, 0, "unknown setting $name is refused");
+    like($log, qr/Unknown Kondo parameter: $name/, "reports $name");
+}
 chdir File::Spec->rootdir();
 done_testing();

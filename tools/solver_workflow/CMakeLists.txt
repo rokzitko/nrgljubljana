@@ -145,10 +145,12 @@ if(NRGLJUBLJANA_BUILD_TESTS_ENABLED)
   target_compile_features(workflow_seed PRIVATE cxx_std_20)
   target_link_libraries(workflow_seed PRIVATE nrgljubljana::workflow project_warnings
     $<$<BOOL:${ASAN}>:asan> $<$<BOOL:${UBSAN}>:ubsan>)
-  add_test(NAME solver_workflow_seed COMMAND workflow_seed $<TARGET_FILE:nrginit++> ${CMAKE_CURRENT_BINARY_DIR}/seed
-    ${PROJECT_SOURCE_DIR}/test/nrginit/nrginit0_minimal ${PROJECT_SOURCE_DIR}/test/c++/test42_model_1orb
-    ${PROJECT_SOURCE_DIR}/test/nrginit/nrginit50_GENERATE_TEMPLATE)
-  set_tests_properties(solver_workflow_seed PROPERTIES TIMEOUT 300 ENVIRONMENT "${workflow_test_env}")
+  if(SYM_MORE)
+    add_test(NAME solver_workflow_seed COMMAND workflow_seed $<TARGET_FILE:nrginit++> ${CMAKE_CURRENT_BINARY_DIR}/seed
+      ${PROJECT_SOURCE_DIR}/test/nrginit/nrginit0_minimal ${PROJECT_SOURCE_DIR}/test/c++/test42_model_1orb
+      ${PROJECT_SOURCE_DIR}/test/nrginit/nrginit50_GENERATE_TEMPLATE)
+    set_tests_properties(solver_workflow_seed PROPERTIES TIMEOUT 300 ENVIRONMENT "${workflow_test_env}")
+  endif()
 
   # instantiate with supplied coefficients against the instantiate that computes them
   add_executable(workflow_instantiate_chain tests/instantiate_chain.cc)
@@ -190,8 +192,10 @@ if(NRGLJUBLJANA_BUILD_TESTS_ENABLED)
   target_compile_features(workflow_describe PRIVATE cxx_std_20)
   target_link_libraries(workflow_describe PRIVATE nrgljubljana::workflow project_warnings
     $<$<BOOL:${ASAN}>:asan> $<$<BOOL:${UBSAN}>:ubsan>)
-  add_test(NAME solver_workflow_describe COMMAND workflow_describe ${CMAKE_CURRENT_BINARY_DIR}/describe)
-  set_tests_properties(solver_workflow_describe PROPERTIES TIMEOUT 300 ENVIRONMENT "${workflow_test_env}")
+  if(SYM_ALL AND SYM_MORE)
+    add_test(NAME solver_workflow_describe COMMAND workflow_describe ${CMAKE_CURRENT_BINARY_DIR}/describe)
+    set_tests_properties(solver_workflow_describe PROPERTIES TIMEOUT 300 ENVIRONMENT "${workflow_test_env}")
+  endif()
 
   # side-coupled impurity orbitals in the seed of chain_file: a side dot listed in impuritybasis against SIDE
   add_executable(workflow_side_seed tests/side_seed.cc)

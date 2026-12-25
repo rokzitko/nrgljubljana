@@ -1,13 +1,52 @@
 # `nrgchain`
 
-`nrgchain` determines the Wilson-chain hopping coefficients `xi`, on-site
-energies `zeta`, and hybridization weight `theta`. For a tabulated band it uses
-the hybridization function $\Gamma(\omega)$ (`dos=Delta.dat`, in the energy units of
-the calculation) and the tables
-`FSOL.dat` and `FSOLNEG.dat` produced by `adapt`; adaptive meshes additionally
-require `GSOL.dat` and `GSOLNEG.dat`.
+`nrgchain` calculates the scalar Wilson chain of one channel: the hopping coefficients `xi`, the onsite
+energies `zeta`, and the hybridization weight `theta`. The bath is a tabulated hybridization function
+$\Gamma(\omega)$ or a flat band. For a matrix-valued hybridization use [`mixchain`](../mixchain/README.md).
 
-The coefficients `xi` and `zeta` are written in the energy units of the
+## Example
+
+In a directory with `Delta.dat`, for instance that of the [`adapt` example](../adapt/README.md#example) with
+$\Gamma(\omega)=0.1\sqrt{1-\omega^2}$:
+
+```sh
+cat > param <<EOF
+[param]
+Lambda=2
+z=1
+Nmax=30
+dos=Delta.dat
+EOF
+adapt P && adapt N && nrgchain
+```
+
+`xi.dat` begins with 0.48774, 0.43402, and `theta.dat` contains 0.15708, i.e. $\int\Gamma(\omega)\thinspace d\omega=0.05\pi$.
+For a flat band `adapt` is not needed: set `band=flat` instead of `dos`. The section on
+[manual scalar chains](../../docs/docs/nrginit-workflow.md#manual-scalar-chains) uses the results in a calculation.
+
+## Input
+
+For a tabulated band `nrgchain` reads
+
+- $\Gamma(\omega)$ from the file `dos` (default `Delta.dat`), in the energy units of the
+  calculation and in the [format of `adapt`](../adapt/README.md#input);
+- the representative energies `FSOL.dat` and `FSOLNEG.dat` calculated by `adapt`, and with `adapt=true` also the
+  mesh `GSOL.dat` and `GSOLNEG.dat`.
+
+[The first line of the tables](../adapt/README.md#output) contains `Lambda`, `bandrescale`, `adapt` and
+`boundary`, and `nrgchain` stops if they differ from its own parameters. It does not contain the interpolation
+method, and a change of $\Gamma(\omega)$ is not detected.
+
+## Output
+
+- `xi.dat`: hopping coefficients $\xi_0,\dots,\xi_{\mathtt{Nmax}}$, one per line; $\xi_n$ couples sites $n$ and $n+1$.
+- `zeta.dat`: onsite energies $\zeta_0,\dots,\zeta_{\mathtt{Nmax}}$.
+- `theta.dat`: hybridization weight of the intervals in the star, i.e. $\int\Gamma(\omega)\thinspace d\omega$ without $\lvert\omega\rvert \lt D\Lambda^{-(z+\mathtt{mMAX})}$.
+- `de_pos.dat`, `de_neg.dat`, `du_pos.dat`, `du_neg.dat`: optional tables of the star. `de_pos` and `de_neg` contain the absolute values of its energies in units of the half-bandwidth, `du_pos` and `du_neg` the amplitudes.
+
+`theta.dat` is written before `xi.dat` and `zeta.dat`. After an error in the tridiagonalization the latter can be those of an earlier run.
+
+`xi` and `zeta` are in the energy units of the
 calculation, i.e. they contain the half-bandwidth `bandrescale`. The initializers
 read these files with `band=manual` and `tri=manual` and do not apply
 `bandrescale` again. The hopping $V$ between the impurity and site zero follows
@@ -19,7 +58,7 @@ from $V^2=\Gamma_{\rm p}\theta/\pi$, where $\Gamma_{\rm p}$ is the parameter `Ga
 | `band=flat` | 1 | $2D\Gamma$ |
 
 See [imported coefficient tables](../../docs/docs/initializer-parameters.md#imported-coefficient-tables)
-for the discretization `Y` and for baths with several channels.
+for baths with several channels.
 
 ## Usage
 
@@ -28,19 +67,19 @@ nrgchain [options] [s|l] [parameter_file]
 ```
 
 - `parameter_file` defaults to `param`.
-- `s` calculates and saves the intermediate `de_*` and `du_*` tables without tridiagonalizing.
-- `l` loads those tables and `theta.dat`, validates them, and tridiagonalizes without reading the density or `adapt` output.
-- `-v` writes the resolved configuration and diagnostics to standard error.
+- `s` calculates the star and saves it in the tables `de_*` and `du_*`, without tridiagonalization.
+- `l` loads these tables and `theta.dat` and tridiagonalizes the star. It reads neither $\Gamma(\omega)$ nor the tables of `adapt`.
+- `-v` writes the parameters in use and diagnostics to standard error.
 - `-vv` increases verbosity further.
 - `-V` or `--version` prints the project version.
 - `-h` or `--help` prints the command synopsis.
 
-A command-line table mode overrides `nrgchain_tables_save`,
-`nrgchain_tables_load`, and `nrgchain_tridiag` from the parameter file. The
-legacy misspelling `nrgchains_tridiag` remains a fallback when
-`nrgchain_tridiag` is absent. Without a command-line override,
-`nrgchain_tables_save=true` and `nrgchain_tables_load=true` are mutually
-exclusive. `instantiate` requires tridiagonalization to be enabled.
+`s` and `l` override `nrgchain_tables_save`,
+`nrgchain_tables_load`, and `nrgchain_tridiag` in the parameter file. Without them,
+`nrgchain_tables_save=true` and `nrgchain_tables_load=true` cannot be combined.
+
+With `l`, each table must contain exactly `mMAX+1` finite values, the energies must be positive and the amplitudes
+nonnegative, and the sum of the squared amplitudes must be 1 within $10^{-10}$. The interpolation and the mesh parameters have no effect.
 
 ## Parameters
 
@@ -49,171 +88,97 @@ exclusive. `instantiate` requires tridiagonalization to be enabled.
 | Parameter | Default | Meaning |
 | --- | --- | --- |
 | `Lambda` | `2` | Discretization parameter $\Lambda>1$. |
+| `discretization` | | Ignored: `nrgchain` always uses the discretization `Z`. [Set `Z` also in the initializer](../../docs/docs/initializer-parameters.md#imported-coefficient-tables). |
 | `z` | `1` | Twist parameter, $0<z\le1$. |
 | `bandrescale` | `1` | Half-bandwidth $D$ in the energy units of the calculation. |
 | `band` | `adapt` | `flat` needs no tables. Any other value reads `dos` and `FSOL*.dat` in the working directory. |
 | `dos` | `Delta.dat` | Table of $\Gamma(\omega)$. |
-| `Nmax` | `0` | Index of the last site. The files have `Nmax+1` entries. `Tmin` is not used: set `Nmax` explicitly. |
-| `mMAX` | `2*Nmax` | Index of the last interval of the star. If the calculation stops with "Representative energies must be positive and finite", the `FSOL` tables end before `z+mMAX+1`: increase `xmax` in `adapt` or reduce `mMAX`. |
-| `xmax` | `30` | Extent of the tables. |
-| `adapt` | `false` | Adaptive mesh; reads `GSOL*.dat`. |
-| `density_interpolation` | `linear` | `linear` or `steffen`; see [below](#density-interpolation). |
-| `hardgap`, `boundary` | `false`, `0` | See [bounded hard gaps](#bounded-hard-gaps). |
-| `tridiag_method` | `lanczos` | `lanczos` or `rkpw`. |
+| `Nmax` | `0` | Index of the last site. The files have `Nmax+1` entries. `Tmin` is not used: set `Nmax` explicitly, otherwise the program stops with `mMAX must be greater than 0.` |
+| `mMAX` | `2*Nmax` | Index of the last interval of the star. Too small a value [gives a warning](../../docs/docs/initializer-parameters.md#number-of-intervals). For a band without a gap the `FSOL` tables may be shorter: their last value is used. If the calculation stops with "Representative energies must be positive and finite", the tables contain negative values, which `f_method=ode` of `adapt` produces at large $x$: [use `adapt --integral`](../adapt/README.md#which-method-to-use). |
+| `xmax` | `30` | No effect: the extent of the tables is that of the files. |
+| `adapt` | `false` | Adaptive mesh; reads `GSOL*.dat`. Must be `false` for `band=flat` and for a nonzero hard gap. |
+| `density_interpolation` | `linear` | `linear` or `steffen`, [as in `adapt`](../adapt/README.md#density-interpolation). Use the same value in both programs, and run `adapt` again after a change. No effect for a flat band. |
+| `hardgap`, `boundary` | `false`, `0` | Required for a gapped band, otherwise `Lanczos breakdown`. See [bounded hard gaps](#bounded-hard-gaps). |
+| `tridiag_method` | `lanczos` | `lanczos` or `rkpw`; see [tridiagonalization](#tridiagonalization). |
 | `preccpp` | from `Nmax` and `Lambda` | Precision of the Lanczos method in bits. |
-| `rescalexi` | `false` | Divide the hoppings by the scale of the shell. The solver and the initializers expect `false`. |
-| `nrgchain_tables_save`, `nrgchain_tables_load`, `nrgchain_tridiag` | `false`, `false`, `true` | See [usage](#usage). |
+| `rescalexi` | `false` | Divide $\xi_n$ by the scale of the shell, $\Lambda^{1-z-n/2}(1-\Lambda^{-1})/\ln\Lambda$. The onsite energies are never divided. The solver and the initializers expect `false`. |
+| `nrgchain_tables_save`, `nrgchain_tables_load`, `nrgchain_tridiag` | `false`, `false`, `true` | See [usage](#usage). `instantiate` requires `nrgchain_tridiag=true`. The old misspelling `nrgchains_tridiag` is read if `nrgchain_tridiag` is absent. |
 
-## Scalar tridiagonalization backend
+The block is read [less strictly](../README.md#parameter-file) than by `nrg`: check the values with `-v`.
 
-The opt-in parameter `tridiag_method=rkpw` selects the scalar RKPW
-star-to-chain kernel. The default, `tridiag_method=lanczos`, keeps the legacy
-GMP calculation. Names are case-sensitive and other values are rejected, even
-in save-only mode. `instantiate` uses the same setting for its in-process
-Wilson-chain generation; the C++ runtime uses it when `tri=cpp`.
+Before the tridiagonalization the program stops if a value of $\Gamma$ is negative or not finite, if two energies on one branch are equal, or if
+`bandrescale`, the total weight or a representative energy is not positive and finite.
 
-For example, add this to `[param]` and run `nrgchain -v`, or compare the
-backends on the same saved star with `nrgchain s` followed by `nrgchain l`
-after changing only `tridiag_method`:
+## Tridiagonalization
 
-```ini
-tridiag_method=rkpw
-```
+`tridiag_method` selects how the star is transformed to the chain. `instantiate` uses the same setting for its Wilson
+chains, and `nrg` uses it with `tri=cpp`. Names are case-sensitive, and other values are errors also with `s`.
 
-Lanczos chooses at least 4096 GMP bits, increasing the precision with
-`Nmax` and `Lambda`. `nrgchain -v` reports the chosen `gmp_precision`.
-An explicit `preccpp` overrides this choice in **bits**. It must be an integer
-greater than `10` for `lanczos`. If Lanczos loses orthogonality or encounters
-an invalid coefficient, check the star support and `mMAX`, then increase
-`preccpp` or compare with `rkpw` before using the chain. With `rkpw`, it
-is still parsed as a nonnegative integer but is unused; `0` is allowed and
-verbose diagnostics mark it inactive. The tools accept values through the
-maximum signed C++ `int`. RKPW uses fixed floating-point arithmetic, not GMP,
-and changing `preccpp` does not increase its precision.
+- `lanczos`, the default, uses GMP arithmetic with at least 4096 bits and [more for large `Nmax` and `Lambda`](../../docs/docs/initializer-parameters.md#precision-of-the-lanczos-method);
+  `nrgchain -v` prints the precision as `gmp_precision`. `preccpp` replaces this value. It is a number of **bits** and must exceed `10`.
+  If the method loses orthogonality or finds an invalid coefficient, check that enough intervals of the star have weight, and check
+  `mMAX`; then increase `preccpp` or compare with `rkpw` before using the chain.
+- `rkpw` uses the plane rotations of Rutishauser, Kahan, Pal and Walker, which are stable in double precision. `preccpp` has no effect, but must be a nonnegative integer.
 
-Both backends receive the same normalized amplitudes and representative
-energies. RKPW preserves shell order, alternating positive and negative
-energies from high to low shells. Exactly zero amplitudes are removed and
-exactly equal energies are combined. If the resulting finite star has `K`
-distinct supported energies, `Nmax+1` must not exceed `K`. At equality, the
-last hopping is exactly zero; an overlong request fails rather than padding
-or silently shortening the chain. The calculation finishes before RKPW opens
-`xi.dat` and `zeta.dat`, so this failure does not truncate existing coefficient
-files.
+To compare the methods on the same star, run `nrgchain s`, and then `nrgchain l` for both values of `tridiag_method`.
 
-The backend does not change `theta`, normalization, file precision, or
-coefficient conventions: both `xi` and `zeta` have `Nmax+1` entries and
-`xi[n]` couples sites `n` and `n+1`. `rescalexi=true` divides hoppings only by
-`SCALE(n+1)`; on-site energies are never rescaled this way. The coefficients of
-the band mapped to $[-1,1]$ are then multiplied by `bandrescale`. Runtime `tri=cpp` applies
-`bandrescale` but has no `rescalexi` step.
-RKPW rejects a nonfinite scaled coefficient or a nonzero coefficient that
-underflows to zero during scaling, rather than silently emitting a broken
-chain. An exact terminal zero remains valid.
+`rkpw` adds the levels from high to low energy, with alternating positive and negative energies. It omits levels with exactly zero amplitude and combines levels with exactly
+equal energies. If `K` levels remain, `Nmax+1` must not exceed `K`; otherwise the program stops, rather than return a shorter chain. If the two are equal, the
+last hopping is exactly zero.
 
-## Density interpolation
-
-The parameter
-
-```ini
-density_interpolation=linear
-```
-
-selects the representation of a tabulated hybridization density. Supported
-values are:
-
-- `linear`: compatibility default using piecewise-linear interpolation.
-- `steffen`: shape-preserving piecewise-cubic interpolation. It stays within each interval's endpoint range and therefore preserves nonnegativity of nonnegative samples.
-
-`adapt P`, `adapt N`, and `nrgchain` must use the same setting. Changing the
-method requires regenerating all `GSOL*` and `FSOL*` files before running
-`nrgchain`; these legacy files do not contain interpolation metadata.
-
-Point values and shell weights are derived from the same interpolant. Shell
-weights use its analytic interval primitive rather than interpolating a
-separately integrated table. Density values must be finite and nonnegative,
-energies must be finite and strictly increasing after branch selection, and
-Steffen interpolation requires at least three points on each processed branch.
-The code also rejects non-positive or non-finite `bandrescale`, total weight,
-normalization, and representative energies before tridiagonalization. Loaded
-tables must each contain exactly `mMAX+1` finite values, have positive
-representative energies and nonnegative amplitudes, and be normalized.
-
-The flat band is interpolation-independent. Generated `band=flat` stars require
-`adapt=false`; `adapt=true` is explicitly rejected rather than retaining the
-old accidental behavior. Interpolation and mesh adaptation are inactive when
-loading saved star tables with mode `l`.
+Both methods calculate the chain in units of the half-bandwidth and multiply it by `bandrescale`. `rkpw` stops
+if a coefficient is then not finite, or if a nonzero one is rounded to zero.
 
 ### Small shell amplitudes
 
-`TabulatedDensity::normalized_amplitude(lower, upper, root_total_weight)`
-takes the **square root** of the normalization weight as its third argument,
-not the weight itself. Normal shell masses retain the existing
-`sqrt(mass)/root_total_weight` arithmetic. For subnormal or rounded-zero
-masses, the fallback integrates local density means in root space and combines
-pieces using scaled mantissa/exponent arithmetic. It does not require
-multiprecision or extra exponent range from `long double`.
+For long chains the weight $w$ of an interval can be smaller than the smallest double precision number, while the amplitude
+$\sqrt{w/\theta}$ is not. `nrgchain` calculates such amplitudes without forming $w$:
 
-Exactly zero-density intervals stay exactly zero. Representable complete
-amplitudes survive even when individual mass products underflow; genuinely
-unrepresentable complete amplitudes are errors. A nonpositive computed local
-mean on nonzero support is also an error, not empty support. This is not a
-universal relative-accuracy guarantee for underresolved polynomial averages or
-input energies. If the retained total is subnormal or rounds to zero, branch roots
-are combined before the final rounding of `theta`; the physical `theta`
-must still be a finite, strictly positive `double`.
+- An interval with exactly zero $\Gamma$ has exactly zero amplitude.
+- An amplitude that is itself too small for double precision is an error, and so is a nonpositive average of a nonzero $\Gamma$.
+- The relative accuracy of the smallest amplitudes is not guaranteed if the table does not resolve $\Gamma$ or its energies there.
+- `theta` must be a finite positive double precision number.
+
+In the C++ code, the third argument of `TabulatedDensity::normalized_amplitude(lower, upper, root_total_weight)` is the
+**square root** of the total weight.
 
 ## Bounded hard gaps
 
-`hardgap` defaults to `false` and `boundary` to `0`. With `hardgap=true`,
-`boundary=b` must be finite and in `[0,1)`. It is in normalized band units:
-the physical gap edges are `+/-bandrescale*b`, not `+/-b` in the original
-density units. The two branches use separate instances of the shared
-`LogMesh`: on the fixed mesh, `eps(x)=1` for `x<=2` and
-`eps(x)=b+(1-b)*Lambda^(2-x)` otherwise.
+For a gap $\lvert\omega\rvert<bD$ set `hardgap=true` and `boundary=b`, with $0\le b<1$ in units of the half-bandwidth. `hardgap=false` or `boundary=0` gives the mesh without a gap. For $b>0$ the
+mesh on both branches is
 
-Nonzero-gap star generation requires `adapt=false`. For `band=flat`, the
-analytic representative is `E(x)=b+(1-b)*E_flat(x)`, where `E_flat` is the
-ungapped flat-band expression. With density `1/2` per branch, the retained
-weight is `(1-b)*(1-Lambda^(-z-mMAX))`, including the finite star cutoff.
+$$
+\epsilon(x)=
+\begin{cases}
+1, & x\le2,\\
+b+(1-b)\Lambda^{2-x}, & x>2,
+\end{cases}
+$$
 
-For a tabulated band, both `FSOL.dat` and `FSOLNEG.dat` must have at least
-two `(x, f)` rows, finite strictly increasing abscissas, and positive finite `f`
-values. Their **actual** ranges must cover every query from `z+1` through
-`z+mMAX+1`; setting a larger `xmax` does not extend a file. Each stored node
-is first converted to `E_i=f_i*Lambda^(2-x_i)`, then these **energies** are
-interpolated linearly within the table. There is no extrapolation and no
-additional affine gap shift. Generate compatible tables with `adapt=false`
-and `adapt --integral P` / `adapt --integral N`, or `f_method=integral`;
-nonzero-gap ODE and adaptive-mesh calculations are unsupported.
+and `adapt=false` is required.
 
-Each generated shell must resolve `b < lo < up <= 1`. Its representative
-must satisfy `lo < E < up` for a positive amplitude; endpoints are allowed
-only for an exactly zero amplitude. Collapsed shells or out-of-shell energies
-fail: reduce `mMAX` or refine/regenerate the tables, rather than extending a
-tail artificially. In `adapt`, premature `max_abs` termination is an error
-for a nonzero gap. A validated table is published through a checked sibling
-temporary and atomic rename, preserving the previous destination on failure;
-this is not a crash-durability guarantee. See the [adapt guide](../adapt/README.md#bounded-hardgap).
+**Flat band.** The representative energies are $E(x)=b+(1-b)E_{\rm flat}(x)$, where $E_{\rm flat}$ is the
+expression for the flat band without a gap. With the density $1/2$ on each branch the weight of the star is
+$\theta=(1-b)(1-\Lambda^{-z-\mathtt{mMAX}})$.
 
-Load mode instead validates saved energy magnitudes against `b <= E <= 1`
-alongside the usual positivity, finiteness, length, and normalization checks.
-It does not require density, FSOL, or GSOL files, and `adapt` is inactive;
-it does not reconstruct or revalidate the original shell mesh.
-`hardgap=false` or `boundary=0` leaves the ungapped mapping unchanged.
+**Tabulated band.** Calculate the tables with `adapt P` and `adapt N` and [the same gap](../adapt/README.md#bounded-hardgap). Both `FSOL.dat` and `FSOLNEG.dat` must have at least
+two rows $(x_i,f_i)$ with strictly increasing $x_i$ and positive finite $f_i$, and must cover the range from $x=$ `z+1` to
+`z+mMAX+1`. The rows in the file count; `xmax` in `param` does not extend them. `nrgchain` interpolates the energies
+$E_i=f_i\Lambda^{2-x_i}$ linearly in $x$. It does not extrapolate and does not add the gap again.
 
-## Outputs
+The program stops if one of these conditions is not satisfied for an interval with the edges $\epsilon_-<\epsilon_+$:
 
-- `theta.dat`: retained hybridization weight.
-- `xi.dat`: Wilson-chain hopping coefficients.
-- `zeta.dat`: Wilson-chain on-site energies.
-- `de_pos.dat`, `de_neg.dat`, `du_pos.dat`, `du_neg.dat`: optional intermediate tables.
+- $b<\epsilon_-<\epsilon_+\le1$ in double precision. Reduce `mMAX`.
+- $\epsilon_-<E<\epsilon_+$. $E$ may be equal to an edge only if the amplitude is exactly zero. Reduce `mMAX`, or calculate the tables with a smaller `outputstep`.
 
-See `test/tools/nrgchain/nrgchain1/param` for a complete parameter-file example
-and `test/tools/nrgchain/nrgchain19_steffen` for a Steffen pipeline example.
-`nrgchain20_rkpw_legacy` and `nrgchain20_rkpw_rkpw` independently exercise
-calculate/save/load consistency, scaling, and `instantiate` for the selected
-backend; finite-support termination checks are RKPW-specific, not cross-backend
-comparisons. `nrgchain21_star_ranges_legacy` and `nrgchain21_star_ranges_rkpw`
-add analytic/table hard-gap checks and deep, tiny-weight star tests. See the
-[focused test commands](../../test/README.md#scalar-star-contracts).
+With `l` only $b\le E\le1$ is checked, besides the [general conditions](#usage). The program does not check that the saved star belongs to this mesh.
+
+## Tests
+
+`test/tools/nrgchain/nrgchain1/param` is a complete parameter file, and
+`test/tools/nrgchain/nrgchain19_steffen` an example with Steffen interpolation.
+`nrgchain20_rkpw_legacy` and `nrgchain20_rkpw_rkpw` compare the direct calculation with save and load, test the
+scaling, and compare with `instantiate`, for one method each. The behavior for a star with too few levels is tested only for
+`rkpw`. `nrgchain21_star_ranges_legacy` and `nrgchain21_star_ranges_rkpw`
+test hard gaps with a flat band and with tables, and long stars with very small weights. See the
+[test commands](../../test/README.md#scalar-star-contracts).

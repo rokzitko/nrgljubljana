@@ -283,7 +283,7 @@ void mixchain_preparation() {
   mixchain_parameters("Nmax=10\nmMAX=0", "mMAX must be greater than 0");
   mixchain_parameters("Nmax=10\nallowed_error=0", "allowed_error must be");
   mixchain_parameters("Nmax=10\nhardgap=true\nboundary=1", "boundary must be in [0,1)");
-  mixchain_parameters("Nmax=10\nsplit_blocks=perhaps", "Invalid boolean value [perhaps]");
+  mixchain_parameters("Nmax=10\nsplit_blocks=perhaps", "split_blocks: Invalid boolean value [perhaps]");
   mixchain_parameters("Nmax=10\ndensity_interpolation=cubic", "density_interpolation must be");
 }
 
@@ -365,12 +365,12 @@ void combined_preparation() {
   preparation_parameters(base + "nrgchain_tables_load=true\nnrgchain_tables_save=true\n", "cannot both be true");
   for (const auto *key : {"adapt", "hardgap", "rescalexi", "nrgchain_tables_save", "nrgchain_tables_load",
                           "nrgchain_tridiag", "nrgchains_tridiag"})
-    preparation_parameters(base + key + "=invalid\n", "Invalid boolean value");
+    preparation_parameters(base + key + "=invalid\n", std::string(key) + ": Invalid boolean value");
 
   // Leave DMFT policy to the caller. Adaptive meshes remain legal except for the
   // native nonzero-hardgap/flat-band combinations; no fdm or QS checks live here.
   preparation_parameters(base + "adapt=true\nfdm=false\nsymtype=app-owned\n");
-  preparation_parameters(base + "adapt=true\nloadg=invalid\n", "Invalid boolean value");
+  preparation_parameters(base + "adapt=true\nloadg=invalid\n", "loadg: Invalid boolean value");
   preparation_parameters(base + "adapt=false\nloadg=ignored\n");
   preparation_parameters(base + "adapt=true\nloadg=true\ndos=/not/read/by/preflight\n");
   preparation_parameters(base + "band=flat\nadapt=true\n", "analytic flat-band generation require adapt=false");

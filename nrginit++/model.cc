@@ -898,6 +898,16 @@ void bind_extra(WL::Evaluator &evaluator, const ParameterSection &extra) {
   evaluator.bind("params", WL::make_call("List", {}, std::move(rules)));
 }
 
+// The entries of [extra] that neither the model nor the requested operators have read, for a warning.
+std::vector<std::string> unused_extra(const WL::Evaluator &evaluator, const ParameterSection &extra, const std::set<std::string> &read) {
+  std::vector<std::string> unused;
+  for (const auto &name : extra | ranges::views::keys) {
+    const bool channel_width = name.starts_with("Gamma") && evaluator.was_read("gammaPolch" + name.substr(5));
+    if (!channel_width && !read.contains(name) && !evaluator.was_read(name) && !evaluator.was_read("extra" + name)) unused.push_back(name);
+  }
+  return unused;
+}
+
 // The declared impurity orbitals d[], a[], b[], in the order of the seed.
 constexpr std::array impurity_names{"d", "a", "b"};
 
@@ -1293,8 +1303,8 @@ ObservableComponents tensor_components(const TensorRank rank, const WL::Value &v
   return std::vector<Operator>{(-factor) * spinplus(site), spinz(site), factor * spinminus(site)};
 }
 
-std::vector<Observable> prepare_observables(const std::string &requested, ModelOrbitals &orbitals, std::string_view symtype,
-                                             WL::Evaluator &evaluator, const std::optional<ImpuritySubsystem> &impurity = {});
+std::vector<Observable> prepare_observables(const Params &params, ModelOrbitals &orbitals, std::string_view symtype, WL::Evaluator &evaluator,
+                                             std::vector<std::string> &notes, const std::optional<ImpuritySubsystem> &impurity = {});
 
 ImpuritySubsystem impurity_subsystem(const SeedLayout &layout) {
   if (!layout.has_neutral_factors() && !layout.basis_projection && !layout.spin_up_only) {
@@ -1377,6 +1387,7 @@ std::variant<Model, ModelDescription> evaluate(const ParameterSection &settings,
     return cluster_hopping(evaluator, location, args);
   });
   if (floquet_cutoff) add_floquet_builtins(evaluator, *floquet_cutoff);
+  std::set<std::string> extra_read{"Gamma"}; // names read by this function or by param[name, "extra"]
   for (const bool exists : {false, true}) {
     const std::string head = exists ? "paramexists" : "param";
     evaluator.add_builtin(head, [&, exists, head](const WL::Location &location, const WL::Arguments args) -> WL::Value {
@@ -1387,6 +1398,7 @@ std::variant<Model, ModelDescription> evaluate(const ParameterSection &settings,
       if (section != "param" && section != "extra") location.fail(head + " expects section \"param\" or \"extra\"");
       const auto &parameters = section == "extra" ? extra : settings;
       const auto entry = parameters.find(name);
+      if (section == "extra") extra_read.insert(name);
       if (exists) return entry != parameters.end();
       if (entry != parameters.end()) return entry->second;
       location.fail("Missing parameter " + name + " in [" + section + "]");
@@ -1439,8 +1451,10 @@ std::variant<Model, ModelDescription> evaluate(const ParameterSection &settings,
       const auto hopping = SIAM::setting(extra, "t", SIAM::setting(settings, "t", "0"));
       evaluator.bind("t", real_model_parameter(hopping, "t"));
     }
-    if (model == "SL3")
+    if (model == "SL3") {
       SIAM::require_setting(Tools::parse_parameter_double(SIAM::setting(extra, "tpp", "0"), "tpp") == 0.0, "model=SL3", "tpp=0");
+      extra_read.insert("tpp");
+    }
     bind_extra(evaluator, extra);
   }
   if (!chain_for) {
@@ -1516,8 +1530,13 @@ std::variant<Model, ModelDescription> evaluate(const ParameterSection &settings,
         if (const auto width = evaluator.lookup("extraGamma" + channel)) {
           const auto factor = (2.0 / std::numbers::pi_v<double> * correction) * params.bandrescale * WL::real(*width, {});
           evaluator.bind("gammaPolch" + channel, WL::machine_number(std::sqrt(WL::Complex(factor)), {}));
+          evaluator.track("gammaPolch" + channel);
         }
       }
+    }
+    for (const auto &name : extra | ranges::views::keys) {
+      evaluator.track(name);
+      evaluator.track("extra" + name);
     }
     evaluator.add_builtin("coefxi", [&](const WL::Location &location, const WL::Arguments args) -> WL::Value {
       const auto [channel, site] = coefficient_index(args, layout, spin_blocks, location);
@@ -1693,7 +1712,9 @@ std::variant<Model, ModelDescription> evaluate(const ParameterSection &settings,
       script.location.fail("A local QS template requires an unprojected spin and fermion basis");
     // The isospin signs of the orbitals do not depend on the parameters; templates need them for the seed basis.
     if (SIAM::has_isospin(symtype)) resolve_isospin_signs(evaluator, orbitals.layout, symtype, script.location);
-    return Model{layout, std::move(symbolic), {}, prepare_observables(params.ops, orbitals, symtype, evaluator)};
+    std::vector<std::string> notes;
+    auto observables = prepare_observables(params, orbitals, symtype, evaluator, notes);
+    return Model{layout, std::move(symbolic), {}, std::move(observables), {}, std::move(notes)};
   }
   auto resolved = evaluator.evaluate(WL::parse("<model parameters>", "H /. params"));
   if (SIAM::has_isospin(symtype)) resolve_isospin_signs(evaluator, orbitals.layout, symtype, script.location);
@@ -1709,7 +1730,7 @@ std::variant<Model, ModelDescription> evaluate(const ParameterSection &settings,
   if (base != symtype && pairing.delta.size() == 2 && pairing.delta[0] != pairing.delta[1])
     script.location.fail("Mirror symmetry requires equal pairing in both channels");
   resolve_basis_rule(evaluator, orbitals, symtype, script.location);
-  orbitals.layout.spin_up_only = symtype == "QS" && parse_bool(SIAM::setting(settings, "spinless", "false"));
+  orbitals.layout.spin_up_only = symtype == "QS" && SIAM::boolean_setting(settings, "spinless", false);
   if (layout.spin_up_only && layout.has_spin_kets()) script.location.fail("A spin-up-only QS seed cannot include local spin kets");
   const auto make_tensor = evaluator.lookup("MAKEPHONONTENSOR");
   if (make_tensor && !floquet_cutoff) {
@@ -1759,8 +1780,11 @@ std::variant<Model, ModelDescription> evaluate(const ParameterSection &settings,
       : WL::Value(orbitals.to_seed_operator(resolved, script.location));
   std::optional<ImpuritySubsystem> impurity;
   if (params.impurity_entanglement) impurity = impurity_subsystem(layout);
-  auto observables = prepare_observables(params.ops, orbitals, symtype, evaluator, impurity);
-  return Model{layout, std::move(seed_hamiltonian), std::move(pairing), std::move(observables), impurity};
+  std::vector<std::string> notes;
+  auto observables = prepare_observables(params, orbitals, symtype, evaluator, notes, impurity);
+  for (const auto &name : unused_extra(evaluator, extra, extra_read))
+    notes.push_back("WARNING: [extra] " + name + " is read neither by the model nor by the operators in ops; it has no effect on data.");
+  return Model{layout, std::move(seed_hamiltonian), std::move(pairing), std::move(observables), impurity, std::move(notes)};
 }
 
 } // namespace
@@ -1777,11 +1801,20 @@ ModelDescription describe_model(const ParameterSection &settings, const Paramete
 
 namespace {
 
-std::vector<Observable> prepare_observables(const std::string &requested, ModelOrbitals &orbitals, const std::string_view symtype,
-                                             WL::Evaluator &evaluator, const std::optional<ImpuritySubsystem> &impurity) {
-  std::istringstream input(requested);
+// Whether a dynamical susceptibility requested in param contains the singlet operator (settings of the form A-B).
+bool in_bosonic_spectrum(const Params &params, const std::string &name) {
+  std::istringstream input(params.specs.value() + " " + params.specchit.value());
+  for (std::string pair; input >> pair;)
+    if (pair.starts_with(name + "-") || pair.ends_with("-" + name)) return true;
+  return false;
+}
+
+std::vector<Observable> prepare_observables(const Params &params, ModelOrbitals &orbitals, const std::string_view symtype, WL::Evaluator &evaluator,
+                                             std::vector<std::string> &notes, const std::optional<ImpuritySubsystem> &impurity) {
+  std::istringstream input(params.ops);
   std::set<std::string> names;
   for (std::string name; input >> name;) names.insert(std::move(name));
+  const auto requested = names;
   std::vector<Observable> observables;
   const auto &layout = orbitals.layout;
   if (impurity) {
@@ -1832,24 +1865,43 @@ std::vector<Observable> prepare_observables(const std::string &requested, ModelO
                                       Registration{"mtTripletOp", TensorRank::triplet}, Registration{"mtGlobalOp", TensorRank::singlet, true},
                                       Registration{"mtOrbTripletComponents", TensorRank::orbital_triplet}};
   std::set<std::string> defined; // names of all operators defined for this symmetry type
-  const auto requested_operator = [&names, &defined](const WL::Value &value) {
+  bool custom_operators = false;
+  // A definition in modeloperators.m replaces the built-in operator with the same name.
+  std::set<std::string> custom_names;
+  std::map<std::string, std::string> failed; // built-in definitions that do not fit the model, with the error
+  const auto replaceable = [&requested, &custom_names, &custom_operators](const std::string &name) {
+    return custom_operators && requested.contains(name) && !custom_names.contains(name);
+  };
+  const auto requested_operator = [&names, &defined, &custom_names, &custom_operators, replaceable](const WL::Value &value) {
     const auto *name = std::get_if<std::string>(&value);
     if (name) defined.insert(*name);
-    return !name || names.contains(*name);
+    return !name || names.contains(*name) || replaceable(*name) || (custom_operators && custom_names.contains(*name));
   };
-  bool custom_operators = false;
+  // Whether to define the operator now. It is removed from names, the operators that are still to be defined.
+  const auto claim = [&names, &observables, &notes, &custom_names, &custom_operators, &failed, replaceable](const std::string &name,
+                                                                                                         const WL::Location &location) {
+    if (custom_operators && custom_names.contains(name)) location.fail("Operator " + name + " is defined twice in modeloperators.m");
+    const bool replaced = replaceable(name);
+    if (replaced) {
+      custom_names.insert(name);
+      failed.erase(name);
+      if (std::erase_if(observables, [&name](const auto &observable) { return observable.name == name; }) != 0)
+        notes.push_back("The definition of " + name + " in modeloperators.m replaces the built-in operator " + name + ".");
+    }
+    return names.erase(name) != 0 || replaced;
+  };
   for (const auto &[head, tensor_rank, is_global] : registrations) {
     const bool tz = head == tz_doublet;
     if (tz && !SIAM::has_orbital_projection(symtype)) continue;
     if (tensor_rank == TensorRank::orbital_triplet && symtype != "QST") continue;
     evaluator.add_builtin(
-        head, [&names, &observables, &orbitals, &evaluator, &custom_operators, symtype, rank = tensor_rank, global = is_global, tz](
+        head, [&observables, &orbitals, &evaluator, &custom_operators, &failed, &params, &notes, claim, symtype, rank = tensor_rank, global = is_global, tz](
                   const WL::Location &location, const WL::Arguments args) -> WL::Value {
           const bool indexed_doublet = args.size() == 3 && rank == TensorRank::doublet && !tz;
           if ((args.size() != 2 && !indexed_doublet) || !std::holds_alternative<std::string>(args[0]))
             location.fail("Expected an operator name and expression, with an optional sublattice index for a doublet");
           const auto &name = std::get<std::string>(args[0]);
-          if (names.erase(name)) {
+          if (claim(name, location)) {
             if (tz) static_cast<void>(orbital(args[1], location));
             std::optional<int> index;
             if (indexed_doublet) {
@@ -1858,14 +1910,21 @@ std::vector<Observable> prepare_observables(const std::string &requested, ModelO
               index = checked_integer(args[2], std::numeric_limits<int>::min(), std::numeric_limits<int>::max(), location,
                                       "Expected an integer sublattice index");
             }
+            // An orbital gives the components of both spins. Here data has a separate operator for each spin component.
+            if (rank == TensorRank::doublet && SIAM::has_isospin(symtype) && perchannel(symtype) == 2 && std::holds_alternative<WL::Orbital>(args[1]))
+              notes.push_back("WARNING: mtDoubletOp[\"" + name + "\", ...] with an orbital gives wrong matrix elements in symtype=" + std::string(symtype) +
+                              ", where each spin component is a separate operator. Declare the components with their isospin partners, for the orbital d[]:"
+                              " mtDoubletOp[\"" + name + "_u\", {d[CR,UP], (-1)^nnop[d[]] d[AN,DO]}] and mtDoubletOp[\"" + name +
+                              "_d\", {d[CR,DO], -(-1)^nnop[d[]] d[AN,UP]}].");
             try {
               observables.push_back({name, rank, tensor_components(rank, args[1], location, orbitals, symtype, evaluator, index), global, {},
-                                     custom_operators && rank == TensorRank::singlet});
+                                     custom_operators ? Observable::Source::custom : Observable::Source::builtin,
+                                     rank == TensorRank::singlet && (custom_operators || in_bosonic_spectrum(params, name))});
             } catch (const std::runtime_error &error) {
               if (custom_operators || orbitals.layout.impurity_basis.empty()) throw;
-              throw std::invalid_argument(std::string(error.what()) + ". The built-in definition of " + name +
-                                          " uses the orbitals d[], a[], b[]. Define it for the orbitals of impuritybasis in modeloperators.m under"
-                                          " a new name, e.g. mtSingletOp[\"n1\", number[d[1]]] or mtDoubletOp[\"A1\", d[1]], and request this name in ops");
+              failed.emplace(name, std::string(error.what()) + ". The built-in definition of " + name +
+                             " uses the orbitals d[], a[], b[]. Define it for the orbitals of impuritybasis in modeloperators.m,"
+                             " e.g. mtSingletOp[\"n1\", number[d[1]]] or mtDoubletOp[\"A1\", d[1]], and request this name in ops");
             }
           }
           return WL::make_call("List", location, {});
@@ -1891,7 +1950,7 @@ std::vector<Observable> prepare_observables(const std::string &requested, ModelO
       const auto &name = std::get<std::string>(args[0]);
       const auto &tag = std::get<std::string>(args[2]);
       if (tag != "d" && tag != "q") location.fail("QJ mtOp expects tensor tag d or q");
-      if (names.erase(name)) {
+      if (claim(name, location)) {
         const auto *table = std::get_if<WL::PureFunctionPtr>(&args[3]);
         if (!table) location.fail("mtOp expects a pure table function");
         const auto rank = tag == "d" ? TensorRank::doublet : TensorRank::quadruplet;
@@ -1908,8 +1967,8 @@ std::vector<Observable> prepare_observables(const std::string &requested, ModelO
     const auto &plus = std::get<std::string>(args[0]);
     const auto &minus = std::get<std::string>(args[1]);
     if (plus == minus) location.fail("mtQSZTZLadderOps requires distinct raising and lowering names");
-    const bool raising = names.erase(plus);
-    const bool lowering = names.erase(minus);
+    const bool raising = claim(plus, location);
+    const bool lowering = claim(minus, location);
     if (raising || lowering) {
       auto op = orbitals.to_seed_operator(args[2], location);
       if (raising) observables.push_back({plus, TensorRank::triplet, std::vector<WL::Operator>{op}, false, 2});
@@ -1928,7 +1987,7 @@ std::vector<Observable> prepare_observables(const std::string &requested, ModelO
   }, WL::Evaluator::BuiltinArguments::symbolic);
   evaluator.evaluate(WL::parse("<nrginit++ observables>", model_observables));
   constexpr auto local_operators = "modeloperators.m";
-  if (!names.empty() && std::filesystem::exists(local_operators)) {
+  if (std::filesystem::exists(local_operators)) {
     custom_operators = true;
     const auto script = WL::parse(local_operators, read_text(local_operators));
     auto exported = evaluator.evaluate(script);
@@ -1946,10 +2005,11 @@ std::vector<Observable> prepare_observables(const std::string &requested, ModelO
         const auto *tag = header.size() == 1 ? std::get_if<std::string>(&header.front()) : nullptr;
         if (!tag || tag->size() <= 1 || tag->front() != prefix)
           call.location.fail(std::string("Expected an irreducible table header {\"") + prefix + "name\"}");
-        if (const auto name = tag->substr(1); names.contains(name)) export_legacy_operator(evaluator, name, call, symtype);
+        if (const auto name = tag->substr(1); names.contains(name) || replaceable(name)) export_legacy_operator(evaluator, name, call, symtype);
       }
     }
   }
+  if (!failed.empty()) throw std::invalid_argument(failed.begin()->second);
   // These archived models request longitudinal components without emitting blocks.
   if (layout.local_spin[0] && (spin_ket_total_spin(symtype) || symtype == "SPU1LR")) {
     names.erase("SZ");

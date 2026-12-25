@@ -11,11 +11,11 @@ z=1.0
 Nmax=2
 keep=5000
 
-ops=q_f*q_f1 hop_f_f1
+ops=q_f^2 q_f^2*q_f1^2
 
 dumpannotated=500
 
-specs=q_f*q_f1-q_f*q_f1 hop_f_f1-hop_f_f1
+specs=q_f^2-q_f^2 q_f^2*q_f1^2-q_f^2*q_f1^2
 
 fdmexpv=true
 fdmmats=true

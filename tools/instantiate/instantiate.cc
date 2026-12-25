@@ -19,6 +19,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <tuple>
 #include <ostream>
 #include <regex>
@@ -624,9 +625,7 @@ ResolvedNrgChainConfiguration resolve_nrgchain_configuration(
   };
   auto boolean = [&text](const std::string_view key, const bool default_value) {
     const auto *value = text(key);
-    if (!value) return default_value;
-    try { return NRG::parse_bool(*value); }
-    catch (const std::runtime_error &error) { throw std::runtime_error(std::string(key) + ": " + error.what()); }
+    return value ? NRG::Tools::parse_parameter_bool(*value, key) : default_value;
   };
   auto string = [&text](const std::string_view key, std::string default_value) {
     const auto *value = text(key);
@@ -1568,8 +1567,14 @@ void run_sp2k(const Options &options) {
       if (extra.contains(key)) throw std::invalid_argument(std::string("Specify the impurity in the model file; remove [extra] ") + key);
     NRG::SP2K::SP2KSeedBuilder(model).write(data,*params,config.Nmax,complex);
   } else {
+    for (const auto &[key,value] : extra) {
+      static const std::set<std::string> known{"channels", "jz", "jperp", "anisotropy", "B", "spin", "D4", "E", "Bx", "By", "spinmatrix", "groups", "exchange"};
+      if (!known.contains(key)) throw std::invalid_argument("Unknown Kondo parameter: " + key);
+    }
     if (!extra.contains("channels")) throw std::invalid_argument("--sp2k-kondo requires channels in [extra]");
-    channels = NRG::from_string<size_t>(extra.at("channels"));
+    const auto parsed_channels = NRG::Tools::parse_parameter_int(extra.at("channels"), "channels");
+    if (parsed_channels < 1) throw std::invalid_argument("channels must be a positive integer.");
+    channels = static_cast<size_t>(parsed_channels);
     const auto jz = get_coupling("jz", options.bath_only || grouped ? 0. : std::numeric_limits<double>::quiet_NaN());
     if (!std::isfinite(jz)) throw std::invalid_argument("--sp2k-kondo requires finite jz in [extra]");
     const int twice_spin = extra.contains("spin") ? parse_twice_spin(extra.at("spin")) : 2;

@@ -123,6 +123,30 @@ TEST(Adapt, split_string_keeps_high_bit_bytes) { // NOLINT
   EXPECT_EQ(columns[1], "2");
 }
 
+TEST(Adapt, default_method_is_integral) { // NOLINT
+  const auto filename = "adapt_default_method.param";
+  write_file(filename, "[param]\nLambda=2\n");
+  Params params(filename);
+  EXPECT_EQ(Adapt(params, Sign::POS, 0.01).f_method, FMethod::INTEGRAL);
+  params["adapt"] = "false";
+  EXPECT_EQ(Adapt(params, Sign::NEG, 0.01).f_method, FMethod::INTEGRAL);
+  params["f_method"] = "ode";
+  EXPECT_EQ(Adapt(params, Sign::POS, 0.01).f_method, FMethod::ODE);
+  params.erase("f_method");
+  params["adapt"] = "true";
+  EXPECT_EQ(Adapt(params, Sign::POS, 0.01).f_method, FMethod::INTEGRAL);
+  params["f_method"] = "ode";
+  EXPECT_EQ(Adapt(params, Sign::POS, 0.01).f_method, FMethod::ODE);
+  // The bounded gap requires the integral method and the fixed mesh.
+  params.erase("f_method");
+  params["hardgap"] = "true";
+  params["boundary"] = "0.25";
+  EXPECT_THROW(Adapt(params, Sign::POS, 0.01), std::invalid_argument);
+  params["adapt"] = "false";
+  EXPECT_EQ(Adapt(params, Sign::POS, 0.01).f_method, FMethod::INTEGRAL);
+  std::remove(filename);
+}
+
 TEST(Adapt, integral_method_matches_flat_band) { // NOLINT
   const auto filename = "adapt_integral_flat.param";
   write_file(filename,

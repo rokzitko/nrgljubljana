@@ -478,4 +478,70 @@ subtest 'symmetry, mesh, and reports' => sub {
     isnt($status, 0, 'explicit coordinate selection fails');
 };
 
+subtest 'blocks at the end of a file' => sub {
+    my $dir = tempdir(CLEANUP => 1);
+    my ($status, $out);
+    for my $end ("", "\n", "\n\n") {
+        write_file("$dir/blocks", "# comment\n1 a\n2 a\n\n1 b\n2 b\n$end");
+        my $case = length($end) . ' empty lines at the end';
+        ($status, $out) = run_command($dir, $^X, script('lastblock'), 'blocks');
+        is_deeply([$status, $out], [0, "1 b\n2 b\n"], "lastblock, $case");
+        ($status, $out) = run_command($dir, $^X, script('block'), 'blocks', '1');
+        is_deeply([$status, $out], [0, "1 a\n2 a\n"], "block 1, $case");
+        ($status, $out) = run_command($dir, $^X, script('block'), 'blocks', '2');
+        is_deeply([$status, $out], [0, "1 b\n2 b\n"], "block 2, $case");
+        ($status, $out) = run_command($dir, $^X, script('block'), 'blocks', '4');
+        is_deeply([$status, $out], [0, ''], "missing block, $case");
+    }
+};
+
+subtest 'looper runs the commands and reports failures' => sub {
+    my $loop = sub {
+        my ($text) = @_;
+        my $dir = tempdir(CLEANUP => 1);
+        write_file("$dir/param.loop", $text);
+        return ($dir, run_command($dir, $^X, script('looper'), 'param.loop'));
+    };
+    my ($dir, $status, $out, $err) = $loop->(<<'EOF');
+#PRELUDE: $N=2;
+#BEFORE: echo before > order
+#AFTER: echo after >> order
+#AUTOLOOP: cp param result
+@$x=1; $x<=$N; $x++
+!$y=10*$x
+[param]
+x=$x
+y=$y
+EOF
+    is_deeply([$status, $err], [0, ''], 'successful sweep');
+    is(read_file("$dir/$_/result"), "[param]\nx=$_\ny=${_}0\n", "input of iteration $_") for 1, 2;
+    is(read_file("$dir/order"), "before\nafter\n", 'commands before and after the sweep');
+
+    my $body = "\@\$x=1; \$x<=3; \$x++\nx=\$x\n";
+    ($dir, $status, $out, $err) = $loop->("#AUTOLOOP: grep -v x=2 param > result\n#AFTER: touch after\n$body");
+    is($status, 1, 'a failed iteration gives a nonzero status');
+    like($err, qr/iteration 2 in directory 2 failed .*\n.*1 of 3 iterations failed/, 'the failed iteration is named');
+    is(read_file("$dir/3/result"), "x=3\n", 'the sweep continues after the failed iteration');
+    ok(-e "$dir/after", 'the final command is executed');
+
+    ($dir, $status, $out, $err) = $loop->("#BEFORE: sh -c 'exit 3'\n#LOOP: cat >> all\n$body");
+    isnt($status, 0, 'a failed #BEFORE command gives a nonzero status');
+    like($err, qr/#BEFORE command failed with status 3/, 'the failed #BEFORE command is reported');
+    ok(!-e "$dir/all", 'no iteration after a failed #BEFORE command');
+
+    ($dir, $status, $out, $err) = $loop->("#AFTER: sh -c 'exit 3'\n#LOOP: cat >> all\n$body");
+    is($status, 1, 'a failed #AFTER command gives a nonzero status');
+    is(read_file("$dir/all"), "x=1\nx=2\nx=3\n", '#LOOP command receives the text of every iteration');
+
+    ($dir, $status) = $loop->("#LOOP: cat >> all\n\@\$x=1; \$x<=3 \$x++\nx=\$x\n");
+    is($status, 1, 'an error in the Perl code gives a nonzero status');
+    ($dir, $status) = $loop->("#STOP\n#LOOP: cat >> all\n$body");
+    is($status, 0, '#STOP is not a failure');
+    is(read_file("$dir/all"), "x=1\n", '#STOP ends the sweep after one iteration');
+    ($dir, $status, $out, $err) = $loop->("#LOOP: cat >> all\nx=1\n");
+    is_deeply([$status, read_file("$dir/all"), $err], [0, "x=1\n", ''], 'a file without loops is one iteration');
+    ($dir, $status) = $loop->($body);
+    isnt($status, 0, 'missing command');
+};
+
 done_testing();

@@ -31,12 +31,15 @@ my @block = ();
 while(<F>) {
     if (!/^#/) {
       if ($_ eq "\n") {
-	  @lastblock = @block;
+	  @lastblock = @block if @block;
 	  @block = ();
       } else {
 	  push(@block, $_);
       }
   }
 }
+
+# The file can end without an empty line.
+@lastblock = @block if @block;
 
 print @lastblock;

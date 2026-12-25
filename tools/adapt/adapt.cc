@@ -295,7 +295,14 @@ int main(int argc, char *argv[]) {
     Params P(options.param_fn);
     Adapt calc(P, options.sign, options.flat_gamma, options.integral, options.cquad);
     if (options.verbose) report_configuration(options, calc);
-    calc.run();
+    try {
+      calc.run();
+    } catch (...) {
+      const auto table = calc.f_fn(calc.sign);
+      if (std::filesystem::exists(table))
+        std::cerr << "adapt: the existing file " << table << " belongs to an earlier calculation" << std::endl;
+      throw;
+    }
     const std::clock_t end_clock = std::clock();
     std::cout << "# Elapsed " << double(end_clock - start_clock) / CLOCKS_PER_SEC << " s" << std::endl;
   } catch (const std::exception &e) {

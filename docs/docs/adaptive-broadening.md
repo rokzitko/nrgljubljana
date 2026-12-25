@@ -1,17 +1,23 @@
 # Adaptive spectral broadening
 
-An NRG spectrum starts as a set of transitions with frequencies and integrated
-weights. Use several logarithmic discretizations shifted by $z$ to sample the
-bath. In a fixed-width log-Gaussian, every transition receives the same width
-in log frequency. Adaptive broadening gives transitions that barely move with
-$z$ a narrower kernel. This helps resolve sharp finite-frequency features
-such as a narrow impurity resonance. [Lee and Weichselbaum, Phys. Rev. B 94, 235127](https://doi.org/10.1103/PhysRevB.94.235127)
+The calculation of a spectral function gives a set of transitions with frequencies and
+weights, usually for several discretizations of the bath shifted by the twist $z$. Conventional broadening replaces each
+transition by a log-Gaussian of the same width in $\ln\omega$. Adaptive broadening gives a narrower kernel to the transitions
+whose frequency depends weakly on $z$. [Lee and Weichselbaum, Phys. Rev. B 94, 235127](https://doi.org/10.1103/PhysRevB.94.235127)
+
+- **Use it** for sharp features at finite frequency which the fixed kernel smears out: narrow or spin-split impurity
+  resonances. In the [example below](#two-off-symmetry-examples) it halves the error of a narrow resonant level.
+- **It does not replace** the averaging over $z$, nor the linear broadening of width $\sim T$ that is needed at $\lvert\omega\rvert\lesssim T$.
+- **It applies** to the FDM, CFS and DM-NRG spectra on the real axis. `FT` spectra (saved without sensitivities, as `.bin` files), the `.dat` files written by `nrg`, and
+  [self-energy poles](solver-workflow.md#broadening) use a kernel of fixed width.
+
+The additional input is the derivative of the Hamiltonian with respect to $z$, which the initializer calculates.
 
 ## Run a calculation
 
-To compare the two kernels for an Anderson impurity at zero field, run
-the following from the repository root with `nrginit++`, `nrg` and
-`broaden` on `PATH`:
+To compare the two kernels for an Anderson impurity without a magnetic field, run
+from the repository root, with `nrginit++`, `nrg` and
+`broaden` in `PATH`:
 
 ```sh
 work=$(mktemp -d)
@@ -19,9 +25,9 @@ WORK="$work" NRGINIT=nrginit++ bash broadening/run.sh siam quick 0
 head "$work/adaptive-u.dat" "$work/fixed-u.dat"
 ```
 
-The driver copies [the SIAM input](https://github.com/rokzitko/nrgljubljana/blob/master/broadening/siam.param)
+The script copies [the SIAM input](https://github.com/rokzitko/nrgljubljana/blob/master/broadening/siam.param)
 into `1/` through `4/` under `$work`, setting `z` to 0.25, 0.5, 0.75
-and 1, respectively. Here is the input for the last twist:
+and 1. The input for the last twist is
 
 ```ini
 [param]
@@ -51,94 +57,103 @@ U=0.1
 B=0
 ```
 
-Each run produces spin-resolved FDM bins. The driver broadens the same
-bins twice on `mesh.dat`, writing `adaptive-u.dat`, `adaptive-d.dat`,
-`fixed-u.dat` and `fixed-d.dat` under `$work`. Plot the second column
-(spectral density per spin) against the first (frequency). Compare the
-two kernels for one spin. At `B=0` the two spin components should agree
+`nrg` writes the unbroadened spectra for each spin. The script broadens them
+twice on `mesh.dat` and writes `adaptive-u.dat`, `adaptive-d.dat`,
+`fixed-u.dat` and `fixed-d.dat` under `$work`, with the frequency in the first column and
+the spectral function per spin in the second. At `B=0` the two spin components agree
 within numerical accuracy for each kernel.
 
-### Preparing other runs
-
-Set `adaptive_broadening=true` and request a real-frequency FDM, CFS, or
-DMNRG spectrum. For a legacy scalar chain, prepare `data` and `dhdz.in`
-with `nrginit`, `nrginit++`, or scalar-template `instantiate`. Run `nrg` in each
-directory `1` through `Nz`. Use one
-uniformly spaced twist cycle, for example $z=i/N_z$. `savebins` defaults to
-true in adaptive runs. Set `broaden=false` to do all broadening in the final
-step. [Initializer details](nrginit-workflow.md#prepare-adaptive-spectra)
-
-For `chain_file`, prepare a version 2 `dhdz.in` for every twist. The
-matrix derivatives and the seed derivative must be in a consistent basis
-across the nearby twists. The spinless runner prepares these inputs with
-`mixchain` and compares fixed and adaptive curves using the same NRG bins.
-See the [input format](nrginit-workflow.md#matrix-chain-derivatives) and the
-[spinless examples](https://github.com/rokzitko/nrgljubljana/tree/master/discretization/SL).
-
-To repeat just the spin-up adaptive step of the four-twist example, run
+To repeat the adaptive step for spin up, run
 this from the directory containing the numbered runs and `mesh.dat`:
 
 ```sh
 broaden -L mesh.dat -x 0.3 spec_FDM_dens_A_d-A_d-u.h5 4 1.5 1e-5
 ```
 
-`broaden` reads the adaptive flag from the HDF5 input and writes `spec.dat`.
-`-x 0.3` requests a second pass with the derivative of the Fermi function at
-width $0.3T$. `-f` selects a Gaussian linear pass. With neither option, any
-exact-zero delta weight is reported in `spec.elastic.dat`. The solver also
-writes `dhdz-states.dat` with the energy slopes. [Spectrum and diagnostic layouts](output-formats.md#unbroadened-hdf5-spectra)
+The arguments after the file name are the number of twists, `alpha` and the temperature. `broaden` recognizes an adaptive spectrum
+from the HDF5 file and writes `spec.dat`.
+`-x 0.3` adds a convolution with the derivative of the Fermi function of
+width $0.3T$, `-f 0.3` one with a Gaussian. At most one of them is allowed. Without them, a delta peak at exactly
+$\omega=0$ is reported in `spec.elastic.dat`. `nrg` also
+writes the energy slopes to `dhdz-states.dat`. [Layouts of these files](output-formats.md#unbroadened-hdf5-spectra)
+
+### Preparing other runs
+
+1. Set `adaptive_broadening=true` and request a real-frequency FDM, CFS, or
+   DM-NRG spectrum. Set `broaden=false`, because the spectra that `nrg` broadens itself use the
+   kernel of fixed width. `savebins` is `true` by default in adaptive runs. The Hamiltonian must be static and `accumulation=0`.
+2. Use one uniform cycle of twists, for example $z=i/N_z$, in the directories `1` through `Nz`.
+3. Prepare `data` and `dhdz.in` in each directory. For scalar chains `nrginit`, `nrginit++` and
+   `instantiate` with a scalar template do this ([conditions](nrginit-workflow.md#prepare-adaptive-spectra)).
+4. Run `nrg` in each directory, then `broaden` as above.
+
+For a [matrix Wilson chain](matrix-wilson-chains.md) (`chain_file`) supply version 2 of `dhdz.in` for every twist ([format](nrginit-workflow.md#matrix-chain-derivatives)). The
+derivatives of the chain and of the seed must refer to the same basis
+at the neighboring twists. The script for [spinless bands](https://github.com/rokzitko/nrgljubljana/tree/master/discretization/SL) prepares these files with
+`mixchain` and compares fixed and adaptive broadening of the same spectra.
+
+### Conditions for `broaden`
+
+- **Give a mesh** with `-L`, or its ratio with `-r 1.02`. The default mesh resolves the narrowest kernel and can have tens of thousands of points, and the time of the second convolution grows as the square of
+  their number: 164 s against 6 s in a test. The values at the mesh points do not depend on the mesh.
+- The temperature must be the one recorded in the files, and the runs must form a complete, uniform cycle of `z`. The ratio $\omega_0/T$ and the options `-a` and `-g`
+  are not allowed. `--fixed-width` removes these restrictions and uses the ordinary bins.
+- A mesh generated on both sides contains $\omega=0$. `kk` and `nrg-selfenergy --mesh` require a symmetric mesh without zero (`must contain an even number of points`); remove the
+  row with `awk '$1!=0'`.
+- A run with `-x` or `-f` deletes an existing `spec.elastic.dat`.
 
 ## What determines the width
 
-The solver propagates the physical derivative operator through the retained
-NRG basis along the Wilson chain. For each state it evaluates
-$E_i'=\langle i|\partial H/\partial z|i\rangle$.
-The discrete transition at $\omega_{ij}=E_j-E_i$ contributes to a frequency
-bin and a sensitivity bin with $s_{ij}=|E_j'-E_i'|/|\omega_{ij}|$.
-`broaden` z-averages the joint bins and applies a log-Gaussian of width
-$\alpha s/N_z$ to each. The sensitivity spacing and floor are `0.01`.
-The cap is $8\log\Lambda$, with at least the floor. Within an exactly
-degenerate symmetry sector the state expectations can depend on the chosen
-eigenbasis. The solver uses its ordinary eigenbasis. [Method and degeneracy discussion](https://arxiv.org/html/1609.01248)
+The solver transforms the operator $\partial H/\partial z$ to the kept
+states of each shell and evaluates the slope
+$E_i'=\langle i|\partial H/\partial z|i\rangle$ of each state.
+The transition at $\omega_{ij}=E_j-E_i$ has the sensitivity $s_{ij}=\lvert E_j'-E_i'\rvert/\lvert\omega_{ij}\rvert$, i.e. the shift of
+$\ln\lvert\omega\rvert$ with $z$. Its weight is stored in a bin of frequency and sensitivity.
+`broaden` averages these bins over $z$ and broadens each with a log-Gaussian of width
+$\alpha s/N_z$. The spacing of the sensitivity bins and the smallest sensitivity are `0.01`,
+the largest is $8\ln\Lambda$ (or `0.01` if that is larger).
 
-For finite-differenced matrix chains, compare results from `adaptive_dz` and
-half that step. Decreasing the step reduces stencil error and amplifies
-roundoff and uncertainty in the chain coefficients. Check the discretizer’s
-rank and star-sensitivity diagnostics if the derivatives change appreciably.
+If several states of one subspace are exactly
+degenerate, their slopes depend on the choice of the
+eigenvectors. The solver uses the eigenvectors from the diagonalization. [Method and degeneracy discussion](https://arxiv.org/html/1609.01248)
+
+For matrix chains differentiated numerically, compare the results for `adaptive_dz` and
+half that step. A smaller step reduces the error of the finite difference and amplifies
+roundoff and the uncertainty of the chain coefficients. If the derivatives change, check the
+[rank and star sensitivity](https://github.com/rokzitko/nrgljubljana/blob/master/tools/mixchain/README.md#chain-for-each-z) reported by `mixchain`.
 
 ## Explore the numerical parameters
 
-The repository's `broadening/` directory contains short scripts and parameter
-files for the examples. Start with the `quick` preset, which uses
-$\Lambda=2.5$, four z shifts, and 256 kept states. The `converged` preset uses
-$\Lambda=2$, 16 shifts, and 768 kept states. Vary one parameter at a time
-before comparing curves.
+The [scripts and parameter files](https://github.com/rokzitko/nrgljubljana/blob/master/broadening/README.md) of the examples are in `broadening/`. The
+preset `quick` uses
+$\Lambda=2.5$, four twists, and 256 kept states, the preset `converged`
+$\Lambda=2$, 16 twists, and 768 kept states. Vary one parameter at a time.
 
-- Change `Nz` to test sensitivity to bath sampling. Increasing it can reduce
-  twist-to-twist oscillations. Compare at the same $\Lambda$ and `keep`.
-- Lower `Lambda` to make the logarithmic discretization finer. Increase
-  `keep` independently and verify that feature positions, widths, and weights
-  stabilize. For a low-temperature spectrum, extend the chain until lowering
-  `Tmin_ratio` leaves the result stable.
-- Adjust `alpha` to balance residual oscillations against resolution. Try
-  `1` for the resonant level and `1.5` for the SIAM as starting points. Use
-  `--fixed-width` on the same files to compare with conventional broadening.
-  Pass $\alpha\log\Lambda/N_z$ as the fixed logarithmic width.
-- At finite temperature, start with `-x 0.3` and inspect frequencies of order
-  $T$ while varying the factor. Resolve the narrowest feature by refining the
-  output mesh with `-r` or `-L` and the solver's `bins` setting independently.
-- Check the sum of the stored weights before interpreting a lineshape. The
-  per-spin impurity fermion spectrum integrates to one. Check the sampled
-  broadened area on a mesh that covers the kernel tails and include the
-  elastic weight if it was saved separately.
+- `Nz`: more twists reduce the remaining oscillations of the averaged spectrum. Compare at the same $\Lambda$ and `keep`.
+- `Lambda` and `keep`: a lower `Lambda` makes the discretization finer. Increase
+  `keep` separately until positions, widths, and weights of the features
+  are stable. For a low-temperature spectrum, extend the chain until lowering
+  `Tmin_ratio` leaves the result unchanged.
+- `alpha`: larger values suppress oscillations, smaller values improve the resolution. Start with
+  `1` for the resonant level and `1.5` for the SIAM.
+- Fixed kernel for comparison: use `--fixed-width` on the same files, with
+  $\alpha\ln\Lambda/N_z$ as the width.
+- Linear width: start with `-x 0.3` at finite temperature and vary the factor while you inspect frequencies of order
+  $T$.
+- Resolution: refine the output mesh (`-r` or `-L`) and the parameter `bins` of the solver separately, until the narrowest feature
+  does not change.
+- Weight: check the sum of the stored weights before you interpret a line shape. The
+  impurity spectral function integrates to one per spin. The mesh must cover the tails of the kernel for the
+  integral of the broadened curve; add the
+  weight in `spec.elastic.dat` if there is one.
 
 ## Two off-symmetry examples
 
 The noninteracting resonant level has $\epsilon_d=-0.05$ and
-$\Gamma=10^{-3}$ in half-bandwidth units. At this width the fixed kernel
-can dominate the physical linewidth. The table shows relative RMS errors
-against the exact flat-band spectrum within $6\Gamma$ of the spin-resolved
-resonance with the quick preset. [Analytic spectrum](https://arxiv.org/html/1609.01248#S4.SS1)
+$\Gamma=10^{-3}$ in units of the half-bandwidth. The fixed kernel, of width
+$\ln2.5/4=0.23$ in $\ln\omega$ or about $0.011$ at $\epsilon_d$, is broader than the resonance. The table shows relative rms errors
+against the exact flat-band spectrum within $6\Gamma$ of the resonance of each
+spin with the preset `quick`. [Analytic spectrum](https://arxiv.org/html/1609.01248#S4.SS1)
 
 | Field | Spin | Fixed | Adaptive |
 | --- | --- | ---: | ---: |
@@ -147,21 +162,21 @@ resonance with the quick preset. [Analytic spectrum](https://arxiv.org/html/1609
 | $10^{-3}$ | Down | 0.803 | 0.413 |
 
 The interacting example uses $U=0.1$, $\epsilon_d=-0.079$, and
-$\Gamma=0.0052$. In a calibration with $\Lambda=2$, eight twists, and 600
-kept states, the zero-field occupation was $n_d=1.0912$. Subtracting the
-matched `CLEAN` bath susceptibility from the total-spin susceptibility on
-the shell temperature plateau from $2\times10^{-7}$ to $3\times10^{-6}$
-gave $T_K=1/[4\chi_{\rm imp}(0)]\simeq1.18\times10^{-4}$.
+$\Gamma=0.0052$. With $\Lambda=2$, eight twists, and 600
+kept states, the occupancy without field is $n_d=1.0912$. The impurity susceptibility
+$\chi_{\rm imp}$ is the total-spin susceptibility minus that of the model `CLEAN` with the same bath. Its plateau
+at temperatures from $2\times10^{-7}$ to $3\times10^{-6}$
+gives $T_K=1/[4\chi_{\rm imp}(0)]\simeq1.18\times10^{-4}$.
 
-With the quick preset and a linear width of $0.3T$, the common zero-field
-peak height within $|\omega|<0.003$ drops from 59.0 at $T=10^{-5}$ to
+With the preset `quick` and a linear width of $0.3T$, the
+peak height at zero field within $\lvert\omega\rvert<0.003$ drops from 59.0 at $T=10^{-5}$ to
 37.7 at $T=10^{-4}$. At $B=10^{-3}$, the spin-up peak is near
 $+8.4\times10^{-4}$ and the spin-down peak is near $-9.8\times10^{-4}$
 at both temperatures. The integrated weight is one per spin.
 
-When you refine `Nz` or `keep`, compare at the same temperature, field,
-output mesh, and linear width to isolate the effect of the NRG calculation.
+For a test of `Nz` or `keep` use the same temperature, field,
+output mesh, and linear width.
 At $B=10^{-3}$, $T=10^{-4}$, and $\Lambda=2$, increasing from 16 twists
-and 768 kept states to 24 twists and 1024 kept states changed the curves
-within $|\omega|<0.003$ by relative RMS differences of 0.56% for spin up
-and 0.98% for spin down on the shared plotting mesh.
+and 768 kept states to 24 twists and 1024 kept states changes the curves
+within $\lvert\omega\rvert<0.003$ by relative rms differences of 0.56% for spin up
+and 0.98% for spin down.

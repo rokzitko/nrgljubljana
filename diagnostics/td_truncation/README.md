@@ -1,5 +1,40 @@
 # Truncation error of the shell thermodynamics
 
+How large are the errors of the entropy and the specific heat in `td` that come from the finite number of kept states? The
+[discarded weight](../discarded_weight/README.md) does not answer this question: `td` converges slowly with the energy cutoff $E_K$
+(`keepenergy`), even when the discarded weight $\varepsilon_D$ of the density
+matrices is tiny. `td_truncation=true` estimates the error from a single run:
+
+```ini
+[param]
+td_truncation=true      # write td_truncation.dat and a summary line
+```
+
+The summary line on standard output gives the largest values,
+
+```text
+td truncation estimate: max w=1.123e-02 at T=1.946e-06, max |dS|=9.288e-02 at T=1.946e-06, max |dC|=5.619e-01 at T=1.946e-06
+```
+
+and `td_truncation.dat` holds, for every row of `td`, the differences `dS` = $S_{\rm completed}-S_{\rm computed}$ and
+`dC` = $C_{\rm completed}-C_{\rm computed}$ after the missing states have been restored approximately, and the weight `w` of these states in the
+completed partition function ([format](../../docs/docs/output-formats.md#td_truncationdat)).
+
+## How to read the result
+
+- **The number.** `dS` and `dC` are in units of $k_B$. They estimate the actual error and are not a bound. In the SIAM test below they exceed it
+  at every cutoff and almost every temperature; the largest values are too large by a factor of 1.3 to 2.0.
+- **Acceptable value.** Compare `dS` and `dC` with the accuracy you need at the temperatures of interest, for example with
+  $\ln2\approx0.69$ for the entropy of a free spin.
+- **If the error is too large,** increase `keepenergy`: per unit of $E_K$, the error falls by a factor of about 2.6 in $S$ and 2.2 in $C$ in the
+  example. At a given $E_K$, increase `betabar`: this lowers $T_N$ and
+  suppresses the states at the cutoff as $e^{-\bar\beta E}$, at the price of a coarser
+  temperature resolution of each shell. Alternatively, use FDM thermodynamics
+  (`fdm=true`, `tdfdm`), which uses the discarded states of all shells and is
+  controlled by $\varepsilon_D$.
+
+## Definition
+
 The conventional NRG thermodynamics (`td`) evaluates, at each shell $N$, the
 partition function of the spectrum of $H_N$ at the shell temperature
 $T_N=\omega_N/\bar\beta$:
@@ -9,12 +44,9 @@ $$Z_N=\sum_{s} m_s\thinspace e^{-\bar\beta E_s},\qquad E_s \text{ in units of } 
 $H_N$ is built from the states kept at shell $N-1$. The states that would have
 been built from the multiplets discarded at $N-1$ are missing from $Z_N$. Their
 Boltzmann factors are small, about $e^{-\bar\beta\sqrt\Lambda E_K}$, but they
-are many. This is why `td` converges slowly with the cutoff $E_K$
-(`keepenergy`), even when the discarded weight $\varepsilon_D$ of the density
-matrices is tiny ([`../discarded_weight`](../discarded_weight/README.md),
-example 01c).
+are many.
 
-`td_truncation=true` estimates this error from a single run. Each discarded
+For the estimate, each discarded
 multiplet of shell $N-1$, with energy $E$ (units of $\omega_{N-1}$) and
 multiplicity $m$, is restored in shell $N$ as $d\thinspace m$ states at energy
 
@@ -25,29 +57,10 @@ energy the states would have if the coupling to the new site were neglected.
 The coupling shifts and splits them, in both directions, by amounts of order
 one in units of $\omega_N$. $Z$, $S/k_B=\bar\beta\langle H\rangle+\ln Z$, and
 $C/k_B=\bar\beta^2(\langle H^2\rangle-\langle H\rangle^2)$ are then evaluated
-with and without the restored states. `td_truncation.dat` holds, for every row
-of `td`:
-
-| Column | Meaning |
-| --- | --- |
-| `w` | Weight of the restored states in the completed partition function |
-| `dS` | $S_{\rm completed}-S_{\rm computed}$ |
-| `dC` | $C_{\rm completed}-C_{\rm computed}$ |
-
-The [format](../../docs/docs/output-formats.md#td_truncationdat) also has
-`N`, `ndx`, `T`, and a `truncated` flag. A summary line on standard output
-gives the largest values:
-
-```text
-td truncation estimate: max w=1.123e-02 at T=1.946e-06, max |dS|=9.288e-02 at T=1.946e-06, max |dC|=5.619e-01 at T=1.946e-06
-```
-
-The estimate is an approximation, not a bound. The restored states are placed
-at their unperturbed energies, and the states built from them are not
-followed further down the chain. In the SIAM tests below it exceeds the actual
-error by a factor of 1.5 to 2 at every cutoff and almost every temperature. It
-costs one pass over the eigenvalues per shell. It needs neither the unitary
-checkpoints nor a second sweep.
+with and without the restored states. The states built from the restored ones are not
+followed further down the chain. The calculation
+costs one pass over the eigenvalues per shell, without
+checkpoints and without a second sweep.
 
 ## Example: SIAM, `keepenergy` sweep
 
@@ -59,7 +72,7 @@ $\max\vert dS\vert = 2\times10^{-4}$.
 
 ```sh
 cd diagnostics/td_truncation/examples
-../../discarded_weight/examples/run.sh 01_keepenergy_sweep [bindir]
+../../discarded_weight/examples/run.sh 01_keepenergy_sweep [bindir]   # directory with nrginit++ and nrg
 python3 plot.py
 ```
 
@@ -78,18 +91,12 @@ python3 plot.py
 (a) The estimate follows the actual entropy error shell by shell, including
 its even/odd alternation, from the first truncated shell down to the end of
 the chain.
-(b) The single-shell errors fall by about a factor of 2.5 per unit of $E_K$.
-The discarded weight falls by two decades per unit over the same range.
+(b) From $E_K=4$ to 10 the errors fall by a factor of 300 in $S$ and 100 in $C$, while
+the discarded weight falls by almost twelve decades.
 $\varepsilon_D \lesssim 10^{-12}$ ($E_K\approx6$) suffices for density-matrix
 quantities (`../discarded_weight`, example 01), but `td` still has errors of
-$5\times10^{-2}$ in $S$ and $0.35$ in $C$ there. Three-digit `td` needs
-$E_K\approx10$ at $\bar\beta=1$.
-
-To reduce the error at a given $E_K$, increase `betabar`: this lowers $T_N$ and
-suppresses the cutoff states as $e^{-\bar\beta E}$, at the price of a coarser
-temperature resolution of each shell. Alternatively, use FDM thermodynamics
-(`fdm=true`, `tdfdm`), which uses the discarded states of all shells and is
-controlled by $\varepsilon_D$.
+$6\times10^{-2}$ in $S$ and $0.35$ in $C$ there. At $\bar\beta=1$, an error of $10^{-3}$ in $S$ needs
+$E_K\approx10$, where the error of $C$ is still $10^{-2}$.
 
 ## Tests
 
@@ -111,6 +118,5 @@ controlled by $\varepsilon_D$.
   is not meaningful.
 - Not validated for `substeps=true`, matrix chains, or the symplectic
   symmetry types. The restored states use $d=$ `combs` states per step.
-- Tested on the SIAM. Systems with large level shifts from the new site, such
-  as the first shells of a strongly coupled impurity, can deviate more from
-  the unperturbed-energy picture.
+- Tested on the SIAM. Where the new site shifts the levels strongly, as in
+  the first shells of a strongly coupled impurity, the energies $E'$ are less accurate.

@@ -3,16 +3,18 @@
 A multi-channel problem has $K$ independent baths (channels), each mapped onto its own Wilson chain $f_{n\alpha}$,
 $\alpha = 0, \dots, K-1$. Examples are a quantum dot between two leads, a magnetic impurity coupled to several
 conduction bands, or an impurity in a degenerate orbital.
+If the hybridization function is a matrix that couples the channels, use a [matrix Wilson chain](matrix-wilson-chains.md). For a spin coupled to up to six
+equivalent channels, use the [symplectic symmetry](#kondo-model-with-symplectic-symmetry).
 
 ## Model Definition
 
-In `model.m`, call `def1ch[nd]`, `def2ch[nd]`, `def3ch[nd]`, or `def4ch[nd]`
-for the native initializer. The argument `nd` counts impurity orbitals
+In `model.m`, declare the bath with `def1ch[nd]`, `def2ch[nd]`, `def3ch[nd]`, or `def4ch[nd]`,
+where `nd` is the number of impurity orbitals
 ($0\leq N_{\rm imp}\leq 3$). The declaration builds `H0` for all $K$
-channels from site zero through `Ninit` (0, 1 or 2). A spinful seed
-must satisfy $N_{\rm imp}+K(N_{\rm init}+1)\leq 6$.
+channels from site zero through `Ninit` (0, 1 or 2). In `nrginit++` a spinful seed
+must satisfy $N_{\rm imp}+K(N_{\rm init}+1)\leq 6$ ([time and memory](nrginit-workflow.md#size-of-the-seed)).
 The spinless limit is eight orbitals. Individual models and symmetries can
-impose tighter limits. Mathematica `nrginit` also accepts `def5ch[nd]`.
+impose tighter limits. `nrginit` also accepts `def5ch[nd]`.
 
 For example, couple a dot to two identical flat bands with different
 hopping amplitudes. Save the following as `model.m` in a new directory.
@@ -52,28 +54,47 @@ nrginit++ && nrg
 cat custom
 ```
 
-`V1` and `V2` multiply the hopping operators directly. For this `Z`
-discretization of a flat band of half-width $D$ and density per spin
+`V1` and `V2` are the hopping matrix elements. For this `Z`
+discretization of a flat band of half-bandwidth $D$ and density per spin
 $\rho=1/(2D)$, the hybridization widths are $\Gamma_i=\pi\rho V_i^2$.
-The second lead thus contributes four times the width of the first.
+The width due to the second lead is four times that due to the first.
 For identical bands, only the linear combination proportional to
 $V_1 f_{n0}+V_2 f_{n1}$ couples to the dot. The orthogonal channel is free.
 Since $\epsilon_d=-U/2$ and both baths are particle-hole symmetric,
 `n_d` should be one at every shell.
 
-The bath can also differ between channels: with `band=dmft`, the hybridization function in the `[dmft]` block may
+### Different hybridization for channels or spins
+
+With a flat band all channels and both spins have the same `Gamma`. `Gamma1` and `Gamma2` in `[extra]` act only through the symbols `gammaPolch1`, `gammaPolch2` and `gammaPolch3`, not in the built-in
+models `ONE` and `SU4`; there they have no effect, and `nrginit++` prints a warning. In a local model write
+
+```mathematica
+def2ch[1];
+Hc = gammaPolch1 hop[f[0], d[]] + gammaPolch2 hop[f[1], d[]];
+H = H0 + H1 + Hc;
+```
+
+with `Gamma1` and `Gamma2` in `[extra]`. For ferromagnetic leads give the two spins different hoppings, with `GU` and `GD` in `[extra]` (flat band with $D=1$, discretization `C` or `Z`):
+
+```mathematica
+def1ch[1];
+Hc = Sqrt[2 GU/Pi] hop[f[0], d[], UP] + Sqrt[2 GD/Pi] hop[f[0], d[], DO];
+H = H0 + H1 + Hc;
+```
+
+The bath can also differ between channels. With `band=dmft`, the hybridization function in the `[dmft]` block may
 depend on the coefficient-set index `ch` (1-based; with `polarized=true`, sets $1..K$ are spin up and $K+1..2K$ spin
-down), e.g. `gamma=If[ch<=2, 1+0.7 eps, 1-0.5 eps]`. In contrast, the
-[constant singlet gap](howto-superconducting.md#constant-gap) has just one value per physical channel:
+down), e.g. `gamma=If[ch<=2, 1+0.7 eps, 1-0.5 eps]`. The
+[constant singlet gap](howto-superconducting.md#constant-gap) has one value per physical channel:
 `bcsgap1`, ..., `bcsgapK`, regardless of polarization.
 
 ## Symmetry And Cost
 
-With simultaneous channel addition each NRG step adds one site per channel. The Hilbert-space dimension
-grows by a factor of $4^K$ for spinful channels or $2^K$ for spinless channels before truncation.
-See [Choosing a symmetry type](choosing-symmetry.md#capabilities) for supported channel counts and interleaving.
+By default each NRG step adds one site per channel. The Hilbert-space dimension
+then grows by a factor of $4^K$ for spinful channels or $2^K$ for spinless channels before truncation.
+See [Choosing a symmetry type](choosing-symmetry.md#capabilities) for supported channel counts.
 
-Symmetries between the channels reduce the cost further:
+Symmetries between the channels reduce the cost:
 
 - left-right mirror symmetry of two equivalent channels: the `*LR` types;
 - three equivalent orbital channels with a conserved orbital angular momentum or projection in `QST`,
@@ -81,9 +102,25 @@ Symmetries between the channels reduce the cost further:
   [native orbital-projection models](native-models.md#native-orbital-projection-models)
   and [native QST and QJ baths](native-models.md#native-qst-and-qj-baths).
 
+## Interleaved Diagonalization
+
+With `substeps=true` (interleaved NRG), each step adds one site of one channel. The Hilbert space grows by a factor of 4
+per step, and the number of steps is multiplied by $K$. The channels may have different Wilson-chain coefficients. The types
+`QS`, `QSZ`, `SPSU2`, `SPU1`, `QSZ4`, `SPZ4`, `P`, `NONE`, and `U1` support it, also with `polarized=true` where
+[the type allows it](choosing-symmetry.md#capabilities), but
+not together with `rungs` or `pol2x2`.
+
+## Channel Mixing
+
+Hopping between the chains of two channels (`rungs=true`) is supported by `QS` and `QSZ` (`QSZ` also with `polarized=true`).
+The coefficients `xiR` (between site $n$ of one channel and site $n+1$ of the other) and `zetaR` (onsite, between
+the channels) are read with `tri=manual` from the files `xiR1.dat`, `xiR2.dat`, `zetaR1.dat`, ..., next to `xi*.dat`
+and `zeta*.dat`. For other symmetry types use a
+[matrix Wilson chain](matrix-wilson-chains.md).
+
 ## Kondo Model With Symplectic Symmetry
 
-For an integer or half-integer spin $S$ coupled equally to $k=1,\ldots,6$ particle–hole-symmetric channels, use
+For an integer or half-integer spin $S$ coupled equally to $k=1,\ldots,6$ particle-hole-symmetric channels, use
 `SP2KSU2` for spin SU(2) or `SP2KSZ` for total spin projection. Both exploit the full bath symmetry
 $\mathrm{Sp}(2k)$. With `SP2KSZ` the exchange and local terms are
 
@@ -121,12 +158,12 @@ D4=0.001
 
 Run `instantiate --sp2k-kondo` followed by `nrg`. The alias `--spin1-kondo`
 accepts the same settings. Omitting `spin` selects $S=1$; `spin=3/2` and
-`spin=1.5` select the same quartet. Regenerate `data` after changing any model parameter.
+`spin=1.5` select the same quartet. Regenerate `data` after changing a model parameter or `ops`.
 
 `jz`, `jperp`, `exchange`, `B` and the anisotropies are the physical constants
 of the model, in the energy units of the calculation. The Yoshida discretization
-lowers the density of states of the discretized band by a factor $A_\Lambda$;
-for `discretization=Y` the initializer therefore multiplies the exchange
+lowers the density of states of the discretized band by a factor $A_\Lambda$.
+For `discretization=Y` the initializer therefore multiplies the exchange
 constants, but not the local terms, by
 
 $$
@@ -135,7 +172,7 @@ $$
 
 which is 1.040 for $\Lambda=2$, 1.155 for $\Lambda=4$ and 1.297 for $\Lambda=7$. The
 `KONDO` models of `nrginit++` use the same rule, so equal parameters give equal
-results. The discretizations `C` and `Z` need no correction.
+results. `discretization=Z` needs no correction, and `C` is not available in the symplectic modes.
 
 For multiple spin multiplets, a symplectic local moment or a fluctuating
 valence, use [reduced symplectic impurities](sp2k-impurities.md).
@@ -146,13 +183,13 @@ For isotropic exchange use `SP2KSU2` with `anisotropy=0`, `D4=0`, `B=0` and
 `jperp=jz`. For antiferromagnetic exchange the overscreened cases have $0<2S<k$:
 at $k=6$ these are $S=1/2,1,3/2,2,5/2$. Each row in
 `annotated.dat` gives the spin label followed by the $k$ Dynkin labels of the bath irrep.
-`keep` counts multiplets. Match the retained energy projectors when comparing
-calculations with different spin symmetries.
+`keep` counts multiplets. When you compare calculations with different spin symmetries, keep the same
+energy levels in both: use the same `keepenergy` and a `keep` large enough that it does not limit the number.
 
 For impurity thermodynamics, copy `param` to a separate calculation directory, run
 `instantiate --sp2k-kondo --bath-only` and `nrg`, and subtract the bath's
 `S` and `Tchi_z` columns from the impurity calculation's `td` at the same shell temperatures.
-Keep the chain, twist, and temperature schedule identical. With all exchange and local
+Use the same chain, twist and `betabar` in both. With all exchange and local
 terms set to zero, the exact differences are $\ln(2S+1)$ and $S(S+1)/3$, respectively.
 For a metallic isotropic impurity, [compare the annotated flow with conformal
 towers](kondo-bcft.md) or generate the double-fusion boundary operators.
@@ -196,8 +233,8 @@ susceptibility values for the pseudogap case.
 For a tabulated DOS, replace `band=powerlaw` and `exponent` by
 `band=asymode`, `dos=rho.dat`, `solpath=.`, and `adapt=false`.
 Write two columns of physical energies and densities on a mirrored grid
-(one file for all channels). In the calculation directory run `adapt --integral P`,
-`adapt --integral N`, then `instantiate --sp2k-kondo` and `nrg`. Use identical
+(one file for all channels). In the calculation directory run `adapt P`,
+`adapt N`, then `instantiate --sp2k-kondo` and `nrg`. Use identical
 discretization settings when preparing the bath reference. Below the
 innermost tabulated frequency, `asymode` holds the corresponding density
 constant; resolve the lowest energy under study or use the analytic power
@@ -206,11 +243,11 @@ power-law bath depends on the exponent: with
 $W=\int_{1/\Lambda}^{1}\omega^r\thinspace d\omega$ and
 $\bar E=W^{-1}\int_{1/\Lambda}^{1}\omega^{r+1}\thinspace d\omega$ it is
 $A_\Lambda(r)=\ln\Lambda\thinspace\bar E^{1+r}/W$. A tabulated DOS requires
-`discretization=Z`, which needs no correction. See the [parameter reference](parameter-reference.md) for table and mesh conventions.
+`discretization=Z`, which needs no correction. [Table and mesh conventions](initializer-parameters.md#symplectic-kondo-and-impurity-models)
 
 ### Rhombic anisotropy and transverse fields
 
-For general spin dynamics, keep the full $\mathrm{Sp}(2k)$ bath symmetry
+For arbitrary impurity terms, keep the full $\mathrm{Sp}(2k)$ bath symmetry
 and set `symtype=SP2K`. Each sector is labeled only by the bath irrep;
 all impurity spin projections can mix. Use the same `param` and
 `instantiate --sp2k-kondo` command as above. For example, take `spin=1`,
@@ -227,8 +264,7 @@ changes $M_z$ by two. With no field all three choices are available.
 One generator is used at a time: perpendicular $\pi$ rotations anticommute
 in half-integer spin representations. The first label is
 $r=2M_\alpha\bmod 4$, with eigenvalue $\exp(-i\pi r/2)$; it is not a
-magnetization. `SP2K` and all three rotation modes use identical,
-particle–hole-symmetric scalar Wilson chains.
+magnetization.
 
 An arbitrary additional local term can be supplied as `spinmatrix`. For
 $S=1$, `spinmatrix=0 0 0.003 0 0 0 0.003 0 0` in `SP2K` or `SP2KZ4`
@@ -244,8 +280,8 @@ Cartesian spin components, $S_z^2-S(S+1)/3$ and $S_x^2-S_y^2$. Request
 only operators invariant under the selected rotation, and use complex
 data for imaginary matrix elements. Their means appear in `custom`;
 `specs` with `finite` or `finitemats` computes their correlators.
-Use `td` for entropy and heat capacity; the rotation label does not
-supply a conserved-spin susceptibility.
+`td` gives the entropy and heat capacity. It gives no susceptibility, because the
+rotation label is not a conserved spin.
 
 ### Groups of equivalent channels
 
@@ -279,25 +315,25 @@ spin=1
 exchange=0.404 0.394
 ```
 
-Run `instantiate --sp2k-kondo` and `nrg`, then repeat with `--bath-only`
-on the initializer in a separate directory for the subtraction above.
-The solver adds all five Wilson sites before truncation. Here the symmetry
+Run `instantiate --sp2k-kondo` and `nrg`. For the subtraction above repeat with
+`instantiate --sp2k-kondo --bath-only` in a separate directory.
+The solver adds all five Wilson sites before truncation. The symmetry
 is $\mathrm{SU}(2)\times\mathrm{Sp}(6)\times\mathrm{Sp}(4)$, so a spin
 multiplicity in `annotated.dat` is followed by three Dynkin labels for A
 and two for B. At equal exchange compare physical degeneracies with
 `SP2KSU2`: the ten-dimensional fundamental splits into $(6,1)$ and $(1,4)$.
-Allow enough multiplets to retain the same energy range in both calculations.
+Set `keep` so that both calculations keep the same energy range.
 Near equality, a cutoff through a weakly split multiplet can change the
-next shell's spectrum by more than the physical splitting. Compare retained
-counts on the first shells for both signs of the perturbation. Vary
-`keepenergy` and `safeguard` to check stability. `safeguard` keeps nearby
+next shell's spectrum by more than the physical splitting. Compare the numbers of kept
+multiplets on the first shells for both signs of the perturbation, and vary
+`keepenergy` and `safeguard`. `safeguard` keeps nearby
 levels together without merging their energies; `fixeps` must remain much
 smaller than the splittings being measured.
 
 The example fixes $\bar J=(3J_A+2J_B)/5=0.4$ and $\delta J=J_A-J_B=0.01$.
 To vary $\delta J$ at fixed mean, set $J_A=\bar J+2\delta J/5$ and
-$J_B=\bar J-3\delta J/5$ and regenerate `data`. Write
-$E_g=\mathbf{S}\cdot\mathbf{s}_g$. Then
+$J_B=\bar J-3\delta J/5$. With
+$E_g=\mathbf{S}\cdot\mathbf{s}_g$ the interaction is
 
 $$
 A_{32}=\frac{2E_A-3E_B}{\sqrt{30}},\qquad
@@ -329,9 +365,9 @@ are per spin and per channel. The [crossover benchmark](https://github.com/rokzi
 uses the open chain ends to estimate the low-energy scattering amplitudes.
 
 For a single-ion anisotropy $D S_z^2$, switch to `symtype=SP2KGSZ` and
-add, for example, `anisotropy=0.01` in `[extra]`. Keep `groups` and
-`exchange` unchanged and regenerate `data`. Each total-spin multiplet
-now splits into its spin projections: raise `keep` (e.g. to `6000` for
+add, for example, `anisotropy=0.01` in `[extra]`, with the same `groups` and
+`exchange`. Each total-spin multiplet
+splits into its spin projections: raise `keep` (e.g. to `6000` for
 the benchmark) before comparing at fixed `keepenergy`. `Sz_imp` and
 `Qzz_imp` replace `S_imp` and `Q_imp`; request their pairs with `specs`.
 `E_A`, `E_B`, `Channel_imp` and the group scattering probes remain available.
@@ -351,21 +387,20 @@ broaden=false
 
 `Sz_imp` measures the impurity spin projection, and `Qzz_imp` measures $Q_{zz}=S_z^2-S(S+1)/3$.
 Set `B` in `[extra]` for a longitudinal field in the same energy units as `jz`.
-Regenerate `data` after changing `B` or adding an operator.
-The solver propagates each operator independently: squaring the retained
-$S_z$ matrix after truncation would omit intermediate discarded states.
-The columns in `custom` give their shell expectation values. To save their reduced
+`Qzz_imp` cannot be obtained from the truncated matrix of $S_z$, because the square
+of this matrix lacks the discarded intermediate states.
+The columns in `custom` give the shell expectation values. To save their reduced
 matrices in `raw.h5`, use `h5raw=true`, `h5all=true`, and `h5ops=true`.
 Omit `ops` and `specs` in the bath-only reference.
 
-The forward finite-temperature solver writes the two local commutator spectra
+With `finite=true` the solver writes the two local commutator spectra
 at the physical temperature `T`. With the positive absorptive convention
 $\chi''=-\operatorname{Im}\chi^R$, the signed bin weights represent $\chi''/\pi$.
 See [output normalization and the elastic contribution](operator-conventions.md#sp2ksz-longitudinal-response).
 For the full-density-matrix (FDM) commutator spectrum, replace `finite=true`
 with `fdm=true`; use `fdmmats=true` for Matsubara frequencies. `fdmgt=true`
 also saves the greater correlator, whose integrated weight includes elastic
-transitions. These axial spectra allow both finite `B` and exchange anisotropy.
+transitions. The spectra can be calculated with a field `B` and with exchange anisotropy.
 
 ### Spin and quadrupole tensors at isotropy
 
@@ -390,8 +425,8 @@ with `h5raw=true`, `h5all=true`, and `h5ops=true`.
 
 ### Boundary perturbations at isotropy
 
-To test the stability of a fixed point, keep the Hamiltonian isotropic
-and propagate the perturbations as irreducible tensors. For example, use
+The matrix elements of a perturbation show whether it is relevant at a fixed point. Keep the Hamiltonian isotropic
+and calculate the perturbations as irreducible tensors, e.g. with
 this `param` for the overscreened five-channel spin-one Kondo model:
 
 ```ini
@@ -491,7 +526,7 @@ T^*\sim D_{\rm ref}
 $$
 
 The amplitude depends on the energy window and operator normalization.
-Use the free slope to test scaling; a slightly subunit slope for the
+Fit the slope without `--dimension` to test the scaling: a fitted exponent slightly below one for the
 marginal potential current does not establish a crossover.
 The [five-channel benchmark](https://github.com/rokzitko/nrgljubljana/blob/master/test/scientific/SP2K_BOUNDARY.md)
 also tests the field and single-ion estimates against `SP2KSZ` splittings
@@ -528,7 +563,7 @@ gtp=0.5
 per spin and channel. `specgt` gives the thermally averaged spectral densities
 at successive shell temperatures without broadening. In the continuum,
 $\mathcal S^{(1)}=1-2\pi i\rho\mathcal T^R(0)$ with $\rho$ the free local
-density of states per spin and channel. At particle–hole symmetry this reduces
+density of states per spin and channel. At particle-hole symmetry this reduces
 to $1-2\pi^2\rho A_F(0)$. With `discretization=Y` use the density of states of the
 discretized band, $\rho_\Lambda=\rho/A_\Lambda$, together with this `T_imp`.
 
@@ -546,22 +581,6 @@ To study the [approach to the fixed point](https://github.com/rokzitko/nrgljublj
 compare shells $N$ and $N+2$ at fixed spin to remove the parity-dependent
 plateau. For complementary spins compare the rescaled levels at $N$ and $N-1$.
 
-## Interleaved Diagonalization
-
-With `substeps=true` (interleaved NRG), each step adds one site of one channel, so only 4 states per kept state are
-added, and the number of steps is multiplied by $K$. The channels may have different Wilson-chain coefficients. It
-is supported by `QS`, `QSZ`, `SPSU2`, `SPU1`, `QSZ4`, `SPZ4`, `P`, `NONE`, and `U1`, also with `polarized=true`, but
-not together with `rungs` or `pol2x2`. `test/c++sym_conventions/conv_substeps_2ch_*` compares it across symmetry
-types (`conv_substeps_sc_2ch_*` with superconducting baths), and `conv_polarized_substeps_2ch_*` against ordinary
-NRG.
-
-## Channel Mixing
-
-Hopping between the chains of two channels (`rungs=true`) is supported by `QS` and `QSZ` (also with `polarized=true`).
-The rung coefficients `xiR` (between site $n$ of one channel and site $n+1$ of the other) and `zetaR` (on-site, between
-the channels) are read with `tri=manual` from the files `xiR1.dat`, `xiR2.dat`, `zetaR1.dat`, ..., next to `xi*.dat`
-and `zeta*.dat`. See `test/c++sym_conventions/conv_rungs_*`.
-
 ## Examples In The Test Suite
 
 | Directory | Problem |
@@ -569,5 +588,7 @@ and `zeta*.dat`. See `test/c++sym_conventions/conv_rungs_*`.
 | `test/c++sym_conventions/conv_3ch_*` | three clean channels with a particle-hole asymmetric bath, several symmetry types |
 | `test/c++sym_conventions/conv_spinresolved_3ch_*` | Anderson impurity coupled to one of three channels, `QSZ` and `QSZTZ` |
 | `test/c++sym_conventions/conv_pairing_2ch_*` | two superconducting channels with different complex gaps |
-| `test/c++sym_conventions/conv_substeps_2ch_*` | two-channel Anderson model with interleaved diagonalization |
+| `test/c++sym_conventions/conv_substeps_2ch_*` | two-channel Anderson model with interleaved diagonalization, several symmetry types |
+| `test/c++sym_conventions/conv_substeps_sc_2ch_*` | the same with superconducting baths |
+| `test/c++sym_conventions/conv_polarized_substeps_2ch_*` | interleaved diagonalization with `polarized=true`, compared with ordinary NRG |
 | `test/c++sym_conventions/conv_rungs_*` | two channels with channel-mixing terms |

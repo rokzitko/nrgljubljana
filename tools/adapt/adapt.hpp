@@ -25,6 +25,7 @@
 #include <cstdio>
 #include <system_error>
 #include <filesystem>
+#include <fcntl.h>
 #include <unistd.h>
 
 #include "../common/gsl_config.hpp"
@@ -33,6 +34,7 @@
 #include "../common/cumulative_weight.hpp"
 #include "../common/representative_energy.hpp"
 #include "../common/adapt_parameters.hpp"
+#include "../common/mesh_header.hpp"
 
 using namespace std;
 using namespace std::string_literals;
@@ -59,6 +61,37 @@ inline void add_zero_point(Vec &v, const double small = 1e-99)
   if (x0 > small)
     v.emplace_back(std::make_pair(small, y0));
   std::sort(begin(v), end(v));
+}
+
+// Write a complete table under a temporary name and rename it, so that a failed calculation cannot leave a part of a
+// table. A symbolic link at the destination is replaced rather than followed.
+inline void publish_table(const std::string &filename, const std::string &contents) {
+  std::string temporary;
+  int fd = -1;
+  for (int attempt = 0; fd == -1 && attempt < 1000; ++attempt) {
+    temporary = filename + ".tmp." + std::to_string(::getpid()) + "." + std::to_string(attempt);
+    fd = ::open(temporary.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0666);
+    if (fd == -1 && errno != EEXIST) break;
+  }
+  if (fd == -1)
+    throw std::system_error(errno, std::generic_category(), "Failed to create temporary output for " + filename);
+  try {
+    std::unique_ptr<std::FILE, int (*)(std::FILE *)> file(::fdopen(fd, "w"), &std::fclose);
+    if (!file) {
+      const int error = errno;
+      ::close(fd);
+      throw std::system_error(error, std::generic_category(), "Failed to open temporary output for " + filename);
+    }
+    if (std::fwrite(contents.data(), 1, contents.size(), file.get()) != contents.size() || std::ferror(file.get()))
+      throw std::system_error(errno, std::generic_category(), "Failed to write temporary output for " + filename);
+    if (std::fclose(file.release()) != 0)
+      throw std::system_error(errno, std::generic_category(), "Failed to close temporary output for " + filename);
+    if (std::rename(temporary.c_str(), filename.c_str()) != 0)
+      throw std::system_error(errno, std::generic_category(), "Failed to rename temporary output to " + filename);
+  } catch (...) {
+    std::remove(temporary.c_str());
+    throw;
+  }
 }
 
 class Adapt {
@@ -94,6 +127,14 @@ class Adapt {
      return mesh.Lambda.logL() * (y_ - A / rho(y_ * powL));
    }
    void save(std::ostream &OUT) { OUT << x << " " << y << std::endl; }
+   [[nodiscard]] NRG::Tools::MeshHeader header() const {
+     return {double(mesh.Lambda), bandrescale, mesh.adapt, mesh.hardgap ? mesh.boundary : 0.0};
+   }
+   [[nodiscard]] std::ostringstream new_table() const {
+     std::ostringstream out;
+     out << header().line() << '\n' << std::setprecision(16);
+     return out;
+   }
    void advance_output_target(double &target) const {
      const double next = target + output_step;
      if (!(next > target)) throw std::runtime_error("outputstep is too small to advance the output grid.");
@@ -191,9 +232,6 @@ class Adapt {
 
    // returns the g(xmax)/[A/rho(0)] ratio and vecg
    auto shoot_g() {
-     const auto filename_g = (output_directory / g_fn(sign)).string();
-     std::ofstream OUTG;
-     safe_open(OUTG, filename_g);
      std::cout << "#  A=" << A << std::endl;
      Vec vecg;
      rho(1); // NECESSARY!
@@ -202,13 +240,11 @@ class Adapt {
      x         = 2.0;
      y         = 1.0; // y=g here!
      max_error = 0.0;
-     save(OUTG); // save x=2 data point
      vecg.emplace_back(std::make_pair(x, y));
      double x_st = x; // Target x for next output line
      do {
        advance_output_target(x_st);
        int_with_to(dx, x_st, [this](const auto x_, const auto y_) { return rhs_G(x_, y_); }, false); // rhs_G !!
-       save(OUTG);
        vecg.emplace_back(std::make_pair(x, y));
        if (x > xfine) { dx = dx_fast; }
      } while (x < xmax);
@@ -216,8 +252,6 @@ class Adapt {
      const auto ratio  = y / factor;
      std::cout << "#  x_last=" << x << " " << "g_last/factor=" << ratio << std::endl;
      std::cout << "#  eps_last=" << y * mesh.Lambda.power(2 - x) << " max_error=" << max_error << std::endl;
-     OUTG.close();
-     if (!OUTG) throw std::runtime_error("Error writing " + filename_g);
      return std::make_pair(ratio, vecg);
    }
     void init_A() {
@@ -374,7 +408,7 @@ class Adapt {
      if (force_integral) {
        f_method = FMethod::INTEGRAL;
      } else {
-       const auto method = P.Pstr("f_method", "ode");
+       const auto method = P.Pstr("f_method", "integral");
        if (method == "ode") {
          f_method = FMethod::ODE;
        } else if (method == "integral") {
@@ -389,7 +423,14 @@ class Adapt {
    std::string g_fn(const Sign &sign_) { return "GSOL" + (sign_ == Sign::POS ? ""s : "NEG"s) + ".dat"; }
    auto f_fn(const Sign &sign_) { return "FSOL" + (sign_ == Sign::POS ? ""s : "NEG"s) + ".dat"; }
    void load_or_calc_g() {
-     const auto vecg = P.Pbool("loadg", false) ? load_g(g_fn(sign)) : calc_g();
+     const bool loadg = P.Pbool("loadg", false);
+     if (loadg && !header().check(g_fn(sign))) std::cout << "# " << g_fn(sign) << " has no line with the parameters of the mesh." << std::endl;
+     const auto vecg = loadg ? load_g(g_fn(sign)) : calc_g();
+     if (!loadg) {
+       auto out = new_table();
+       for (const auto &[x_, y_] : vecg) out << x_ << " " << y_ << std::endl;
+       publish_table((output_directory / g_fn(sign)).string(), out.str());
+     }
      minmaxvec(vecg, "g");
      mesh.g = LinInt(vecg);
    }
@@ -402,29 +443,26 @@ class Adapt {
      std::cout << "# max_error=" << max_error << " (maximum integration error)" << std::endl;
    }
    void calc_f() {
-     std::ofstream OUTF;
-     const auto filename = (output_directory / f_fn(sign)).string();
-     safe_open(OUTF, filename);
+     auto out = new_table();
      rho(1); // NECESSARY!
      double dx = dx_fine; // initial step size
      // Initial conditions
      x         = 1.0;
      y         = 1.0 / mesh.Lambda; // y=f here!
      max_error = 0.0;
-     save(OUTF); // save x=1 data point
+     save(out); // save x=1 data point
      double x_st = x; // Target x for next output line
      do {
        advance_output_target(x_st);
        int_with_to(dx, x_st, [this](const auto x_, const auto y_){ return rhs_F(x_, y_); }, true); // rhs_F !!
-       save(OUTF);
+       save(out);
        if (x > xfine) { dx = dx_fast; }
        if (std::abs(y) > max_abs) {
          std::cout<< "***** y=" << y << " |y|>max_abs=" << max_abs << std::endl;
          std::cout<< "***** Terminating!" << std::endl;
        }
      } while (x < xmax && std::abs(y) <= max_abs);
-     OUTF.close();
-     if (!OUTF) throw std::runtime_error("Error writing " + filename);
+     publish_table((output_directory / f_fn(sign)).string(), out.str());
    }
    void calc_f_integral() {
      const NRG::Tools::GslErrorHandlerGuard error_handler;
@@ -440,13 +478,7 @@ class Adapt {
      init_cumulative();
 
      const bool bounded_hardgap = mesh.hardgap && mesh.boundary > 0.0;
-     std::ofstream OUTF;
-     std::ostringstream buffer;
-     const auto filename = (output_directory / f_fn(sign)).string();
-     if (!bounded_hardgap) safe_open(OUTF, filename);
-     // Do not replace an existing hardgap table until the requested extent has been validated.
-     std::ostream &out = bounded_hardgap ? static_cast<std::ostream &>(buffer) : OUTF;
-     out << std::setprecision(16);
+     auto out = new_table();
      rho(1); // NECESSARY!
      x         = 1.0;
      y         = 1.0 / mesh.Lambda;
@@ -474,34 +506,7 @@ class Adapt {
          std::cout<< "***** Terminating!" << std::endl;
        }
      } while (x < xmax && std::abs(y) <= max_abs);
-     if (bounded_hardgap) {
-       const auto contents = buffer.str();
-       auto temporary = filename + ".tmp.XXXXXX";
-       const int fd = ::mkstemp(temporary.data());
-       if (fd == -1)
-         throw std::system_error(errno, std::generic_category(), "Failed to create temporary output for " + filename);
-       try {
-         std::unique_ptr<std::FILE, int (*)(std::FILE *)> file(::fdopen(fd, "w"), &std::fclose);
-         if (!file) {
-           const int error = errno;
-           ::close(fd);
-           throw std::system_error(error, std::generic_category(), "Failed to open temporary output for " + filename);
-         }
-         if (std::fwrite(contents.data(), 1, contents.size(), file.get()) != contents.size() || std::ferror(file.get()))
-           throw std::system_error(errno, std::generic_category(), "Failed to write temporary output for " + filename);
-         if (std::fclose(file.release()) != 0)
-           throw std::system_error(errno, std::generic_category(), "Failed to close temporary output for " + filename);
-         // Rename the sibling only after checked I/O; replace a destination symlink rather than following it.
-         if (std::rename(temporary.c_str(), filename.c_str()) != 0)
-           throw std::system_error(errno, std::generic_category(), "Failed to rename temporary output to " + filename);
-       } catch (...) {
-         std::remove(temporary.c_str());
-         throw;
-       }
-     } else {
-       OUTF.close();
-       if (!OUTF) throw std::runtime_error("Error writing " + filename);
-     }
+     publish_table((output_directory / f_fn(sign)).string(), out.str());
    }
    void run() {
      load_init_rho();

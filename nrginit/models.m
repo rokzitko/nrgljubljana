@@ -38,6 +38,7 @@ params = Join[params, {
     JkondoZ  ->  gammaA extraJkondoZ,
     Jkondo1ch2  ->  gammaA extraJkondo1ch2,
     Jkondo2ch2  ->  gammaA extraJkondo2ch2,
+    JkondoDM ->  gammaA extraJkondoDM,
 
     gep      -> extrag,
     dd       -> extrad
@@ -164,14 +165,14 @@ If[ MODEL == "SIAM" && (VARIANT != "" && VARIANT != "MAGFIELD"),
     
   If[VARIANT == "SW", (* Schrieffer-Wolff equivalent Kondo model *)
     H1 = 0;
-    (* Note: rho=1/(2D) *)
-    JJ = 4 realGamma/Pi (1/Abs[realU/2-realdelta] + 1/Abs[realU/2+realdelta]); 
+    (* J=2V^2(1/|U/2-delta|+1/|U/2+delta|), with the hopping V=gammaPol. For a flat band V^2=2 D Gamma/Pi. *)
+    JJ = 2 gammaPol^2 (1/Abs[realU/2-realdelta] + 1/Abs[realU/2+realdelta]);
     Hc = JJ spinspin[f[0], d[]];
     BASISRULE = "projector[d[], 5]";
   ];  
 
   If[VARIANT == "SWU", (* Schrieffer-Wolff equivalent Kondo model (+) on-site U *)
-    JJ = 4 realGamma/Pi (1/Abs[realU/2-realdelta] + 1/Abs[realU/2+realdelta]); 
+    JJ = 2 gammaPol^2 (1/Abs[realU/2-realdelta] + 1/Abs[realU/2+realdelta]);
     Hc = JJ spinspin[f[0], d[]];
   ];  
 
@@ -363,6 +364,9 @@ If[ MODEL == "KONDO",
 
     If[VARIANT == "POTENTIAL",
       Hc = Hc + eps0 (number[f[0]]-1);
+      (* The constant in the potential scattering is not a part of the impurity Hamiltonian. *)
+      Himp = B sz;
+      Hhyb = Hc - Himp;
     ];
       
     If[VARIANT == "ANISO",

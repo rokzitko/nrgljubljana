@@ -1,11 +1,12 @@
 # Work Distribution and Loschmidt Echo: Examples and Checks
 
-The [two-measurement work distribution](tdnrg.md#work-distribution-and-loschmidt-echo)
-provides two different tests of a quench calculation. For a resonant level,
+Two examples and one test of the
+[two-measurement work distribution](tdnrg.md#work-distribution-and-loschmidt-echo) $P(W)$, the Loschmidt
+amplitude $G(t)$ and the echo $L(t)=|G(t)|^2$. For a resonant level,
 an exact solution on the **same Wilson chain** measures the error introduced
 by truncation. For an interacting impurity, the Crooks and Jarzynski relations
 test the internal consistency of the two complete NRG bases. They hold even
-when the NRG approximation changes the dynamics appreciably.
+when the NRG approximation changes the dynamics appreciably, so they say nothing about the accuracy of $G(t)$.
 
 ## Reproducing the figures
 
@@ -20,22 +21,22 @@ python3 tdnrg/diagnostics/work_fluctuation/run.py build 2
 ```
 
 The last argument of the second and third scripts is the number of parallel
-jobs. Each script writes `summary.dat` and `figure.png` beside `run.py`.
+runs. Each script writes `summary.dat` and `figure.png` beside `run.py`.
 The `run*/` directories there contain the inputs, logs and
 [solver outputs](output-formats.md#tdnrg_workbin-and-tdnrg_echodat).
-The driver reuses runs with the same inputs. To compare solver revisions,
-move the previous `run*/` directories aside first.
+The driver reuses runs with the same inputs. To compare versions of the solver,
+move the earlier `run*/` directories aside first.
 
-All three examples use the spinful Anderson model with a flat band of
+All three calculations use the spinful Anderson model with a flat band of
 half-width $D=1$, `symtype=QS`, `discretization=Z` and
-$\hbar=k_B=1$. Work is positive when the quench supplies energy to the
+$\hbar=k_B=1$; `keep` counts multiplets. Work is positive when the quench supplies energy to the
 system. The amplitudes and echoes are undamped.
 
 ## 04: Resonant level against the exact determinant
 
 The level moves from $-\Gamma$ to $+\Gamma$ at $U=0$,
 $\Gamma=0.02$ and $T=0.002$. The calculation uses $\Lambda=2$,
-$z=1$, `Nmax=24` and `keep=240`. The impurity couples to $f_0$
+$z=1$, `Nmax=24` and `keep=240`. The impurity couples to the first chain orbital $f_0$
 with $V=\sqrt{2D\Gamma/\pi}$. The reference reads the onsite energies
 and hoppings for $f_0,\ldots,f_{24}$ from `data`. This removes the
 continuum discretization error from the comparison.
@@ -76,7 +77,7 @@ of the TDNRG work distribution is $0.065138$. The difference arises
 because the two truncated complete-basis Hamiltonians no longer differ
 by just $\Delta\varepsilon_d n_d$.
 
-**How much of the amplitude error comes from binning?** For a bin of
+**Binning error.** For a bin of
 probability $p_j$, centroid $W_j$ and width $b_j$, the linear term
 in the phase expansion about $W_j$ integrates to zero. The variance
 within that bin is at most $b_j^2/4$. Thus
@@ -89,7 +90,7 @@ $$
 where $B$ is `tdnrg_bins`. The width bound also holds near the
 ground-state threshold because the solver uses the nearer of that threshold
 and zero. With $B=4000$ the bound is $2.1\times10^{-5}$ or less
-through $\Gamma t=6$. The discrepancy in the figure is much larger.
+through $\Gamma t=6$, so the differences in the table are not a binning error.
 
 ## 05: From the Kondo regime to mixed valence
 
@@ -130,12 +131,13 @@ measures the variation of the complex amplitude with $z$.
 
 ## Diagnostic: Crooks and Jarzynski
 
-Use the forward quench
-$(\varepsilon_d,U)=(-0.17,0.7)\to(0.05,0.3)$ at $\Gamma=0.08$
-and initialize the reverse quench in thermal equilibrium with the final
+Is the work distribution, including its negative-work tail, consistent with the equilibrium free energies of
+the two Hamiltonians? The forward quench is
+$(\varepsilon_d,U)=(-0.17,0.7)\to(0.05,0.3)$ at $\Gamma=0.08$.
+The reverse quench starts in thermal equilibrium with the final
 Hamiltonian at the **same** temperature. The two directions have the same
 chain and truncation settings: $\Lambda=3$, $z=1$, `Nmax=6`, `keep=30`.
-Use the independent FDM free energies for $\Delta F$. With $P_F,P_R$
+$\Delta F$ comes from the independent FDM free energies. With $P_F,P_R$
 the forward and reverse distributions, respectively,
 
 $$
@@ -143,7 +145,7 @@ P_F(W)e^{(\Delta F-W)/T}=P_R(-W),\qquad
 J=\int dW\thinspace P_F(W)e^{(\Delta F-W)/T}=1 .
 $$
 
-The second identity follows by integrating the first. The diagnostic
+The second identity follows by integrating the first. Both are exact for the two truncated Hamiltonians. The script
 approximates $J$ by $\sum_j p_j^F e^{(\Delta F-W_j)/T}$ using the
 probabilities and centroids of the saved bins. Both identities refer to
 the full chain at a fixed twist. In general $\Delta F$ depends on the
@@ -169,3 +171,6 @@ twist, so check them before averaging over $z$.
   $3.80\times10^{-8}$ of the probability but contribute 0.141 to $J$.
   The script exponentiates $\log p_j^F+(\Delta F-W_j)/T$ to avoid
   overflow. This cannot recover probabilities already rounded to zero.
+
+For your own quench, increase `tdnrg_bins` until $|J-1|$ converges to zero. If a deviation remains, the
+temperature can be too low to represent the negative-work tail.

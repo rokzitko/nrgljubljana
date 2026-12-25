@@ -5,32 +5,39 @@ spectra and Matsubara data.** For static averages, take the FDM trace.
 For a weak spectral line, check the unbroadened energy and integrated
 weight at several cutoffs and twists.
 
-Conventional FDM gave smaller Matsubara errors in $G$ in 205 of 216
-noninteracting tests. At $T=10^{-3}D$ it gave smaller errors in $G$,
-FG and IFG in all 24 [matched Monte Carlo comparisons](#production-convergence).
-See the [recommendations by observable](siam-self-energy.md#recommendations-by-observable)
+Conventional FDM gave smaller Matsubara errors in the Green function $G$
+in 205 of 216 noninteracting tests. For an interacting Anderson impurity
+at $T=10^{-3}D$ it gave smaller errors in $G$ and in the self-energy
+[estimators](siam-self-energy.md#the-self-energy-trick) FG and IFG in all
+24 [comparisons with Monte Carlo](#production-convergence) on the same
+Wilson chain. See the [recommendations by observable](siam-self-energy.md#recommendations-by-observable)
 for the choice of estimator and averaging order.
 
 ## When positive residues are required
 
-[Discrete full IFG](solver-workflow.md#discrete-pole-expansion)
-requires positive semidefinite joint fermionic residues. Truncation
-can violate this condition in conventional FDM. The experimental
-square-root contraction enforces it in exact arithmetic before trimming.
+[Discrete full IFG](solver-workflow.md#discrete-pole-expansion), the
+expansion of the self-energy in poles, requires positive semidefinite
+joint fermionic residues. Truncation can violate this condition in
+conventional FDM. The experimental square-root contraction
+([`fdm_sqrt=true`](parameter-reference.md#square-root-fdm)) enforces it in
+exact arithmetic before trimming. It replaces $P_k\rho$ in transitions
+from a discarded state to the kept space by
+$\sqrt{\rho}\thinspace P_k\sqrt{\rho}$, where $\rho$ is the reduced
+density matrix and $P_k$ projects onto a kept energy.
 
 > **Warning: `fdm_sqrt=true` can create spurious low-energy peaks.**
-> Contracting with $\sqrt{\rho}$ preserves integrated spectral weights
-> but can transfer weight to a transition with zero bare amplitude.
-> In a strongly truncated interacting chain,
-> a causal IFG self-energy placed [4.08% of its dynamic weight](#a-spurious-pole-in-the-self-energy)
-> in an interval with negligible weight in exact calculations on both
-> the original and the projected chain.
+> It preserves integrated spectral weights but can transfer weight to a
+> transition with zero bare amplitude. In a strongly truncated interacting
+> chain, a causal IFG self-energy placed [4.08% of its dynamic weight](#a-spurious-pole-in-the-self-energy)
+> in an interval with negligible weight in exact calculations.
 
 - **Poles and damping.** For square-root FDM, keep `discard_immediately=0`
   and `discard_trim=0`. Check the saved residues with `nrg-selfenergy --diagnostics`.
-  Extract full IFG per twist before broadening. In the flat-band Anderson
-  model a [fit with a free intercept](siam-fermi-liquid.md#measuring-the-two-slopes)
-  gave a stable curvature. The absolute damping was sensitive to truncation.
+  Extract full IFG at each twist before broadening. In the flat-band
+  Anderson model a [fit with a free intercept](siam-fermi-liquid.md#measuring-the-two-slopes)
+  gave a stable curvature, while the
+  [absolute damping](siam-fermi-liquid.md#how-reliable-is-the-absolute-rate)
+  was sensitive to truncation.
 - **Weak and subgap lines.** Compare both contractions on the same chain.
   Check electron peaks against independent excitation energies.
   The square root reduced weight away from the bound states in all 48
@@ -41,11 +48,12 @@ Neither the commutator of the kept Hamiltonian with the density matrix
 nor the population near the cutoff provides a [reliable convergence
 threshold](#can-a-density-diagnostic-certify-convergence). Below, energies
 and temperatures are in units of the half-bandwidth $D=1$ and electron
-weights refer to one spin.
+weights refer to one spin. A *twist* is a value of the discretization
+parameter $z$, and *cutoff* stands for `keep` or `keepenergy`.
 
 ## A positive peak inside an empty interval
 
-At $T=0.001$ square-root FDM assigned **2.55%** of the electron weight
+At $T=0.001$ square-root FDM assigned 2.55% of the electron weight
 to a line at $\omega=-0.00325506$ for a noninteracting level. The
 nearest transition with weight above $10^{-12}$ had $|\omega|=0.04757$
 in the original chain and $0.02780$ in the [projected Hamiltonian](#separating-projection-and-shell-dynamics).
@@ -68,8 +76,8 @@ For $(U,\epsilon_d)=(0,-0.43)$ we kept four QS multiplets (seven
 states). A fifth multiplet removed the line. For $(0.7,-0.17)$ we
 kept eight multiplets (15 states). The spurious weight vanished at
 nine multiplets and returned at 16 ($7.54\times10^{-5}$ with the
-square root). A single increase in cutoff can therefore give a false
-impression of convergence.
+square root). Agreement between two cutoffs therefore does not prove
+convergence.
 
 ### A spurious pole in the self-energy
 
@@ -92,15 +100,13 @@ The error was already present in the unbinned shell dynamics.
 
 In five of the 25 truncated cases with projected weight below $10^{-10}$
 in this window, the unbinned square-root result exceeded $10^{-6}$.
-These strongly truncated examples establish that false poles are possible.
-Their weights do not estimate the error at production cutoffs.
+These strongly truncated examples show that false poles are possible.
+Their weights do not estimate the error at [production cutoffs](#production-convergence).
 
 ### Why the weight moves
 
 Let $a$ be the vector of transition amplitudes from a fixed discarded
-state to the kept space, $\rho$ the reduced density matrix on that space
-and $P_k$ the projector onto a kept energy eigenspace. With
-$S=\sqrt{\rho}$, the change relative to the real part of the conventional
+state to the kept space. With $S=\sqrt{\rho}$, the change relative to the real part of the conventional
 one-sided contraction is
 
 $$
@@ -160,7 +166,7 @@ Both axes show the square-root RMS error divided by the conventional
 error. Points in the upper left quadrant have a smaller shell error
 and a larger total error: 40 cases for $G$ and 34 for IFG.
 With conventional FDM the projection and shell errors partially
-cancelled in 52 cases for $G$ and 48 for IFG.
+canceled in 52 cases for $G$ and 48 for IFG.
 
 At $T=0.001$ the exact original chain has negligible electron weight
 in $|\omega|<0.05$ for every twist. In 28 of the 32 cases the projected
@@ -230,7 +236,7 @@ on the original chain to $10^{-5}$ and $10^{-7}$ reduced it to
 $3.34\times10^{-5}$ and zero. The noninteracting reference spectrum
 is temperature independent.
 
-The artifact is hard to detect from broader windows. Let $W(b)$ be the
+Wider windows hardly show this artifact. Let $W(b)$ be the
 twist-averaged weight inside $|\omega|<b$. At `keep=640` the finite-window
 slope $\log[W(0.008)/W(0.002)]/\log 4-1$ was −0.653 on resonance and
 +0.610 at $\epsilon_d=-0.04$ for both contractions. The exact finite-chain
@@ -270,14 +276,13 @@ redistribution alone says little about a specific low-energy observable.
   electron moment exceeded the [sum rule at the measured charge](siam-self-energy.md#truncation-and-numerical-resolution).
   The square root increased this excess in every pair. It also increased
   both [equation-of-motion residuals](siam-self-energy.md#separating-bath-and-solver-errors)
-  in all 24 warm comparisons.
-- **Low-temperature damping.** At $T=10^{-6}$, the [finite-temperature
-  square-root IFG slopes](data/fdm/slopes.dat) were 10,608, 10,883 and
-  10,833 at cutoffs 8, 10 and 12, versus about 11,080 from energy
-  levels. The corresponding narrow Gaussian rates in units of
-  $10^{-7}$ were 1.20, 1.92 and 1.30, versus 1.15. The
-  [extrapolation to zero temperature](siam-fermi-liquid.md#measuring-the-two-slopes)
-  uses a second temperature at cutoffs 10 and 12.
+  in all 24 comparisons at $T=10^{-3}$.
+- **Low-temperature damping.** At $T=10^{-6}$ the frequency slope of the
+  square-root IFG [damping](data/fdm/slopes.dat) agreed with the
+  excitation energies [within 5%](siam-fermi-liquid.md#comparison-with-the-fixed-point)
+  at all three cutoffs, whereas the
+  [narrow Gaussian average](siam-fermi-liquid.md#how-reliable-is-the-absolute-rate)
+  exceeded the prediction by up to 67%.
 
 ### Can a density diagnostic certify convergence?
 
@@ -290,13 +295,13 @@ ranked the 24 runs by the maximum over shells of each diagnostic.
 
 The commutator's Spearman correlation with redistribution was 0.70
 at $10^{-3}$ and 0.92 at $10^{-6}$. Its correlation with square-root
-IFG error against the matched warm CTSEG baths was 0.57; for the edge
+IFG error against CTSEG on the same chains at $10^{-3}$ was 0.57; for the edge
 population it was 0.13. At $10^{-6}$ the commutator correlated only
 0.21 with the change in direct IFG between contractions. The pooled
-correlations depend strongly on the cutoff. Within each warm cutoff
-the correlations between commutator and redistribution were −0.33,
-−0.43 and −0.24 (eight twists each). Neither diagnostic supplies a
-reliable acceptance threshold.
+correlations depend strongly on the cutoff. At $10^{-3}$ the correlations
+between commutator and redistribution at fixed cutoff were −0.33,
+−0.43 and −0.24 (eight twists each). Neither diagnostic gives a
+threshold below which the result can be trusted.
 
 ## Numerical checks and reproduction
 

@@ -1,7 +1,7 @@
 (* Kondo models adapted from nrginit/models.m (Rok Zitko). *)
 If[MODEL == "KONDO2CH", def2ch[0], def1ch[0]];
 If[!paramexists["spin", "extra"], MyError["Define the spin of the impurity"]];
-SPIN = ToExpression @ param["spin", "extra"];
+SPIN = Rationalize[ToExpression @ param["spin", "extra"]];
 MAKESPINKET = SPIN;
 
 Module[{sx, sy, sz, exchange, coupling, impurity},
@@ -13,5 +13,7 @@ Module[{sx, sy, sz, exchange, coupling, impurity},
 
   impurity = If[VARIANT == "FIELDXYZ", Bx sx + By sy + Bz sz, B sz];
   If[VARIANT == "ANISONEW", impurity = impurity + anD pow[sz, 2] + anE (pow[sx, 2] - pow[sy, 2])];
-  H = H0 + gammaA coupling + impurity;
+  Himp = impurity;
+  Hhyb = gammaA coupling;
+  H = H0 + Hhyb + Himp;
 ];

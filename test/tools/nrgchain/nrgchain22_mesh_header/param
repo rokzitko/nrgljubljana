@@ -1,0 +1,9 @@
+[param]
+tridiag_method=lanczos
+band=adapt
+adapt=false
+Lambda=2
+xmax=20
+mMAX=14
+Nmax=4
+dos=Delta.dat

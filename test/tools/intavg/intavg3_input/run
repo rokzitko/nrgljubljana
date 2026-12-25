@@ -1,0 +1,33 @@
+#!/bin/sh
+set -eu
+rm -rf 1 2 t.dat
+mkdir 1 2
+
+fails() { # expected message, arguments of intavg
+  message=$1; shift
+  rm -f t.dat
+  if "$intavg" "$@" >stdout.txt 2>stderr.txt; then
+    echo "intavg $* unexpectedly succeeded" >&2
+    exit 1
+  fi
+  grep -q "$message" stderr.txt || { cat stderr.txt >&2; exit 1; }
+  test ! -e t.dat
+}
+intavg=$1/intavg
+
+# Tables in any order. x=0 occurs in both, and the second table has the additional point 0.5.
+printf '# x y\n1 3\n0 1\n-1 5\n' >1/t.dat
+printf '%s\n' '-1 1' '0 3' '0.5 7' '1 5' '' >2/t.dat
+"$intavg" t.dat 2
+printf '%s\n' '-1 3' '0 2' '0.5 4.5' '1 4' >expected
+cmp t.dat expected
+
+fails 'Nz must be a positive integer' t.dat 0
+fails 'Nz must be a positive integer' t.dat 2x
+fails 'Error opening file 3/t.dat' t.dat 3
+printf '0 1 9\n1 3 9\n' >2/t.dat
+fails '2/t.dat:1: expected exactly 2 numeric fields; found 3' t.dat 2
+printf '0 1\n1 3\n2 x\n3 4\n' >2/t.dat
+fails '2/t.dat:3: field 2: expected a finite representable number' t.dat 2
+printf '0 1\n1 3\n1 4\n' >2/t.dat
+fails '2/t.dat has several values at x=1' t.dat 2

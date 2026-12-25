@@ -1,86 +1,120 @@
-# Instantiate
+# `instantiate`
 
-`instantiate` generates solver `data` from symbolic template inputs and the
-selected Wilson-chain backend. `--diag-seed-only` stops after generating and
-diagonalizing the seed; `--wilson-only` generates chain files without a seed.
-Create native templates with `nrginit++` and `options=GENERATE_TEMPLATE`, then
-point `instantiate --template-dir DIR` at the bundle. For supported models and
-settings, see [native templates](../../docs/docs/nrginit-workflow.md#reusable-templates).
+`instantiate` evaluates a template, i.e. a model with symbolic parameters, for the parameters in `param` and writes the input file `data` of
+`nrg`: the diagonalized seed Hamiltonian, the operators and the Wilson chain. Use it to repeat a calculation for many parameter sets without
+a new run of the initializer, for quenches, and for the [models with symplectic symmetry](#symplectic-impurities), which need no template.
 
-## Implementation gaps
+## Example
 
-Native templates cover real and complex (`options=COMPLEX`) models with one
-or several channels, for every symmetry type except the symplectic types (see
-`--sp2k-kondo` below). Generate `data` directly with `nrginit++` for:
+A template of the Anderson model:
+
+```sh
+cat > param <<EOF
+[param]
+model=SIAM
+symtype=QS
+options=GENERATE_TEMPLATE
+band=flat
+tri=rkpw
+Lambda=3
+Nmax=25
+Ninit=0
+substeps=false
+keep=200
+ops=n_d
+[extra]
+U=0.1
+delta=0
+Gamma=0.01
+EOF
+nrginit++                     # writes data.in, ham_* and op.n_d
+instantiate --template-dir .  # writes data
+nrg
+```
+
+`instantiate` prints the coefficients of the chain and the ground-state energy of the seed (`E_gs=`). For other values of `U`, `delta`, `Gamma`, `Lambda`,
+`z` or `Nmax` change `param` and run only the last two commands.
+[Reusable templates](../../docs/docs/nrginit-workflow.md#reusable-templates) lists the supported models and settings, and what
+`instantiate` does not check: after a change of `model` or `ops` without a new template it writes the old model without a message.
+
+## Usage
+
+```text
+instantiate [options]
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--param FILE` | Parameter file (default `param`). |
+| `--template-dir DIR` | Directory of the template (default `template`). |
+| `--diag-seed-only` | Generate and diagonalize the seed, and print its ground-state energy, without writing `data`. The matrices and the chain are written to the files of `--generate-temporaries`. |
+| `--wilson-only` | Write only the chain, without a template: `xi.dat`, `zeta.dat`, `theta.dat` and the same tables as `xi1.dat`, `zeta1.dat`, `theta1.dat`. Requires `Nmax` or `mMAX`. |
+| `--seed-vectors` | Also write [`seed.vec`](#seed-eigenvectors). Only with a template, and not with the two options above. |
+| `--generate-temporaries` | Also write the chain, the sections of the parameter file (`param.param`, `param.extra`) and the matrices (`ham`, `val`, `vec`, `ham.*`, `vec.*`). |
+| `--sp2k-kondo`, `--sp2k-fundamental-kondo`, `--sp2k-anderson-hund`, `--sp2k-impurity FILE`, `--bath-only` | [Symplectic impurities](#symplectic-impurities). |
+| `-v`, `-vv` | Print the parameters in use to standard error. |
+| `-V`, `--version`; `-h`, `--help` | Print the version or the list of options. |
+
+Without `--diag-seed-only` and `--wilson-only`, `instantiate` first deletes `data`, `seed.vec` and `dhdz.in` of an earlier run
+([reason](../../docs/docs/nrginit-workflow.md#files-of-an-earlier-run)).
+
+### Wilson chain
+
+`instantiate` calculates the chain as [`nrgchain`](../nrgchain/README.md) does, with the same parameters. This includes the
+[bounded hard gaps](../nrgchain/README.md#bounded-hard-gaps), where `hardgap=true` and `boundary=b` give a gap of magnitude `bandrescale*b`, and the
+[small shell amplitudes](../nrgchain/README.md#small-shell-amplitudes). For a template of `nrginit++` the method of tridiagonalization follows from
+`tri` (`old` is the Lanczos method); otherwise `tridiag_method` selects it, with the default `lanczos`.
+With `nrgchain_tables_load=true` a saved star is read. The tabulated $\Gamma(\omega)$, the `FSOL` and `GSOL` tables and `adapt` then
+have no effect, but the star is still normalized and checked against the gap.
+
+The seed and `data` contain the physical hopping coefficients. `rescalexi=true` in `[param]` is therefore an error, except with `--wilson-only`, which
+then writes the rescaled coefficients of `nrgchain`. The message for a template of `nrginit` is
+
+```text
+rescalexi=true is not supported for full instantiation or --diag-seed-only: seed generation requires unrescaled Wilson coefficients. Use rescalexi=false (the default), or --wilson-only for rescaled chain output.
+```
+
+`nrgchain_tridiag=false` stops the program with `instantiate requires nrgchain_tridiag=true.`
+
+### Seed eigenvectors
+
+The first component of largest magnitude in each eigenvector is made positive, or real and positive in a complex calculation. This removes the arbitrary
+sign of the LAPACK routines, so that the matrix elements of the operators are reproducible. It does not fix rotations within degenerate
+levels.
+
+`--seed-vectors` writes `seed.vec`. For each subspace of the seed, in the order of `data`, it contains the quantum numbers, the dimension,
+the eigenvalues as in `data`, and the eigenvectors, one per row, in the seed basis of the template. The header has two fingerprints: one of the basis (the
+quantum numbers, the dimensions and the recipes of the Hamiltonian) and one of `data`. Two runs with the same template and different
+values in `[extra]` have the same basis fingerprint, and their eigenvectors give the overlap
+$V_fV_i^T$ of the seeds for a quench in [time-dependent NRG](../../docs/docs/tdnrg.md).
+
+## Restrictions
+
+Templates of `nrginit++` can be real or complex (`options=COMPLEX`) and have one
+or several channels, for every symmetry type except the [symplectic ones](#symplectic-impurities). In the following cases generate `data` directly with `nrginit++`:
 
 - several channels without a flat band (`instantiate` uses one flat-band
   chain in every channel);
-- mirror-related terms with separate parameters under a mirror (LR)
-  symmetry, such as `model=ONE` with `Jkondo1` and `Jkondo2` (each term of a
-  template must conserve the mirror parity on its own);
-- `model=ONE` with `variant=SDS` (`nrginit++` checks its opposite gaps
-  `bcsgap2=-bcsgap1`; `instantiate` does not);
+- terms related by a mirror (LR) symmetry that have separate parameters, such as `model=ONE` with `Jkondo1` and `Jkondo2`: each term of a
+  template must conserve the mirror parity on its own;
+- `model=ONE` with `variant=SDS`: `nrginit++` checks its opposite gaps
+  `bcsgap2=-bcsgap1`, `instantiate` does not;
 - a model parameter inside an operator function, such as
   `pow[number[d[]] - phi, 2]` (`model=SU4`), and observables that substitute
   the numerical `params`;
-- a complex gap (`bcsgap=!...`), a parameter given as an expression in
-  `[extra]`, and, for complex templates, `--generate-temporaries`,
-  `--diag-seed-only`, adaptive broadening and the workflow API.
+- a complex gap (`bcsgap=!...`) and a parameter given as an expression in
+  `[extra]`;
+- complex templates with `--generate-temporaries`,
+  `--diag-seed-only`, adaptive broadening or the [workflow library](../../docs/docs/solver-workflow.md).
 
-None of these restrictions is physical. The direct route covers them,
-including TDNRG preparation (`tdnrg/quench.py` uses it by default).
+These are restrictions of the templates, not of the models. Quenches, too, can be prepared directly; `tdnrg/quench.py` does so by default.
 
-A complex template writes the Hamiltonian $H=\sum_k f_kO_k$, with symbolic
+A complex template contains the Hamiltonian $H=\sum_k f_kO_k$, with symbolic
 coefficients $f_k$, as its Hermitian part
 $H=\sum_k[\mathrm{Re}f_k\thinspace(O_k+O_k^\dagger)/2+\mathrm{Im}f_k\thinspace i(O_k-O_k^\dagger)/2]$,
-in which each recipe term is Hermitian. `nrginit++` checks that $H$ is
+in which each term is Hermitian. `nrginit++` checks that $H$ is
 Hermitian for generic parameter values. The seed is
-diagonalized with `zheev`; each eigenvector's first largest component is
-made real and positive.
-
-`instantiate --sp2k-kondo` (alias `--spin1-kondo`) builds a native reduced seed
-for equivalent or grouped symplectic channels. Set `[extra] channels` from one to six and specify
-`spin` as an integer or half-integer (`1` by default, e.g. `3/2` or `1.5`).
-All native SP2K seeds accept the same [flat, power-law or symmetric tabulated bath](../../docs/docs/howto-multichannel.md#structured-baths).
-The axial seed accepts independent `jz` and `jperp`, the local terms
-$D S_z^2 + B S_z + D_4 S_z^4$ (`anisotropy`, `B`, `D4`) and the singlets
-`ops=Sz_imp Qzz_imp`. For `SP2KSU2`, `ops=f0 T_imp` generates the local
-electron and the exchange vertex for the T-matrix. For `SP2KGSU2` or `SP2KGSZ`, set
-`groups` and `exchange` in `[extra]`, e.g. `groups=3 2`, `exchange=0.404 0.394`
-for five channels. Request `f0_A`, `T_imp_A`, `f0_B`, `T_imp_B` separately.
-`SP2KGSZ` also accepts `anisotropy`, `B` and `D4` and provides `Sz_imp` and `Qzz_imp`.
-The exchange constants and hoppings of all SP2K seeds are physical values: with
-`discretization=Y` `instantiate` multiplies them by $A_\Lambda$ and $\sqrt{A_\Lambda}$,
-respectively ([rule](../../docs/docs/sp2k-impurities.md#couplings-to-the-bath-and-the-discretization)).
-Use `--bath-only` with
-the same chain settings in a separate directory, omitting operator and correlator requests,
-to prepare the thermodynamic reference. See the
-[multichannel example](../../docs/docs/howto-multichannel.md#kondo-model-with-symplectic-symmetry).
-
-`instantiate --sp2k-fundamental-kondo` builds a fixed fundamental Sp(2k)
-moment with isotropic exchange `jsp`. Its SU(2) label denotes charge isospin.
-See the [Sp(6) example](../../docs/docs/sp2k-impurities.md#fundamental-symplectic-kondo-impurity)
-for operator normalization and the `--bath-only` reference.
-
-`instantiate --sp2k-anderson-hund` builds a charge-fluctuating `SP2KSU2`
-impurity with `channels` equivalent orbitals, Hund coupling `JH` and
-orbital-diagonal hybridization `V`. See the [two-orbital example](../../docs/docs/sp2k-impurities.md#multiorbital-andersonhund-impurity).
-
-Seed-producing modes fix each real eigenvector's sign by making its first
-largest-magnitude component positive. Exact zero components are written as
-positive zero. The same vectors are used for all operator transformations and
-optional `vec*` files, including through the native workflow API. This removes
-arbitrary LAPACK sign choices without changing energies or physical observables;
-it does not fix rotations within degenerate eigenspaces or backend rounding.
-
-`--seed-vectors` (full template instantiation only) also writes `seed.vec`: for
-each seed subspace, in the order of `data`, the quantum numbers, the dimension,
-the eigenvalues as written to `data`, and the eigenvectors, one per row, in the
-template's seed basis. The header records a fingerprint of the seed basis (the
-quantum numbers, dimensions and Hamiltonian recipes) and of the generated
-`data`. Two instantiations of one template with different `[extra]` values have
-the same basis fingerprint, and their eigenvectors give the seed overlap
-$V_fV_i^T$ of a quench for [time-dependent NRG](../../docs/docs/tdnrg.md).
+diagonalized with the LAPACK routine `zheev`.
 
 ## Templates of nrginit
 
@@ -91,46 +125,50 @@ printed if it is given. `--wilson-only` always calculates the chain like `nrgcha
 `band=flat` with `discretization=Z` and $\theta=1$.
 [Details](../../docs/docs/nrginit-differences.md#templates-and-the-hybridization-strength)
 
-## Scalar Star Inputs
+Supported templates of `nrginit` have one channel, no spin polarization and `Nmax` in `param` (not `Tmin`). With pairing only `symtype=SPSU2`, `band=flat` and `bcsgap` or
+`bcsgap1` are possible; write `bcsgap=0` for zero gap. `band` defaults to a tabulated band, so set `band=flat` for a flat one. Other cases stop with one of the messages
+`The data.in channel count does not match the Wilson coefficients.`, `Spin-polarized coefficient tables are not supported in this instantiate slice.` or
+`Unsupported function coefdelta with 2 argument(s).`
 
-Wilson generation uses the shared [`nrgchain` pipeline](../nrgchain/README.md),
-including root-normalized small-shell amplitudes and bounded hard gaps.
-With `hardgap=true`, `boundary=b` is finite in `[0,1)` and gives a physical
-gap magnitude `bandrescale*b`. Generated nonzero-gap or analytic `band=flat`
-stars require `adapt=false`. Tabulated hard-gap stars require both FSOL
-branches to cover `z+1` through `z+mMAX+1`; interpolation is linear in the
-converted energies, without extrapolation or a second gap shift. Generated
-shells and representatives must pass the same in-shell checks as `nrgchain`.
+## Expressions in recipes
 
-With `nrgchain_tables_load=true`, density/FSOL/GSOL inputs and `adapt` are
-inactive. Saved stars still undergo normalization and declared gap-band
-validation. The physical `theta` must remain a positive finite `double`,
-even when root-space normalization recovers underflowed shell masses.
-These rules apply independently of `tridiag_method`; its production default
-remains `lanczos`.
+The recipes `ham_*` are text files with matrices of expressions and can be edited. Allowed are
 
-## Wilson Coefficient Scaling
+- numbers, `+ - * /`, parentheses, `Pi`, `I`, and the parameters in `[extra]` and `[param]` that the template uses;
+- `Sqrt`, `Exp`, `log`, `Cos`, `Sin`, `Power[a,b]`, `Re`, `Im`, `Conjugate`, `Complex[re,im]`;
+- `gammaPolCh[ch]`, `coefxi[ch,n]`, `coefzeta[ch,n]`, `bathCoupling[i,j]`, `coefrung[1,n]`, and with a gap `coefdelta[ch,n]` and `coefkappa[ch,n]`.
 
-Full instantiation and `--diag-seed-only` require `rescalexi=false` in `[param]`
-(the default). Seed Hamiltonians and solver `data` require unrescaled Wilson
-coefficients; the rescaled hopping convention is not supported in these modes.
-With `rescalexi=true`, both modes fail before configuration reporting, chain
-generation, seed diagonalization, or creating/publishing any output files.
-Parameter-section sidecars and temporary artifacts are left
-unchanged, including when `--generate-temporaries` is requested.
-Full instantiation deletes `data`, `seed.vec` and `dhdz.in` of an earlier run at the start
-([reason](../../docs/docs/nrginit-workflow.md#files-of-an-earlier-run)); `--diag-seed-only` and
-`--wilson-only` keep them.
+`^`, implicit multiplication and `Log` are not allowed. An unknown name is an error with the file, line and column. The program [`matrix`](../../docs/docs/tools.md#matrix) has
+other rules for functions and constants.
 
-`instantiate --wilson-only` still accepts `rescalexi=true` for rescaled chain
-output. This restriction is specific to seed-producing `instantiate` modes;
-standalone `nrgchain` behavior, output names, and coefficient conventions are
-unchanged for both `tridiag_method=lanczos` and `tridiag_method=rkpw`.
+If a recipe named in `data.in` does not exist in `--template-dir`, `instantiate` takes the file of this name in the working directory, without a message. Remove old
+recipes there. Matrix elements smaller than $10^{-14}$ are set to zero.
 
-The `instantiate1_u1_perchannel_legacy` and `instantiate1_u1_perchannel_rkpw`
-regressions cover rejection without modifying caller-owned artifacts,
-default/false acceptance in both seed modes, and rescaled Wilson-only output.
-After the affected target and test inputs have been rebuilt/staged, run:
+## Symplectic impurities
+
+These options build the seed from reduced matrix elements in the $\mathrm{Sp}(2k)$ symmetry of $k$ equivalent
+channels, $1\le k\le6$. They need no template and always write a complete `data`.
+
+| Option | Impurity | `symtype` | `[extra]` |
+| --- | --- | --- | --- |
+| [`--sp2k-kondo`](../../docs/docs/howto-multichannel.md#kondo-model-with-symplectic-symmetry), alias `--spin1-kondo` | Spin `spin` (integer or half-integer, e.g. `3/2` or `1.5`; default `1`) with exchange `jz`, `jperp` and the terms $DS_z^2+BS_z+D_4S_z^4$ | `SP2KSU2`, `SP2KSZ` and [lower symmetries](../../docs/docs/howto-multichannel.md#rhombic-anisotropy-and-transverse-fields) | `channels`, `spin`, `jz`, `jperp`, `anisotropy`, `B`, `D4` |
+| the same with [groups of channels](../../docs/docs/howto-multichannel.md#groups-of-equivalent-channels) | The same with one isotropic exchange per group | `SP2KGSU2`, `SP2KGSZ` | `groups` and `exchange`, e.g. `groups=3 2`, `exchange=0.404 0.394`, instead of `jz`, `jperp`; `anisotropy`, `B`, `D4` only with `SP2KGSZ` |
+| [`--sp2k-fundamental-kondo`](../../docs/docs/sp2k-impurities.md#fundamental-symplectic-kondo-impurity) | Fundamental $\mathrm{Sp}(2k)$ moment with isotropic exchange; the SU(2) label is the charge isospin | `SP2KSU2` | `channels`, `jsp` |
+| [`--sp2k-anderson-hund`](../../docs/docs/sp2k-impurities.md#multiorbital-andersonhund-impurity) | $k$ equivalent orbitals with Hund coupling and orbital-diagonal hybridization | `SP2KSU2` | `channels`, `JH`, `V` |
+| [`--sp2k-impurity FILE`](../../docs/docs/sp2k-impurities.md) | Any multiplets and reduced tensors given in `FILE` | see [model records](../../docs/docs/sp2k-impurities.md#model-records) | `channels`, optional; must agree with `FILE` |
+
+The linked pages have complete examples and the operators available for `ops`. All these seeds accept the same
+[flat, power-law or symmetric tabulated bath](../../docs/docs/howto-multichannel.md#structured-baths).
+The exchange constants and hoppings are physical values: with
+`discretization=Y` `instantiate` multiplies them by $A_\Lambda$ and $\sqrt{A_\Lambda}$,
+respectively ([rule](../../docs/docs/sp2k-impurities.md#couplings-to-the-bath-and-the-discretization)).
+
+For the thermodynamic reference add `--bath-only` to `--sp2k-kondo` or `--sp2k-fundamental-kondo`, in a separate directory with the same chain
+settings and without operators and correlators.
+
+## Tests
+
+The tests `instantiate1_u1_perchannel_legacy` and `instantiate1_u1_perchannel_rkpw` check the treatment of `rescalexi` for both methods of tridiagonalization:
 
 ```sh
 ctest --test-dir build -R '^instantiate1_.*_(legacy|rkpw)$' --output-on-failure --no-tests=error

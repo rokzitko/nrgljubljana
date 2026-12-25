@@ -53,7 +53,8 @@ EOF
   break
 done
 
-if (( status == 139 )); then
-    exit 0
+# Some kernels crash (139 = 128+SIGSEGV) while they shut down. The initialization is complete if its last message was printed.
+if (( status == 139 )) && grep -Fxq 'Success!' "$output_dir/stdout"; then
+  exit 0
 fi
 exit "$status"

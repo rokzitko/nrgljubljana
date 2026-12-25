@@ -75,6 +75,7 @@ class FlowOutput {
  private:
    const Params &P;
    std::ofstream F; // "flow.jsonl"
+   std::string records_file;
 
    template <typename TABLES> static void write_tables(std::ostream &os, const std::string_view name, const TABLES &tabs, bool &first) {
      if (tabs.nr_tabs() == 0) return;
@@ -155,8 +156,11 @@ class FlowOutput {
      if (fparam) text << fparam.rdbuf();
      H << "  \"param_file\": " << (fparam ? flowjson::str(text.str()) : "null") << "\n";
      H << "}\n";
+     safe_close(H, filename);
      F = safe_open(records);
+     records_file = records;
    }
+   void close() { safe_close(F, records_file); }
 
    // Append one record. Energies are written in units of omega=SCALE(N), relative to the ground state of the shell.
    template <scalar S, typename MF> void dump(const Step &step, const DiagInfo<S> &diag, const Stats<S> &stats, MF mult) {

@@ -32,9 +32,6 @@ lastalloverride=true
 ops=q_d q_d^2 m m^2
 
 T=0.02
-fdm=true
-fdmexpv=true
-fdmexpvn=0
 
 width_td=14
 prec_td=14

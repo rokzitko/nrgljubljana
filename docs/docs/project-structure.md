@@ -4,9 +4,9 @@
 
 Programs and libraries:
 
-- `c++/`: core solver, runtime orchestration, diagonalization wrappers, operator recalculation, stores, output handling, and symmetry abstraction
-- `nrginit++/` builds native `data` and templates. `parser.cc` and `evaluator.cc` implement the Wolfram Language subset, `model.cc` and `models/` define the SNEG operations and models, and `seed.cc` writes symmetry-resolved matrices.
-- `nrginit/` contains the legacy Mathematica initializer and bundled SNEG library.
+- `c++/`: the solver `nrg` and its library `nrgljubljana_c`
+- `nrginit++/`: the initializer `nrginit++`, which writes `data` and templates. `parser.cc` and `evaluator.cc` implement the Wolfram Language subset, `model.cc` and `models/` define the SNEG operations and models, and `seed.cc` writes symmetry-resolved matrices.
+- `nrginit/`: the Mathematica initializer `nrginit` and the bundled SNEG library
 - `tools/`: standalone programs before and after the NRG calculation, the workflow library (`solver_workflow/`) and the numerical library (`numerics/`)
 - `scripts/`: helper scripts for inspecting or aggregating output files
 - `hooks/`: examples of compiled observation hooks
@@ -30,67 +30,54 @@ Documentation, build and distribution:
 
 ## Core Native Code In `c++/`
 
-The `c++/` directory is the heart of the runtime. The most important entry and coordination files are:
+Most of the solver is in headers, because the code is instantiated for `double` and `std::complex<double>`.
+The table follows the flow of a calculation, which is also a suitable order for reading:
 
-- `nrg.cc`: executable entry point
-- `nrg-general.hpp`: high-level orchestration through `NRG_calculation`
-- `core.hpp`: main iteration logic and postprocessing helpers
-- `read-input.hpp`: parses the generated `data` file into in-memory structures
-- `params.hpp`: runtime parameter model and parsing of `param`
-- `symmetry.hpp`: abstract symmetry interface
-- `mk_sym.hpp`: symmetry backend selection
-- `diag.hpp`: LAPACK wrappers and eigensolver selection
-- `eigen.hpp`: eigenspectrum storage and serialization
-- `operators.hpp`: operator matrix containers
-- `subspaces.hpp`: subspace layout and task generation
-- `store.hpp`: thermodynamic and backward-sweep storage
-
-If you are trying to orient yourself quickly, the most useful reading order is:
-
-1. `nrg.cc`
-2. `nrg-general.hpp`
-3. `read-input.hpp`
-4. `core.hpp`
-5. `eigen.hpp`, `operators.hpp`, `store.hpp`, `subspaces.hpp`
-6. `symmetry.hpp` and `mk_sym.hpp`
-
-Concrete symmetry backends are listed in `symmetries.def`; their classes are in `c++/symmetry/sym-*-impl.hpp`, and CMake generates one factory source per type from `sym-instance.cc.in`.
-
-See also:
-
-- [Input and configuration](input-and-configuration.md)
-- [Iteration engine](iteration-engine.md)
-- [Data structures](data-structures.md)
+| Files | Content |
+| --- | --- |
+| `nrg.cc`, `nrg-lib.cc` | `main()`; selection of real or complex arithmetic; entry points of the library |
+| `nrg-general.hpp` | `NRG_calculation`, the [sequence of the sweeps](runtime-flow.md) |
+| `params.hpp`, `read-input.hpp` | [Reading of `param` and `data`](input-and-configuration.md#implementation-in-the-solver) |
+| `core.hpp` | [One iteration](iteration-engine.md): Hamiltonian, diagonalization, truncation, recalculation |
+| `invar.hpp`, `eigen.hpp`, `operators.hpp`, `subspaces.hpp`, `coef.hpp`, `stats.hpp`, `store.hpp` | [Data structures](data-structures.md) |
+| `diag.hpp`, `diag_serial.hpp`, `diag_openmp.hpp`, `diag_mpi.hpp` | LAPACK and cuSOLVER wrappers, choice of the eigensolver, distribution of the subspaces over processes and threads |
+| `splitting.hpp`, `truncation.hpp` | Correction of roundoff splittings of degenerate levels, number of kept states |
+| `recalc.hpp`, `oprecalc.hpp` | Transformation of the operators to the new basis, choice of the operators to transform |
+| `measurements.hpp`, `algo*.hpp`, `spectrum.hpp` | Thermodynamics, expectation values, spectral functions |
+| `dmnrg.hpp` | Backward recursion for the density matrices |
+| `workdir.hpp`, `output.hpp`, `h5.hpp` | [Workdir](state-and-persistence.md), text files and HDF5 output |
+| `symmetry.hpp`, `mk_sym.hpp`, `symmetries.def`, `symmetry/` | [Symmetry types](symmetry-framework.md): interface, construction, registry, classes `sym-*-impl.hpp` |
+| `abelian_shell.hpp`, `su2_shell.hpp`, `symplectic.cc` | [Coefficients of the added sites](symmetry-framework.md#coefficient-tables) |
 
 ## Standalone Tools In `tools/`
 
-Each tool is built as its own executable and linked against the project's common utility code and core numerical dependencies. The tool set covers several categories:
+The C++ tools share the code in `common/` and headers in `c++/`. Only `instantiate` is linked with the solver library.
 
-- discretization and chain generation: `adapt`, `nrgchain`, `mixchain` (matrix-valued hybridization)
-- prepared-run instantiation: `instantiate`
+- discretization and calculation of the Wilson chain: `adapt`, `nrgchain`, `mixchain` (matrix-valued hybridization)
+- generation of `data` from a template: `instantiate`
 - choice of the numerical parameters and convergence: `autotune`
 - matrix and numerical transforms: `diag`, `hilb`, `kk`, `unitary`
 - spectral postprocessing: `broaden`, `bw`, `resample`, `specmoments`, `nrg-selfenergy` (in `solver_workflow/`)
 - averages and integration helpers: `binavg`, `intavg`, `integ`, `tdavg`, `mats`
 - file and format utilities: `h5write`, `matrix`
 - analysis of the level flow: `flowviewer` (command `nrgflow`), `bcft` (Python package `nrg-bcft`)
-- libraries: `solver_workflow`, `numerics`, and the shared code in `common`
+- libraries: `solver_workflow`, `numerics`
 
 The [tools guide](tools.md) describes their use.
 
 ## Test Layout In `test/`
 
-The test tree is organized by style rather than by component:
+[Testing](testing.md) describes the suites and the options that enable them, the
+[test guide](https://github.com/rokzitko/nrgljubljana/blob/master/test/README.md) the runners and comparison tools.
 
-- `test/unit/`: focused C++ unit tests for core data structures and utilities
-- `test/c++/`: main regression runs for the C++ executable
-- `test/c++sym_basic/`, `test/c++sym_more/`, `test/c++sym_all/`: regression suites across increasing symmetry coverage
-- `test/c++sym_conventions/`: cross-symmetry tests with shared references for the same physical problem
-- `test/tools/`: standalone tool tests
-- `test/nrgspawn/`: prepared template-instantiation workflow tests
-- `test/nrginit++/`: native initializer and generated-seed regressions
-- `test/nrginit/`, `test/nrginit_spsu2/`, `test/nrginit+nrgrun*/`, `test/models*`, `test/templates/`: Mathematica-dependent initialization workflows
+- `test/unit/`: C++ unit tests of data structures and utilities
+- `test/c++/`: regression tests of `nrg`
+- `test/c++sym_basic/`, `test/c++sym_more/`, `test/c++sym_spsu2/`, `test/c++sym_all/`, `test/complex/`: the same for further symmetry types and for complex data
+- `test/c++sym_conventions/`: the same physical problem solved with different symmetry types and compared with shared references
+- `test/tools/`: tests of the tools; `test/nrgspawn/`: a prepared template from `instantiate` to the results of `nrg`
+- `test/nrginit++/`, `test/templates/`: tests of `nrginit++`, its seeds and templates
+- `test/nrginit/`, `test/nrginit_spsu2/`, `test/nrginit+nrgrun*/`, `test/models*`: tests of `nrginit`, which need Mathematica
 - `test/scientific/`: comparisons with independent exact solutions
-- `test/tdnrg/`, `test/hooks/`, `test/mixchain+nrgrun/`, `test/impurity_entanglement/`: tests of individual features
+- `test/tdnrg/`, `test/hooks/`, `test/mixchain+nrgrun/`, `test/impurity_entanglement/`, `test/pairing/`, `test/diag_fallback/`: tests of individual features
 - `test/reference/`: high-precision reference values for the unit tests
-- `test/complex/`, `test/test_long/`: specialized or long-running suites
+- `test/test_long/`: tests with a long run time

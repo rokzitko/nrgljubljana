@@ -1,8 +1,9 @@
-/* A Bison parser, made by GNU Bison 3.0.4.  */
+/* A Bison parser, made by GNU Bison 3.8.2.  */
 
 /* Bison interface for Yacc-like parsers in C
 
-   Copyright (C) 1984, 1989-1990, 2000-2015 Free Software Foundation, Inc.
+   Copyright (C) 1984, 1989-1990, 2000-2015, 2018-2021 Free Software Foundation,
+   Inc.
 
    This program is free software: you can redistribute it and/or modify
    it under the terms of the GNU General Public License as published by
@@ -15,7 +16,7 @@
    GNU General Public License for more details.
 
    You should have received a copy of the GNU General Public License
-   along with this program.  If not, see <http://www.gnu.org/licenses/>.  */
+   along with this program.  If not, see <https://www.gnu.org/licenses/>.  */
 
 /* As a special exception, you may create a larger work that contains
    part or all of the Bison parser skeleton and distribute that work
@@ -30,6 +31,10 @@
    This special exception was added by the Free Software Foundation in
    version 2.2 of Bison.  */
 
+/* DO NOT RELY ON FEATURES THAT ARE NOT DOCUMENTED in the manual,
+   especially those whose name start with YY_ or yy_.  They are
+   private implementation details that can be changed or removed.  */
+
 #ifndef YY_YY_PARSER_HH_INCLUDED
 # define YY_YY_PARSER_HH_INCLUDED
 /* Debug traces.  */
@@ -40,33 +45,37 @@
 extern int yydebug;
 #endif
 
-/* Token type.  */
+/* Token kinds.  */
 #ifndef YYTOKENTYPE
 # define YYTOKENTYPE
   enum yytokentype
   {
-    STRING = 258,
-    NAME = 259,
-    NUMBER = 260,
-    INTEGER = 261,
-    UMINUS = 262,
-    PARSE = 263,
-    EXIT = 264,
-    GAMMAPOLCH = 265,
-    COEFZETA = 266,
-    COEFXI = 267,
-    COEFDELTA = 268,
-    COEFKAPPA = 269,
-    COEFV = 270
+    YYEMPTY = -2,
+    YYEOF = 0,                     /* "end of file"  */
+    YYerror = 256,                 /* error  */
+    YYUNDEF = 257,                 /* "invalid token"  */
+    STRING = 258,                  /* STRING  */
+    NAME = 259,                    /* NAME  */
+    NUMBER = 260,                  /* NUMBER  */
+    INTEGER = 261,                 /* INTEGER  */
+    UMINUS = 262,                  /* UMINUS  */
+    PARSE = 263,                   /* PARSE  */
+    EXIT = 264,                    /* EXIT  */
+    GAMMAPOLCH = 265,              /* GAMMAPOLCH  */
+    COEFZETA = 266,                /* COEFZETA  */
+    COEFXI = 267,                  /* COEFXI  */
+    COEFDELTA = 268,               /* COEFDELTA  */
+    COEFKAPPA = 269,               /* COEFKAPPA  */
+    COEFV = 270                    /* COEFV  */
   };
+  typedef enum yytokentype yytoken_kind_t;
 #endif
 
 /* Value type.  */
 #if ! defined YYSTYPE && ! defined YYSTYPE_IS_DECLARED
-
 union YYSTYPE
 {
-#line 60 "parser.yy" /* yacc.c:1909  */
+#line 60 "parser.yy"
 
 	double dval;
 	int ival;
@@ -75,9 +84,9 @@ union YYSTYPE
 	struct mat *dmat;
 	struct symtab *symp;
 
-#line 79 "parser.hh" /* yacc.c:1909  */
-};
+#line 88 "parser.hh"
 
+};
 typedef union YYSTYPE YYSTYPE;
 # define YYSTYPE_IS_TRIVIAL 1
 # define YYSTYPE_IS_DECLARED 1
@@ -86,6 +95,8 @@ typedef union YYSTYPE YYSTYPE;
 
 extern YYSTYPE yylval;
 
+
 int yyparse (void);
+
 
 #endif /* !YY_YY_PARSER_HH_INCLUDED  */

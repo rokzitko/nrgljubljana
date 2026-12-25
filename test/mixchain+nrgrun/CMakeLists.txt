@@ -19,6 +19,9 @@ endif()
 if(SYM_ALL)
   file(STRINGS all_tests all_tests)
   list(APPEND mixchain_nrgrun_tests ${all_tests})
+  if(NOT SYM_MORE) # uses SPSU2 and SPU1, too
+    list(REMOVE_ITEM mixchain_nrgrun_tests mixchain_spin_modes)
+  endif()
 endif()
 
 set(registered_tests)

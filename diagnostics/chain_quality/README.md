@@ -1,16 +1,59 @@
 # Wilson-chain quality: reconstructing the hybridization from the chain
 
-The NRG never sees the hybridization function $\Gamma(\omega)$ directly. It
-sees the Wilson chain: onsite energies $\zeta_n$ and hoppings $\xi_n$ obtained
+Does the Wilson chain represent the hybridization function $\Gamma(\omega)$ of the input? `nrg` uses only the
+onsite energies $\zeta_n$ and hoppings $\xi_n$, obtained
 by discretizing $\Gamma(\omega)$ (`adapt`, `nrginit++`) and tridiagonalizing
-the resulting star. Errors in any of these steps are not visible in the NRG
-output. Examples are a tabulation
+the resulting star. Its output does not reveal a tabulation
 that misses a feature, loss of precision in the tridiagonalization, or a chain
 that is too short. `chaincheck.py` reconstructs the bath from the chains and
-compares it with the input. It compares the **shape** of $\Gamma(\omega)$, normalized to unit area. A wrong total
+compares it with the input:
+
+```sh
+python3 diagnostics/chain_quality/chaincheck.py --flat z1 z2 z3 z4               # flat band of half-width 1
+python3 diagnostics/chain_quality/chaincheck.py --dos Delta.dat --plot cc.png z*/  # tabulated bath
+```
+
+It compares the **shape** of $\Gamma(\omega)$, normalized to unit area. A wrong total
 hybridization, e.g. a wrong factor $\pi$ in `Delta.dat` or a wrong `Gamma`, is not detected; compare
 `theta` in the output of the initializer with $\int\Gamma(\omega)\thinspace d\omega$, see
-[meaning of `Gamma`](../../docs/docs/initializer-parameters.md#meaning-of-gamma-for-each-band).
+[meaning of `Gamma`](../../docs/docs/initializer-parameters.md#meaning-of-gamma-for-each-band). For this comparison
+the script prints the integral of `Delta.dat`.
+
+Each argument is a calculation directory or file for one $z$:
+
+| Input | Contains | What is checked |
+| --- | --- | --- |
+| `data` with a `z` block (default `tri`) | Wilson chain from `nrginit++` | discretization, tridiagonalization, chain length |
+| `data` with a `T` block (`tri=cpp`) | star representation; the chain is built inside `nrg` | discretization and tabulation only |
+| `flow.json` (`dumpflow>0`) | the chain actually used by `nrg` | everything above, at run time |
+
+A directory stands for its `flow.json` if present, otherwise for `data`. Only real, single-orbital chains are
+supported. Pick the table (channel, then spin block) with `--table`. For a flat band with another half-width $D$, add `--bandrescale D`.
+
+## How to read the result
+
+- **The number** is the largest relative deviation between the broadened chain density and the broadened input density in the window
+  $30\thinspace\omega_{\rm low}\le\vert\omega\vert\le$ half the band
+  edge (`--ratio-min`, `--wmax`). Here $\omega_{\rm low}$ is the last hopping of
+  a chain or the lowest star energy, below which the reconstruction has no
+  resolution. Energies where the input density is less than $10^{-3}$ of its maximum are not counted. The script prints
+  the number and the window. The table (`--out`, default `chaincheck.dat`) has columns $\omega$,
+  broadened chain density, broadened input density, and relative deviation.
+- **Acceptable value.** The
+  exit code is 1 if the deviation exceeds `--tol`
+  (default 0.05). With $N_z=4$, a correct chain reaches a deviation below $10^{-3}$ (example below), so `--tol 0.01` is a stricter test.
+- **If the deviation is larger,** look at which $\omega$ it occurs, and compare the star (`data` with `tri=cpp`) with the
+  chain (`flow.json`). If the star already deviates, check the tabulation: refine the mesh of `Delta.dat` near the
+  feature. If only the chain deviates, the tridiagonalization has lost precision; the script also warns if a hopping is not positive.
+  With a single $z$, a deviation of a few percent can come from the wide broadening: use more values of $z$.
+- **Length of the chain.** If the window ends above the energies you need, increase `Nmax`.
+
+The check works at resolution $b$, the broadening parameter defined below. Features of $\Gamma(\omega)$ narrower than
+about $b\thinspace\vert\omega\vert$ are smoothed in both curves, as they are, at a
+similar scale, in the NRG itself. Comparing at smaller $b$ (larger $N_z$)
+shows how well such a feature is represented.
+
+## Definition
 
 For each $z$, the chain Hamiltonian truncated to the sites $0\dots N$ is
 diagonalized. The weights $w_k=\vert\langle f_0\vert k\rangle\vert^2$ at the
@@ -33,30 +76,6 @@ then measures finite $N_z$, the tridiagonalization, the chain length and, for
 tabulated input, the tabulation. The default width
 $b=\max(0.15,\thinspace1.2\ln\Lambda/N_z)$ is about the spacing of the
 $z$-averaged representative energies.
-
-```sh
-python3 diagnostics/chain_quality/chaincheck.py --flat z1 z2 z3 z4               # flat band of half width 1
-python3 diagnostics/chain_quality/chaincheck.py --dos Delta.dat --plot cc.png z*/  # tabulated bath
-```
-
-Each argument is a calculation directory or file for one $z$:
-
-| Input | Contains | What is checked |
-| --- | --- | --- |
-| `data` with a `z` block (default `tri`) | Wilson chain from `nrginit++` | discretization, tridiagonalization, chain length |
-| `data` with a `T` block (`tri=cpp`) | star representation; the chain is built inside `nrg` | discretization and tabulation only |
-| `flow.json` (`dumpflow>0`) | the chain actually used by `nrg` | everything above, at run time |
-
-A directory stands for its `flow.json` if present, otherwise for `data`. The
-comparison window is $30\thinspace\omega_{\rm low}\le\vert\omega\vert\le$ half the band
-edge (`--ratio-min`, `--wmax`). Here $\omega_{\rm low}$ is the last hopping of
-a chain or the lowest star energy, below which the reconstruction has no
-resolution. The table (`--out`, default `chaincheck.dat`) has columns $\omega$,
-broadened chain density, broadened input density, and relative deviation. The
-exit code is 1 if the largest relative deviation in the window exceeds `--tol`
-(default 0.05). The integral of `Delta.dat` is printed, as it sets the
-coupling of the impurity to the chain. Only real, single-orbital chains are
-supported. Pick the table (channel, then spin block) with `--table`.
 
 ## Example: asymmetric bath with a resonance
 
@@ -87,11 +106,6 @@ is detected. A single $z$ needs a broadening so wide that the edge of the
 window is affected at the 3% level. This reflects finite $N_z$, not a defect
 of the chain.
 
-The check works at resolution $b$. Features of $\Gamma(\omega)$ narrower than
-about $b\thinspace\vert\omega\vert$ are smoothed in both curves, as they are, at a
-similar scale, in the NRG itself. Comparing at smaller $b$ (larger $N_z$)
-shows how well such a feature is represented.
-
 ## Tests
 
 `test/check_chaincheck.py`, registered with `ctest -L diagnostics`
@@ -107,6 +121,6 @@ shows how well such a feature is represented.
 ## Related checks
 
 [`test/CHAIN_QUALIFICATION.md`](../../test/CHAIN_QUALIFICATION.md) describes
-the developer-side qualification of the tridiagonalization backends against a
-high-precision Lanczos oracle on analytic stars. It isolates the
+the tests of the tridiagonalization methods against a
+high-precision Lanczos calculation for analytic stars. They isolate the
 tridiagonalization from the discretization, which `chaincheck.py` does not.

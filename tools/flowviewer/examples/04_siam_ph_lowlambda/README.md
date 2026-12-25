@@ -1,4 +1,4 @@
-# 04 — Anderson model at particle-hole symmetry, small $\Lambda$
+# 04: Anderson model at particle-hole symmetry, small $\Lambda$
 
 Single-impurity Anderson model, $U=0.01D$, $\Gamma=\pi\rho V^2=0.0008D$
 ($U/\pi\Gamma=4$), $\epsilon_d=-U/2$ (`delta=0`), $\Lambda=1.8$, 80 iterations,
@@ -14,10 +14,10 @@ Single-impurity Anderson model, $U=0.01D$, $\Gamma=\pi\rho V^2=0.0008D$
 The three fixed points of Krishna-murthy, Wilkins and Wilson [Phys. Rev. B
 **21**, 1003 (1980)]:
 
-- free orbital (`~FO`, $N\lesssim11$): the four impurity states are
-  degenerate on the scale $\omega_N\gg U$;
-- local moment (`~LM`, $23\le N\le 28$): the charge states are frozen out, a free
-  spin 1/2 remains;
+- free orbital (`~FO`, $N\lesssim11$): $\omega_N\gg U$, and the four impurity states are
+  effectively degenerate;
+- local moment (`~LM`, $23\le N\le 28$): only the singly occupied states remain,
+  a free spin 1/2;
 - strong coupling (FL with $\delta=\pi/2$, from $N=44$): the moment is
   screened.
 

@@ -1,72 +1,115 @@
-# Native Solver Workflow
+# Calculations from C++ programs
 
-The C++20 library `nrgljubljana_workflow` provides file-backed preparation and a
-sequential solver entry point through `<nrgljubljana/solver_workflow.hpp>`, in
-namespace `NRG::Workflow`. In-memory preparation helpers are declared separately
-in `<nrgljubljana/solver_preparation.hpp>`. The file-backed workflow invokes the
-existing discretizer, initializer, chain generator and `NRG::run_nrg` directly;
-it does not invoke executables, simulate `main`, or parse diagnostic output.
-The native and standalone paths share the same numerical formulas and defaults.
+The library `nrgljubljana_workflow` runs complete NRG calculations from a C++20
+program, e.g. as the impurity solver in a DMFT loop. Its functions, in the
+namespace `NRG::Workflow`, discretize a hybridization function $\Gamma(\omega)$,
+generate the initial Hamiltonian, run the solver, and read the results including
+the self-energy. They use the numerical routines, parameters and defaults of `adapt`,
+`nrgchain`, `mixchain`, `nrginit++`, `instantiate` and `nrg`, and write the same files.
 
-## Which library to use
+## Minimal calculation
 
-The installation has three CMake packages for C++20 programs:
+The example calculates the occupation of the symmetric Anderson impurity with
+$U=0.4$ in a flat band, $\Gamma(\omega)=0.05$ on $[-1,1]$, at $T=10^{-3}$.
+Save the parameters as `param` in an empty directory:
 
-| Package, target | Use | Header |
-| --- | --- | --- |
-| `nrgljubljana_workflow`, `nrgljubljana::workflow` | Prepare, run and evaluate NRG calculations; this page | `nrgljubljana/solver_workflow.hpp` and the headers below |
-| `nrgljubljana_numerics`, `nrgljubljana::numerics` | Broadening, Kramers–Kronig and Hilbert transforms, integrals of tabulated functions, without the solver; see its [manual](https://github.com/rokzitko/nrgljubljana/blob/master/tools/numerics/README.md) | `nrgljubljana/numerics.hpp` |
-| `nrgljubljana`, `nrgljubljana::nrgljubljana_c` | The solver itself and its data structures, e.g. for [compiled hooks](https://github.com/rokzitko/nrgljubljana/blob/master/hooks/README.md). `NRG::run_nrg(calculation_directory, scratch_directory)` in `nrg-lib.hpp` runs a calculation with existing `param` and `data`. The interface is not kept stable between releases. | `nrg-lib.hpp` |
-
-`nrgljubljana_workflow` includes the numerical library.
-
-## Consumer Setup
-
-```cmake
-find_package(nrgljubljana_workflow CONFIG REQUIRED)
-target_link_libraries(my_application PRIVATE nrgljubljana::workflow)
+```ini
+[param]
+symtype=QS
+model=SIAM
+U=0.4
+Lambda=2
+z=1
+Tmin=1e-4
+T=1e-3
+keep=1000
+keepenergy=8
+tri=none
+chain_file=chain.dat
+ops=n_d n_d^2 A_d
+specd=A_d-A_d
+fdm=true
+fdmexpv=true
 ```
 
-The source-tree alias is also `nrgljubljana::workflow`. MPI, solver internals,
-BLAS integer-ABI definitions, Eigen and other implementation headers remain
-private. A consumer needs only the installed workflow headers and target.
-
-Choose the minimum workflow API level by operation. Include the headers
-below from `nrgljubljana/`. The API level is independent of the date-based
-package version.
-
-| Operation | Function | Header | Minimum API |
-| --- | --- | --- | --- |
-| Log [preparation](#preparation) or solver diagnostics to a file | `discretize`, `instantiate`, `solve` with a diagnostic path | `solver_workflow.hpp` | 2 |
-| Determine `Nmax` from `Tmin`, or validate the preparation parameters | `resolve_chain_length`, `validate_preparation_parameters` | `solver_preparation.hpp` | 1 |
-| List the symmetry, channels and operators of a template | `inspect_template_bundle` | `solver_preparation.hpp` | 1 |
-| Parse sections or validate a selected chain source | `read_parameter_sections`, `validate_preparation_parameters` with `ChainSource` | `solver_preparation.hpp` | 3 |
-| Discretize a matrix bath or obtain scalar coefficients | `discretize_hybridization`, `diagonal_coefficients`, `nrgchain_coefficients` | `solver_chain.hpp` | 3 |
-| Instantiate a template with supplied coefficients | `instantiate` with `ChainCoefficients` | `solver_chain.hpp` | 3 for one channel, 4 for two |
-| Read [solver output](output-formats.md) | `read_step_table`, `read_final_values`, `read_energy_flow`, `spectrum_file_name` | `solver_output.hpp` | 3 |
-| Prepare a [two-orbital QS model](#two-orbital-qs-workflows) with channel mixing | `instantiate` with `WilsonChain` | `solver_chain.hpp` | 4 |
-| Collect FDM results or form the symmetric improved estimator | `collect_fdm`, `symmetric_self_energy` | `solver_fdm.hpp` | 4 |
-| Write a [chain file](#chains-for-the-solver) | `write_chain_file` | `solver_chain.hpp` | 5 |
-| Generate a [native seed](#seeds-from-nrginit) | `generate_seed` | `solver_workflow.hpp` | 5 |
-| Query model channels and impurity orbitals | `describe_model` | `solver_workflow.hpp` | 6 |
-| Collect FDM correlators without estimating the self-energy | `collect_fdm_correlators` | `solver_fdm.hpp` | 7 |
-| [Extract a self-energy](#self-energy-extraction) | `calculate_self_energy`, `evaluate_self_energy`, `discrete_self_energy` | `solver_self_energy.hpp` | 7 |
-
-For example, require the diagnostic-routing overloads at compile time:
+and the program as `main.cc`:
 
 ```cpp
+#include <nrgljubljana/solver_chain.hpp>
+#include <nrgljubljana/solver_output.hpp>
+#include <nrgljubljana/solver_preparation.hpp>
 #include <nrgljubljana/solver_workflow.hpp>
-static_assert(NRG::Workflow::workflow_api_version >= 2);
+
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <string>
+
+std::string contents(const std::string &path) {
+  std::ifstream file(path);
+  return {std::istreambuf_iterator<char>(file), {}};
+}
+
+int main() {
+  using namespace NRG::Workflow;
+  const auto param = read_parameter_sections(contents("param")).at("param");
+  const auto nmax  = resolve_chain_length(param);   // Nmax from Tmin
+
+  HybridizationFunction gamma;                      // -Im Delta(omega + i0)
+  gamma.channels = 1;
+  for (int k = -200; k <= 200; ++k) {
+    gamma.omega.push_back(k/200.);
+    gamma.real.push_back(0.05);
+  }
+
+  const auto chains = discretize_hybridization(gamma, param, {1.0}, nmax);  // z=1
+  write_chain_file(chains.at(0), "chain.dat");
+  generate_seed({"."});                             // writes data
+  solve(".", std::filesystem::temp_directory_path().string());
+
+  const auto values = read_final_values(contents("customfdm"));
+  std::cout << "Nmax=" << nmax << " <n_d>=" << values.at("n_d")
+            << " <n_d^2>=" << values.at("n_d^2") << '\n';
+}
 ```
 
-At configure time, read the `WORKFLOW_API_VERSION` property (currently `7`)
-of the build-tree or installed `nrgljubljana::workflow` target with
-`get_target_property`. Link the matching library. The command-line tool
-`nrg-selfenergy` is available with API 7.
+[Compile it](#installation-and-linking) and run it in the directory of `param`.
+It takes about a second. Each step prints its log to the standard output
+([or to a file](#log-files)). The last line is
 
-Build in the upstream root using the same configuration as the core, especially
-the BLAS/LAPACK integer ABI and MKL/OpenMP settings. An existing configured build
-can be used without replacing these settings:
+```text
+Nmax=26 <n_d>=1 <n_d^2>=1.17879
+```
+
+The directory then contains the Wilson chain `chain.dat`, the initial Hamiltonian
+`data`, and the [output of `nrg`](output-formats.md): `td`, `custom`, `tdfdm`,
+`customfdm`, the broadened spectral function `spec_FDM_dens_A_d-A_d.dat`, and
+`DONE`. For a DMFT calculation fill `gamma` with the hybridization function of
+each iteration and call the four functions from `discretize_hybridization` to `solve` again.
+
+## Installation and linking
+
+An [installation](getting-started.md#build) of NRG Ljubljana contains the library.
+The `CMakeLists.txt` of the example is
+
+```cmake
+cmake_minimum_required(VERSION 3.25)
+project(siam LANGUAGES CXX)
+find_package(nrgljubljana_workflow CONFIG REQUIRED)
+add_executable(siam main.cc)
+target_link_libraries(siam PRIVATE nrgljubljana::workflow)
+```
+
+CMake finds the package after sourcing `nrgljubljanavars.sh`, or with `CMAKE_PREFIX_PATH`
+set to the prefix, or with `nrgljubljana_workflow_DIR` set to
+`/absolute/prefix/lib/cmake/nrgljubljana_workflow` (`lib64` on some systems).
+Your program does not need the header files of MPI, BLAS, HDF5 or the solver. It
+loads the libraries with which NRG Ljubljana was built, so run it with the same
+modules and library paths.
+
+To install only this library, `nrg-selfenergy` and the
+[two-orbital template](#two-orbital-qs-template) from a build directory, use
 
 ```sh
 cmake -S . -B build -DCMAKE_INSTALL_PREFIX=/absolute/prefix
@@ -74,148 +117,114 @@ cmake --build build --target nrg-selfenergy --parallel 2
 cmake --install build --component workflow
 ```
 
-Set `nrgljubljana_workflow_DIR` to
-`/absolute/prefix/lib/cmake/nrgljubljana_workflow`, or the corresponding
-`lib64` directory on platforms using that layout. The workflow component installs
-the matching core binary in `lib[64]/nrgljubljana/workflow`; it does not import a
-possibly older installed core package. The package supplies the private core's
-link-time dependency path. On Linux, the workflow library uses an origin-relative
-RPATH so this core precedes older same-SONAME libraries in `LD_LIBRARY_PATH`;
-on macOS it uses the corresponding `@loader_path` `LC_RPATH`.
-External runtime dependencies still need the environment used by the upstream
-build. Do not link or preload a different NRG core into the same process: an
-already loaded library with the same SONAME cannot be replaced by RPATH.
+An existing build directory keeps its BLAS/LAPACK integer size and its MKL and OpenMP settings.
 
-## Preparation
+**Several versions of the solver.** The library loads its own copy of the solver from
+`lib[64]/nrgljubljana/workflow`. On Linux this copy precedes the directories in
+`LD_LIBRARY_PATH`. On macOS `DYLD_LIBRARY_PATH` has precedence: if it contains
+[another installation](getting-started.md#several-installations), as after sourcing its
+`nrgljubljanavars.sh`, the program uses both libraries of that installation without a message.
+Do not link or preload another version of the solver in the same program: the version loaded first is used for all calls.
 
-```cpp
-#include <nrgljubljana/solver_workflow.hpp>
+### Which library to use
 
-using namespace NRG::Workflow;
-discretize({"/work/case"});
-discretize({"/work/case", "param", Branch::negative});
-const auto initial = instantiate({"/work/case", "param", "template", 68});
-solve("/work/case", "/work/scratch");
-```
+The installation has three CMake packages for C++20 programs:
 
-`calculation_directory` must be nonempty and already exist. A relative
-calculation directory is resolved from the caller's CWD. Relative
-`parameter_file` and `template_directory` paths are resolved against the
-calculation directory, not the parameter file's parent. Absolute paths are
-accepted. Other input paths in the files, such as `dos`, retain the tools'
-calculation-relative interpretation. Template matrix lookup retains the CLI's
-template-directory-first, calculation-directory-fallback behavior.
+| Package, target | Use | Header |
+| --- | --- | --- |
+| `nrgljubljana_workflow`, `nrgljubljana::workflow` | Prepare, run and evaluate NRG calculations; this page | `nrgljubljana/solver_workflow.hpp` and the headers below |
+| `nrgljubljana_numerics`, `nrgljubljana::numerics` | Broadening, Kramers–Kronig and Hilbert transforms, integrals of tabulated functions, without the solver; see its [manual](https://github.com/rokzitko/nrgljubljana/blob/master/tools/numerics/README.md) | `nrgljubljana/numerics.hpp` |
+| `nrgljubljana`, `nrgljubljana::nrgljubljana_c` | The solver itself and its data structures, e.g. for [compiled hooks](https://github.com/rokzitko/nrgljubljana/blob/master/hooks/README.md). `NRG::run_nrg(calculation_directory, scratch_directory)` in `nrg-lib.hpp` runs a calculation with existing `param` and `data`. The interface can change in every release. | `nrg-lib.hpp` |
 
-Discretization requires a regular parameter file (symlinks to regular files are
-accepted). Seek/read failures throw before any result is published; they are not
-interpreted as missing parameters. An empty readable file or an absent exact
-`[param]` block still selects the original tool defaults.
+`nrgljubljana_workflow` includes the numerical library. Use the packages from an installation, not from a build
+directory. In `find_package`, `nrgljubljana` accepts a request for the same or an older version, `nrgljubljana_workflow` only for the same
+year, `nrgljubljana_numerics` for version 1. To compile with `nrgljubljana` you need the development files of Boost, MPI, BLAS/LAPACK, HDF5
+and GSL, with `nrgljubljana_numerics` those of GSL and HDF5, with `nrgljubljana_workflow` none.
 
-`DiscretizationOptions` defaults to `parameter_file="param"`, positive branch,
-and `integral=true`. The latter forces the integral method even if `f_method=ode`
-is present, just like `adapt --integral`. With `integral=false`, the parameter
-file selects the method and the original ODE default applies if it is absent.
-Results are `FSOL.dat` or `FSOLNEG.dat`, and `GSOL.dat` or `GSOLNEG.dat` when the
-adaptive mesh is calculated. Both branches must be prepared before initializing
-a file-backed bath. Analytic `band=flat` initialization does not require FSOL.
+### Functions and API levels
 
-`InitializerOptions` defaults to `parameter_file="param"` and
-`template_directory="template"`. **The caller must supply `nmax` in [1,998].**
-Its default zero is deliberately invalid. Resolve `Nmax` before invoking the
-initializer; the separate `resolve_chain_length` in-memory helper accepts the
-selected `[param]` entries. DMFT iteration policy remains with the caller.
-The supplied value overrides a copy of the chain parameter map before chain
-configuration (including the default `mMAX=2*nmax`) is resolved. It also sets
-the generated data header and coefficient lengths. An explicit `mMAX` is
-preserved. The original solver parameter file is never edited.
+The headers are in `nrgljubljana/`. The last column is the API level in which the
+function appeared. It increases when functions are added and is independent of the
+version of the package.
 
-For a native QS SIAM bundle, the workflow uses `mMAX=max(80, 2*nmax)`
-by default and selects the backend with `tri`. It constructs the flat
-Wilson band with the selected `discretization` and evaluates the seed with
-the current model parameters. [Reusable templates](nrginit-workflow.md#reusable-templates)
+| Operation | Function | Header | API level |
+| --- | --- | --- | --- |
+| Determine `Nmax` from `Tmin`, or check the parameters of the preparation | `resolve_chain_length`, `validate_preparation_parameters` | `solver_preparation.hpp` | 1 |
+| Read a parameter file, or check the parameters for a given [discretization](#discretization) | `read_parameter_sections`, `validate_preparation_parameters` with `ChainSource` | `solver_preparation.hpp` | 3 |
+| Discretize $\Gamma(\omega)$ given in memory, or obtain scalar coefficients | `discretize_hybridization`, `diagonal_coefficients`, `nrgchain_coefficients` | `solver_chain.hpp` | 3 |
+| Write a [chain file](#chains-for-the-solver) | `write_chain_file` | `solver_chain.hpp` | 5 |
+| Generate `data` [as `nrginit++`](#seeds-from-nrginit) | `generate_seed` | `solver_workflow.hpp` | 5 |
+| Query the channels and impurity orbitals of a model | `describe_model` | `solver_workflow.hpp` | 6 |
+| List the symmetry, channels and operators of a [template](#templates) | `inspect_template_bundle` | `solver_preparation.hpp` | 1 |
+| Evaluate a template with supplied coefficients | `instantiate` with `ChainCoefficients` | `solver_chain.hpp` | 3 for one channel, 4 for two |
+| Evaluate a [two-orbital QS template](#two-orbital-qs-template) with channel mixing | `instantiate` with `WilsonChain` | `solver_chain.hpp` | 4 |
+| Write the log of a step to [a file](#log-files) | `discretize`, `instantiate`, `solve` with the name of the file | `solver_workflow.hpp` | 2 |
+| Read the [output of the solver](output-formats.md#reading-the-text-outputs) | `read_step_table`, `read_final_values`, `read_energy_flow`, `spectrum_file_name` | `solver_output.hpp` | 3 |
+| [Collect FDM correlators](#correlators-and-broadening), with or without the self-energy | `collect_fdm`, `symmetric_self_energy`; `collect_fdm_correlators` | `solver_fdm.hpp` | 4; 7 |
+| [Extract a self-energy](#self-energy-extraction) | `calculate_self_energy`, `evaluate_self_energy`, `discrete_self_energy` | `solver_self_energy.hpp` | 7 |
 
-`read_parameter_sections(text)` in the preparation header reads parameter-file
-text into its sections, for example to select `[param]` for the helpers above.
-It is strict: besides blank lines and whole-line `#` comments, only header lines
-that are exactly `[name]` and `key=value` lines inside a section are accepted, and
-a section or key given twice is an error naming the line. What it accepts, `nrg`
-and the tools read the same way.
-
-For the example above, use a real, one-channel, unpolarized QS template.
-For [two-channel QS baths](#two-orbital-qs-workflows), you can supply the
-chain directly. `instantiate` diagonalizes the seed Hamiltonians, transforms the
-operator blocks, writes the ground energy and Wilson coefficients, and validates
-the generated text with the solver's real `InputData<double>` reader before
-publication. The settings for density interpolation, chain reconstruction,
-flat bands, fixed or adaptive meshes, hard gaps and chain tables are the
-same as for the [command-line tools](tools.md). For an ungapped bath,
-FSOL interpolation holds its last value beyond `xmax`. For a nonzero
-[hard gap](nrginit-legacy.md#bounded-hard-gaps), the tables must cover
-all requested representative energies.
-
-Both initializer paths fix each real seed eigenvector's sign by making its
-first largest-magnitude component positive and normalize exact zeros to positive
-zero. All operator blocks use this same basis. This removes arbitrary LAPACK
-sign differences, not backend rounding or rotations within degenerate subspaces.
-
-`instantiate` in the C++ library rejects complex templates, polarized or 2x2 spin coefficients,
-substeps, Floquet mode, `tri=cpp`, rescaled Wilson coefficients and disabled
-chain tridiagonalization. For `rungs=true`, supply a two-channel `WilsonChain`.
-`InitializerResult.data_file` is the absolute published `data` path;
-`ground_energy` is returned directly from seed diagonalization in the same
-absolute units as the generated `e` block, not extracted from stdout.
-
-## Seeds From nrginit++
+To require a level when the program is compiled, write
 
 ```cpp
 #include <nrgljubljana/solver_workflow.hpp>
-
-using namespace NRG::Workflow;
-const auto seed = generate_seed({"/work/case"});
-solve("/work/case", "/work/scratch");
+static_assert(NRG::Workflow::workflow_api_version >= 2);
 ```
 
-`generate_seed` does what `nrginit++` does when run in the calculation
-directory: it reads `param` there, together with the model files it names
-(`model=X.m`, `modeloperators.m`, `hook_basis`), and writes `data` (and
-`dhdz.in` with `adaptive_broadening=true`), or `data.in` and its companion
-matrices with `options=GENERATE_TEMPLATE`. Its scope is that of `nrginit++`
-([nrginit workflow](nrginit-workflow.md#native-initialization)), and
-the files are the executable's byte for byte (test `solver_workflow_seed`).
-`SeedResult.data_file` is the absolute path of `data`, or of `data.in` for a
-template. Errors are thrown as exceptions with the message `nrginit++` prints.
+In CMake, `get_target_property` reads the level from the property `WORKFLOW_API_VERSION` of the target
+(`7` in this version). The program `nrg-selfenergy` exists since API level 7.
 
-```cpp
-const auto model = describe_model({"/work/case"});
-// model.channels: 2, model.impurity_orbitals: {"d[1]", "d[2]"}
-```
+## Calculation directory and parameters
 
-`describe_model` evaluates the model of `param` as `generate_seed` does, up to
-the layout of the seed, and writes nothing. It returns the conduction channels
-K of the band declaration (`defKch[n]`) and the impurity orbitals in the order
-of the seed: the entries of `impuritybasis`, or the declared `d[]`, `a[]`,
-`b[]` without it. The model's parameters need not be bound and the model need
-not assign `H`, so a host can learn the structure of a model before it has the
-values of its parameters; no observables are evaluated (`ops` is not read).
-Errors of the declarations (an unknown symmetry type, `impuritybasis` with a
-Wilson orbital or a repeated orbital) are thrown as by `generate_seed`.
+Each function that reads or writes a calculation takes the name of an existing
+directory, which contains the parameter file.
 
-## Discretization From Gamma In Memory
+- A relative calculation directory starts from the current directory of the program.
+- `parameter_file` (default `param`) and `template_directory` (default `template`) start from the
+  calculation directory, not from the directory of the parameter file. Absolute paths are accepted.
+- File names inside the parameter file, e.g. `dos`, start from the calculation directory, as for the programs.
+- `write_chain_file`, the log of `discretize_hybridization` and the functions that read results use
+  names relative to the current directory of the program.
 
-`discretize_hybridization` in `<nrgljubljana/solver_chain.hpp>` builds the
-Wilson chain of a hybridization matrix Gamma(omega) for each twist, with
-`mixchain`'s star and chain stages and no files. Gamma is given as
-`HybridizationFunction` (row-major N x N per node, real or complex); the result
-is one `WilsonChain` per twist, in the units of `chain.dat` (E and T times
-`bandrescale`), with the diagnostics of its header as fields. The `[param]`
-entries are read with `mixchain`'s names and defaults; `channels`, `dos_prefix`
-and `z` are ignored, `Nmax` is replaced by the `nmax` argument (one length for
-all twists, `mMAX` defaults to `2*nmax`), and `discretization` must be Z. Gamma
-must be positive semidefinite: clipping or projecting it is the caller's. The
-call runs under the workflow guard without a calculation directory; a
-`diagnostic_file` receives `mixchain`'s log and is resolved against the caller's
-working directory, which is not changed. The test `solver_workflow_chain`
-compares the result exactly with `chain.dat` from `mixchain --Nz 2`.
+The functions of `solver_preparation.hpp` work on text and maps and read no files:
+
+- `read_parameter_sections(text)` splits the text of a parameter file into its sections. It is strict: besides
+  blank lines and whole-line `#` comments, it accepts only header lines that are exactly `[name]` and
+  `key=value` lines inside a section. A section or key given twice is an error that names the line. What it accepts,
+  `nrg` and the tools read the same way.
+- `resolve_chain_length(section)` returns `Nmax` for the entries of `[param]`: the given `Nmax`, or the value that follows from
+  `Tmin` or from `T` and `Tmin_ratio`. Values outside $[1,998]$ are errors.
+- `validate_preparation_parameters(section, source)` checks the entries of `[param]`
+  without $\Gamma$. With `ChainSource::nrgchain` (default) it checks the parameters of `adapt` and `nrgchain`. With `ChainSource::mixchain`
+  it checks those of `discretize_hybridization`: `discretization`, which must be `Z`, the chain length
+  (`Nmax`, or `Tmin` and its keys), `z`, `Lambda`, `bandrescale`, `tri` other than `cpp`, and the keys of the mesh and the chain.
+  The keys of `adapt` and `nrgchain` are then not read.
+
+## Discretization
+
+`discretize_hybridization` takes $\Gamma(\omega)$ from memory, treats several coupled
+channels, and returns the chains of all twists. `discretize` works with files as
+`adapt` does, for one channel, one twist and one branch of frequencies per call.
+For one channel both give [the same chain](#comparison-of-the-two-discretizations).
+
+### Discretization from Gamma in memory
+
+`discretize_hybridization` in `<nrgljubljana/solver_chain.hpp>` discretizes the hybridization matrix
+$\Gamma(\omega)$ and tridiagonalizes it as [`mixchain`](https://github.com/rokzitko/nrgljubljana/blob/master/tools/mixchain/README.md) does.
+
+- `HybridizationFunction` holds the $N\times N$ matrix at each frequency, row-major, real or
+  complex. The frequencies increase strictly and cover both signs.
+- The entries of `[param]` have the names and defaults of `mixchain`. `channels`, `dos_prefix` and `z` are ignored,
+  `Nmax` is replaced by the argument `nmax` (one length for all twists), `mMAX` defaults to `2*nmax`, and
+  `discretization` must be `Z`.
+- $\Gamma$ must be positive semidefinite at every frequency. An eigenvalue above $-10^{-8}$ of the largest one is set to
+  zero; a more negative one is an error. Clip or project such a $\Gamma$ before the call.
+- The result has one `WilsonChain` per twist: the coupling `V`, the onsite matrices `E` and the hopping
+  matrices `T` for the sites `0..nmax`, with `E` and `T` in the energy units of the input, as in `chain.dat`.
+- The remaining fields are the diagnostics of the
+  [`mixchain` log](https://github.com/rokzitko/nrgljubljana/blob/master/tools/mixchain/README.md#chain-for-each-z), e.g. `continued_from_site`, the first site that
+  depends on frequencies below the tabulated ones, and `sensitive_from_site`, the first site that is not determined to `sensitivity_tolerance`.
+
+The function needs no calculation directory. If the last argument, `diagnostic_file`, is not empty, the log is written to this file.
 
 **Check the normalization of the supplied bath.** The matrix returned as
 `V` satisfies $V V^\dagger=\int\Gamma(\epsilon)d\epsilon$ in the units of
@@ -227,28 +236,147 @@ seed hopping. Account for the same factor only once when a template converts
 the integrated width to a hopping.
 [`mixchain` normalization](https://github.com/rokzitko/nrgljubljana/tree/master/tools/mixchain#input)
 
-`diagonal_coefficients` turns a chain whose channels do not couple into
-`ChainCoefficients`: per channel k, `theta` = V_kk^2, `xi` = T_n(k,k) and `zeta` =
-E_n(k,k), the coefficients `nrgchain` computes and the initializer reads. Every
-element left out (off-diagonal elements, imaginary parts) must be exactly zero,
-otherwise it is an error naming the element; a diagonal Gamma discretized with
-`split_blocks=true` (the default) gives such a chain. The gauge must be polar.
+### Discretization from files
 
-The `instantiate` overload in `<nrgljubljana/solver_chain.hpp>` takes
-`ChainCoefficients` instead of computing the chain with `nrgchain`. It accepts
-real, unpolarized QS templates for one or two uncoupled bath channels.
-The coefficients must cover the sites `0..nmax`
-(a longer chain is cut), match the coefficient channels of the template, and have
-the z, Lambda and bandrescale of the parameter file, to 1e-12 relative. The chain
-keys of the file (`dos`, `band`, `adapt`, `tridiag_method`, ...) are
-independent of the supplied chain for Mathematica templates. A native
-QS SIAM bundle requires flat-band settings and a single scalar chain with
-zero bath onsite energy at site zero.
-`nrgchain_coefficients(options)` returns the coefficients the `instantiate` above
-computes, from the `FSOL` files that `discretize` writes, so both routes give
-coefficients to the same `instantiate`; with them it writes the same `data` byte
-for byte (test `solver_workflow_instantiate_chain`). `instantiate(options)` is
-short for `instantiate(options, nrgchain_coefficients(options))`.
+With a one-channel [template](#templates) in `template/` the whole calculation is
+
+```cpp
+#include <nrgljubljana/solver_workflow.hpp>
+
+using namespace NRG::Workflow;
+discretize({"/work/case"});
+discretize({"/work/case", "param", Branch::negative});
+const auto initial = instantiate({"/work/case", "param", "template", 68});
+solve("/work/case", "/work/scratch");
+```
+
+`discretize` reads the table `dos` (default `Delta.dat`) and writes `FSOL.dat` for the positive or `FSOLNEG.dat` for the negative branch,
+and with the adaptive mesh also `GSOL.dat` or `GSOLNEG.dat`. Calculate both branches before the
+initialization. `band=flat` needs neither.
+
+The fourth member of `DiscretizationOptions`, `integral`, is `true` by default: the integral method is used even if
+`param` contains `f_method=ode`, as with `adapt --integral`. With `integral=false` the parameter
+file selects the method; its default is the integral method, too.
+
+The parameter file must be a regular file or a symbolic link to one. A read error throws an exception.
+**A file without a `[param]` block is not an error**: `discretize` then uses the defaults of `adapt`.
+
+### Comparison of the two discretizations
+
+For one channel, `discretize_hybridization` agrees with `adapt --integral` followed by `nrgchain`
+to rounding if every $x=j+z$ is a node of `FSOL`, i.e. if $z$ is a multiple of `outputstep` (as for
+two and four twists at the default $1/64$). Otherwise `nrgchain` interpolates `FSOL` linearly. The two then
+differ by the interpolation error, which is quadratic in `outputstep`: up to $3\times10^{-5}$ at
+$1/64$ in the test, at the first sites.
+
+## Initialization
+
+`generate_seed` evaluates a model like `nrginit++`, with the bath from `param` or from a
+[chain file](#chains-for-the-solver). `instantiate` evaluates a [template](#templates), generated once with
+`nrginit++` or `nrginit`, for new parameters and a new bath. Both write `data`.
+
+### Chains for the solver
+
+`write_chain_file(chain, path)` writes a `WilsonChain` as the [`chain_file`](matrix-wilson-chains.md) from which
+`nrginit++` takes the coupling and site zero of the initial Hamiltonian and `nrg` the chain. The file is the `chain.dat` that `mixchain`
+writes for the same $\Gamma$. An existing file is overwritten. With `tri=none` and `chain_file=chain.dat` in `param`
+no template and no coefficient tables are needed. For several twists use one directory per twist, each with
+its own `z` in `param`:
+
+```cpp
+auto chains = discretize_hybridization(gamma, param, twists, nmax);
+write_chain_file(chains[i], directory + "/chain.dat");
+generate_seed({directory});
+solve(directory, scratch);
+```
+
+`generate_seed` takes $\Gamma$ as $\pi\rho\lvert v\rvert^2$, the convention of
+`HybridizationFunction`, so the impurity hopping is $V/\sqrt{\pi}$.
+
+The version of the file follows from the parameter `chain_gauge`:
+
+- `polar` (default): version 1, the chain as built.
+- `nambu`, for superconducting baths: version 2, in spin modes. Channels $2k-1$ and $2k$ of $\Gamma$ are the particle and hole
+  channels of one spin-up and one spin-down mode, as for `mixchain` with `chain_version=2`. The file cannot hold an
+  anomalous hybridization: `discretize_hybridization` stops if a particle-hole element of $\int\Gamma\thinspace d\omega$ exceeds
+  `nambu_tolerance` (default $10^{-8}$) of its largest element. Below that, the
+  particle-hole elements of `V` are the error of the discretization and are left out; their size relative to
+  the largest element of `V` is `WilsonChain::anomalous_coupling`, also recorded in the file. For a chain that you construct yourself,
+  `write_chain_file` checks `V` against its third argument (default $10^{-8}$).
+
+**Absolute energies differ from those of a template by a constant.** `instantiate`
+adds the onsite term of site $n>0$ as
+$\zeta_n(n_n-1)$ in QS, subtracting the average occupancy, while `chain_file`
+takes $E_n$ as it is, $E_n n_n$. The total energy and the absolute
+thermodynamic energies (`E_fdm`, `F_fdm`) with `chain_file` are therefore
+larger by $\sum_{n=1}^{N_{\max}} \mathrm{tr}\thinspace E_n$, the trace over the
+channels of a polar `WilsonChain`. Everything relative to the ground state
+(`td`, expectation values, spectra) is the same.
+
+### Seeds from nrginit++
+
+```cpp
+#include <nrgljubljana/solver_workflow.hpp>
+
+using namespace NRG::Workflow;
+const auto seed = generate_seed({"/work/case"});
+solve("/work/case", "/work/scratch");
+```
+
+`generate_seed` does the same as [`nrginit++`](nrginit-workflow.md#native-initialization) in the calculation
+directory. It reads `param` and the model files named there
+(`model=X.m`, `modeloperators.m`, `hook_basis`), and writes `data` (and
+`dhdz.in` with `adaptive_broadening=true`), or `data.in` and its
+matrices with `options=GENERATE_TEMPLATE`. `SeedResult.data_file` is the absolute path of `data` or `data.in`.
+Errors are thrown as exceptions with the message of `nrginit++`. An older `data` then remains, while `nrginit++` deletes it at the start.
+
+```cpp
+const auto model = describe_model({"/work/case"});
+// model.channels: 2, model.impurity_orbitals: {"d[1]", "d[2]"}
+```
+
+`describe_model` returns the number of conduction channels of the band declaration (`defKch[n]`) and
+the impurity orbitals in the order of the seed: the entries of `impuritybasis`, or without it the declared `d[]`, `a[]`,
+`b[]`. It writes nothing and does not read `ops`. The model parameters need no values and `H` need not be assigned, so
+you can query a model before its parameters are known. Errors in the declarations (an unknown symmetry type, `impuritybasis` with a
+Wilson orbital or a repeated orbital) are thrown as by `generate_seed`.
+
+### Templates
+
+`instantiate` evaluates a [reusable template](nrginit-workflow.md#reusable-templates) with the parameters in `param`. The template
+must be real and unpolarized, without `pol2x2`, `substeps`, Floquet mode, `tri=cpp`, rescaled Wilson coefficients
+or `nrgchain_tridiag=false`.
+
+- **You must supply `nmax`**, the fourth member of `InitializerOptions`, between 1 and 998. Its default, zero, is an error. The value replaces
+  `Nmax` of the parameter file, which is not changed. An explicit `mMAX` is kept. Otherwise `mMAX` is `2*nmax`, with `band=flat` or a
+  template of `nrginit++` `max(80, 2*nmax)`.
+- `InitializerResult.data_file` is the absolute path of `data`, `ground_energy` the lowest eigenvalue of the seed Hamiltonian
+  in the units of the block `e` of `data`.
+- Matrix files of the template are searched first in the template directory, then in the calculation directory.
+- The parameters of the bath (density interpolation, tridiagonalization, flat
+  band, adaptive mesh, hard gap) are those of the [command-line tools](tools.md). Beyond `xmax` the last
+  value of `FSOL` is used if the bath has no gap. With a nonzero [hard gap](nrginit-legacy.md#bounded-hard-gaps) the tables must cover
+  all representative energies.
+- The sign of each seed eigenvector is fixed by a positive largest component, in `instantiate` and in `nrginit++`. Two files `data` of
+  the same Hamiltonian can still differ by roundoff and by rotations within degenerate subspaces.
+
+`instantiate(options)` calculates the coefficients itself. Templates of `nrginit` can then have one channel; templates
+of `nrginit++` with `band=flat` can have several. The other two forms take the
+coefficients of the chain as the second argument:
+
+- `ChainCoefficients` for one or two channels that do not couple. `diagonal_coefficients(chain)` obtains them from a `WilsonChain` in the
+  polar gauge: for channel $k$, `theta` $=V_{kk}^2$, `xi` $=T_n(k,k)$ and `zeta` $=E_n(k,k)$. All other
+  elements and all imaginary parts must be exactly zero; otherwise the error names the element. A diagonal $\Gamma$ discretized with
+  `split_blocks=true` (the default) gives such a chain. `nrgchain_coefficients(options)` calculates the coefficients from the
+  `FSOL` tables, as `instantiate(options)` does.
+- `WilsonChain` for a [two-orbital template](#two-orbital-qs-template) with coupled channels.
+
+The coefficients must cover the sites `0..nmax` (a longer chain is cut), match the number of channels of the template,
+and agree in `z`, `Lambda` and `bandrescale` with the parameter file to a relative accuracy of $10^{-12}$. The parameters of the
+chain in the file (`dos`, `band`, `adapt`, `tridiag_method`, ...) are then
+not used. A template of `nrginit++` still requires flat-band settings (`band=flat`, `tri=old` or `tri=rkpw`) and a single
+channel. If its `data.in` lacks the line `# nrginit++ symbolic bath onsite`, the onsite energy
+at site zero must vanish.
 
 ```cpp
 // adapt and nrgchain: Delta.dat in each directory
@@ -264,243 +392,87 @@ instantiate({directory, "param", "template", nmax}, coefficients);
 solve(directory, scratch);
 ```
 
-The test `solver_workflow_routes` runs the SIAM through the SIAM/QS template by
-both routes, from the same tabulated Gamma to `solve`, for two twists: the
-coefficients agree to rounding, and `td`, `custom`, the FDM values and the
-spectral function to 1e-8.
+### Two-orbital QS template
 
-`validate_preparation_parameters(section, ChainSource::mixchain)` is the static
-check of a `[param]` section for this route: `discretization` Z, the chain length
-(`Nmax`, or `Tmin` and its keys), z, Lambda, bandrescale, `tri` other than `cpp`,
-and the keys `discretize_hybridization` reads, as it reads them. The keys of
-`adapt` and `nrgchain` are not read. `ChainSource::nrgchain` is the
-one-argument check.
+The template `two-orbital-qs` in
+`share/nrgljubljana/workflow/templates` describes two impurity orbitals coupled to a real, unpolarized
+two-channel bath. For uncoupled channels pass `diagonal_coefficients(chain)` to `instantiate`. For
+coupled channels pass the polar `WilsonChain`, whose matrices
+`V`, `E` and `T` must be finite, real and symmetric, and set `rungs=true` if `E` or `T` has off-diagonal elements.
 
-For one channel the chain agrees with `adapt --integral` followed by `nrgchain`
-(test `solver_workflow_vs_nrgchain`: flat bands, tabulated densities, a hard gap, a
-density on a logarithmic grid). It agrees to rounding when every `x = j + z`
-is a node of `FSOL` (z a multiple of `outputstep`, as for Nz = 2 and 4 at the
-default 1/64). Otherwise `nrgchain` interpolates `FSOL` linearly, and the two
-differ by that interpolation error, quadratic in `outputstep` (up to 3e-5 at
-1/64 in the test, at the first sites).
+The Hamiltonian contains the levels `eps1`, `eps2`, the
+hybridization `V12` between the orbitals, the intraorbital interactions `U1`, `U2`, and the
+interorbital interactions `U12`, `J12`:
 
-## Chains For The Solver
+- Kanamori interaction: `U1=U2=U`, `U12=U-2J`, `J12=J`, including spin flip and pair
+  transfer.
+- Two-orbital periodic Anderson model: `V12` is the local hybridization, `U12=J12=0`.
 
-`write_chain_file(chain, path)` writes a `WilsonChain` as the `chain_file` that
-`nrg` reads and from which `nrginit++` takes the seed
-([matrix Wilson chains](matrix-wilson-chains.md)), with `mixchain`'s writer, so
-the file is the `chain.dat` that `mixchain` writes for the same Gamma, byte for
-byte (test `solver_workflow_chain`). The version follows the gauge:
+In the template, `bathCoupling(i,j)` is the hopping `V(i,j)/sqrt(pi)` between impurity orbital `i` and channel `j` at site zero, with
+indices from 1, and `coefrung(1,0)` is the off-diagonal element of `E` at
+site zero.
 
-- polar: version 1, the chain as built;
-- nambu: version 2, in spin modes, the channels 2k-1 and 2k read as the
-  particle and hole channels of one spin-up and one spin-down mode, as
-  `mixchain` writes it with `chain_version=2`; `discretize_hybridization` builds
-  a chain in the nambu gauge for this, with the pairs fixed and a block of the
-  chain holding whole pairs. An anomalous hybridization, a particle-hole
-  element of the integral of Gamma above `nambu_tolerance` (default 1e-8) of
-  its largest element, is refused: the file cannot hold it. Below that, the
-  particle-hole elements of `V` are the error of the discretization and are
-  left out; their size, relative to the largest element of `V`, is
-  `WilsonChain::anomalous_coupling` and `anomalous_coupling` in the file.
+To regenerate the template with `nrginit` and Mathematica, copy `model.m`,
+`modeloperators.m` and, as `param`, `generate.param` to an empty directory, run `nrginit`, and copy the
+files `data.in`, `ham_*` and `op.*`.
 
-With `tri=none` and `chain_file` in `param`, `generate_seed` then builds the seed
-from the same file and `solve` reads the chain from it, with no template and no
-coefficient tables:
+## Solution
 
-```cpp
-auto chains = discretize_hybridization(gamma, param, twists, nmax);
-write_chain_file(chains[i], directory + "/chain.dat");
-generate_seed({directory});
-solve(directory, scratch);
-```
+`solve(calculation_directory, scratch_directory)` runs the solver with `param` and `data` in the calculation directory
+and writes the output there. The scratch directory must
+exist and its path must be absolute. Each call uses its own subdirectory, which is removed at the end, also after an error; several
+calculations can share a scratch directory.
 
-The seed takes Gamma as $\pi\rho|v|^2$, the convention of
-`HybridizationFunction`, so the impurity hopping is $V/\sqrt{\pi}$.
+`solve` runs serially, with threaded BLAS/LAPACK, and makes no MPI calls. A program that uses MPI can run
+independent calculations on different ranks at the same time, each in its own calculation directory.
 
-**Absolute energies differ from the coefficient route by a constant.** The
-coefficient route adds the on-site term of site $n>0$ as
-$\zeta_n(n_n-1)$ in QS, subtracting the average occupancy, while `chain_file`
-takes $E_n$ as it is, $E_n n_n$. The total energy and the absolute
-thermodynamic energies (`E_fdm`, `F_fdm`) of the `chain_file` route are therefore
-larger by $\sum_{n=1}^{N_{\max}} \mathrm{tr}\thinspace E_n$, the trace over the
-channels of a polar `WilsonChain`; everything relative to the ground state
-(`td`, expectation values, spectra) is the same.
+Differences from the program `nrg`:
 
-The test `solver_workflow_routes` runs this route as a third one, with a model
-file that has the Hamiltonian of the SIAM/QS template, and compares it with the
-`mixchain` route: `td`, `custom` and `customfdm` (by column name), and the
-spectral function to 1e-8; `E_fdm` and `F_fdm` to 1e-8 after subtracting the sum
-of $E_n$; `S_fdm` and `C_fdm` to 1e-5. FDM computes entropy and heat
-capacity from excitation energies relative to the final ground state;
-`td` uses energies relative to each shell's ground state.
+- `resume=true` and `tdnrg=initial` throw an exception. Its text recommends `--checkpoint-dir`, which only the program has.
+- Compiled hooks cannot be loaded, and `NRG_WORKDIR` is ignored.
+- `diag_mode=MPI` is accepted but runs serially.
 
-The test `solver_workflow_matrix_seed` does the same for the two-orbital model
-of the `two-orbital-qs` template, from a two-channel chain with off-diagonal
-`V`, `E` and `T`: the template with `instantiate` and `rungs=true` against
-`write_chain_file`, `generate_seed` and `solve`, with a model file that lists
-`impuritybasis = {d[1], d[2]}` and couples the orbitals with `Hc`, the seed's
-matrix hybridization ([seeds from the chain](matrix-wilson-chains.md#seeds-from-the-chain)).
+After an error, incomplete output files remain in the calculation directory. `solve` succeeded if it threw no exception. It deletes an old `DONE` at the start
+and writes a new one at the end, unless `done=false`.
 
-## Diagnostic Routing
+## Correlators and broadening
 
-Each file-backed entry point has an additional overload accepting a diagnostic
-filename, without adding fields to the existing option or result structures:
+The functions of `solver_output.hpp` [read the text files](output-formats.md#reading-the-text-outputs) of the solver.
+`solver_fdm.hpp` evaluates the unbroadened FDM spectra and `customfdm` (`fdm=true`, `fdmexpv=true`, `savebins=true`, `reim=false`) of real, spin-symmetric
+calculations. `collect_fdm_correlators` averages the spectra over the given twists, broadens them on one
+[symmetric mesh](#real-frequencies-and-poles) and calculates the retarded correlators. `collect_fdm` also calculates the matrix self-energy with the symmetric improved estimator. It
+does not enforce causality: check $-\mathrm{Im}\thinspace\Sigma$ before you use the result in a lattice calculation.
+
+**Set the broadening explicitly.** `BroadeningOptions` has the default `omega0_ratio=1e-9`, with which the spectrum at $\lvert\omega\rvert \lt T$ consists of narrow artificial
+peaks and vanishes for $\omega\to0$. In a test (SIAM, $U=0.4$, $\Gamma=0.05$, $T=0.01$) $A(0)$ came out as 0 instead of 2.19. Start from the options for the self-energy, which
+have suitable defaults except for `alpha` and `temperature`:
 
 ```cpp
-discretize({"/work/case"}, "discretize.log");
-const auto initial = instantiate({"/work/case", "param", "template", 68}, "initialize.log");
-solve("/work/case", "/work/scratch", "nrg.log");
+auto broadening = NRG::Workflow::SelfEnergyOptions{}.broadening;  // omega0_ratio = 1, hybrid_peak_frequency
+broadening.alpha = 0.2;
+broadening.temperature = 0.01;                                    // T of the runs
+broadening.jobs = 4;
+const auto result = NRG::Workflow::collect_fdm(directories, operators, mesh, broadening);
 ```
 
-An empty filename is exactly the original stream-routing behavior, as are calls
-to the original overloads. Otherwise, the library creates one combined log for
-C `stdout`/`stderr` and the descriptor-backed C++ `std::cout`/`std::cerr` streams.
-Relative log paths are resolved against `calculation_directory`, not the caller's
-CWD or the parameter file's parent. Resolution happens before any workflow CWD
-change, including when the calculation directory itself is relative. Absolute
-log paths are accepted unchanged.
+**The directories are not compared with each other.** `collect_fdm`, `collect_fdm_correlators`, `calculate_self_energy` and `nrg-selfenergy` average them with equal weights. They
+do not notice different values of `T`, `Lambda`, `keep` or of the Hamiltonian, a directory given twice, or a `temperature` that differs from `T` of the
+runs. The runs must differ only in `z`, with equidistant values in $(0,1]$. Keep `param` in each directory: without it a run with `reim=true` cannot
+be recognized, and its `.bin` files are misread.
 
-The log's parent must already exist. Creation uses `O_EXCL` and mode `0600`
-(subject to the host umask): an existing file, directory, or symlink, including a
-dangling symlink, is rejected without truncating or following it. Use a fresh
-filename for each call. A log created before a failed calculation is retained;
-it contains diagnostics emitted up to failure, not an automatic rendering of
-the thrown exception. Open/redirection failures throw before the backend runs.
-No log-routing parameter, environment setting, or callback is introduced, and
-physical output files and logging-verbosity parameters are unaffected.
-
-Capture flushes C and C++ output before switching descriptors and again before
-restoration, including during exception unwinding. It preserves the caller's
-stdout/stderr destinations and descriptor flags. Normal stream buffering still
-determines the ordering of interleaved diagnostic messages. Redirection is
-**process-wide**, inside the existing workflow serialization and saved-state
-guard. It is not per-thread logging or permission to run concurrent application
-I/O; unrelated host output during the call can also enter the log. Custom C++
-stream buffers installed by the host retain their own routing.
-
-## State And Errors
-
-All functions that read or write a calculation (`discretize`, `instantiate`,
-`nrgchain_coefficients`, `generate_seed`, `describe_model`, `solve`) and
-`discretize_hybridization` share one serialization mutex and a saved-state
-guard, including quantum-number metadata restoration around `solve`. Preparation
-restores the caller's CWD, GMP default precision, `std::cout`/`std::cerr`
-formatting (flags, precision, width and fill), and quantum-number metadata on
-success and exceptions. Scoped GSL handler changes are restored. Each chain
-invocation resets its calculation state. Under the guard, `solve` calls the
-hardened `NRG::run_nrg`, which provides CWD restoration and fresh `DONE` handling.
-
-This is **not general thread safety**. The host must not overlap other solver
-APIs, GSL operations, GMP-default changes, stream-format changes, CWD changes,
-or CWD-dependent I/O while a workflow call runs. This includes calls through
-other libraries with their own locks. The original CWD must remain accessible
-until restoration. Diagnostics can be emitted; use the optional diagnostic-file
-overloads to capture them without moving redirection outside the workflow guard.
-
-Preparation uses unique staging directories inside the explicit calculation
-directory. Intermediate chains and matrices are removed on return or exception.
-Completed outputs replace destination symlinks rather than writing through them.
-Numerical, template or validation errors leave previously published `data` and
-FSOL outputs intact, unlike the program `instantiate`, which
-[deletes old files](nrginit-workflow.md#files-of-an-earlier-run) at the start. Each output is published by rename; multiple adaptive
-outputs are not a filesystem-wide transaction, so an I/O error during publication
-may leave an already-published GSOL alongside the old FSOL. Callers must treat
-any exception as a failed preparation and not proceed to solve.
-
-For `solve`, the scratch directory must be absolute and already exist. A unique
-temporary child is removed on success and failure. Solver physical outputs
-remain in the calculation directory and are not transactional; inspect success
-and the fresh `DONE` marker rather than assuming files imply completion.
-
-`solve` makes no MPI calls: it runs the solver serially, with threaded
-BLAS/LAPACK. A host may initialize MPI and run independent calculations on
-different ranks at the same time, each in its own calculation directory; a shared
-scratch directory is fine, since each call uses its own child. Forward-only runs
-(`fdm=false`) are supported and write no FDM output.
-
-## Verification
-
-```sh
-cmake --build build --target workflow_diagnostics workflow_preparation --parallel 2
-ctest --test-dir build -R '^solver_workflow_(diagnostics(_unsynced)?|preparation)$' --output-on-failure --no-tests=error
-cmake --build build --target workflow_contract workflow_solve_mpi adapt instantiate nrgchain adapt_high --parallel 2
-ctest --test-dir build -R '^(solver_workflow_contract|solver_workflow_solve|adapt_high|adapt[0-9]|instantiate[0-9]|nrgchain[0-9])' --output-on-failure
-```
-
-Reconfigure after adding test sources. The focused diagnostics target compiles
-the production routing and discretization sources with test-only initializer and
-solver stand-ins; it neither links nor runs the full solver. It checks a real
-discretization failure after logging, combined C/C++ output, buffered tails,
-relative/absolute paths, exclusive creation and symlink rejection, empty-path
-and original-overload behavior, and exact descriptor/stream-state restoration
-on success and exceptions. Separate processes cover synchronized and
-`sync_with_stdio(false)` C++ streams. The preparation target is also solver-free.
-
-The workflow contract uses disposable copies of the QS template, compares both
-FSOL branches and complete initializer output byte-for-byte against the CLIs,
-exercises A/B/A and failed calls, checks CWD/GMP/GSL/stream/invariant restoration
-and staging cleanup, and runs a small native solver calculation. It covers
-directory parameter input, seek/read failures, and a solver exception after
-symmetry initialization. Both chain backends
-and an ungapped FSOL tail beyond `xmax` are exercised. To test another current
-template without touching it, run `tools/solver_workflow/tests/contract.py` with
-`--driver`, `--tools`, `--template` and `--temporary-parent` paths.
-`solver_workflow_solve` and `solver_workflow_solve_np2` solve two cases of
-`test/c++` (`mpitest1_qs` with FDM, `legacy_discretization_d1` forward-only)
-from a driver that initializes MPI, serially and with one case per rank under
-`mpiexec -n 2`, and compare them strictly with the references of the `nrg` tests.
-`tools/solver_workflow/tests/consumer` is a minimal standalone installed-package
-consumer requiring no internal headers or explicit MPI dependency.
-Pass its executable as `--consumer` to the contract script to include the
-installed-library solve check. Adding `--current-input /path/to/calculation
---nmax 68` also tests preparation using disposable copies of that directory's
-`param` and `Delta.dat` plus the selected template. The supplied chain length is
-explicit, not resolved by the test or library; this check does not run the full
-production solver calculation.
-
-## Two-orbital QS workflows
-
-For a real, unpolarized two-channel bath, use `diagonal_coefficients(chain)`
-with the `ChainCoefficients` overload for a diagonal bath, or pass the full two-channel polar
-`WilsonChain` to `instantiate`. The latter checks that the retained `V`,
-`E`, and `T` blocks are finite and real symmetric. Set `rungs=true` for
-off-diagonal chain hopping or on-site terms. The initializer uses the
-solver's existing real QS `z` and `X` coefficient blocks.
-
-The installed `two-orbital-qs` bundle under
-`share/nrgljubljana/workflow/templates` uses `bathCoupling(i,j)` for the
-site-zero impurity–bath hopping, with 1-based indices and the factor
-`1/sqrt(pi)` applied to `V(i,j)`. It uses `coefrung(1,0)` for the site-zero
-off-diagonal `E` element. Both expressions also work in the diagonal
-supplied-coefficient route.
-
-The templates take the physical impurity levels `eps1`, `eps2`, the
-local hybridization `V12`, intraorbital interactions `U1`, `U2`, and
-interorbital interactions `U12`, `J12`. A Kanamori case uses
-`U1=U2=U`, `U12=U-2J`, and `J12=J`, which includes spin flip and pair
-transfer. A two-orbital PAM case uses the on-site hybridization and sets
-`U12=J12=0`. The source model and generation parameters accompany the
-generated files. To regenerate in an empty directory, copy `model.m` and
-`modeloperators.m` and copy `generate.param` as `param`. Run `nrginit`
-with Mathematica and stage its `data.in`, `ham_*`, and `op.*` outputs.
-
-`solver_fdm.hpp` assembles the requested FDM bins for real spin-symmetric
-runs. It averages the given twists, broadens on a common mesh, reconstructs
-retarded correlators, and computes the matrix symmetric improved estimator.
-It returns raw self-energy values so callers can inspect causality and
-choose their lattice-specific completion and mixing policies.
-`collect_fdm_correlators` omits this final step and leaves `self_energy` empty.
+**Computing time.** The Kramers–Kronig transformation dominates. Its time grows about as the square of the number of
+mesh points. For 500 points on a logarithmic mesh one transformation took 13 s, and `collect_fdm_correlators` for one orbital 57 s, almost independently of the number of
+twists. Set `jobs` (`nrg-selfenergy --jobs`), which is 1 by default and does not follow `OMP_NUM_THREADS`. The results do not depend on it.
 
 ## Self-energy extraction
 
-For a real-frequency spectrum, supply one solver directory per twist.
-By default, `nrg-selfenergy` averages the FDM correlators over twists,
-broadens them and evaluates full IFG. These defaults (`ifg`,
-`continuous-averaged`) also apply to `SelfEnergyOptions`. Use
-[direct solver values](#matsubara-frequencies) on the Matsubara axis.
-See the [recommendations by observable](siam-self-energy.md#recommendations-by-observable)
-for the benchmark results and limits of each method.
+The program `nrg-selfenergy` and the function [`calculate_self_energy`](#c-example) calculate the self-energy from
+the unbroadened FDM spectra, one solver directory per twist.
+By default (`ifg`, `continuous-averaged`) they average the correlators over the twists,
+broaden them and evaluate the improved estimator with all four correlators (full IFG).
+On the Matsubara axis use the [direct solver values](#matsubara-frequencies).
+The [recommendations by observable](siam-self-energy.md#recommendations-by-observable)
+compare the methods in benchmarks.
 
 ### Correlators and solver settings
 
@@ -559,6 +531,9 @@ to `sigma.dat`:
 ```sh
 nrg-selfenergy --mesh mesh.dat --temperature 0.001 --alpha 0.2 ../z1 ../z2
 ```
+
+`--mesh` needs both `--temperature` and `--alpha`; without one of them the program reports `Broadening widths and temperature must be finite and positive.`
+The input files must be those of single twists, not the output of `binavg`.
 
 Add `--diagnostics` to inspect the inputs. `--nz 2` selects `1/` and
 `2/` in place of explicit paths; a single calculation defaults to `.`.
@@ -646,8 +621,9 @@ in the SIAM benchmark:
 ### Discrete input checks
 
 Discrete IFG requires a Hermitian static term and positive semidefinite
-Hermitian joint residues after merging exactly equal energies. The tests
-allow roundoff after diagonal scaling. FG checks the electron block and
+Hermitian joint residues after merging exactly equal energies. Each residue
+matrix, of dimension $2n$, is scaled to unit diagonal; its anti-Hermitian part and its negative eigenvalues
+may then reach $128\cdot2n\thinspace\epsilon$ with $\epsilon=2.2\times10^{-16}$. FG checks the electron block and
 the consistency of empty pivots; its self-energy weights can be signed.
 A rejection stops extraction. The tool never switches order or
 contraction automatically. Even with square-root FDM and zero trimming,
@@ -659,9 +635,9 @@ residue is $i-lr/g$. There are also poles at the interlacing zeros $x$
 of $G$ with residues $-F^L(x)F^R(x)/G'(x)$. For instance the half-filled
 $U=2$ atom has electron poles at $\pm1$ and $\Sigma=1+1/\zeta$.
 Dividing bin weights would miss the pole at zero. Matrix extraction
-eliminates the electron orbitals successively. Work per scalar elimination
-is quadratic in the number of distinct poles; memory is linear for fixed
-orbital count. `--jobs` controls independent root searches and mesh work.
+eliminates the electron orbitals successively. The computing time per scalar elimination
+is quadratic in the number of distinct poles; the memory is linear for a fixed
+number of orbitals. `--jobs` sets the number of threads for the root searches and the mesh.
 
 ### Broadening
 
@@ -673,7 +649,7 @@ evaluates the crossover at the output frequency; `--kernel gaussian` uses
 `--gamma` enables a final derivative-of-Fermi convolution of width $\gamma T$.
 `--piecewise-thermal` integrates the piecewise-linear density as in `collect_fdm`;
 the default uses the `broaden` quadrature. Check finite-window and mesh errors
-separately. Newly generated poles have no adaptive width or twist derivative.
+separately. Self-energy poles have no sensitivity to $z$, so [adaptive broadening](adaptive-broadening.md) does not apply to them.
 
 ### C++ example
 
@@ -700,5 +676,72 @@ for twist index `k` (zero-based).
 For in-memory complex residues use `CorrelatorSpectrum` with row-major
 matrices. `diagnose_spectrum`, `discrete_self_energy` and `evaluate_self_energy`
 operate on one such spectrum. `estimate_self_energy` takes already reconstructed
-`FdmResult` samples. The optional scalar `clip` floor is for continuous
-compatibility calculations; it acts before any final KK reconstruction.
+`FdmResult` samples. The optional member `clip`, for scalar data and continuous orders, is a lower
+bound on $-\mathrm{Im}\thinspace\Sigma$, applied before any final KK reconstruction.
+
+## Log files
+
+The functions with a calculation directory have a form with one more argument, the name of a log file:
+
+```cpp
+discretize({"/work/case"}, "discretize.log");
+const auto initial = instantiate({"/work/case", "param", "template", 68}, "initialize.log");
+solve("/work/case", "/work/scratch", "nrg.log");
+```
+
+The file receives everything that the call writes to the standard output and standard error. A relative name
+starts from the calculation directory. An empty name means no redirection.
+
+- The directory of the log must exist, and **the file must not exist**, not even as a symbolic link; otherwise the call throws an exception
+  before the calculation starts. Use a new name for each call or delete the old file. The file is created with the permissions `0600`.
+- After an error the log remains. It contains the messages up to the error, not necessarily the text of the exception.
+- The redirection applies to the whole program: output of other threads during the call also goes to the
+  log. Messages written through C and C++ streams can appear in a different order than they were written. The output is not
+  captured if your program has replaced the stream buffer of `std::cout` or `std::cerr`.
+- Afterwards the previous destinations of the standard output and standard error are restored, also after an exception.
+
+The redirection does not change the output files or the parameters `log`, `logall` and `silent`.
+
+## Errors, threads and global state
+
+All functions report errors as exceptions derived from `std::exception`. After an exception during the preparation, do not call
+`solve`: the `data` and `FSOL` tables of an earlier preparation remain in the directory, unlike with the program `instantiate`, which
+[deletes old files](nrginit-workflow.md#files-of-an-earlier-run) at the start. The functions write complete files to a temporary subdirectory
+of the calculation directory and then rename them. If the renaming fails with the adaptive mesh, a new `GSOL` can remain beside an old
+`FSOL`. An output file that is a symbolic link is replaced by a regular file; the target of the link is not changed.
+
+`discretize`, `discretize_hybridization`, `instantiate`, `nrgchain_coefficients`, `generate_seed`, `describe_model` and `solve`
+run one at a time: a second call from another thread waits. **The library is not thread-safe beyond that.** While one of these calls runs, other
+threads must not
+
+- call the solver or GSL directly or through other libraries,
+- change the current directory or open files with relative names,
+- change the default precision of GMP or the format of `std::cout` and `std::cerr`.
+
+The functions change the current directory, the GMP default precision, the GSL error handler and the format flags of `std::cout` and
+`std::cerr`, and restore them, also after an exception. The original current directory must remain accessible. To run several calculations at the same
+time, use separate processes, e.g. MPI ranks.
+
+## Tests
+
+```sh
+cmake --build build --parallel 2
+ctest --test-dir build -R '^solver_workflow_' --output-on-failure --no-tests=error
+```
+
+| Test | Comparison |
+| --- | --- |
+| `solver_workflow_chain` | `discretize_hybridization` and `write_chain_file` with the `chain.dat` files of `mixchain --Nz 2`: identical |
+| `solver_workflow_vs_nrgchain` | One channel, with `adapt --integral` and `nrgchain`: flat bands, tabulated densities, a hard gap, a density on a logarithmic grid |
+| `solver_workflow_instantiate_chain` | `instantiate` with and without the coefficients of `nrgchain_coefficients`: identical `data` |
+| `solver_workflow_seed` | `generate_seed` with `nrginit++`: identical files |
+| `solver_workflow_routes` | SIAM for two twists by three routes: `adapt` and `nrgchain`, `mixchain`, `chain_file`. `td`, `custom`, `customfdm` and the spectral function agree to $10^{-8}$; with `chain_file` also `E_fdm` and `F_fdm` after subtraction of the sum of $E_n$, `S_fdm` and `C_fdm` to $10^{-5}$ |
+| `solver_workflow_matrix_seed` | The two-orbital model with off-diagonal `V`, `E` and `T`: `instantiate` with `rungs=true` against `chain_file` with `impuritybasis = {d[1], d[2]}` and the coupling [`Hc`](matrix-wilson-chains.md#seeds-from-the-chain), to $10^{-8}$ |
+| `solver_workflow_contract` | `discretize` and `instantiate` with the programs: identical files, for both tridiagonalization methods and beyond `xmax`. Restoration of the global state after repeated and failed calls |
+| `solver_workflow_solve`, `solver_workflow_solve_np2` | Two cases of `test/c++` (`mpitest1_qs` with FDM, `legacy_discretization_d1` without) from a program that initializes MPI, serially and with one case per rank under `mpiexec -n 2` |
+| `solver_workflow_diagnostics`, `solver_workflow_diagnostics_unsynced` | Log files, including `sync_with_stdio(false)`; without the solver |
+| `solver_workflow_preparation` | The functions of `solver_preparation.hpp`; without the solver |
+
+`tools/solver_workflow/tests/consumer` is a minimal program for an installed library. To include it, or to test another
+template, run `tools/solver_workflow/tests/contract.py` with `--driver`, `--tools`, `--template`, `--temporary-parent` and optionally `--consumer`.
+`--current-input /path/to/calculation --nmax 68` also compares the preparation for copies of the `param` and `Delta.dat` in this directory; it requires `--consumer`.

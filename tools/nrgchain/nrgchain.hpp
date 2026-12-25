@@ -20,7 +20,7 @@ struct WilsonData {
 };
 
 struct StarData {
-  // Normalized star energies are ep and -em. Ungapped asymode can supply either sign on a branch.
+  // Normalized star energies are ep and -em.
   std::vector<double> ep;
   std::vector<double> em;
   std::vector<double> u0p;

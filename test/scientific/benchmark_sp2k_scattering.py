@@ -168,13 +168,18 @@ def report(path, results):
     max_cut, max_mesh, max_temp = np.max(shifts, axis=0)
     path.write_text(rf"""# Single-electron scattering in the overscreened Kondo model
 
-The chain-end estimate has the predicted sign for **{signs}/{len(rows)-len(zeros)}** nonzero
-amplitudes. The largest absolute deviation from boundary CFT over all {len(rows)}
-models is **{max(errors):.3g}**. The largest absolute sum for a complementary
-pair is **{max(residuals):.3g}**. The three predicted zeros have magnitudes
-at most **{max(zeros):.3g}**. These results use the main grid.
+The benchmark compares the zero-energy single-electron scattering amplitude
+with boundary CFT for the 15 overscreened models and the grids of the
+[entropy benchmark](SP2K_ENTROPY.md). The T-matrix spectral density is
+reconstructed from matrix elements at the open end of the Wilson chain.
 
-At particle–hole symmetry and zero field the zero-energy single-electron
+On the main grid the estimate has the predicted sign for **{signs}/{len(rows)-len(zeros)}** nonzero
+amplitudes. The largest absolute deviation from CFT over all {len(rows)} models is
+**{max(errors):.3g}**. The largest absolute sum of the amplitudes of a complementary
+pair, which should vanish, is **{max(residuals):.3g}**. The three amplitudes predicted to
+be zero have magnitudes at most **{max(zeros):.3g}**.
+
+At particle-hole symmetry and zero field the zero-energy single-electron
 amplitude is real. For $0<2S<k$, [boundary CFT](https://arxiv.org/abs/cond-mat/9512099)
 predicts
 
@@ -183,38 +188,37 @@ $$
 \qquad \theta=\frac{{\pi}}{{k+2}}.
 $$
 
-Complementary spins $S$ and $k/2-S$ have opposite amplitudes but equal
-[residual entropies](SP2K_ENTROPY.md). For $S=k/4$ the single-electron
+Complementary spins $S$ and $k/2-S$ have opposite amplitudes. For $S=k/4$ the
 amplitude vanishes; the T-matrix spectral density remains finite.
-The [approach to the fixed point](SP2K_SCALING.md) tests the leading
-correction to scattering and compares the two spins' multiplet spectra.
+The [scaling report](SP2K_SCALING.md) tests the leading correction to
+scattering and compares the multiplet spectra of the two spins.
 
 ## Scattering amplitudes
 
-The estimate is $1-2\overline Y$, with $Y$ the dimensionless thermally
-averaged T-matrix spectral density reconstructed below. It uses shells
-{SITES-WINDOW}–{SITES-1} with equal weight for even and odd sites. No complementary
-spin, exact amplitude or fitted normalization enters the estimate.
+The estimate is $1-2\overline Y$, where $Y$ is the dimensionless thermally
+averaged T-matrix spectral density [defined below](#normalization-and-reconstruction)
+and $\overline Y$ its mean over shells {SITES-WINDOW}–{SITES-1}, with equal weight on even and odd
+shells. No complementary spin, exact amplitude or fitted normalization enters
+the estimate.
 
 | $k$ | $S$ | CFT | NRG | NRG − CFT | Drift | Cutoff change | Mesh change | Temperature change |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 {chr(10).join(rows)}
 
-Drift is the absolute change from shells {SITES-2*WINDOW}–{SITES-WINDOW-1}
-(maximum {max(drifts):.2e}). The last three columns are signed shifts when
-reducing `keepenergy` by one, increasing $\Lambda$ by one, or changing the
-ratio of temperature to shell scale from {GTP} to {ALTERNATE}, respectively.
-The first two use separate NRG runs; the third reweights the same transitions.
-The maximum absolute shifts are {max_cut:.3g}, {max_mesh:.3g} and {max_temp:.3g},
-respectively. They exceed the late-shell drift, so stationarity alone is
-insufficient to establish continuum accuracy.
+Drift is the absolute change from shells {SITES-2*WINDOW}–{SITES-WINDOW-1} (maximum {max(drifts):.2e}). The last
+three columns are signed shifts when `keepenergy` is reduced by one, $\Lambda$
+is increased by one, or the ratio of temperature to shell scale is changed
+from {GTP} to {ALTERNATE}. The first two use separate NRG runs; the third uses the same
+transitions with different thermal weights. The largest absolute shifts are
+{max_cut:.3g}, {max_mesh:.3g} and {max_temp:.3g}, respectively. They exceed the drift, so a
+stationary value on late shells does not establish continuum accuracy.
 The [normalization comparison](SP2K_NORMALIZATION.md) uses the electron
 and vertex weights together and includes a higher-cutoff check.
 
 ### Complementary pairs
 
 Each entry is the sum of two independently estimated amplitudes, expected
-to vanish. All deviations are in amplitude units.
+to vanish.
 
 | $k$ | $S$ | $k/2-S$ | Main | Lower cutoff | Coarser mesh |
 | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -222,10 +226,12 @@ to vanish. All deviations are in amplitude units.
 
 ## Normalization and reconstruction
 
-For one channel and spin, let $f_0^\dagger$ create the local electron and
-$F^\dagger=[H_{{\rm K}},f_0^\dagger]$ be the exchange vertex, including $J/2$.
-At zero field the static spin term vanishes, and $\mathcal T^R=G^R_{{FF^\dagger}}$.
-Writing $A=-\operatorname{{Im}}G^R/\pi$, define
+For one channel and spin, let $f_0^\dagger$ create an electron on site zero and
+let $F^\dagger=[H_{{\rm K}},f_0^\dagger]$ be the exchange vertex, which includes
+the factor $J/2$. At zero field the static spin term in the equation of motion
+vanishes, and $\mathcal T^R=G^R_{{FF^\dagger}}$.
+Writing $A=-\operatorname{{Im}}G^R/\pi$, define the electron weight $X$ and the
+vertex weight $Y$,
 
 $$
 X=\frac{{\langle A_{{f_0}}\rangle_T}}{{\rho_\Lambda}},\qquad
@@ -237,10 +243,12 @@ Here $\langle A\rangle_T$ integrates the spectrum against the negative
 derivative of the Fermi function. For a flat band of half-width one, each
 positive Yoshida interval has weight $(1-\Lambda^{{-1}})\Lambda^{{-j}}/2$
 at energy $(1+\Lambda^{{-1}})\Lambda^{{-j}}/2$ for $j=0,1,\ldots$.
-Dividing weight by energy and by the log spacing gives $\rho_\Lambda$,
-the log-averaged density per spin and channel. It tends to $1/2$ as
-$\Lambda\to1$. This prescription approximates the low-energy continuum.
-There $\mathcal S^{{(1)}}=1-2\pi i\rho\mathcal T^R(0)$ and
+Dividing the weight by the energy and by the logarithmic spacing $\ln\Lambda$
+gives $\rho_\Lambda$, the log-averaged density of states per spin and channel.
+It equals $1/(2A_\Lambda)$, with the
+[correction](README.md#exchange-constants-in-the-sp2k-reports) $A_\Lambda$ of
+the exchange constant, and tends to $1/2$ as $\Lambda\to1$. This prescription approximates
+the low-energy continuum. There $\mathcal S^{{(1)}}=1-2\pi i\rho\mathcal T^R(0)$ and
 $G^R_{{f_0}}=g+g^2\mathcal T^R$ with $g(0)=-i\pi\rho$, so $X+Y\to1$.
 
 For a transition $b\to a$ between kept states of the open chain ending
@@ -267,22 +275,25 @@ times $p_0^2$ or $q^2$. The bra multiplicity is $d_a$ and
 $Z=\sum_b d_b\exp(-E_b/T)$. The factor $4k$ resolves the spin and Nambu
 components. Energies are relative to the shell ground state.
 
-After truncation the recursion is an estimator: projection need not preserve
-the equations of motion. It uses the newly calculated chain-end operator
-at each shell and avoids repeated projection of the two site-zero operators.
-It is intended for thermally weighted low-energy transitions; backward
-recursion can amplify errors at high frequencies. Every run checks both
-seed thermal averages against independent Fock-space ED and compares the
-two procedures at the first extension. The [operator tests](validate_spin1_kondo_operators.py)
+After truncation the recursion is only an estimate, because the projected
+operators need not obey the equations of motion. It uses the chain-end operator
+calculated on each shell and avoids the repeated projection of the two
+site-zero operators. It is intended for thermally weighted low-energy
+transitions; backward recursion can amplify errors at high frequencies. For
+every run, the script checks both thermal averages of the seed against an
+independent exact diagonalization (ED) in Fock space and compares the
+reconstructed with the directly propagated weights at the first extension of
+the chain. The [operator tests](validate_spin1_kondo_operators.py)
 also compare both procedures with ED on short untruncated chains.
 
 ## Truncation diagnostics
 
-Even and odd give $1-2Y$ on each parity separately. The normalization
-residual is $\overline X+\overline Y-1$. The last two columns instead
-use the directly propagated `specgt` operators `T_imp` and `f0`. Large
-residuals and amplitudes outside $[-1,1]$ indicate that those late-shell
-values cannot be interpreted as physical zero-energy amplitudes.
+The even and odd columns give $1-2Y$ averaged over each parity separately. The
+residual is $\overline X+\overline Y-1$. The last two columns give the
+amplitude and residual from the operators `T_imp` and `f0` propagated through
+all shells (`specgt`). Large residuals and amplitudes outside $[-1,1]$
+indicate that those late-shell values cannot be interpreted as physical
+zero-energy amplitudes.
 
 | $k$ | $S$ | Even | Odd | Residual | Propagated amplitude | Propagated residual |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -291,8 +302,8 @@ values cannot be interpreted as physical zero-energy amplitudes.
 The free chain ($S=0$) and the fully screened one-channel model
 ($S=1/2$) test the two limiting amplitudes. For the free chain $F=0$,
 so the propagated amplitude is exactly one even if the electron weight drifts.
-The fully screened estimate slightly overshoots the unitary limit; the
-values below are reported without clipping.
+The fully screened estimate overshoots the unitary limit by 0.0052; the
+values are not clipped.
 
 | $k$ | $S$ | Limit | NRG | Residual | Propagated amplitude | Propagated residual |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -302,7 +313,8 @@ values below are reported without clipping.
 
 Use the [entropy benchmark settings](SP2K_ENTROPY.md#parameters-and-free-bath-check)
 for $k=2,\ldots,6$, and $\Lambda=4$, `keepenergy=8` for $k=1$.
-The transport temperature is $T_N={GTP}(1+\Lambda^{{-1}})\Lambda^{{(1-N)/2}}/2$.
+The temperature in the thermal averages is
+$T_N={GTP}(1+\Lambda^{{-1}})\Lambda^{{(1-N)/2}}/2$ (`gtp=0.4`).
 The seed is site zero. `Nmax={SITES}` adds one extra shell because the solver
 calculates the chain-end matrix only when another iteration follows.
 
@@ -314,13 +326,14 @@ cmake --build build --target nrg instantiate --parallel 2
 python3 -B test/scientific/benchmark_sp2k_scattering.py --build build --work-root build/sp2k-scattering
 ```
 
-The [driver](benchmark_sp2k_scattering.py) runs {len(results)} calculations by default,
-including the three controls. It preserves the input files, logs with `dump_f=true`,
-`annotated.dat` and transport data. `--analyze` regenerates both reports
-and their TSV files from completed runs. `scattering.tsv` gives $X,Y$ for
-each shell at the main and alternate temperature ratios, and the propagated
-values at the main ratio. `--jobs` sets concurrency (default one). Add
-`--higher-cutoff` to both generation and analysis to include the normalization comparison.
+The [script](benchmark_sp2k_scattering.py) runs {len(results)} calculations by default,
+including the three controls. It keeps the input files, logs with `dump_f=true`,
+`annotated.dat` and transport data. `--analyze` regenerates this report, the
+[scaling report](SP2K_SCALING.md) and their TSV files in the run directory from
+completed runs. `scattering.tsv` gives $X,Y$ for each shell at both temperature
+ratios, 0.4 and 0.5, and the propagated values at 0.4. `--jobs` sets the number
+of concurrent runs (default one). Add `--higher-cutoff` to both generation and
+analysis to include the normalization comparison.
 """)
     print(f"{len(rows)} models: max absolute error {max(errors):.3g}; "
           f"{len(pairs)} complementary pairs: max absolute sum {max(residuals):.3g}. {path}")

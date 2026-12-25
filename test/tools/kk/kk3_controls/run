@@ -99,10 +99,12 @@ difficult_options="--algorithm qag --epsabs 1e-300 --epsrel 0 --workspace-limit 
 "$kk" $difficult_options --gsl-error-policy ignore input.dat ignore.dat >ignore.stdout 2>ignore.stderr
 test ! -s ignore.stderr
 
-# QAG keeps its legacy default of silently returning a finite estimate.
+# By default one line reports the points that missed the tolerance. The result is the same as with the policy ignore.
 # shellcheck disable=SC2086
 "$kk" $difficult_options input.dat default-policy.dat >default-policy.stdout 2>default-policy.stderr
-test ! -s default-policy.stderr
+points=$(grep -c . ignore.dat)
+test "$(grep -c . default-policy.stderr)" -eq 1
+grep -Eq "^kk: warning: the quadrature missed its tolerance \(epsabs=1e-300, epsrel=0\) at [0-9]+ of $points points[.] Largest estimated error of the output: ${number} at z=-?${number} \(.+\)[.] Compare with --algorithm analytic[.]$" default-policy.stderr
 cmp ignore.dat default-policy.dat
 
 # A constrained workspace makes the local rule affect GSL's returned estimate.
@@ -115,7 +117,8 @@ fi
 
 # shellcheck disable=SC2086
 "$kk" $difficult_options --jobs 3 --gsl-error-policy warn input.dat warn.dat >warn.stdout 2>warn.stderr
-grep -Fq "kk: warning: GSL QAG failed" warn.stderr
+cmp default-policy.stderr warn.stderr
+cmp default-policy.dat warn.dat
 
 # shellcheck disable=SC2086
 expect_failure convergence "GSL QAG failed" $difficult_options --jobs 3 --gsl-error-policy fail

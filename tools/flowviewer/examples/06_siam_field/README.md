@@ -1,4 +1,4 @@
-# 06 — Anderson model in a local magnetic field
+# 06: Anderson model in a local magnetic field
 
 Particle-hole symmetric Anderson model as `12` ($U=0.01D$, $\Gamma=0.0008D$,
 $T_K\approx7\times10^{-6}D$ in [Wilson's definition](../../README.md#fermi-liquid-parameters))
@@ -20,5 +20,5 @@ $\delta_\downarrow=0.87\pi$ (from $N=31$). The spin-resolved quasiparticle fit
 (panels) gives $\delta_\uparrow/\pi=0.1350$, $\delta_\downarrow/\pi=0.8650$:
 particle-hole symmetry makes $\delta_\uparrow+\delta_\downarrow=\pi$, the
 impurity holds one electron, and its magnetization is
-$(\delta_\uparrow-\delta_\downarrow)/2\pi=-0.365$ (the field favours spin
+$(\delta_\uparrow-\delta_\downarrow)/2\pi=-0.365$ (the field favors spin
 down).

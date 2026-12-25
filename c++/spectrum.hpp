@@ -290,6 +290,7 @@ void SpectrumRealFreq<S>::save_native_bins(const std::string &fn) {
     my_assert(energy > 0.0);
     write(-energy, weight);
   }
+  safe_close(out, fn);
 }
 
 template<scalar S>
@@ -336,17 +337,11 @@ void SpectrumRealFreq<S>::save_hdf5_bins(const std::string &fn) {
 
 // Energy mesh for spectral functions
 inline std::vector<double> make_mesh(const Params &P) {
+  P.validate_broadening();
+  P.validate_broadening_mesh();
   const double broaden_max = P.broaden_max;
   const double broaden_min = P.get_broaden_min();
   const double broaden_ratio = P.broaden_ratio;
-  if (!std::isfinite(broaden_ratio) || broaden_ratio <= 1.0)
-    throw std::invalid_argument("broaden_ratio must be finite and greater than 1.");
-  if (!std::isfinite(broaden_max) || broaden_max <= 0.0)
-    throw std::invalid_argument("broaden_max must be finite and greater than 0.");
-  if (!std::isfinite(broaden_min) || broaden_min <= 0.0)
-    throw std::invalid_argument("Effective broaden_min must be finite and greater than 0.");
-  if (broaden_min >= broaden_max)
-    throw std::invalid_argument("Effective broaden_min must be smaller than broaden_max.");
   std::vector<double> vecE; // Energies on the mesh
   for (double E = broaden_max; E > broaden_min; E /= broaden_ratio) vecE.push_back(E);
   return vecE;
@@ -356,13 +351,9 @@ template<scalar S>
 void SpectrumRealFreq<S>::continuous() {
   using t_weight = weight_traits<S>;
   const double alpha  = P.alpha;
-  const double omega0 = P.omega0 < 0.0 ? P.omega0_ratio * P.T : P.omega0;
-  if (!std::isfinite(alpha) || alpha <= 0.0)
-    throw std::invalid_argument("alpha must be finite and greater than 0.");
-  if (!std::isfinite(omega0) || omega0 <= 0.0)
-    throw std::invalid_argument("Effective omega0 must be finite and greater than 0.");
+  const double omega0 = P.get_omega0();
   Spikes<S> densitypos, densityneg;
-  const auto vecE = make_mesh(P); // Energies on the mesh
+  const auto vecE = make_mesh(P); // Energies on the mesh; validates also alpha and omega0
   for (const auto E : vecE) {
     t_weight valpos{}, valneg{};
     for (const auto &[e, w] : fspos.bins) {
@@ -385,6 +376,7 @@ void SpectrumRealFreq<S>::continuous() {
   std::ofstream Fdensity = safe_open(fn);
   densityneg.save(Fdensity, P.prec_xy, P.reim, P.clip_tol_imag);
   densitypos.save(Fdensity, P.prec_xy, P.reim, P.clip_tol_imag);
+  safe_close(Fdensity, fn);
 }
 
 template<scalar S>
@@ -402,7 +394,10 @@ class GFMatsubara {
    }
    void save() {
      color_print(P.pretty_out, fmt::emphasis::bold, "GF Matsubara: {} {} -> {}\n", name, algoname, filename);
-     results.save(safe_open(filename + ".dat"), P.prec_xy, P.clip_tol_imag);
+     const auto fn = filename + ".dat";
+     auto F = safe_open(fn);
+     results.save(F, P.prec_xy, P.clip_tol_imag);
+     safe_close(F, fn);
    }
 };
 
@@ -421,7 +416,10 @@ class TempDependence {
    void save() {
      color_print(P.pretty_out, fmt::emphasis::bold, "Temperature dependence: {} {} -> {}\n", name, algoname, filename);
      ranges::sort(results, sortfirst());
-     results.save(safe_open(filename + ".dat"), P.prec_xy, P.reim, P.clip_tol_imag);
+     const auto fn = filename + ".dat";
+     auto F = safe_open(fn);
+     results.save(F, P.prec_xy, P.reim, P.clip_tol_imag);
+     safe_close(F, fn);
    }
 };
 

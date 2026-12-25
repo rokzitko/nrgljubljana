@@ -6,50 +6,39 @@ releases of this year see
 Read [changed conventions](#changed-conventions-and-corrected-results) before
 you repeat an older calculation with this version.
 
-## Native model initialization without Mathematica
+## Model initialization without Mathematica
 
-For roughly 20 years, preparing a new impurity model in NRG Ljubljana
-required Mathematica. The December 2026 release introduces `nrginit++`,
-so most users can now specify a model and run the entire calculation using
-the C++ programs. The initializer constructs the symmetry-adapted basis,
-diagonalizes the starting Hamiltonian, evaluates the requested operator
-matrices, and prepares the Wilson chain. The solver reads the resulting
-`data` file.
+The C++ initializer `nrginit++` prepares the input of the solver for most models
+without Mathematica, which was required until now. It constructs the symmetry-adapted basis,
+diagonalizes the initial Hamiltonian, evaluates the requested operator
+matrices, calculates the Wilson chain, and writes `data` for `nrg`.
 
-Run `nrginit++ && nrg` in a calculation directory with `param`. The
-[first calculation](getting-started.md#first-end-to-end-calculation) uses
-a built-in Anderson model and generates all inputs locally.
+Run `nrginit++ && nrg` in a calculation directory with `param`; see the
+[first calculation](getting-started.md#first-end-to-end-calculation).
 
-- **Built-in models and baths.** Native workflows cover Anderson and Kondo
+- **Built-in models and baths.** Anderson and Kondo
   models, multiple impurities and channels, spinless models, spin-polarized
   and superconducting bands, and local phonons. Selected configurations
   also accept tabulated baths, a density given by a Wolfram expression, or
-  precomputed scalar Wilson coefficients.
-- **Your own models and operators.** Keep Wolfram `.m` syntax and reuse
-  supported SNEG definitions in `model.m` and `modeloperators.m`. The native
-  evaluator handles functions, patterns and replacement rules, lists and
-  matrices, and common second-quantized operations. These include scalar
+  imported Wilson coefficients.
+- **Your own models and operators.** `model.m` and `modeloperators.m` keep the syntax of the Wolfram Language and
+  SNEG. `nrginit++` evaluates functions, patterns and replacement rules, lists and
+  matrices, scalar
   and matrix hopping, pairing, number and spin operators, currents,
-  projectors, anticommutation-based `Simplify`, and phonon operators.
-- **More observables and basis options.** Native implementations include
-  `sigma_a`, `pair_a`, `neven`, `nodd`, and single-mode phonon observables
-  such as the displacement, occupation projectors, and phonon-dressed
-  fermions. Local basis options include occupancy projectors, neutral spin
-  and orbital states, and selected basis hooks. The native initializer also
-  supports single-frequency Floquet models with `SPU1`.
-- **Reusable seed templates.** Generate templates with `nrginit++` for the
-  QS Anderson model and supported local QS and SPSU2 models, then use
-  `instantiate` to evaluate the recipes for new parameter sets.
+  projectors, `Simplify` based on anticommutation, and phonon operators.
+- **Observables and basis options.** Among them
+  `sigma_a`, `pair_a`, `neven`, `nodd`, the displacement and occupation projectors of a phonon mode, and phonon-dressed
+  fermions; bases with restricted occupancy, neutral spin
+  and orbital states, and selected basis hooks; Floquet models with one drive frequency and `SPU1`.
+- **Templates.** `nrginit++` generates templates for the
+  Anderson model in QS and for supported local QS and SPSU2 models;
+  `instantiate` evaluates them for new parameters.
 
-The two initializers do not accept exactly the same input, and in some cases
-the legacy one ignores an invalid setting that the native one rejects. See
-[differences between `nrginit` and `nrginit++`](nrginit-differences.md).
-
-The legacy `nrginit` launcher remains available for specialized inputs that
-need a Wolfram kernel, including arbitrary Mathematica code and custom
-basis transformations outside the native subset. Check the
-[model initialization guide](nrginit-workflow.md) for supported combinations
-of symmetry, bath, and model, and for adapting an existing definition.
+The Mathematica initializer `nrginit` remains available for models and basis transformations
+outside this subset. The two initializers do not accept exactly the same input, and in some cases
+`nrginit` ignores an invalid setting that `nrginit++` refuses. See
+[differences between `nrginit` and `nrginit++`](nrginit-differences.md) and, for the supported combinations
+of symmetry, bath, and model, the [model initialization guide](nrginit-workflow.md).
 
 ## Changed conventions and corrected results
 
@@ -85,14 +74,14 @@ of symmetry, bath, and model, and for adapting an existing definition.
 - **Averages over one period in Floquet calculations.** With `floquet=true`
   the solver also writes `customfloquet`, with averages over one period of the
   drive in which each Floquet state is counted once. The file `custom`
-  contains averages with the Boltzmann weights of the quasienergies of the retained replicas.
+  contains averages with the Boltzmann weights of the quasienergies of the kept replicas.
   [Averages over one period](floquet-formalism.md#averages-over-one-period)
 - **Discarded replicas in Floquet calculations.** If the truncation discarded the
-  states with the lowest quasienergies and the retained ones were much higher than the
+  states with the lowest quasienergies and the kept ones were much higher than the
   temperature, all Boltzmann weights of the shell vanished numerically. `custom`,
   $G(T)$ and the Matsubara functions contained `nan`, the `FT` spectra
   lost spectral weight without a message, and `dmnrg` runs could stop in the test of the density matrix.
-  The energies are now measured from the lowest retained state, and
+  The energies are now measured from the lowest kept state, and
   the solver prints the affected shells. Repeat finite-temperature
   spectra of earlier Floquet runs if `custom` contains `nan`.
   [What can be used](floquet-formalism.md#what-can-be-used)
@@ -115,6 +104,38 @@ of symmetry, bath, and model, and for adapting an existing definition.
   two scales. Repeat such calculations; results of averaging over `z` with one
   template are affected too. Calculations with `data_has_rescaled_energies=false` in the template and in `param` are not.
   [Templates and the hybridization strength](nrginit-differences.md#templates-and-the-hybridization-strength)
+- **Triplet operators in `QSZ` and `SPU1`.** `nrginit++` multiplies the components of an operator declared with `mtTripletOp` by $1/\sqrt3$, so that its correlator is
+  that of one Cartesian component of the spin, as in `QS` and `SPSU2`. Development versions gave a value larger by a factor of three.
+  [Declaring operators](native-observables.md#declaring-operators)
+- **Spectra in `SL3`.** The solver calculates the fermion spectra of all three channels. Earlier versions gave zero for the
+  second and third channel and for the orbitals coupled to them. Expectation values and thermodynamics do not change.
+- **Exchange constants with `discretization=Y`.** In the Kondo variants `SW` and `SWU` of `nrginit` the exchange is
+  calculated from the hopping at the first site, i.e. it contains `bandrescale` and the correction $A_\Lambda$. Earlier versions
+  used `Gamma` without these factors. The Dzyaloshinskii–Moriya coupling `JkondoDM` contains $A_\Lambda$, like `Jkondo`.
+  [Models of `nrginit++` and `nrginit`](model-catalogue.md#models-of-nrginit-and-nrginit)
+- **`Himp` and `Hhyb`.** In the models `KONDO`, `ONEKONDO2CH`, `TWOKONDO`, `SIDE`, `SU4` and `SL3` these operators were zero or did not contain all
+  terms. They now contain the complete Hamiltonian of the impurity and its coupling to the bath.
+  [Impurity and hybridization energy](native-observables.md#impurity-and-hybridization-energy)
+- **Charge operators with isospin symmetries.** `nrginit` and `nrginit++` refuse `n_d`, `P0` and other operators that are not scalars of
+  the symmetry type. Earlier versions wrote wrong expectation values.
+  [Occupations and charge](native-observables.md#occupations-and-charge)
+- **Full density matrix in Floquet calculations.** `nrg` refuses `fdm`, `fdmgt`, `fdmls`, `fdmmats` and `fdmexpv` with `floquet=true`, because the results
+  describe the outermost replica. Use `cfs` or `dmnrg`, and `customfloquet` for averages.
+  [Spectral algorithms in Floquet mode](floquet-formalism.md#spectral-algorithms-in-floquet-mode)
+- **Substeps.** `nrg` refuses `substeps=true` for several channels if `data` was generated with `Ninit>0`. Earlier versions
+  added the sites of the seed twice, and all results were wrong.
+- **Checks of the input.** Several errors that changed the results without a message now stop the programs or give a warning:
+  `FSOL` tables for other values of `Lambda` or `bandrescale`, an index column in imported coefficient tables, a value of `mMAX` that is too small,
+  misspelled values of `strategy`, `keepall` and `diag`, unknown names in templates evaluated with `matrix`, unknown parameters of `instantiate --sp2k-kondo`, and entries of `[extra]` that
+  `nrginit++` does not use. The initializers and `nrgchain` refuse `FSOL` tables with negative values, and `nrginit` prints a warning if all matrix elements of an operator are zero.
+  Messages about invalid numbers name the parameter. `nrg` stops if a result file cannot be written. It checks `alpha`, `omega0` and the mesh of the broadened spectra before the
+  calculation instead of when the first spectrum is written, and prints a warning if all matrix elements of an operator in the requested spectra are zero. `nrginit++` prints a warning
+  if `mtDoubletOp` declares an orbital in `SU2` or `DBLSU2`, and `kk` if the quadrature misses its tolerance.
+  [Log and error messages](troubleshooting.md)
+- **Representative energies.** `adapt` uses the integral method by default. The differential equation, the previous default, loses accuracy as $\Lambda^x$. In the test
+  cases with a smooth $\Gamma(\omega)$ on the fixed mesh the hopping coefficients change by less than $3\times10^{-5}$; for bands with steps the last ones change by 0.4–5 %. On the adaptive mesh
+  $f(30)$ changes by $2\times10^{-5}$ for $\Lambda=2$ and by 6 % for $\Lambda=2.5$. Set `f_method=ode` to reproduce earlier tables.
+  [Which method to use](https://github.com/rokzitko/nrgljubljana/blob/master/tools/adapt/README.md#which-method-to-use)
 - **Old `data` files.** `nrginit`, `nrginit++` and `instantiate` delete `data`,
   `seed.vec` and `dhdz.in` at the start. After a failed
   initialization `nrg` stops instead of repeating the previous calculation.
@@ -137,9 +158,8 @@ of symmetry, bath, and model, and for adapting an existing definition.
 - `matrix` reads every coefficient file that is present, so a template
   without pairing terms does not need `scdelta` and `sckappa`. The switch
   `-s` has no effect.
-- Derivative-based adaptive broadening uses the change in transition energy
-  with the logarithmic twist `z` to set the spectral width. The workflow
-  supports scalar chains and matrix chains with matching derivatives.
+- Adaptive broadening sets the width from the change of the transition energy
+  with the twist $z$, for scalar chains and for matrix chains with derivatives.
   [Adaptive spectral broadening](adaptive-broadening.md)
 - The [spinless examples](https://github.com/rokzitko/nrgljubljana/tree/master/discretization/SL)
   compare scalar and matrix Wilson chains with exact resonant-level results.
@@ -149,7 +169,7 @@ of symmetry, bath, and model, and for adapting an existing definition.
   (`-L`). Output on the generated mesh is unchanged.
   [Accumulation point](https://github.com/rokzitko/nrgljubljana/blob/master/tools/broaden/README.md#accumulation-point)
 
-## Symmetries, performance, and library workflows
+## Symmetries, performance, and C++ library
 
 - Symplectic `SP2KSU2` and `SP2KSZ` symmetries support an integer or half-integer
   Kondo spin coupled to up to six equivalent channels. Prepare the calculation with
@@ -159,16 +179,14 @@ of symmetry, bath, and model, and for adapting an existing definition.
   symmetry types and spin-polarized chains. `QSTZ` and `QSZTZ` support
   orbital-indexed doublets and `QSZTZ` provides spin-resolved spectra.
   [Choosing a symmetry](choosing-symmetry.md)
-- Partial diagonalization uses all eigenvalues for shell thermodynamics
-  and computes the eigenvectors needed by truncation. Bulk checkpoint I/O,
-  chunked MPI transfers, spectral contractions, and CUDA buffer reuse
-  reduce overhead in the corresponding calculations.
-- The C++ workflow library has API level 7. A host program can discretize a
-  scalar or matrix hybridization in memory, generate the seed with a template
-  or with `nrginit++`, run the solver, read its output and extract the self-energy. The page
-  [Native solver workflow](solver-workflow.md) lists the functions and the
-  level at which each was introduced. Consumers that check for one exact
-  level need a comparison with `>=`.
+- Partial diagonalization uses all eigenvalues for the thermodynamics of a shell
+  and computes only the eigenvectors needed after truncation. Checkpoint files, MPI transfers,
+  spectral functions, and CUDA calculations need less time.
+- With the C++ library `nrgljubljana_workflow` (API level 7) a program can discretize a
+  scalar or matrix hybridization, generate the seed with a template
+  or with `nrginit++`, run the solver, read its output and extract the self-energy.
+  [Calculations from C++ programs](solver-workflow.md) lists the functions and the
+  level at which each was introduced. Check the level with `>=`, not for equality.
 
 ## Time-dependent NRG and analysis tools
 
@@ -189,10 +207,8 @@ of symmetry, bath, and model, and for adapting an existing definition.
 
 ## Installation and existing calculations
 
-Check the installed version with `nrginit++ --version`. Mathematica is
-optional when building from source. The legacy launcher and its integration
-tests use a separately installed Wolfram kernel.
+Check the installed version with `nrginit++ --version`.
 [Installation and build instructions](getting-started.md)
 
-Regenerate `data` with the initializer for the release used by your solver.
-Start a fresh checkpoint directory when upgrading a resumable calculation.
+Generate `data` again with the initializer of the installed release.
+Start with an empty checkpoint directory if you use `nrg --checkpoint-dir`.

@@ -1,4 +1,4 @@
-# 03 — Spin-1 Kondo model, one channel (underscreened)
+# 03: Spin-1 Kondo model, one channel (underscreened)
 
 $S=1$ impurity, $J=0.3$ ($\rho J=0.15$), one conduction channel, $\Lambda=2$,
 `symtype=QS`.
@@ -20,5 +20,5 @@ spectra of `02`). The analysis therefore labels the regime `~LM δ=π/2`
 
 At high energies the spectrum is close to the band with a free spin 1, but
 with $\rho J=0.15$ the deviations exceed the threshold for an approximate
-match, and the regime is not labelled. The Fermi-liquid fit does not apply:
+match, and the regime is not labeled. The Fermi-liquid fit does not apply:
 the ground state is a doublet.

@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 #include <complex>
+#include <csignal>
 #include <cstddef>
 #include <cstdio>
 #include <fstream>
@@ -11,6 +12,8 @@
 #include <string>
 #include <utility>
 #include <vector>
+
+#include <sys/resource.h>
 
 #include <traits.hpp>
 #include <basicio.hpp>
@@ -124,6 +127,38 @@ TEST(basicio, file_exists_is_non_destructive) {
   EXPECT_EQ(buffer.str(), payload);
 
   std::remove(existing.c_str());
+}
+
+// A limit for the size of files acts like a full disk: write() fails, partly only when the stream is closed.
+TEST(basicio, safe_close_reports_write_errors) { // NOLINT
+  const std::string filename = "basicio_limited.dat";
+  const auto write = [&filename](const std::size_t length) {
+    auto file = safe_open(filename);
+    file << std::string(length, 'x');
+    safe_close(file, filename);
+    EXPECT_FALSE(file.is_open());
+    safe_close(file, filename); // does nothing for a closed file
+  };
+  EXPECT_NO_THROW(write(2000));
+
+  rlimit previous{};
+  ASSERT_EQ(getrlimit(RLIMIT_FSIZE, &previous), 0);
+  auto *const handler = std::signal(SIGXFSZ, SIG_IGN);
+  auto limited = previous;
+  limited.rlim_cur = 1000;
+  ASSERT_EQ(setrlimit(RLIMIT_FSIZE, &limited), 0);
+  EXPECT_NO_THROW(write(500));
+  std::string message;
+  for (const std::size_t length : {2000, 200000}) {
+    try {
+      write(length);
+      ADD_FAILURE() << length;
+    } catch (const std::runtime_error &e) { message = e.what(); }
+    EXPECT_EQ(message, "Error writing " + filename);
+  }
+  setrlimit(RLIMIT_FSIZE, &previous);
+  std::signal(SIGXFSZ, handler);
+  std::remove(filename.c_str());
 }
 
 int main(int argc, char **argv) {

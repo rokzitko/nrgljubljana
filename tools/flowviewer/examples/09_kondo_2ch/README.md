@@ -1,4 +1,4 @@
-# 09 — Two-channel Kondo model
+# 09: Two-channel Kondo model
 
 Spin-1/2 impurity coupled with equal exchange constants
 $\rho J_1=\rho J_2=0.15$ to two conduction channels, $\Lambda=3$, `symtype=QSLR` (charge,
@@ -17,5 +17,5 @@ C **13**, 803 (1980)]. The levels are plotted as $E/E_1$, in units of the lowest
 excitation. At the fixed point the ratios are $1:4:5:8$ (conformal-field-theory
 energies $1/8,1/2,5/8,1$; Affleck and Ludwig, Nucl. Phys. B **360**, 641
 (1991)); at $N=40$, $E_2/E_1=4.01$. The analysis recognizes the pattern (2CK,
-from $N=23$). Any channel asymmetry would make the flow leave this fixed point
+from $N=23$). With different couplings of the two channels the flow leaves this fixed point
 towards a Fermi liquid.

@@ -1,0 +1,17 @@
+#!/bin/sh
+# Names in square brackets are the arguments of functions; only a line [name] is a section. The last line of a file
+# needs no line break.
+set -eu
+export PATH="$1:$PATH"
+
+printf '1\n' >xi.dat
+printf '0\n' >zeta.dat
+matrix param matrix >result
+cat <<'EOF' >expected
+2 2 1 8 -4
+0.25 0.5 1024 3
+EOF
+diff -u expected result
+
+printf '{{1,2}}' | matrix >result
+test "$(cat result)" = '1 2'

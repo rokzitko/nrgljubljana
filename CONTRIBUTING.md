@@ -1,13 +1,13 @@
 # Contributing
 
-NRG Ljubljana grows through research use as well as software development. A
-contribution can be a published application, a worked calculation, a model, a
-numerical comparison, a clearer explanation, or a helpful answer to another
-user. You do not need to know C++ or compile the source code to contribute.
+A contribution can be a published application, a worked calculation, a model, a
+numerical comparison, a correction of the documentation, an answer to another
+user, or a change of the source code. Only the last requires C++ and a build
+from source.
 
-Small contributions are welcome. If you are unsure where to begin, describe
-the physics problem or proposed improvement in
-[GitHub Discussions](https://github.com/rokzitko/nrgljubljana/discussions).
+If you are unsure where to begin, describe the physics problem or proposed
+improvement in [GitHub
+Discussions](https://github.com/rokzitko/nrgljubljana/discussions).
 
 ## Ways To Contribute
 
@@ -30,15 +30,14 @@ No local build or test is needed for a bibliography contribution.
 
 ### Contribute An Example Or Model
 
-A compact worked calculation can be as useful as a new solver feature. Examples
-may show how to define an impurity problem, select useful observables, explore a
-parameter regime, or recover a known limit. Model contributions may add a new
-Hamiltonian or make an existing model easier to use.
+An example may show how to define an impurity problem, select observables,
+explore a parameter regime, or recover a known limit. A model contribution may
+add a new Hamiltonian or make an existing model easier to use.
 
 Before preparing a large contribution, start a
 [Discussion](https://github.com/rokzitko/nrgljubljana/discussions) or comment on
-an open issue with the `example` or `physics` label. The maintainers can help
-choose the best location and avoid duplicated work.
+an open issue with the `example` or `physics` label. The maintainers can suggest
+the location and say whether similar work exists.
 
 Please include the parts that are relevant to the calculation:
 
@@ -52,22 +51,22 @@ Please include the parts that are relevant to the calculation:
 
 Keep examples small enough to understand and run. Generated spectra and raw
 output can be large, so include only the compact reference data needed to show
-the expected result. Include the initializer command, required symmetry, and
-any dependencies. See [model initialization](docs/docs/nrginit-workflow.md)
-for the native `.m` workflow and legacy launcher.
+the expected result. Include the initializer command, required symmetry, and any
+dependencies. See [model initialization](docs/docs/nrginit-workflow.md) for
+`nrginit++`, which reads models from `.m` files, and for `nrginit`, which
+requires Mathematica.
 
 ### Improve Documentation
 
-Corrections to physical conventions, parameter definitions, equations, units,
-and explanations are especially valuable. Typographical fixes and reports of
-unclear passages are also welcome.
+Corrections may concern physical conventions, parameter definitions, equations,
+units, or explanations. Typographical corrections and reports of unclear
+passages are also welcome.
 
-Current documentation is under [`docs/docs/`](docs/docs/). For a small
-correction, you may use the **Edit** link on a documentation page and let
-GitHub create the proposed change; a local source build is not required.
+The documentation is under [`docs/docs/`](docs/docs/). For a small correction,
+you may use the **Edit** link on a documentation page and let GitHub create the
+proposed change; a local source build is not required.
 
-For a larger documentation change, build the current documentation from the
-repository root with:
+For a larger change, build the documentation from the repository root with:
 
 ```sh
 make -C docs
@@ -77,10 +76,10 @@ GitHub also checks the documentation when a pull request is opened.
 
 ### Report Benchmark Results
 
-Scientific benchmarks help establish where a calculation is reliable. They may
-compare NRG Ljubljana with an analytic limit, a published result, another
-many-body method, or an earlier software version. Timing and memory comparisons
-on different computers are also useful when the numerical setup is stated.
+A benchmark may compare NRG Ljubljana with an analytic limit, a published
+result, another many-body method, or an earlier software version. Timing and
+memory comparisons on different computers are also useful if the numerical
+parameters are stated.
 
 Share an initial result in
 [Show and tell](https://github.com/rokzitko/nrgljubljana/discussions/categories/show-and-tell).
@@ -90,24 +89,22 @@ the comparison:
 - the physical problem, Hamiltonian, and observable
 - units, normalization, and sign conventions
 - the NRG Ljubljana version or source revision
-- the parameters that control accuracy, such as `Lambda`, z averaging,
+- the parameters that control accuracy, such as `Lambda`, $z$ averaging,
   truncation, temperature, and broadening, when relevant
 - the reference result and a quantitative measure of agreement
 - any convergence check, uncertainty estimate, or known limitation
 - a compact script, table, or figure when it helps explain the result
 
-If a benchmark reveals a reproducible discrepancy, it can then be turned into
-a focused issue. There is no need to upload a complete calculation directory or
-large raw data files.
+If a benchmark reveals a reproducible discrepancy, open an issue for it. Do not
+upload a complete calculation directory or large raw data files.
 
 ### Answer A Discussion Question
 
-Experience from your own calculations is valuable. You are welcome to answer a
-[Discussion question](https://github.com/rokzitko/nrgljubljana/discussions/categories/q-a),
+Anyone can answer a [Discussion
+question](https://github.com/rokzitko/nrgljubljana/discussions/categories/q-a),
 point to a relevant paper or documentation page, explain a convention, or share
-a minimal input that worked for you. You do not need to be a maintainer or have
-a complete answer. State any assumptions and software version that matter for
-your reply.
+a minimal input that worked. A partial answer is useful too. State the
+assumptions and the software version that matter for your reply.
 
 ### Report A Bug Or Suggest A Feature
 
@@ -119,8 +116,7 @@ calculation usually fit better in Discussions.
 
 ## Find A Small Task
 
-Several focused tasks are deliberately kept available for new contributors.
-These labels describe the expected kind of contribution:
+These labels mark open issues by the kind of contribution:
 
 | Label | Meaning |
 | --- | --- |
@@ -130,12 +126,12 @@ These labels describe the expected kind of contribution:
 | [`physics`](https://github.com/rokzitko/nrgljubljana/issues?q=is%3Aissue+is%3Aopen+label%3Aphysics) | Physical interpretation, validation, and applications. |
 | [`help wanted`](https://github.com/rokzitko/nrgljubljana/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22) | A useful task for which outside experience would help. |
 
-Leave a comment if you would like to work on an issue. It is always reasonable
-to ask for clarification before starting.
+Leave a comment on an issue to say that you would like to work on it, or to ask
+for clarification first.
 
 ## Sending A Change
 
-For documentation and bibliography edits, the browser-based GitHub editor is
+For documentation and bibliography edits, the GitHub editor in the browser is
 often sufficient. For other changes, work in a fork or branch and open a pull
 request. Keep each contribution focused on one question or result.
 
@@ -146,29 +142,28 @@ In the pull request, explain:
 - how you checked the result
 - any remaining limitation or open question
 
-Link the relevant issue, Discussion, or publication. Review is collaborative;
+Link the relevant issue, Discussion, or publication. In the review the
 maintainers may suggest a simpler presentation or an additional physical check.
 
 ## Appropriate Checks
 
-Different contributions need different checks. Do not install a C++ toolchain
-just to improve wording, answer a question, or add a paper.
+Wording, answers, and bibliography entries need no C++ compiler.
 
 | Contribution | Useful check |
 | --- | --- |
 | Published application | Verify the citation, DOI, and description of how the software was used. |
-| Documentation | Read the rendered page, check links and equations, and run `make -C docs` when practical. |
+| Documentation | Read the rendered page, check links and equations, and run `make -C docs` if the tools are installed. |
 | Example or model | Run the smallest representative calculation and compare with a known limit, sum rule, or reference result. |
 | Benchmark | Record enough parameters, conventions, and version information for another researcher to repeat it. |
 | C++ solver or numerical tool | Build the affected targets and run focused tests before broader checks. |
 
-The full GitHub checks run after a pull request is opened. If a check fails for
+GitHub runs the full checks after a pull request is opened. If a check fails for
 reasons unrelated to your contribution, ask a maintainer for help.
 
 ## Changing The C++ Solver
 
-The remaining instructions are for changes to the C++ solver, numerical tools,
-or build system. They are not prerequisites for the contribution types above.
+This section is for changes to the C++ solver, the numerical tools, or the build
+system.
 
 ### Local Build And Tests
 
@@ -186,16 +181,19 @@ selection. For a debug build add `-DCMAKE_BUILD_TYPE=Debug`. Run the tests that 
 
 ### Adding Tests
 
-When adding cases, use the [chain staging contract](test/README.md#staging-contract):
-declare inputs through `ChainBackendTests.cmake`, let `chain-backend.pl` pin
-selectors in `[param]`, and share immutable references, not result workdirs.
-Do not regenerate golden files to make a new backend pass. Retain shared
-fixtures and helpers when removing legacy registrations. Distinguish
-`chain-fixed-seed` runtime checks from fresh `chain-preparation` coverage.
+Tests that calculate a Wilson chain exist for both tridiagonalization methods
+(Lanczos and RKPW). Define them with `add_chain_test` from
+`ChainBackendTests.cmake`: list the input files there, and `chain-backend.pl`
+sets the method in the `[param]` block; see the [rules for these
+tests](test/README.md#staging-contract). Both methods use the same references.
+Use the label `chain-fixed-seed` if `nrg` calculates the chain from a stored
+seed, and `chain-preparation` if the test generates the seed anew. [Adding a
+regression reference](test/README.md#adding-a-regression-reference) describes
+the `ref/` directory.
 
-Do not change tolerances to make a test pass. The
-[qualification guide](test/CHAIN_QUALIFICATION.md) describes the accuracy tests of the
-chain coefficients and the one known exception.
+Do not regenerate references or change tolerances to make a test pass. The
+[qualification guide](test/CHAIN_QUALIFICATION.md) describes the accuracy tests
+of the chain coefficients and the one known exception.
 
 ### Optional Core Checks
 
@@ -214,7 +212,6 @@ cmake -S . -B build -DCMAKE_INSTALL_PREFIX=$HOME/nrgljubljana/ -DANALYZE_SOURCES
 cmake --build build --target nrgljubljana_c --parallel 4
 ```
 
-Tests and tools are configured to prefer the freshly built `nrgljubljana_c`
-library from the build tree. If you change Mathematica-dependent paths, make
-sure the relevant `nrginit` and model-based tests are enabled in your local
-configuration.
+Tests use the library `nrgljubljana_c` from the build tree, not an installed
+one. If you change `nrginit`, check that the tests that need Mathematica are
+[enabled](docs/docs/testing.md#legacy-mathematica-suites) in your configuration.

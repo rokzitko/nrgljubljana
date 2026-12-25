@@ -1,0 +1,39 @@
+#!/bin/sh
+# The first line of the tables FSOL.dat and FSOLNEG.dat gives the parameters of the mesh. nrgchain accepts only tables
+# for its own parameters. Tables without this line are accepted with a note.
+set -eu
+export PATH="$1:$PATH"
+cp param original
+adapt P >/dev/null
+adapt N >/dev/null
+nrgchain >log
+if grep -q 'has no line with the parameters' log; then exit 1; fi
+cp xi.dat reference.dat
+
+rejects() {
+  if nrgchain >log 2>error; then
+    echo "accepted: $1"
+    exit 1
+  fi
+  grep -qF "$1" error || { cat error; exit 1; }
+}
+sed 's/^Lambda=2$/Lambda=1.8/' original >param
+rejects 'FSOL.dat was calculated with Lambda=2, but Lambda=1.8 now. Run adapt again for both signs of the energy.'
+cp original param
+echo bandrescale=2 >>param
+rejects 'FSOL.dat was calculated with bandrescale=1, but bandrescale=2 now.'
+
+# Only one of the tables was recalculated.
+sed 's/^Lambda=2$/Lambda=1.8/' original >param
+adapt P >/dev/null
+rejects 'FSOLNEG.dat was calculated with Lambda=2, but Lambda=1.8 now.'
+
+cp original param
+adapt P >/dev/null
+for table in FSOL.dat FSOLNEG.dat; do
+  sed 1d "$table" >without
+  mv without "$table"
+done
+nrgchain >log
+grep -q 'FSOL.dat has no line with the parameters of the mesh' log
+cmp xi.dat reference.dat

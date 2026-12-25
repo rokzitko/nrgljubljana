@@ -35,7 +35,8 @@ $overwrite = 0; # overwrite existing directories (dangerous!)
 
 my @code; # generated perl code for looping
 my @forloopcode; # generated for loop lines
-my $looplevel; # for loop nesting level
+my $paramlines = 0; # number of lines written by each iteration
+my $looplevel = 0; # for loop nesting level
 
 # Output line before the loop
 sub preline {
@@ -86,11 +87,11 @@ while (<>) {
 	    forline "for($1) { \n";
 	    $looplevel++;
 	} elsif (/^!(.*)/) { # Verbatim Perl expression
-	    chomp;
-	    loopline "$_;\n";
+	    loopline "$1;\n";
 	} else {
 	    chomp;
 	    loopline "print F \"$_\\n\"; \n";
+	    $paramlines++;
 	}
     }
 }
@@ -101,10 +102,19 @@ for (my $i = 1; $i <= $looplevel; $i++) {
 }
 
 my $autoflag = 0;
-if (!$autoloop eq "") {
+if ($autoloop ne "") {
     # NOTE: $loop is overwritten!
     $loop = "cat - >param ; $autoloop";
     $autoflag = 1;
+}
+my $haveloop = $loop eq "" ? 0 : 1;
+
+die "looper: #LOOP or #AUTOLOOP is required.\n" if $loop eq "" && $paramlines;
+
+# Status of a finished system command as text
+sub failure {
+    my $status = shift;
+    return $status == -1 ? "cannot be started" : $status & 127 ? "was stopped by signal " . ($status & 127) : "failed with status " . ($status >> 8);
 }
 
 if ($verbose) {
@@ -116,8 +126,12 @@ if ($verbose) {
 
 # The actual work is done here:
 
-system $before;
+if ($before ne "") {
+    system $before;
+    die "looper: #BEFORE command " . failure($?) . ".\n" if $?;
+}
 
+$SIG{PIPE} = sub {}; # perl stops reading at an error in the code
 open (SCRIPT, "| perl -") or die "Can't write to perl.";
 
 print SCRIPT <<ENDSCRIPT;
@@ -125,6 +139,8 @@ $prelude;
 # Additional perl code which is executed at run-time can be added here.
 \$cnt = 0;
 \$dir = 0;
+\$failures = 0;
+\$SIG{PIPE} = sub {}; # the command need not read its input
 @forloopcode
 \$cnt++;
 \$dir++;
@@ -149,21 +165,40 @@ if ($autoflag) {
 }
 # $loop are the commands executed to generate the param file and suitably process it (typically
 # nrginit and nrgrun/sub). param is generated using "print F" statements.
-open(F, "| $loop");
+open(F, "| $loop") or die "looper: Can't start the loop command.\n" if $haveloop;
 @code;
-close(F);
+if ($haveloop) {
+    close(F);
+    if (\$?) {
+        \$failures++;
+        print STDERR "looper: the command of iteration \$cnt", ($autoflag ? " in directory \$dir" : ""), " failed (wait status \$?).\n";
+    }
+}
 
 if ($autoflag) {
     chdir ".." or die;
 }
 
 if ($stop == 1) {
-    die "looper: Stopping as requested.\n";
+    print STDERR "looper: Stopping as requested.\n";
+    exit(\$failures ? 1 : 0);
 }
 
 $closebrackets
+if (\$failures) {
+    print STDERR "looper: \$failures of \$cnt iterations failed.\n";
+    exit 1;
+}
 ENDSCRIPT
 
-close (SCRIPT);
+my $failed = !close (SCRIPT);
 
-system $after;
+if ($after ne "") {
+    system $after;
+    if ($?) {
+	print STDERR "looper: #AFTER command " . failure($?) . ".\n";
+	$failed = 1;
+    }
+}
+
+exit($failed ? 1 : 0);

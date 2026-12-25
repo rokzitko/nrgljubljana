@@ -1,0 +1,5 @@
+[param]
+adapt=true
+Lambda=2
+xmax=10
+dos=Delta.dat

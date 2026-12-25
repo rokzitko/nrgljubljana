@@ -59,7 +59,7 @@ def write_report(path, entries, results, energy_tol, thermal_tol, flow_tol, resp
     total = sum(r.states for r in passed)
     sectors = sum(r.sectors for r in passed)
     lines = [
-        "# Independent verification of NRG symmetries against exact diagonalisation",
+        "# Independent verification of NRG symmetries against exact diagonalization",
         "",
         f"**{summary}.** {len(passed)} of {2*sum(len(impurity_spins(name)) for name in entries)} runs passed.",
         f"These runs compared {total:,} many-body states in {sectors:,} shell-resolved sectors,",
@@ -147,7 +147,7 @@ def write_report(path, entries, results, energy_tol, thermal_tol, flow_tol, resp
 
 MODEL_DESCRIPTION = r"""The half-bandwidth and Boltzmann constant are one. The real run uses
 $\Lambda=3$ and `dsyevd`; the complex run uses $\Lambda=2.4$ and `zheevd`.
-Both use a flat band, Yoshida discretisation and $z=1$. With $x=1/\Lambda$,
+Both use a flat band, Yoshida discretization and $z=1$. With $x=1/\Lambda$,
 the hopping from site $n$ to $n+1$ is
 
 $$

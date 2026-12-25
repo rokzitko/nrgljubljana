@@ -158,7 +158,11 @@ class param : public parambase {
    [[nodiscard]] inline T value() const noexcept { return data; }
    [[nodiscard]] bool supplied() const noexcept { return !is_default; }
    void set_str(const std::string &new_value) override { // used in parser
-     data       = from_string<T>(new_value);
+     try {
+       data = from_string<T>(new_value);
+     } catch (const std::exception &e) {
+       throw std::runtime_error("Invalid parameter " + keyword + ": " + e.what());
+     }
      is_default = false;
    }
    param & operator= (const T newdata) noexcept { data = newdata; return *this; }
@@ -748,6 +752,10 @@ class Params {
   [[nodiscard]] bool spectral_algorithm_selected() const noexcept {
     return finite || finitemats || dmnrg_flags() || cfs_flags() || fdm || fdmgt || fdmls || fdmmats;
   }
+  // Real-frequency spectra written as broadened curves
+  [[nodiscard]] bool broadened_spectra_requested() const noexcept {
+    return broaden && spectra_requested() && (finite || dmnrg || cfs_flags() || fdm || fdmgt || fdmls);
+  }
   [[nodiscard]] bool transport_requested() const noexcept {
     return specgt != "" || speci1t != "" || speci2t != "";
   }
@@ -879,6 +887,11 @@ class Params {
       }
       if (!std::isfinite(floquet_omega_value.value()) || floquet_omega_value.value() <= 0.0)
         throw std::invalid_argument(fmt::format("Floquet Omega must be a finite positive number, got [{}].", omega->second));
+      // The outermost replicas have the lowest quasienergies and are discarded at the first shells. They would dominate
+      // the full density matrix.
+      if (fdm_flags())
+        throw std::invalid_argument("floquet=true does not support fdm, fdmgt, fdmls, fdmmats and fdmexpv. Use cfs or dmnrg for spectra and "
+                                    "the averages in customfloquet.");
     }
     const auto require_positive = [](const double value, const std::string_view name) {
       if (!std::isfinite(value) || value <= 0.0)
@@ -886,6 +899,7 @@ class Params {
     };
     require_positive(T, "T");
     require_positive(betabar, "betabar");
+    if (broadened_spectra_requested()) validate_broadening();
     if (transport_requested()) require_positive(gtp, "gtp");
     if (chitp_ratio > 0.0) chitp = chitp_ratio / betabar;
     if (susceptibility_requested()) require_positive(chitp, "Effective chitp");
@@ -905,8 +919,18 @@ class Params {
     }
     if (!std::isfinite(clip_tol_imag.value()) || clip_tol_imag < 0.0)
       throw std::invalid_argument("clip_tol_imag must be finite and non-negative.");
-    my_assert(keep > 1);
-    if (keepenergy > 0.0) my_assert(keepmin <= keep);
+    if (keep <= 1) throw std::invalid_argument(fmt::format("keep={} is too small; keep must be at least 2.", keep.value()));
+    if (keepenergy > 0.0 && keepmin > keep)
+      throw std::invalid_argument(fmt::format("keepmin={} must not exceed keep={} if keepenergy is used.", keepmin.value(), keep.value()));
+    if (strategy != "kept" && strategy != "all")
+      throw std::invalid_argument(fmt::format("Unknown strategy={}; expected kept or all, without quotes or a comment.", strategy.value()));
+    if (keepall != "" && keepall != "even" && keepall != "odd")
+      for (const auto &token : split(keepall, ',')) {
+        const auto number = trim_parameter_text(token);
+        if (number.empty() || !std::all_of(number.begin(), number.end(), [](const unsigned char c) { return std::isdigit(c); }))
+          throw std::invalid_argument(fmt::format("Invalid keepall={}; expected even, odd or a comma-separated list of iterations such as 0,2,5.",
+                                                  keepall.value()));
+      }
     if (dm_flags() || !tdnrg.value().empty()) dm = true;
     if (tdnrg_work && tdnrg.value().empty()) throw std::invalid_argument("tdnrg_work requires a TDNRG calculation (tdnrg=final).");
     if (!tdnrg_local_run() && (tdnrg_apply.supplied() || tdnrg_state.supplied()))
@@ -961,17 +985,42 @@ class Params {
     }
     mult = to_lower(std::string(mult));
     if (mult != "blas"s && mult != "cuda"s) throw std::invalid_argument(fmt::format("Unsupported mult backend: {}", mult.value()));
-    my_assert(!(dumpabs && dumpscaled)); // dumpabs=true and dumpscaled=true is a meaningless combination
+    if (dumpabs && dumpscaled) throw std::invalid_argument("dumpabs=true requires dumpscaled=false.");
     // Take the first character (for backward compatibility)
     discretization = std::string(discretization, 0, 1);
     if (discretization != "Y"s && discretization != "C"s && discretization != "Z"s)
       throw std::invalid_argument(fmt::format("Unsupported discretization scheme: {}", discretization.value()));
   }
 
+  // The parameters of the broadening kernel
+  void validate_broadening() const {
+    if (!std::isfinite(alpha.value()) || alpha <= 0.0)
+      throw std::invalid_argument("alpha must be finite and greater than 0.");
+    if (!std::isfinite(get_omega0()) || get_omega0() <= 0.0)
+      throw std::invalid_argument("Effective omega0 must be finite and greater than 0.");
+    if (!std::isfinite(broaden_ratio.value()) || broaden_ratio <= 1.0)
+      throw std::invalid_argument("broaden_ratio must be finite and greater than 1.");
+    if (!std::isfinite(broaden_max.value()) || broaden_max <= 0.0)
+      throw std::invalid_argument("broaden_max must be finite and greater than 0.");
+  }
+
+  // The lower limit of the frequency mesh of the broadened spectra can depend on Nmax, which is known after the data file has been read.
+  void validate_broadening_mesh() const {
+    if (!std::isfinite(get_broaden_min()) || get_broaden_min() <= 0.0)
+      throw std::invalid_argument("Effective broaden_min must be finite and greater than 0.");
+    if (get_broaden_min() >= broaden_max)
+      throw std::invalid_argument("Effective broaden_min must be smaller than broaden_max.");
+  }
+
   // This validation step must be called after the data file has been read and parsed
   void validate_after_data_file() {
     if (Nmax == 0) throw std::invalid_argument("Nmax must be greater than 0.");
     if (Nmax <= first_iteration()) throw std::invalid_argument("Nmax must be greater than Ninit.");
+    if (broadened_spectra_requested()) validate_broadening_mesh();
+    // The iteration index counts substeps, while the seed contains Ninit sites of every channel. Only the interface of
+    // the matrix chains converts between the two.
+    if (substeps && channels > 1 && Ninit.value() > 0 && !matrix_chain_requested())
+      throw std::invalid_argument("substeps=true with several channels requires Ninit=0 for scalar Wilson chains. Generate data with Ninit=0.");
     if (fdmexpv && (fdmexpvn < first_iteration() || fdmexpvn >= Nmax))
       std::cout << "WARNING: fdmexpvn=" << fdmexpvn << " is outside the calculated shells " << first_iteration() << " to " << Nmax - 1
                 << "; customfdm will contain no values." << std::endl;
@@ -1111,6 +1160,9 @@ class Params {
   // Here we set the lowest frequency at which we will evaluate the spectral density. If the value is not predefined
   // in the parameters file, use the smallest scale from the calculation multiplied by P.broaden_min_ratio.
   double get_broaden_min() const noexcept { return broaden_min <= 0.0 ? broaden_min_ratio * last_step_scale() : broaden_min; }
+
+  // Crossover scale of the broadening kernel
+  double get_omega0() const noexcept { return omega0 < 0.0 ? omega0_ratio * T : omega0; }
 
   // Ratio of the physical scales of consecutive shells in a patching sequence.
   double getEfactor() const noexcept {

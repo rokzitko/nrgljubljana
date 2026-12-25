@@ -1,20 +1,20 @@
 # Floquet Truncation
 
-With `floquet=true`, the runtime keeps the eigensolver's extended-zone energies
-and assigns a separate quasienergy-aware cost to each state. The generic NRG
-truncation controls operate on that cost.
+With `floquet=true`, `nrg` selects the kept states by a cost instead of the
+quasienergy. The cost is the energy averaged over one period plus the distance
+$|\mu|\Omega$ of the state from the center of the mode window, where $\mu$ is the
+mean mode number and $\Omega$ the frequency of the drive. Of the
+[replicas of a Floquet state](floquet-formalism.md#quasienergy-replicas), those with
+the smallest $|\mu|$ are therefore kept longest. `keep`, `keepenergy` and the other
+truncation parameters act on the cost.
 
-## Shell Units
+The cost affects only the truncation. The averages have weights that depend on the
+quasienergies, see [the meaning of the averages](floquet-formalism.md#meaning-of-the-averages).
 
-Let
+## Mean Energy And Ranking Criterion
 
-$$
-s_N=\texttt{step.scale()}.
-$$
-
-For a normally rescaled calculation, $s_N$ is the current shell energy scale.
-With `absolute=true`, $s_N=1$. The frequency used alongside the diagonalized
-shell energies is
+Let $s_N$ be the energy unit of the shell: the shell scale $\omega_N$, or $1$ with
+`absolute=true`. In this unit the frequency is
 
 $$
 \Omega_N=\frac{\Omega}{s_N}.
@@ -22,43 +22,29 @@ $$
 
 Here $\Omega$ is the input value from `[extra]`, in the same [unit of energy](parameter-reference.md#energy-units) as `U` and `Gamma`.
 
-## Recalculated Mode Operator
-
-Before selecting retained states, the runtime recalculates the singlet operator
-$\hat M$ in the new shell eigenbasis. For state $(I,i)$, it reads
+Let $e_{Ii}$ be the quasienergy (*extended zone*, not folded) of the eigenstate $i$
+in the subspace $I$, in units of $s_N$. Before the truncation `nrg` transforms the
+mode number operator $\hat M$ to the eigenbasis of the shell and reads
 
 $$
 \mu_{Ii}=\langle\psi_{Ii}|\hat M|\psi_{Ii}\rangle.
 $$
 
-The seed `m` blocks define the spectral interval used for these expectation
-values. Mode mixing can make $\mu_{Ii}$ nonintegral.
-
-## Mean Energy And Ranking Criterion
-
-Let $e_{Ii}$ be the raw extended-zone shell energy. Define
+The drive mixes the modes, so $\mu_{Ii}$ need not be an integer. `nrg` stops if it
+lies outside the interval of the eigenvalues of the operator `m` in the seed.
+The mode energy, the mean energy and the cost are
 
 $$
 e_{\mathrm{mode},Ii}=\mu_{Ii}\Omega_N,
-$$
-
-$$
+\qquad
 \bar e_{Ii}=e_{Ii}-e_{\mathrm{mode},Ii},
 $$
 
-and
-
 $$
-c_{Ii}=\bar e_{Ii}+|e_{\mathrm{mode},Ii}|.
+c_{Ii}=\bar e_{Ii}+|e_{\mathrm{mode},Ii}|=e_{Ii}-\mu_{Ii}\Omega_N+|\mu_{Ii}\Omega_N|.
 $$
 
-Equivalently,
-
-$$
-c_{Ii}=e_{Ii}-\mu_{Ii}\Omega_N+|\mu_{Ii}\Omega_N|.
-$$
-
-Multiplication by $s_N$ gives the same expression in physical energy units:
+Multiplication by $s_N$ gives the same expression in the unit of energy:
 
 $$
 C_{Ii}=E_{Ii}-\mu_{Ii}\Omega+|\mu_{Ii}\Omega|.
@@ -72,7 +58,7 @@ $$
 (e,\mu)\longmapsto(e+\ell\Omega_N,\mu+\ell).
 $$
 
-The mean-energy part is invariant:
+The mean energy does not change,
 
 $$
 (e+\ell\Omega_N)-(\mu+\ell)\Omega_N=e-\mu\Omega_N,
@@ -84,21 +70,17 @@ $$
 c_\ell=\bar e+\Omega_N|\mu+\ell|.
 $$
 
-The runtime therefore preserves the extended-zone energy and uses the mode
-expectation separately when ranking replicas.
-
 ## Ordering And Reference Shifts
 
-Across all invariant sectors, define
+With the minima over all subspaces,
 
 $$
 e_{\min}=\min_{I,i} e_{Ii},
 \qquad
-c_{\min}=\min_{I,i} c_{Ii}.
+c_{\min}=\min_{I,i} c_{Ii},
 $$
 
-Within each sector, states and eigenvector rows are permuted into ascending
-criterion order. The shifted values used after preparation are
+the shifted values are
 
 $$
 \widetilde e_{Ii}=e_{Ii}-e_{\min},
@@ -106,31 +88,21 @@ $$
 \widetilde c_{Ii}=c_{Ii}-c_{\min}.
 $$
 
-The raw energy array remains available in extended-zone form; corrected-energy
-and criterion arrays carry their respective reference shifts.
+In each subspace the states are sorted by the cost, so their energies need not be in
+ascending order.
 
-The shifted energies $\widetilde e$ also enter the Boltzmann weights of all averages.
-See [the meaning of these averages](floquet-formalism.md#meaning-of-the-averages).
+## Selection Of The Kept States
 
-## Retained-State Selection
+The [rules for the number of kept multiplets](parameter-reference.md#how-the-number-of-states-is-determined)
+apply to the values $\widetilde c$ of all subspaces together:
 
-`truncate_prepare(...)` collects $\widetilde c$ from every invariant sector
-and applies the existing global controls:
-
-- with `keepenergy<=0`, `keep` supplies the fixed retained-state count;
-- with `keepenergy>0`, the shell cutoff is
-  $c_{\mathrm{cut}}=\texttt{keepenergy}\thinspace\texttt{step.unscale()}$, and the
-  existing selection includes one state beyond the counted cutoff subject to
-  `keepmin` and `keep`;
-- `keepall` selects all computed states on its configured iterations;
-- `safeguard` and `safeguardmax` can extend the boundary across a nearby
-  criterion cluster;
-- on the final CFS/FDM shell, all computed states are retained unless
+- with `keepenergy<=0`, `keep` is the number of kept multiplets;
+- with `keepenergy>0`, the multiplets up to $\widetilde c$ equal to `keepenergy` in units of $\omega_N$
+  are kept, and one more, within the limits `keepmin` and `keep`;
+- `keepall` keeps all computed multiplets in the given iterations;
+- `safeguard` and `safeguardmax` move the cut across a cluster of nearly equal costs;
+- in the last shell of a CFS calculation all computed multiplets are kept unless
   `lastalloverride=true`.
-
-The resulting global criterion threshold determines the retained count in each
-sector except for that final-shell override. `truncate_perform()` then applies
-those counts.
 
 ## Worked Criterion Example
 
@@ -144,55 +116,48 @@ Their mode energies, mean energies, and costs are
 
 $$
 e_{\mathrm{mode}}=(4,-2,1),
-$$
-
-$$
+\qquad
 \bar e=(6,6,6),
-$$
-
-$$
+\qquad
 c=(10,8,7).
 $$
 
-Thus $e_{\min}=4$ and $c_{\min}=7$. Criterion ordering produces shifted
-energy and cost arrays
+Thus $e_{\min}=4$ and $c_{\min}=7$. Sorting by the cost gives
 
 $$
 \widetilde e=(3,0,6),\qquad \widetilde c=(0,1,3).
 $$
 
-This is the synthetic case covered by the core unit test.
-
-## Runtime Sequence
-
-For each newly diagonalized NRG shell, the sequence is:
-
-1. establish the Floquet energy reference;
-2. resolve small eigenspectrum splittings;
-3. split eigenvectors into ancestor blocks without discarding them;
-4. recalculate `m` in the shell eigenbasis;
-5. calculate and assign the criteria;
-6. order states by criterion and apply the energy and criterion shifts;
-7. call the generic `truncate_prepare(...)` path;
-8. later apply the selected counts through `truncate_perform()`.
-
-Operator recalculation, measurements, state archives, and optional later phases
-continue through the normal iteration flow after criterion preparation.
+The state with the lowest quasienergy is only the second in this order.
 
 ## Diagnostics
 
-With `dumpenergies=true`, `energies.nrg` contains raw energies. `dumpcorr=true`
-adds corrected energies, and `dumpcrit=true` adds shifted criterion values. The
-seed block retains the criterion present in generated input; iterative blocks
-contain the criterion prepared by the runtime.
+In each iteration the standard output contains `Egs`, the lowest quasienergy $e_{\min}$, and `Clw`, the
+lowest cost $c_{\min}$, both in units of $s_N$. `Cmax` is the largest kept $\widetilde c$
+in units of $\omega_N$.
 
-Log letters `0` through `4` expose progressively more Floquet preparation data,
-including the scaled frequency, mode diagonal, per-state criterion, physical
-scaling, and prepared eigenspectrum report.
+With `dumpenergies=true`, [`energies.nrg`](output-formats.md#energiesnrg-and-statesnrg) contains $\widetilde e$.
+`dumpcorr=true` adds the energies after `fixeps`, and `dumpcrit=true` adds $\widetilde c$. The seed block
+contains the values from `data`, without a shift.
+
+The letters `0` to `4` of the parameter [`log`](parameter-reference.md#letters-of-log) print the frequency
+$\Omega_N$ (`0`), the mean mode numbers (`1`), the cost of each state in units of $s_N$ (`2`) and in the
+unit of energy (`3`), and the sorted eigenvalues (`4`).
+
+## Runtime Sequence
+
+In each iteration, after the diagonalization, `nrg`
+
+1. removes the roundoff splittings of degenerate levels (`fixeps`);
+2. splits the eigenvectors into blocks that belong to the ancestor subspaces, without discarding them;
+3. calculates `m` in the eigenbasis of the shell;
+4. calculates the costs, sorts the states and applies the two shifts;
+5. selects the kept states with `truncate_prepare(...)`;
+6. later removes the others with `truncate_perform()`.
+
+See the [iteration engine](iteration-engine.md) for the other steps.
 
 ## Related Pages
 
 - [Floquet formalism](floquet-formalism.md)
-- [Floquet model construction with nrginit](floquet-nrginit.md)
-- [Iteration engine](iteration-engine.md)
-- [Output format reference](output-formats.md)
+- [Floquet model construction with nrginit++](floquet-nrginit.md)

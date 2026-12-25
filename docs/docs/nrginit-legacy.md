@@ -1,91 +1,123 @@
 # Legacy Initializer
 
-This page describes the Mathematica program `nrginit`. For new calculations
-start with [`nrginit++`](nrginit-workflow.md); the
-[comparison of the two initializers](nrginit-differences.md) lists where
-they treat the same `param` differently.
+`nrginit` is the Mathematica program that calculates the seed `data` from `param`. Use it for older inputs with
+models or extensions that [`nrginit++`](nrginit-workflow.md) does not support; for new calculations use `nrginit++`. The
+[comparison of the two initializers](nrginit-differences.md) lists the settings that they treat differently and
+the cases in which `nrginit` writes a wrong seed without an error.
 
 ## Legacy Mathematica initialization
 
-The legacy initializer runs models and extensions that require the Wolfram
-kernel and uses the bundled SNEG package for symbolic operator algebra.
+### Running nrginit
 
-### Entry Script
-
-The entry point is the `nrginit` shell launcher. Run it from a
-calculation directory containing `param`:
+Run `nrginit` in a calculation directory containing `param`:
 
 ```sh
 nrginit
 ```
 
-It runs the command `math` by default. If `math` is not on `PATH`, it tries the
+It starts the Wolfram kernel with the command `math`. If `math` is not on `PATH`, it tries the
 standard macOS application bundles, `/Applications/Wolfram.app` and then
 `/Applications/Mathematica.app` (`Contents/MacOS/wolfram`, then `WolframKernel`).
-To select another kernel executable, pass it as the only positional argument:
+To select another kernel, give it as the only argument:
 
 ```sh
 nrginit /path/to/WolframKernel
 ```
 
-`nrginit -h` prints the short launcher usage. The launcher does not accept
-model settings as command-line options; those belong in `param`.
+`nrginit -h` prints the usage. Model settings are read from `param`, not from the command line.
 
-The launcher locates and loads `nrginit/nrginit.m` from the installation.
-By default, `~` and `~/nrg` are also searched for packages. Set
-`NRG_INIT_NO_USER_MODULES=1` to omit these directories and start the kernel
-and its adaptive probes with `-noinit`. Calculation-local modules and hooks
-remain available.
+`nrginit` also loads files from [other directories](nrginit-differences.md#files-read-from-other-directories). Set
+`NRG_INIT_NO_USER_MODULES=1` to exclude `~` and `~/nrg` and to start all kernels
+with `-noinit`. Files in the calculation directory are still used.
 
-Its top-level flow is compact and helpful to keep in mind:
-
-1. define package search paths
-2. load `sneg.m`
-3. load `initialparse.m`
-4. parse `param`
-5. load `initial.m`
-6. call `makedata["data"]`
+Adaptive broadening starts two further kernels while the first is active, so two licenses for kernels are needed at the same time.
 
 ### Working Directory And Results
 
-`nrginit` preserves the caller's current directory. Its normal persistent
-artifacts are:
+`nrginit` writes these files in the calculation directory:
 
-| Artifact | Purpose |
+| File | Contents |
 | --- | --- |
-| `data` | Generated seed input consumed by `nrg`. |
-| `dhdz.in` | Seed and chain derivatives for an adaptive run. |
-| `mmalog` | Mathematica messages, progress, generated expressions, and timings. |
-| `data.in` | Template form generated instead of `data` by template options. |
+| `data` | Input of `nrg`. |
+| `dhdz.in` | Derivatives of the seed and of the chain for adaptive broadening. |
+| `mmalog` | Messages, the Hamiltonian and the matrices, and timings. The text can vary with the Mathematica version. |
+| `data.in` | Template, written instead of `data` with the template options. |
 
-Set `options=GENERATE_TEMPLATE` to write the Hamiltonian recipes referenced
-in `data.in`. Run `instantiate --template-dir .` to evaluate the recipes and
-write numerical `data`. `WRITE` can also produce `basis`, `ham_*`, `op.*`, and `opf*`
-debugging dumps. `writedir` sets the output directory for these Mathematica
-expressions. `data`, `data.in`, and `mmalog` go in the calculation directory.
+With `options=GENERATE_TEMPLATE` it also writes the files with the Hamiltonian expressions to which `data.in` refers.
+Run `instantiate --template-dir .` to evaluate them and write a numerical `data`. `options=WRITE` writes the
+basis, the Hamiltonian and the operators to `basis`, `ham_*`, `op.*` and `opf*`. `writedir` sets the directory of the
+expressions, not of `data`, `data.in` and `mmalog`.
 
-After changing a model, operator definition, or sign convention, regenerate in
-a fresh calculation directory with `READHAM` and `READOPS` omitted. Omit
-`READBASIS` too if the basis changed. These files are looked up by name, not
-checked against the current definitions; `readdir` and the parent directory can
-supply old copies. Removing only `data` is not sufficient. For a template,
-regenerate `data.in` and its referenced recipes together. No cache files need
-to be deleted to do a clean regeneration.
+After changing a model, the definition of an operator or a sign convention, generate `data` in
+a new directory without `READHAM` and `READOPS`, and without
+`READBASIS` if the basis changed. These options find files by name and do not compare
+them with the present definitions; old copies can also come from `readdir` and the parent directory.
+Removing only `data` is not sufficient. For a template,
+generate `data.in` and the files to which it refers together.
 
-A normal successful invocation exits with status zero and prints `Success!`.
-Initialization errors normally print `Aborting.` and exit nonzero. There is then no
-`data` file, because `nrginit` [deletes the files of an earlier run](nrginit-workflow.md#files-of-an-earlier-run)
-at the start. `mmalog` is diagnostic output and can vary with the Mathematica
-version.
+After a successful calculation `nrginit` prints `Success!` and exits with status zero. After an
+error it normally prints `Aborting.`, exits with a nonzero status and leaves no
+`data` file, because it [deletes the files of an earlier run](nrginit-workflow.md#files-of-an-earlier-run)
+at the start.
+
+Misspelled `variant` and `options` are [not reported](nrginit-differences.md#cases-in-which-nrginit-gives-a-wrong-seed-without-an-error); check the Hamiltonian in `mmalog`.
+Some messages have other causes than the text suggests:
+
+| Message | Usual cause |
+| --- | --- |
+| `Non-Hermitian Hamiltonian!` | A parameter of the model is missing in `[extra]`. |
+| `Undefined paramters detected: ...` | A value is not a number: a comment after the value, a tab, or `1/2` without `!` (write `U=!1/2`). |
+| `The Hamiltonian contains orbitals not in the basis` | The model requires a `variant`, e.g. `ONEKONDO2CH` with `FULL`. |
+| `NRDOTS = -1` | Unknown `model`, or an unknown `variant` of a model that exists only with variants. |
+| `Oops. Check your discretization code.` | `mMAX` is too small: the weight of the omitted intervals, about $\Lambda^{-(\mathtt{mMAX}+z)}$, exceeds $10^{-10}$. For $\Lambda=1.2$ and a short chain the default 80 is insufficient; 127 is needed. The tolerance is `discchecksum` in the block `[dmft]`, for all bands. |
+| `Operator ... does not conserve the SU(2) quantum numbers` | A singlet is not a scalar of the symmetry type, e.g. [the charge with an isospin symmetry](native-observables.md#occupations-and-charge) or a spin projection with `QS`. |
+| `WARNING: all matrix elements of operator ... are zero` | The operator links different quantum numbers, e.g. `SPd` in `QSZ`, or it is a triplet in [a symmetry type for which `nrginit` does not calculate triplets](nrginit-differences.md#differences-in-local-model-files). |
+| `Unknown BAND type.` | Misspelled `band`, or a [band script](#custom-bands) without the suffix `.m`. |
+
+### Own Models And Operators
+
+| File | Contents |
+| --- | --- |
+| `NAME.m` | Local model, selected by `model=NAME.m`. |
+| `custommodels.m` | Several models, each in a block `If[MODEL == "MYMODEL", def1ch[1]; ...; H = ...];`, selected by `model=MYMODEL`. The file is loaded in every calculation. |
+| `modeloperators.m`, `customoperators.m` | Operators. Both files are loaded in every calculation. If a name is defined more than once, the last definition is used. |
+
+These files are optional; only a line in the output reports them. They are [searched in several
+directories](nrginit-differences.md#files-read-from-other-directories): a file of the same name in the home directory is used instead of that in the calculation directory.
+
+### Custom Bands
+
+**`band=NAME.m`** loads a script that defines the star. `LAMBDA` and `Z` are given. For each coefficient set $a=1,2,\dots$ and interval $m=0,\dots,\mathtt{mMAX}$ it must define, in units of
+the half-bandwidth:
+
+| Symbol | Meaning |
+| --- | --- |
+| `thetaCh[a]` | $\int_{-1}^{1}\gamma(\epsilon)\thinspace d\epsilon$ |
+| `df[a, m]`, `dfminus[a, m]` | weight of $\gamma$ in the interval $[\epsilon_{m+1},\epsilon_m]$ for positive and negative energies, with $\epsilon_0=1$, $\epsilon_m=\Lambda^{1-z-m}$ |
+| `de[a, m]`, `deminus[a, m]` | representative energies, both positive |
+
+The hopping is $V_0^2=A_\Lambda D\Gamma\theta/\pi$ with $\theta$ = `thetaCh`. This script gives the same chain as `band=flat` with the discretization `C`:
+
+```mathematica
+bedge[0] = 1; bedge[m_] := LAMBDA^(1-Z-m);
+thetaCh[a_] = 2;
+df[a_, m_] := bedge[m] - bedge[m+1]; dfminus = df;
+de[a_, m_] := (bedge[m] - bedge[m+1])/Log[bedge[m]/bedge[m+1]]; deminus = de;
+```
+
+**`band=dmft` with `run=NAME.m` in the block `[dmft]`** loads a script that sets `dmftgamma` to a list with one table for each coefficient set, `{ {{x1,y1},{x2,y2},...}, ... }`, with
+$x=\omega/D$ from $-1$ to $1$. The values are multiplied by `Gamma`; set `Gamma=1` if $y$ is the physical hybridization. The table is interpolated with cubic polynomials and around zero with a
+parabola, which can become negative at sharp structures (`Coefficient is negative.`). Use this route for a tabulated
+hybridization with the discretizations `Y` and `C`; for `Z` use [`band=asymode`](initializer-parameters.md#tabulated-hybridization-functions).
 
 ### QSTZ Basis
 
-For the native workflow, see [native orbital-projection models](native-models.md#native-orbital-projection-models).
+Use `symtype=QSTZ` when the Hamiltonian conserves the charge, the total spin and the orbital projection
+$T_z=\sum_i t_i n_i$ with integer orbital charges $t_i$. The subspaces are labelled by
+`{Q, 2*S+1, Tz}`, where `Q` is relative to half filling and `Tz` is neither doubled nor shifted.
+[Models with an orbital projection](native-models.md#native-orbital-projection-models) for `nrginit++` use the same declarations.
 
-The installed `QSTZbasis.m` constructs highest-weight states labelled by
-`{Q, 2*S+1, Tz}`. `Q` is already relative to half filling; `Tz` is the sum
-of the declared orbital charges times occupations, with no doubling or
-half-filling shift. It uses explicit metadata rather than impurity names:
+Declare the charges of the impurity orbitals and relabel the channels of `def3ch`:
 
 ```mathematica
 def3ch[3];
@@ -99,78 +131,45 @@ Hc = gammaPolCh[1] hop[f[1], d[]] +
 (* Supply a QSTZ-invariant Himp, then H = H0 + Himp + Hc. *)
 ```
 
-Supply exactly one integer-charge rule per impurity orbital. Indexed or
-renamed orbitals work. A bath-only model uses `def3ch[0]` and
-`qstzImpurityCharges={}` and must omit the default impurity coupling from H.
-The adapter replaces the generic bath basis inventory with `{f[1],f[0],f[-1]}`;
-it does not rewrite a model's Hamiltonian. All three boundary components
-are stored in the runtime's `f 0 0` slot and identified by their Tz transfer.
+- Give exactly one integer charge for each impurity orbital, including its indices. A model without an impurity uses `def3ch[0]` and
+  `qstzImpurityCharges={}`, and its Hamiltonian contains no coupling to an impurity.
+- The Wilson orbitals must be `f[1]`, `f[0]`, `f[-1]` in the Hamiltonian; `nrginit` does not relabel it.
+- Three channels of spin-1/2 fermions and `Ninit=0` are required. `spinless=true`, `READBASIS`, and spin, orbital, phonon or
+  Floquet kets are refused.
+- The three Wilson chains must have the same $\xi_n$ and $\zeta_n$. The couplings to the impurity may differ.
+- A file `QSTZbasis.m` in one of the [searched directories](nrginit-differences.md#files-read-from-other-directories) replaces the installed one. Remove old copies.
 
-The supported initializer contract is three channels, `Ninit=0`, and
-spin-1/2 fermion orbitals. Noninteger/missing/duplicate metadata, spinless
-projection, cached `READBASIS`, and auxiliary spin/orbital/phonon/Floquet kets
-are rejected explicitly. `READBASIS` is rejected before cache loading could
-bypass the adapter. Existing calculation-local modules still take part in
-module lookup; remove an old local override when intending to use the
-bundled implementation.
+`A_d` is defined if `d[]` has the charge -1, 0 or 1, since a doublet operator changes `Tz` by at
+most 1; without a charge for `d[]` it is an error.
+`mtTzDoubletOp[name, orbital]` in `modeloperators.m` defines the same operator for any impurity
+orbital, e.g. `mtTzDoubletOp["A_d1", d[1]]`. In a general declaration `mtDoubletOp[name, callback]` the
+function has the arguments `(creation, deltaTz, spin)`, one more than with `QS`. For an orbital of
+charge +1 it is `If[#2 == 1, d[#1,#3], 0]&`.
 
-The reusable constructor `qstzbasisvc[orbitals, chargeRules]` returns the
-occupation-vector basis without an initializer adapter when the module is
-loaded outside `SYMTYPE="QSTZ"`. The constructor accepts arbitrary integer
-charges; this does not extend runtime operator-recalculation selection rules.
-QSTZ doublet callbacks have the signature `(creation, deltaTz, spin)` rather
-than the ordinary two-argument QS signature. For example, an orbital-resolved
-creation callback for charge +1 is `If[#2 == 1, d[#1,#3], 0]&`. The built-in
-`A_d` uses `tzDoubletCallback[d[]]`, which builds this callback from the charge
-of `d[]` in `qstzImpurityCharges` (QSTZ) or `qsztzImpurityCharges` (QSZTZ).
-The charge must be -1, 0, or 1, since a doublet operator changes `Tz` by at
-most 1; requesting `A_d` without a charge for `d[]` is an initializer error.
-`mtTzDoubletOp[name, orbital]` defines the same operator for any impurity
-orbital, e.g. `mtTzDoubletOp["A_d1", d[1]]`.
-
-The initializer is tested on the 64-state pure-bath seed and the 4096-state
-three-impurity/three-bath seed, including quantum numbers, orthonormality,
-highest weights, and invalid-input paths. The C++ runtime requires
-identical normalized bath chains for QSTZ and QSZTZ; unequal impurity
-hybridization amplitudes alone do not violate that condition.
+Outside a calculation, `qstzbasisvc[orbitals, chargeRules]` in `QSTZbasis.m` returns the
+basis for arbitrary integer charges. `nrg` supports only changes of `Tz` by -1, 0 and 1.
 
 ### QSZTZ Basis
 
-Use `symtype=QSZTZ` when the Hamiltonian conserves charge, spin projection
-`Sz`, and orbital projection `Tz`, but need not conserve total spin. Unlike
-QSTZ, `QSZTZbasis.m` retains every occupation vector. Each counts once in its
-sector `{Q, 1+2*Sz, Tz}`: the middle label is **not** a spin multiplicity.
-`Q` is relative to half filling and `Tz` is the sum of the orbital charges
-of all occupied spin modes, without a shift or factor of two.
+Use `symtype=QSZTZ` when the Hamiltonian conserves the charge, the spin projection
+$S_z$ and the orbital projection $T_z$, but not the total spin. The subspaces are
+labelled by `{Q, 1+2*Sz, Tz}`. Each state counts once: the middle label is **not** a spin multiplicity.
 
-Use the same bath relabelling and hybridization as in the [QSTZ example](#qstz-basis),
-but declare `qsztzImpurityCharges` in the model, for example:
+The model file, the requirements and the restrictions are those of [`QSTZ`](#qstz-basis), with the charges in
+`qsztzImpurityCharges` and the basis in `QSZTZbasis.m`:
 
 ```mathematica
 qsztzImpurityCharges = {d[] -> 1, a[] -> 0, b[] -> -1};
 ```
 
-Supply one integer rule per distinct impurity orbital, including its indices,
-in any order. A bath-only model must explicitly set `qsztzImpurityCharges = {}`.
-The adapter supplies the boundary charges `f[1] -> 1`, `f[0] -> 0`, `f[-1] -> -1`;
-it does not rewrite the Hamiltonian. It requires three channels, `Ninit=0`,
-and spin-1/2 fermions, and rejects `READBASIS`, spinless projection, and
-auxiliary spin, orbital, phonon, or Floquet kets. Remove calculation-local
-`QSZTZbasis.m` overrides to use the bundled module.
-
-With SNEG loaded and `SYMTYPE` unset or different from `"QSZTZ"`, loading the
-module defines only `qsztzbasisvc[orbitals, chargeRules]`. This constructor
-accepts any number of orbitals with integer charges; `qsztzbasisvc[{}, {}]`
-returns the vacuum sector `{0, 1, 0}`. Arbitrary constructor charges do not
-extend the runtime's boundary-operator selection rules.
+A model without an impurity must set `qsztzImpurityCharges = {}`. The function
+`qsztzbasisvc[orbitals, chargeRules]` corresponds to `qstzbasisvc`; `qsztzbasisvc[{}, {}]`
+returns the vacuum with the labels `{0, 1, 0}`.
 
 #### Doublet operators and spin-resolved spectra
 
-As for QSTZ, doublet callbacks have the signature `(creation, deltaTz, spin)`.
-The built-in `A_d` selects the charge of `d[]` in `qsztzImpurityCharges` (see
-the [QSTZ basis](#qstz-basis)). For other impurity orbitals, including orbitals
-with indices, use `mtTzDoubletOp` in `modeloperators.m`, which looks up the
-charge of the orbital in the same way:
+`A_d`, `mtTzDoubletOp` and the function in `mtDoubletOp` are used as for [`QSTZ`](#qstz-basis). For orbitals other than `d[]`,
+write in `modeloperators.m`:
 
 ```mathematica
 Join[mtTzDoubletOp["A_a", a[]],
@@ -180,7 +179,7 @@ Join[mtTzDoubletOp["A_a", a[]],
 `test/nrginit/nrginit109_QSZTZ_indexed_orbital` uses an impurity orbital `d[1]`
 (`impuritybasis = {d[1]}`) with charge `-1`.
 
-QSZTZ conserves $S_z$, so doublet spectra are spin-resolved, as for `QSZ`:
+Doublet spectra are spin-resolved, as for `QSZ`:
 
 ```ini
 ops=A_d
@@ -189,25 +188,25 @@ specd=A_d-A_d-u A_d-A_d-d
 
 The outputs are `spec_FDM_dens_A_d-A_d-u.*` and `spec_FDM_dens_A_d-A_d-d.*`;
 `specd=A_d-A_d` is rejected. `test/c++sym_conventions/conv_spinresolved_3ch_*`
-checks them against `QSZ`.
+compares them with `QSZ`.
 
 #### Transverse spin operators
 
-Both `nrginit` and `nrginit++` accept `mtQSZTZLadderOps` in
-`modeloperators.m`. Supply the physical raising operator and two distinct
-names. The initializer derives the lowering operator by Hermitian conjugation.
-For example, for one impurity orbital `d[]`:
+Both initializers accept `mtQSZTZLadderOps` in
+`modeloperators.m`. Give two different
+names and the raising operator $S_+$; the lowering operator is its Hermitian conjugate.
+For one impurity orbital `d[]`:
 
 ```mathematica
 Join[mtQSZTZLadderOps["SpLoc", "SmLoc", spinplus[d[]]],
      mtSingletOp["SzLoc", spinz[d[]]]]
 ```
 
-For a total local spin, sum `spinplus` over the desired orbitals. The raising
-and lowering blocks conserve `Q` and `Tz` and change `2*Sz` by `+2` and `-2`.
-They carry no Clebsch-Gordan or spherical-tensor factors. Unlike the reduced
-`mtTripletOp` in QSTZ, the two names can be requested independently in `ops`.
-Regenerate `data` after adding the operators. For raw real-frequency spectra:
+For the total spin of several orbitals, sum `spinplus` over them. The operators
+conserve `Q` and `Tz` and change `2*Sz` by `+2` and `-2`.
+Their matrix elements are those of $S_\pm$, without Clebsch-Gordan or spherical-tensor factors, and each of the two
+names can be requested alone in `ops`, unlike the components of `mtTripletOp` in `QSTZ`.
+Generate `data` again after adding the operators. For raw real-frequency spectra:
 
 ```ini
 ops=SpLoc SmLoc SzLoc
@@ -218,266 +217,189 @@ savebins=true
 broaden=false
 ```
 
-Use same-name pairs: the first operator in an autocorrelator is adjointed
-by the solver. See the [signed-weight convention](operator-conventions.md#qsztz-transverse-spin).
+Write the same name twice: `nrg` takes the Hermitian conjugate of the first operator of a correlator.
+The weights are defined in the [signed-weight convention](operator-conventions.md#qsztz-transverse-spin).
 
 ### QST Orbital-Triplet Operators
 
-Define the vector components used by `mtOrbTripletOp` with
-`orbmomentz`, `orbmomentplus`, and `orbmomentminus`. The initializer uses
-$O_0=O_z$ and $O_{\pm 1}=\mp O_\pm/\sqrt{2}$. The supplied operator
-`orbsigma_F` uses these callbacks on `F`. Set `ops=orbsigma_F` and
-`specot=orbsigma_F-orbsigma_F` to obtain its one-component bosonic response.
+`mtOrbTripletOp` declares an orbital vector operator $\mathbf O$. Define its components for the argument of the operator with
+`orbmomentz`, `orbmomentplus`, and `orbmomentminus`. `nrginit` uses
+$O_0=O_z$ and $O_{\pm 1}=\mp O_\pm/\sqrt{2}$. The operator
+`orbsigma_F` is defined with the argument `F`. Set `ops=orbsigma_F` and
+`specot=orbsigma_F-orbsigma_F` to calculate the [response of one Cartesian component](operator-conventions.md#qst-orbital-triplets).
 
-Use the same operator name in `ops` and `specot`. If the name in the
-solver's `Reading <||...||>` line differs, regenerate `data`.
-[Orbital-triplet output](operator-conventions.md#qst-orbital-triplets)
+The name must be the same in `ops` and `specot`. If the line `Reading <||...||>` in the
+output of `nrg` shows another name, generate `data` again.
 
 ### QJ Basis
 
-`QJbasis.m` constructs the highest-weight states of the total angular momentum
-$J = L + S$ of p-like orbital triplets, labelled by `{Q, 2*J+1}` with $J_z = J$.
-The bath orbitals are `f[1]`, `f[0]`, `f[-1]` (orbital projections
-$m_l = +1, 0, -1$, the same relabelling of `def3ch` channels as for QSTZ);
-impurity orbitals are given as triplets `{o[1], o[0], o[-1]}` in
-`qjImpurityTriplets` (`{}` for a bath-only model). The orbital raising operator
+With `symtype=QJ` the subspaces are labelled by `{Q, 2*J+1}`, where
+$J = L + S$ is the total angular momentum of p-like orbital triplets with spin 1/2.
+The Wilson orbitals are `f[1]`, `f[0]`, `f[-1]` with the orbital projections
+$m_l = +1, 0, -1$, relabelled from `def3ch` as for [`QSTZ`](#qstz-basis).
+List the impurity orbitals as triplets `{o[1], o[0], o[-1]}` in
+`qjImpurityTriplets`, each orbital exactly once (`{}` for a model without an impurity). The orbital raising operator
 of each triplet is
 $L_+ = \sqrt{2}\sum_\sigma (o^\dagger_{1\sigma} o_{0\sigma} + o^\dagger_{0\sigma} o_{-1\sigma})$.
 The creation operators of the bath are written
 as the $j = 1/2$ and $j = 3/2$ tensors
 $\sum \langle 1 m_l; \tfrac12 \sigma | j m\rangle f^\dagger_{m_l\sigma}$ (`fj[]`
-in `initial.m`). Use three spinful channels and `Ninit=0`, and supply each impurity
-orbital exactly once in `qjImpurityTriplets`. The adapter generates a fresh basis from
-fermionic orbitals. It rejects `READBASIS` and auxiliary spin, orbital, phonon, and
-Floquet kets. The runtime requires matching normalized bath chains across the three
-channels. `test/c++sym_conventions/conv_orbital_3ch_QJ` is a bath-only example.
+in `initial.m`).
 
-The initializer exports the two reduced bath tensors. Additional doublets and
-quadruplets require custom operator blocks. The two-site bath regression shows
-how to write a $j=3/2$ tensor using `ireducTableQJ` and a `q` block, then request
-its spectrum with `specq=A_q-A_q`.
-[`QJ` quadruplet example](https://github.com/rokzitko/nrgljubljana/blob/master/test/scientific/fixtures/tensor_spectra/qj/modeloperators.m)
+Three channels with spin, `Ninit=0` and equal $\xi_n$ and $\zeta_n$ in all
+channels are required. `READBASIS` and spin, orbital, phonon or
+Floquet kets are refused. `test/c++sym_conventions/conv_orbital_3ch_QJ` is an example without an impurity.
+
+`nrginit` writes the two reduced tensors of the bath. Other doublets and
+quadruplets must be declared. The
+[example of a `QJ` quadruplet](https://github.com/rokzitko/nrgljubljana/blob/master/test/scientific/fixtures/tensor_spectra/qj/modeloperators.m)
+declares a $j=3/2$ tensor with `ireducTableQJ` and the block type `q`; its spectrum is requested with `specq=A_q-A_q`.
 
 ### Bundled SNEG
 
-`nrginit/sneg.m` provides SNEG 2.2.0, including matrix-valued hopping.
-Fast matrix construction skips exact, machine-precision and complex
-scalar zeros and retains arbitrarily small nonzero coefficients.
-Numerical composite operators accept inexact coefficients. Use exact
-coefficients when checking symbolic symmetry identities.
+`nrginit/sneg.m` is SNEG 2.2.0 with matrix-valued hopping. Matrix elements that are
+exactly zero are omitted, and arbitrarily small nonzero coefficients are kept.
+Composite operators may have numerical coefficients; use exact
+coefficients to check symmetry identities symbolically.
 
 <a id="wilson-chain-reconstruction"></a>
 
 ## Legacy Wilson-Chain Reconstruction
 
-By default, `nrginit` constructs the chain with the high-precision
-recursion in `wilson.m` (`tri=old`).
-For scalar normal-state chains, select the unsquared
-Rutishauser/Gragg-Harrod (RKPW) backend in the `[param]` block:
+By default `nrginit` calculates the Wilson chain with the Lanczos recursion in high precision (`tri=old`). For
+chains without pairing and spin mixing, the Rutishauser/Gragg-Harrod method (RKPW) in double precision is
+selected in the block `[param]`:
 
 ```ini
 tri=rkpw
 ```
 
-Run `nrginit` to generate the full coefficient table in Mathematica.
-Only the reconstruction uses machine arithmetic.
-
-For C++ runtime reconstruction, select both settings:
+`nrg` can also calculate the chain from the discretized band in `data`:
 
 ```ini
 tri=cpp
 tridiag_method=rkpw
 ```
 
-Here Mathematica uses machine RKPW to generate the coefficients needed by
-the initial cluster, through `Ninit`; the C++ runtime reconstructs its chain
-from the exported star data. With `tri=cpp` and the default
-`tridiag_method=lanczos`, the initializer uses high-precision recursion for
-the seed. `tri=none` uses `tridiag_method` for the seed through `Ninit`
-and omits the iterative chain coefficients.
-`tridiag_method` does not override an explicit `tri=old` or `rkpw`.
-Unknown `tri` or `tridiag_method` strings are initialization errors, even when
-the runtime-method setting would otherwise be unused.
+`nrginit` then calculates only the coefficients of the initial cluster, through `Ninit`, with the same
+`tridiag_method`; the default `lanczos` uses high precision. With `tri=none` it does the same and writes neither the chain nor the band.
+`tridiag_method` has no effect on the seed for `tri=old` or `rkpw`, but
+an unknown value is always an error. The page on parameters
+[compares the methods](initializer-parameters.md#tridiagonalization).
 
-Deferred `tri=cpp` does not transfer all-site onsite corrections added after
-reconstruction. Both backends reject nonzero `gap`, and reject active
-`globalh` (`polarized=true` with `SPU1`, `SPZ4`, `P`, `PP`, or `NONE`). Omit an
-inactive correction or write a literal numeric zero; expressions such as
-`!1-1` are not part of this portable handoff. The runtime also checks these
-settings. Use full initializer reconstruction and regenerate `data` when
-those corrections are needed. The initializer can include site-zero
-`globalB` in the seed and encode `bulkh` in the star.
+With `tri=cpp` `nrg` does not know the onsite energies that `nrginit` adds to all sites after the
+tridiagonalization. Both programs therefore refuse a nonzero `gap` and, for `polarized=true` with `SPU1`, `SPZ4`, `P`, `PP`, or `NONE`, a nonzero
+`globalh`. Omit the parameter or write a number equal to zero; an expression such as
+`!1-1` is refused. Use `tri=old` or `rkpw` for these terms.
+`globalB` on site zero and `bulkh` can be used with `tri=cpp`: they are contained in the seed and in the band.
+
+Generate `data` again after changing `tri`, `tridiag_method`, `prec`, `Ninit`, the chain length or the discretization. See the
+[parameter reference](parameter-reference.md) for the parameters that `nrg` reads.
 
 ### Precision and support
 
-`prec` controls the precision of discretization energies, hybridization
-integrals and normalized initial amplitudes. It defaults to 30 for
-`tri=rkpw`, `tri=cpp` and `tri=none`, and 1000 for `tri=old`. Increase it when
-the band integration requires it. Increasing `prec` does not turn RKPW
-reconstruction into an arbitrary-precision algorithm.
+`prec` is the number of decimal digits in the energies and weights of the discretized band. The default is 30 for
+`tri=rkpw`, `tri=cpp` and `tri=none`, and 1000 for `tri=old`. Increase it if
+the integration over the band requires it. RKPW itself always uses double precision.
 
-The scalar reconstruction inserts signed energies in shell order,
-`+de[m], -deminus[m]`, from the outside inward. It discards exactly zero
-amplitudes and merges exactly identical **machine** energies, preserving
-their first occurrence and combining amplitudes with a scaled Euclidean
-norm. Before merging or reconstruction, all amplitudes receive one common
-power-of-two scale that puts the largest amplitude in `[1,2)`. This preserves
-common-scale invariance even for the least subnormal input and prevents
-amplitude-norm overflow. A nonzero amplitude that rounds to zero under this
-normalization is an error, not discarded support. The binary preprocessing
-does not change the machine-arithmetic recurrence or the exported `du/dv[0]`.
-The backend neither groups all positive energies first nor removes small
-coefficients using a bandwidth-relative threshold.
+RKPW treats the band as follows:
 
-For exactly matched particle/hole star pairs (opposite energies and equal
-amplitudes), the initializer preserves zero reconstructed normal-chain onsite
-terms. Equality is tested using exact representations of the input values,
-not a tolerance or small-value clip. Later physical onsite shifts still apply.
+- The energies enter shell by shell from the band edge inward, the positive one before the negative one. Intervals with zero
+  weight are omitted, and equal energies (in double precision) are combined into one.
+- All amplitudes are multiplied by a common power of two, so that the largest is in the interval $[1,2)$. The chain
+  therefore does not depend on a common factor of the amplitudes. No amplitude is discarded because it is small.
+- If the band is exactly particle-hole symmetric (opposite energies with equal amplitudes, compared without a
+  tolerance), the calculated onsite energies are set to zero. Terms such as `gap` are added later.
 
-For `count=DISCNMAX+1`, the effective unique nonzero support must have at
-least `count` poles. When support equals `count`, the output has `count`
-onsite entries, `count-1` positive hoppings, and a terminal zero hopping.
-Requests beyond support fail instead of padding a longer chain. A short
-requested prefix still incorporates every pole; only coefficient storage and
-the insertion sweeps are capped. For `tri=cpp`/`none`, the initializer uses
-`DISCNMAX=Ninit` for this check.
+A chain of $N$ sites, $N$ = `DISCNMAX+1`, requires a band with at least $N$ different
+energies of nonzero weight; otherwise RKPW stops. With exactly $N$ energies the
+chain ends and the last hopping is zero. All energies contribute also to a short chain. For `tri=cpp` and `none`
+the test is made with `DISCNMAX=Ninit`.
 
-Nonfinite or nonrepresentable machine inputs, a nonzero input rounded to
-zero, and numerical breakdown are errors. Scaled norms avoid unnecessarily
-squaring tiny amplitudes or tail hoppings, but representability still limits
-how deep a chain can go. RKPW does not silently retry in arbitrary precision.
-Independent scalar channels are supported. Matrix, Nambu, rung, and `pol2x2`
+RKPW stops if a number is not finite, if a nonzero number becomes zero in double precision, or if the recursion breaks down.
+This limits the length of the chain. It does not repeat the calculation in higher precision.
+Several independent channels are supported; matrix, Nambu, rung, and `pol2x2`
 chains are not.
 
 ### Constant pairing in superconducting symmetries
 
-In Mathematica `nrginit`, full `tri=rkpw` supports a scalar flat-band path in symmetries
-`SPSU2`, `SPU1`, `SPU1LR`, `SPZ4`, `P`, `PP`, and `NONE`. It reconstructs the normal
-chain, then adds prescribed constant pairing tables; it is not a general
-superconducting tridiagonalization algorithm. This path requires `band=flat`
-and an explicit finite real `bcsgap` (including `bcsgap=0`), or a complete
-channel-specific set of finite real values `bcsgap1`, ..., `bcsgapK`, one for
-each of the K physical channels, even when `polarized=true`.
+With `tri=rkpw`, `band=flat` and the symmetry types
+`SPSU2`, `SPU1`, `SPU1LR`, `SPZ4`, `P`, `PP`, and `NONE`, `nrginit` calculates the chain of the normal
+state and adds a constant pairing on every site. RKPW does not
+tridiagonalize a superconducting band. Give a finite real `bcsgap` (also `bcsgap=0`), or
+finite real values `bcsgap1`, ..., `bcsgapK` for all K physical channels, also with `polarized=true`.
 
-Custom pairing hooks, other superconducting symmetries, non-flat bands, and
-matrix/Nambu/rung/`pol2x2` chains are outside this allowance. Deferred
-`tri=cpp`/`none` reconstruction is also rejected for these superconducting
-symmetries: its star handoff does not carry the pairing tables. Use the full
-initializer path for the supported constant-pairing cases.
+With other superconducting symmetry types, other bands, or pairing from `hook_bcs`, RKPW stops. It
+also stops for `tri=cpp` and `none` with `tridiag_method=rkpw`, because the band in `data` does not contain the pairing.
 
 ### Scaling and diagnostics
 
-For RKPW only, `bandrescale` must be a finite positive machine real. The
-initializer also checks the final rescaled coefficient tables, including
-onsite adjustments from `gap` and bulk fields. Nonfinite results
-or any nonzero coefficient rounded to zero are errors; representable
-subnormals and the exact terminal zero hopping are allowed. A very small
-positive bandwidth can therefore fail even when the unscaled reconstruction
-succeeded. These checks also apply to RKPW seeds with `tri=cpp`/`none`, but
-do not change legacy-backend scaling behavior.
+With RKPW `bandrescale` must be a finite positive number in double precision. The
+coefficients multiplied by `bandrescale`, including the onsite energies from `gap` and bulk fields, must be finite, and
+none that is nonzero may become zero. A very small
+bandwidth can therefore cause an error although the chain in units of the half-bandwidth was calculated.
+This also applies to the seed for `tri=cpp` and `none`. `tri=old` is not checked.
 
-RKPW rejects the `CHOP` and `EPSCLIP` options at `maketable`, before table
-assembly or output replacement, including RKPW seeds for `tri=cpp`/`none`.
-These options could otherwise erase validated small physical seed, chain,
-or star coefficients during serialization. Remove them for RKPW; legacy
-clipping behavior is unchanged.
+RKPW refuses the options `CHOP` and `EPSCLIP`, which would replace small physical coefficients of the seed, the chain or the band by zero.
 
-The normalized high-precision `du/dv[0]` amplitudes remain available for star
-output. With `disccheck` present, RKPW reports the initial-state normalization,
-first-moment error, and square-root-of-variance error for each channel. It
-does not reconstruct higher Lanczos vectors for orthogonality diagnostics.
+If `disccheck` is present in `param`, RKPW prints for each channel the deviation of the normalization, of the
+first moment and of the square root of the variance of the band from the values of the chain. It
+does not check the orthogonality of the Lanczos vectors.
 
-For the `asymode` band, the positive and negative densities retain their own
-one-sided zero-energy limits when the table is extended to zero. In particular,
-asymmetric endpoint densities are not made equal before shell integration.
-The `nrginit_mapping_legacy` and `nrginit_mapping_rkpw` tests check analytic
-one-sided shell weights, total weight, normalization and first chain moments,
-as well as the deferred onsite-correction restrictions.
+For `band=asymode` the table is continued to zero energy separately on the two sides:
+$\Gamma(0^+)$ and $\Gamma(0^-)$ can differ.
 
 ### Bounded hard gaps
 
-For a nonzero `hardgap`, the scalar initializer supports only
+If $\Gamma(\omega)=0$ for $\lvert\omega\rvert\lt bD$, where $D$ = `bandrescale`, set `hardgap=true` and give $b$ as the value of
+`boundary`, $0\le b\lt 1$. A nonzero $b$ requires
 `band=asymode`, `discretization=Z`, and `adapt=false`.
-With `hardgap=true`, `boundary=b` must be finite and in `[0,1)`; it is a
-normalized band coordinate, so the physical gap magnitude is `bandrescale*b`.
-This mesh setting is distinct from the onsite correction `gap`.
+This gap of the band is unrelated to the onsite energies `gap`.
 
-Prepare both branches with the `adapt` tool using `adapt=false` and
-`--integral` (or `f_method=integral`). Nonzero-gap ODE and adaptive-mesh
-calculations are rejected. Premature `max_abs` termination is an error, not
-a usable partial table; raise `max_abs` or reduce the requested extent.
-The tool validates the complete hard-gap table before publishing it through
-a checked temporary file and atomic rename, preserving the previous file on
-failure without promising crash durability.
+Calculate `FSOL.dat` and `FSOLNEG.dat` with [`adapt`](tools.md#adapt), using the same `hardgap` and `boundary`, `adapt=false` and the integral method;
+`adapt` refuses `f_method=ode` and `adapt=true` for a nonzero gap. If $f$ exceeds `max_abs`, `adapt` stops with an error and writes no table; a
+table of an earlier calculation remains in the directory. Increase `max_abs` or reduce `xmax`.
 
-Every channel's `FSOL.dat`/`FSOLNEG.dat` (with channel suffixes where needed)
-must have at least two finite `(x, f)` rows, strictly increasing abscissas,
-positive coefficients, and actual coverage from `z+1` through `z+mMAX+1`. A larger
-declared `xmax` cannot substitute for missing rows. Stored nodes become
-`E_i=f_i*Lambda^(2-x_i)` before linear interpolation of **energies**; there is
-no extrapolation and no extra affine gap shift. The fixed shell edges do
-receive the gap mapping: `eps[0]=1`,
-`eps[m]=b+(1-b)*Lambda^(1-z-m)` for `m>=1`.
+The intervals of the band have the edges $\epsilon_0=1$ and
+$\epsilon_m=b+(1-b)\Lambda^{1-z-m}$ for $m\ge1$. In the tables of every channel:
 
-For every retained shell, `b < lo < up <= 1` must remain resolved. A
-positive-mass representative must satisfy `lo < E < up`; only zero-mass
-shells may use an endpoint. Refine the tables or reduce `mMAX` on failure.
-`thetaCh` includes only the retained weight above `eps[mMAX+1]`, excluding
-both the gap and discarded tails. `hardgap=false` or `boundary=0` retains
-the ungapped behavior. Regenerate FSOL tables and `data` when these inputs
-change. The C++ tools' additional analytic flat-gap path is not an
-initializer allowance.
+- The rows $(x_i,f_i)$ must cover the range from `z+1` to `z+mMAX+1`, with at least two rows, increasing $x_i$ and $f_i>0$. A larger
+  `xmax` in `param` does not replace missing rows.
+- The energies $E_i=f_i\Lambda^{2-x_i}$ are interpolated linearly. They already contain the gap, and they are
+  not extrapolated.
+- For each interval $b\lt\epsilon_{m+1}\lt\epsilon_m\le1$ must hold in the working precision, and the energy must satisfy
+  $\epsilon_{m+1}\lt E\lt\epsilon_m$. Only in an interval of zero weight it may be equal to an edge.
+
+If a condition is not satisfied, `nrginit` stops. Calculate finer tables or reduce `mMAX`.
+The total weight `thetaCh` includes only the intervals above $\epsilon_{\mathtt{mMAX}+1}$. With
+`hardgap=false` or `boundary=0` the band has no gap. Calculate the tables and `data` again after a change of these parameters.
+`nrgchain` and `instantiate` also accept a gap with `band=flat`; the initializers do not.
 
 ### Empty normal DMFT shells
 
-For normal scalar `band=dmft` with `discretization=Y` or `C`, an exactly
-zero shell mass keeps its table slot and zero amplitude but receives the
-finite inert midpoint `(km[m+1]+km[m])/2`, avoiding division by zero.
-There is no small-weight cutoff. This applies to `wilsonchain=legacy` and
-`tri=old`, `rkpw`, `cpp`, or `none`; it does not extend
-superconducting, matrix/Nambu, rung, or `pol2x2` support or waive finite-star
-support limits.
+With `band=dmft` and `discretization=Y` or `C`, the hybridization can be exactly zero in an interval.
+Its amplitude is then zero and its energy is set to the center of the interval, $(\epsilon_{m+1}+\epsilon_m)/2$, which has no effect on the
+chain. Small nonzero weights are not changed. This applies to chains without pairing and spin mixing, for
+`tri=old`, `rkpw`, `cpp`, and `none`. The band must still have the [number of energies](#precision-and-support) that RKPW requires.
 
-### Ownership and testing
+### Tests
 
-`tri` is an initializer setting. `tridiag_method` is also read by the
-initializer to select the `cpp`/`none` seed and by the runtime to select its
-reconstruction method. Regenerate `data` after changing those settings,
-`prec`, `Ninit`, the chain length, or the discretization inputs. See the
-[parameter reference](parameter-reference.md) for the ownership inventory.
-
-The focused Mathematica-only test needs no model generation or C++ build:
+The test of the RKPW method needs only a Wolfram kernel:
 
 ```sh
 sh test/nrginit/test_rkpw "$PWD" "$(command -v math)"
 ```
 
-It checks an independent high-precision asymmetric-star reference, spectral
-nodes and weights, the analytic flat-band chain through a long tail, support
-and representability boundaries, least-subnormal amplitude scale invariance,
-final physical-coefficient scaling, and initializer dispatch/seed behavior.
-When the Mathematica test suite is configured (Mathematica detected and
-`SYM_ALL` enabled), its CTest name is `nrginit_rkpw`, gated by
-`TEST_CHAIN_RKPW`. The `nrginit_pipeline_rkpw` test additionally generates fresh
-`data` with both RKPW execution paths, runs the solver against existing physical
-references, and checks a nontrivial initial cluster. Build `nrg` before running it.
-
-Other chain-producing fixtures register as `base_legacy` and `base_rkpw`,
-with explicit selectors and separate workdirs against shared immutable
-references. `chain-rkpw` coverage runs without the production legacy backend
-or its generated artifacts, including with `TEST_CHAIN_LEGACY=OFF`.
-`nrginit_chain_defaults` is a neutral dispatch-only check that generates no
-chain. Implementation crosschecks require the separate, default-off
-`TEST_CHAIN_CROSSCHECK` option and both backends; they do not carry the
-independent backend labels. See [Testing](testing.md#independent-chain-backends)
-for selection commands and gates.
-
-The paired `nrginit_dmft_empty_*`, `nrginit_hardgap_mapping_*`, and
-`nrginit_serialization_*` cases check empty-shell moments, bounded hard-gap
-mapping, and actual full/`cpp`/`none` serialization respectively, using only
-the selected backend. With the Mathematica suite enabled, run:
+It compares an asymmetric band with a high-precision reference and a long chain of a flat band with the
+analytic result, and checks the limits of double precision. It is registered as `nrginit_rkpw`. `nrginit_pipeline_rkpw` generates `data`
+with `tri=rkpw` and `tri=cpp`, and compares the results of `nrg` with reference results; build `nrg` first.
+`nrginit_mapping_*` checks the weights of the intervals and the first moments for `band=asymode`.
+The tests of empty DMFT intervals, hard gaps and small coefficients in `data` are:
 
 ```sh
 ctest --test-dir build -R '^nrginit_(dmft_empty|hardgap_mapping|serialization)_(legacy|rkpw)$' \
   --output-on-failure --no-tests=error
 ```
+
+These tests require Mathematica and `SYM_ALL`. See [Testing](testing.md#independent-chain-backends)
+for the options that select the methods.

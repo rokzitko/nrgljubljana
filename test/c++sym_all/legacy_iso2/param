@@ -23,7 +23,7 @@ discretization=Campo
 z=1.0
 
 strategy=kept
-ops=q_d^2 q_aq_d SaSd
+ops=q_d^2 q_a^2 SaSd
 
 dumpannotated=100
 dumpprecision=18

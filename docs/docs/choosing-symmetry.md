@@ -1,12 +1,16 @@
 # Choosing A Symmetry Type
 
-The symmetry type (`symtype`) decides which quantum numbers label the invariant subspaces. Use the largest symmetry
+The symmetry type, `symtype` in `param`, determines the quantum numbers that label the invariant subspaces. Use the largest symmetry
 that the complete Hamiltonian conserves, including the impurity, bath, coupling,
-and any field, anisotropy, or pairing term. A larger symmetry gives more and
-smaller blocks and makes diagonalization faster. `nrginit++` checks that the
-seed Hamiltonian preserves the selected symmetry within numerical tolerance.
-With legacy `nrginit`, verify the symmetry of custom terms yourself because
-diagonalization in separate blocks omits intersector matrix elements.
+and any field, anisotropy, or pairing term. With a larger symmetry the states are grouped in
+larger multiplets, so that the matrices are smaller and the diagonalization is faster.
+
+`nrginit++` stops with `H does not conserve ...` if a matrix element of the
+seed Hamiltonian that the symmetry forbids exceeds $10^{-12}$ of the largest one. The message does not name the term;
+remove terms one by one to find it. For some built-in models the message names the parameter, e.g. `QS MAGFIELD requires B=0`. The check uses the parameters of this run, so `QS` is accepted for a model with a field only as long as `B=0`. `nrginit++` does not report that the Hamiltonian has a larger symmetry than the selected one.
+
+`nrginit` does not check all terms of a custom model. Verify their symmetry yourself:
+matrix elements between different subspaces are omitted without a message.
 
 ## By Physical Problem
 
@@ -42,9 +46,9 @@ For a spinful Anderson impurity, `Q` is the charge relative to half filling.
 spin quantum number is $2S_z\bmod 4$. See [quantum-number labels](symmetry-framework.md#quantum-number-labels)
 for the encoding in output files.
 
-The table gives the solver's capabilities. Use the
-[model initialization guide](nrginit-workflow.md) to check which model, bath,
-and initial-cluster choices can generate a seed for each symmetry.
+The table gives the capabilities of the solver. The bands and values of `Ninit` with which
+`nrginit++` can generate a seed for each type are in a
+[separate table](initializer-parameters.md#bands-and-symmetries-supported-by-nrginit).
 
 | Type | Quantum numbers | Channels | `substeps` | `polarized` | Pairing | Spin-resolved spectra | Build |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -85,19 +89,23 @@ and initial-cluster choices can generate a seed for each symmetry.
 | `QSZ4` | `Q`, `SSZ` (mod4) | ≥1 | yes | yes |  | yes | `SYM_ALL` |
 | `SPZ4` | `SSZ` (mod4) | ≥1 | yes | yes | yes | yes | `SYM_ALL` |
 
-- **Channels** are counted with `substeps=false`. "≥1" indicates any positive channel count. For $K$ channels the added
+- **Channels** are counted with `substeps=false`. For $K$ channels the added
   sites have $4^K$ states with spin and $2^K$ in the spinless case.
 - **`substeps`:** interleaved diagonalization, one channel per step.
 - **`polarized`:** spin-dependent Wilson chains (separate coefficients for spin up and down).
-- **Pairing:** on-site pairing in the bath (`bcsgap`); anomalous hopping (`kappa`) is supported by `SPSU2`, `SPU1`,
+- **Pairing:** onsite pairing in the bath (`bcsgap`); anomalous hopping (`kappa`) is supported by `SPSU2`, `SPU1`,
   `SPU1LR`, `SPZ4`, and `SPSU2LR`.
 - **Spin-resolved spectra:** doublet spectra are computed per spin and requested as `specd=A-A-u A-A-d`.
+- **Charge observables:** with an isospin symmetry `n_d`, `P0`, `P2` and other built-in charge operators are
+  [not available](native-observables.md#occupations-and-charge).
+- **Operators:** not every type supports [every kind of operator](native-observables.md#operator-types-and-symmetry-types). `PP` has no
+  fermion spectra.
 - **Build:** the [configure option](getting-started.md#configure-options) that includes the type. Both are `ON` by default; the types without
   an entry are always compiled.
 - **Mixing options** require `substeps=false`. Use `rungs=true` for channel
   mixing with two-channel `QS` or `QSZ`, or `pol2x2=true` for spin mixing
-  with `U1`. [Legacy pairing input and coefficient tables](initializer-parameters.md#discretization-and-wilson-chain)
+  with `U1`. See the [order of the mixing tables](initializer-parameters.md#imported-coefficient-tables).
 
-The build sets and runtime capabilities are defined in `c++/symmetries.def`. `set_symmetry()` checks the
-channel count and chain options before the calculation starts. `QST`, `QSTZ`, `QSZTZ`, and
-`QJ` require matching normalized bath chains across all three orbitals. See [Model and initialization](initializer-parameters.md#model-and-initialization).
+`nrg` checks the number of channels and the chain options before the calculation starts. `QST`, `QSTZ`, `QSZTZ`, and
+`QJ` require [equal normalized bath chains](initializer-parameters.md#number-of-channels) for all three orbitals.
+The build sets and the capabilities are defined in `c++/symmetries.def`.

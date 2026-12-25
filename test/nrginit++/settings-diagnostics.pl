@@ -62,7 +62,51 @@ solver('fdmexpvn=Ninit', "symtype=QS\nNinit=1\nfdmexpv=true\nfdmexpvn=1\n", 0);
     is(scalar(grep { !/^#/ } <$in>), 1, 'customfdm with one row');
 }
 
+# Values that cannot be parsed
+for my $case (['keepmin=1e3', qr/Invalid parameter keepmin: Lexical cast \[1e3\] failed\./], ['hardgap=ja', qr/hardgap: Invalid boolean value \[ja\];/]) {
+    my ($setting, $expected) = @$case;
+    write_file('param', "${common}symtype=QS\n$setting\n");
+    my ($status, $log) = run($initializer);
+    ok($status != 0, "nrginit++ with $setting: refused");
+    like($log, $expected, "nrginit++ with $setting: message");
+}
+
+# Settings that do not fit the data file or each other
+write_file('param', "${common}symtype=QS\n");
+is((run($initializer))[0], 0, 'QS seed');
+solver('symtype of another data file', "symtype=QSZ\n", 1, qr/param has symtype=QSZ, but data was generated for symtype=QS\./);
+solver('routine for complex matrices', "symtype=QS\ndiag=zheev\n", 1, qr/diag=zheev is not available for real matrix elements; expected one of default, dsyev,/);
+solver('strategy with a comment', "symtype=QS\nstrategy=kept # default\n", 1, qr/Unknown strategy=kept # default; expected kept or all/);
+solver('exponent in an integer', "symtype=QS\nkeepmin=1e3\n", 1, qr/Invalid parameter keepmin: Lexical cast \[1e3\] failed\./);
+solver('comment after a number', "symtype=QS\nkeepenergy=8 # energy units\n", 1, qr/Invalid parameter keepenergy: Lexical cast \[8 # energy units\] failed\./);
+solver('boolean value', "symtype=QS\nfdmexpv=ja\n", 1, qr{Invalid parameter fdmexpv: Invalid boolean value \[ja\]; expected yes/no, true/false, or 1/0\.});
+solver('tri=cpp without the tables of the band', "symtype=QS\ntri=cpp\n", 1, qr/tri=cpp requires the tables of the discretized band/);
+solver('FDM in a Floquet calculation', "symtype=QS\nfloquet=true\nfdmexpv=true\n[extra]\nOmega=1\n", 1, qr/floquet=true does not support fdm, fdmgt, fdmls, fdmmats and fdmexpv\./);
+
+# Output files that cannot be written: nonzero status and no DONE.
+unlink 'DONE', 'td';
+mkdir 'td' or die "td: $!";
+solver('output file that cannot be opened', "symtype=QS\n", 1, qr/td/);
+ok(!-e 'DONE', 'no DONE without the output files');
+rmdir 'td' or die "td: $!";
+
 # nrginit++
+{
+    # The number of energy intervals mMAX has to exceed Nmax/2, the length of the chain in units of Lambda.
+    my $chain = "[param]\nsymtype=QS\nLambda=2\nNmax=20\nops=n_d\n";
+    my $small = qr/mMAX=\d+ is (?:too )?small for Nmax/;
+    for my $case (['default', '', undef], ['sufficient', "mMAX=30\n", undef],
+                  ['small', "mMAX=16\n", qr/WARNING: mMAX=16 is small for Nmax=20: .* of the order of 3\.9e-03\. Use mMAX>=28 for an error of 1e-6\./],
+                  ['too small', "mMAX=10\n", qr/WARNING: mMAX=10 is too small for Nmax=20: .* of the order of 2\.5e-01\. Use mMAX>=28 for an error of 1e-6\./]) {
+        my ($title, $setting, $expected) = @$case;
+        write_file('param', "$chain$setting");
+        my ($status, $log) = run($initializer);
+        is($status, 0, "mMAX $title: accepted") or diag($log);
+        if (defined $expected) { like($log, $expected, "mMAX $title: message"); }
+        else { unlike($log, $small, "mMAX $title: no message"); }
+    }
+}
+
 sub initializer_refuses {
     my ($title, $param, $model, $expected) = @_;
     write_file('param', $param);

@@ -87,11 +87,12 @@ class TD_generic {
   template<typename T> void set(const std::string &desc, const T &x) { allfields.set(desc,x); }
   void save_values() {
     if (!O) {
-      O.emplace(filename);
+      O = safe_open(filename);
       allfields.save_header(O.value());
     }
     allfields.save_values(O.value());
   }
+  void close() { if (O) safe_close(O.value(), filename); }
 };
 
 // Setup output fields that will appear in the file "td". Additional elements are defined in sym* files.

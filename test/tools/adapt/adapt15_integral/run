@@ -2,10 +2,11 @@
 set -eu
 export PATH="$1:$PATH"
 
-rm -rf ode ode-options integral-param integral-cli integral-options-space integral-options-equals
-mkdir ode ode-options integral-param integral-cli integral-options-space integral-options-equals
+directories="ode ode-options integral-param integral-cli integral-default integral-options-space integral-options-equals"
+rm -rf $directories
+mkdir $directories
 
-for directory in ode ode-options integral-param integral-cli integral-options-space integral-options-equals; do
+for directory in $directories; do
   cp param "$directory/param"
   cp "$3/../adapt1/Delta.dat" "$directory/Delta.dat"
   cp "$3/../adapt1/ref/GSOL.dat" "$directory/GSOL.dat"
@@ -18,6 +19,7 @@ printf '\nf_method=integral\n' >>integral-param/param
 (cd ode-options && adapt --epsabs 1e-12 --epsrel 1e-8 --workspace-limit 3 --gsl-error-policy ignore P)
 (cd integral-param && adapt P && adapt N)
 (cd integral-cli && adapt --integral P && adapt --integral N)
+(cd integral-default && sed '/^f_method=/d' param >default && mv default param && adapt P && adapt N)
 (cd integral-options-space &&
   adapt --integral --epsabs 1e-12 --epsrel 1e-8 --workspace-limit 256 --gsl-error-policy warn P)
 (cd integral-options-equals &&
@@ -28,6 +30,8 @@ printf '\nf_method=integral\n' >>integral-param/param
 cmp ode/FSOL.dat ode-options/FSOL.dat
 cmp integral-param/FSOL.dat integral-cli/FSOL.dat
 cmp integral-param/FSOLNEG.dat integral-cli/FSOLNEG.dat
+cmp integral-param/FSOL.dat integral-default/FSOL.dat
+cmp integral-param/FSOLNEG.dat integral-default/FSOLNEG.dat
 cmp integral-options-space/FSOL.dat integral-options-equals/FSOL.dat
 
 expect_failure() {

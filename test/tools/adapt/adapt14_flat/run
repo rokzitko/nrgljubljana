@@ -19,7 +19,7 @@ cp param from_flat/param
   adapt -v --flat 0.01 P 2>verbose.txt &&
   grep -q '^adapt: configuration$' verbose.txt &&
   grep -q 'flat_gamma=0.01' verbose.txt &&
-  grep -q 'f_method=auto -> ode' verbose.txt &&
+  grep -q 'f_method=auto -> integral (parameter default)' verbose.txt &&
   adapt --flat 0.01 N)
 
 test ! -e from_flat/Delta.dat

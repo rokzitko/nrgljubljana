@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <fstream>
+#include <functional>
 #include <list>
 #include <limits>
 #include <memory>
@@ -208,6 +209,51 @@ TEST(params, spectra_require_algorithm) {
   Params P; // transport and susceptibility curves have their own algorithms
   P.specgt = P.speci1t = P.speci2t = P.specchit = "A-B";
   EXPECT_NO_THROW(P.validate());
+}
+
+TEST(params, broadening_is_checked_before_the_calculation) {
+  const auto invalid = std::numeric_limits<double>::quiet_NaN();
+  const auto request_spectra = [](Params &P) {
+    P.Nmax = 10;
+    P.specd = "A-A";
+    P.fdm = true;
+  };
+  const std::list<std::pair<param<double> Params::*, std::vector<double>>> cases{
+     {&Params::alpha, {0.0, -1.0, invalid}},
+     {&Params::omega0, {0.0, invalid}}, // a negative value selects omega0_ratio*T
+     {&Params::omega0_ratio, {0.0, -1.0, invalid}},
+     {&Params::broaden_ratio, {1.0, 0.5, invalid}},
+     {&Params::broaden_max, {0.0, -1.0, invalid}}};
+  for (const auto &[parameter, values] : cases)
+    for (const double value : values) {
+      Params P;
+      request_spectra(P);
+      EXPECT_NO_THROW(P.validate());
+      P.*parameter = value;
+      EXPECT_THROW(P.validate(), std::invalid_argument);
+      P.broaden = false;
+      EXPECT_NO_THROW(P.validate());
+      P.broaden = true;
+      P.fdm = false;
+      P.fdmmats = true; // no real-frequency spectra
+      EXPECT_NO_THROW(P.validate());
+      P.specd = "";
+      P.fdm = true;
+      EXPECT_NO_THROW(P.validate());
+    }
+  Params P;
+  request_spectra(P);
+  P.omega0 = 1e-3;
+  P.omega0_ratio = 0.0; // has no effect if omega0 is given
+  EXPECT_NO_THROW(P.validate());
+
+  // The default lower limit of the mesh follows from the last scale of the chain.
+  EXPECT_NO_THROW(P.validate_after_data_file());
+  P.broaden_min = 0.1;
+  P.broaden_max = 0.1;
+  EXPECT_THROW(P.validate_after_data_file(), std::invalid_argument);
+  P.broaden = false;
+  EXPECT_NO_THROW(P.validate_after_data_file());
 }
 
 TEST(params, absolute_requires_unscaled_seed) {
@@ -462,11 +508,6 @@ TEST(params, floquet_keeps_existing_algorithm_paths_enabled) {
   P.cfs = true;
   P.cfsgt = true;
   P.cfsls = true;
-  P.fdm = true;
-  P.fdmgt = true;
-  P.fdmls = true;
-  P.fdmmats = true;
-  P.fdmexpv = true;
   P.specs = "m-m";
   P.specd = "d-d";
   P.spect = "s-s";
@@ -474,6 +515,74 @@ TEST(params, floquet_keeps_existing_algorithm_paths_enabled) {
   P.specot = "o-o";
 
   EXPECT_NO_THROW(P.validate());
+}
+
+// The full density matrix weights eigenstates by exp(-E/T). In a Floquet calculation E contains the energy of the photons.
+TEST(params, validate_rejects_fdm_for_floquet) {
+  Params P;
+  P.extra_params["Omega"] = "0.5";
+  for (const auto &flag : {std::ref(P.fdm), std::ref(P.fdmgt), std::ref(P.fdmls), std::ref(P.fdmmats), std::ref(P.fdmexpv)}) {
+    SCOPED_TRACE(flag.get().getkeyword());
+    P.floquet = true;
+    flag.get() = true;
+    EXPECT_THROW(P.validate(), std::invalid_argument);
+    P.floquet = false;
+    EXPECT_NO_THROW(P.validate());
+    flag.get() = false;
+  }
+  P.floquet = true;
+  EXPECT_NO_THROW(P.validate());
+}
+
+template <typename F> void expect_message(F &&f, const std::string &expected) {
+  try {
+    f();
+    ADD_FAILURE() << "expected: " << expected;
+  } catch (const std::exception &e) { EXPECT_NE(std::string(e.what()).find(expected), std::string::npos) << e.what(); }
+}
+
+TEST(params, validate_strategy_and_keepall) {
+  Params P;
+  for (const auto *strategy : {"kept", "all"}) {
+    P.strategy = strategy;
+    EXPECT_NO_THROW(P.validate());
+  }
+  P.strategy = "kept # comment";
+  expect_message([&P] { P.validate(); }, "Unknown strategy=kept # comment; expected kept or all");
+  P.strategy = "kept";
+
+  for (const auto *keepall : {"", "even", "odd", "0,2", "5"}) {
+    SCOPED_TRACE(keepall);
+    P.keepall = keepall;
+    EXPECT_NO_THROW(P.validate());
+  }
+  for (const auto *keepall : {"none", "0;2", "1,,2", "-1"}) {
+    SCOPED_TRACE(keepall);
+    P.keepall = keepall;
+    expect_message([&P] { P.validate(); }, "Invalid keepall="s + keepall);
+  }
+}
+
+TEST(params, validate_keep_reports_value) {
+  Params P;
+  P.keep = 1;
+  expect_message([&P] { P.validate(); }, "keep=1 is too small");
+}
+
+TEST(params, validate_rejects_substeps_with_ninit) {
+  Params P;
+  P.channels = 2;
+  P.Nmax = 6;
+  P.Ninit = 1;
+  EXPECT_NO_THROW(P.validate_after_data_file());
+  P.substeps = true;
+  expect_message([&P] { P.validate_after_data_file(); }, "requires Ninit=0");
+  P.Ninit = 0;
+  EXPECT_NO_THROW(P.validate_after_data_file());
+  // With one channel a substep is a step.
+  P.channels = 1;
+  P.Ninit = 1;
+  EXPECT_NO_THROW(P.validate_after_data_file());
 }
 
 TEST(params, floquet_runtime_metadata_is_unregistered) {
@@ -521,6 +630,22 @@ TEST(params, parser_accepts_extended_bool_values) {
   EXPECT_TRUE(P.lastall);
   EXPECT_FALSE(P.fdm);
 
+  std::remove(filename);
+}
+
+TEST(params, parser_names_the_parameter_of_an_invalid_value) {
+  const auto filename = "params_invalid.param";
+  const std::vector<std::pair<std::string, std::string>> cases{
+    {"keep = 1e3", "Invalid parameter keep: Lexical cast [1e3] failed."},
+    {"keepmin = -1", "Invalid parameter keepmin: Lexical cast [-1] failed."},
+    {"T = 1/100", "Invalid parameter T: Lexical cast [1/100] failed."},
+    {"Lambda =", "Invalid parameter Lambda: Lexical cast [] failed."},
+    {"fdm = maybe", "Invalid parameter fdm: Invalid boolean value [maybe]; expected yes/no, true/false, or 1/0."}};
+  for (const auto &[line, message] : cases) {
+    SCOPED_TRACE(line);
+    std::ofstream(filename) << "[param]\n" << line << "\n";
+    expect_message([filename] { Params P(filename, "param", std::make_unique<Workdir>(".", true), true, true); }, message);
+  }
   std::remove(filename);
 }
 

@@ -1,4 +1,4 @@
-# 05 — Anderson model away from particle-hole symmetry
+# 05: Anderson model away from particle-hole symmetry
 
 $U=0.01D$, $\Gamma=0.0008D$, $\epsilon_d=\delta-U/2=-0.002D$ (`delta=0.003`),
 $\Lambda=2$, `symtype=QS`.
@@ -10,10 +10,10 @@ $\Lambda=2$, `symtype=QS`.
 
 ![Asymmetric Anderson model](figure.png)
 
-The level is closer to the Fermi level than in `04`, so the local-moment
-regime is replaced by a direct crossover from the free orbital (FO, $N\le7$)
+The level is closer to the Fermi level than in `04`, so there is no local-moment
+regime but a direct crossover from the free orbital (FO, $N\le7$)
 to a Fermi liquid with $\delta=0.42\pi$ (from $N=34$). Without particle-hole
-symmetry the charge sectors $Q$ and $-Q$ are no longer degenerate.
+symmetry the levels of the charge sectors $Q$ and $-Q$ differ.
 
 The panels show the phase shift, the occupancy from the Friedel sum rule
 $n=2\delta/\pi$, and the Wilson ratio. Plateau values (even $N$ from 48 to 56):

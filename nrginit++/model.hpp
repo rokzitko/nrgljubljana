@@ -22,6 +22,7 @@ struct Model {
   PairingTables pairing;
   std::vector<Observable> observables;
   std::optional<ImpuritySubsystem> impurity{};
+  std::vector<std::string> notes{}; // Warnings and information for the user.
 };
 
 std::string read_text(const std::filesystem::path &path);

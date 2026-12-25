@@ -1,24 +1,15 @@
 # About
 
 NRG Ljubljana implements the numerical renormalization group for quantum
-impurity calculations. The C++ programs cover model initialization, Wilson-chain
-construction, iterative diagonalization, and analysis. Use `nrginit++` for
-built-in models and local Hamiltonians written in the supported Wolfram
-Language and SNEG subset. The [model initialization guide](nrginit-workflow.md)
-also covers `nrginit` for models and hooks that require Mathematica.
-
-## Scope
-
-The project covers:
-
-- multiple impurity models and symmetry backends
-- standard NRG iteration and density-matrix variants
-- thermodynamic and spectral observables
-- supporting preprocessing and postprocessing tools
+impurity models. The C++ programs generate the initial Hamiltonian and the Wilson
+chain, diagonalize the chain iteratively, and evaluate the results: thermodynamic
+quantities, expectation values and spectral functions. The supported models are listed in the
+[model catalogue](model-catalogue.md), the symmetry types in
+[Choosing a symmetry type](choosing-symmetry.md).
 
 ## Origins
 
-The framework started during Rok Zitko's PhD work at the University of Ljubljana and the "Jozef Stefan" Institute. Over time it accumulated a broad set of symmetry implementations, workflows, tests, and supporting tools.
+The development started during Rok Zitko's PhD work at the University of Ljubljana and the "Jozef Stefan" Institute.
 
 ## Contact
 

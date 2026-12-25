@@ -300,7 +300,7 @@ if(SYM_MORE)
   endforeach()
 endif()
 
-if(SYM_ALL)
+if(SYM_ALL AND SYM_MORE)
   add_test(NAME scientific_matrix_chain
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/validate_matrix_chain.py"
       --nrg $<TARGET_FILE:nrg> --instantiate $<TARGET_FILE:instantiate>
@@ -308,7 +308,9 @@ if(SYM_ALL)
       --mpi "${MPIEXEC_EXECUTABLE}" ${MPIEXEC_PREFLAGS} ${MPIEXEC_NUMPROC_FLAG} 2)
   set_tests_properties(scientific_matrix_chain PROPERTIES
     LABELS scientific TIMEOUT 180 PROCESSORS 2 ENVIRONMENT "${SCIENTIFIC_TEST_ENV}")
+endif()
 
+if(SYM_ALL)
   add_test(NAME scientific_matrix_discretization_sl
     COMMAND "${Python3_EXECUTABLE}" -B "${PROJECT_SOURCE_DIR}/discretization/SL/validation/check_chain.py"
       --work-root "${CMAKE_CURRENT_BINARY_DIR}/runs/$<CONFIG>/matrix-discretization-sl")

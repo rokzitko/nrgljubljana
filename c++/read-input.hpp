@@ -83,7 +83,9 @@ inline auto read_data_header(std::istream &fdata, const int expected_version = 9
     }
     if (fdata.peek() == '\n') fdata.ignore();
   }
-  my_assert(dataversion == expected_version);
+  if (dataversion != expected_version)
+    throw std::invalid_argument(fmt::format("data has format version {}, expected {}. Generate it with the same release as nrg.",
+                                            dataversion, expected_version));
   return DataHeader{sym_string, read_one<size_t>(fdata), read_one<size_t>(fdata), read_one<size_t>(fdata), sp_convention, sp_groups, impurity};
 }
 
@@ -92,11 +94,15 @@ inline auto read_data_header(std::istream &fdata, const int expected_version = 9
 template<scalar S>
 void determine_Nmax_Nlen(const Coef<S> &coef, const size_t Nmax0, Params &P) { // Params is non-const !
   const auto length_coef_table = coef.xi.max(0); // all channels have the same nr. of coefficients
-  my_assert(length_coef_table == Nmax0); // check consistency
+  if (length_coef_table != Nmax0)
+    throw std::invalid_argument(fmt::format("The last index in the tables of Wilson-chain coefficients is {}, expected {}. Use the same tri in param "
+                                            "as for the generation of data, or generate data again.", length_coef_table, Nmax0));
   P.Nmax = !P.substeps ? Nmax0 : P.channels * Nmax0;
   P.Nlen = P.Nmax;
   if (!P.silent) std::cout << "\nlength_coef_table=" << length_coef_table << " Nmax0=" << Nmax0 << " Nmax=" << P.Nmax << "\n\n";
-  my_assert(P.Nlen < MAX_NDX);
+  if (P.Nlen >= MAX_NDX)
+    throw std::invalid_argument(fmt::format("The calculation has {} iterations, the maximum is {}. Shorten the chain{}.", P.Nlen, MAX_NDX - 1,
+                                            P.substeps ? "; with substeps=true each channel counts as an iteration" : ""));
 }
 
 // The pairing (delta) and anomalous-hopping (kappa) coefficients of the 'Z' block enter the Hamiltonian only for
@@ -213,7 +219,9 @@ private:
   }
 
   void initialize_symmetry(Params &P, const DataHeader &header) {
-    my_assert(header.symtype == P.symtype.value());
+    if (header.symtype != P.symtype.value())
+      throw std::invalid_argument(fmt::format("param has symtype={}, but data was generated for symtype={}. Correct param or generate data again.",
+                                              P.symtype.value(), header.symtype));
     validate_symplectic_options(P);
     if (is_symplectic(header.symtype) && header.sp_convention != Symplectic::convention)
       throw std::invalid_argument("Unsupported symplectic basis convention. Regenerate data with instantiate.");
@@ -428,6 +436,9 @@ private:
   void finalize_coefficients(Params &P, const DataHeader &header) {
     if (P.matrix_chain_requested()) return load_matrix_chain(P);
     if (P.tri == "cpp") {
+      if (coef.em.nr_tabs() == 0)
+        throw std::invalid_argument("tri=cpp requires the tables of the discretized band, but data contains the coefficients of the chain. Use the "
+                                    "same tri in param as for the generation of data, or generate data again.");
       if (P.tridiag_method == "lanczos") P.preccpp = effective_lanczos_precision(P, header.Nmax);
       Tridiag<S>(coef, header.Nmax, P);
     }

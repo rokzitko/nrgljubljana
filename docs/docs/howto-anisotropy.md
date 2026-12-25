@@ -1,14 +1,15 @@
 # Magnetic Anisotropy
 
-Magnetic impurities with spin $S \geq 1$ on surfaces have single-ion anisotropy. The built-in Kondo model
+Magnetic impurities with spin $S \geq 1$ on surfaces have single-ion anisotropy, which splits the spin multiplet and competes with
+the Kondo screening. The built-in Kondo model
 (`model=KONDO`) couples an impurity spin $\mathbf{S}$ of size `spin` to the spin density of the first site of the
-Wilson chain, $J\thinspace \mathbf{S}\cdot\mathbf{s}_0$, and the `variant` parameter adds the anisotropy terms.
+Wilson chain, $J\thinspace \mathbf{S}\cdot\mathbf{s}_0$. The parameter `variant` adds the anisotropy.
 
 ## Variants
 
 Set `spin` in `[extra]` for every variant. `ANISONEW`, `ANISO` and `FIELDX`
-add terms to the default Hamiltonian, so also supply `Jkondo` and `B` for
-these variants. “Both” means native `nrginit++` and Mathematica `nrginit`.
+add terms to the default Hamiltonian, so they also need `Jkondo` and `B`.
+“Both” means `nrginit++` and `nrginit`.
 
 | `variant` | Impurity terms | Parameters (`[extra]`) | Initializer |
 | --- | --- | --- | --- |
@@ -20,15 +21,17 @@ these variants. “Both” means native `nrginit++` and Mathematica `nrginit`.
 | `FIELDX` | $+\thinspace B_x S_x$ | `Bx` | `nrginit` |
 | `FIELDXYZ` | $J\thinspace\mathbf{S}\cdot\mathbf{s}_0 + B_x S_x + B_y S_y + B_z S_z$ | `Jkondo`, `Bx`, `By`, `Bz` | Both |
 
-Note the opposite sign of $D$ in `ANISO` and `ANISONEW`. With `discretization=Y` the exchange constants with the
-bath are multiplied internally by the discretization correction $A_\Lambda$; with `C` and `Z` they are not. See the
-[factor for each `Lambda`](sp2k-impurities.md#couplings-to-the-bath-and-the-discretization).
+> **Warning.** $D$ has opposite signs in `ANISO` and in the other variants. An easy axis along $z$ corresponds to $D>0$ in `ANISO` and to
+> $D<0$ in the others.
+
+With `discretization=Y` the exchange constants with the
+bath are multiplied by the [correction factor](initializer-parameters.md#correction-factor-of-the-yoshida-discretization) $A_\Lambda$; `C` and `Z` need no correction. Set the physical exchange constants in all cases.
 
 ## Symmetry Type
 
-The anisotropy terms decide which spin quantum number survives:
+The anisotropy determines which spin quantum number is conserved:
 
-| Terms present | Conserved | Normal bath | Superconducting bath |
+| Terms | Conserved | Normal bath | Superconducting bath |
 | --- | --- | --- | --- |
 | isotropic exchange only | $\mathbf{S}^2_{\text{tot}}$, $S_z$ | `QS` | `SPSU2` |
 | $B_z$, $D$, XXZ exchange | $S_z$ | `QSZ` | `SPU1` |
@@ -41,8 +44,8 @@ blocks are about half the size of those of `U1` and `P`, which makes the calcula
 
 ## Example
 
-For a spin-1 impurity with axial and rhombic anisotropy in a superconductor,
-use `symtype=SPZ4`. Save this as `param` in a new
+Consider a spin-1 impurity with axial and rhombic anisotropy in a superconductor. The rhombic term
+leaves only $2S_z \bmod 4$, so use `symtype=SPZ4`. Save this as `param` in a new
 directory:
 
 ```ini
@@ -74,20 +77,20 @@ cat customfdm
 head spin_FDM_dens_SX-SX.dat
 ```
 
-With `Nmax=2`, `keep=200` retains all $3\times4^3=192$ states.
-In `customfdm`, add the entries under `SX2`, `SY2` and `SZ2`. At any
-temperature their sum must equal $S(S+1)=2$. `spin_FDM_dens_SX-SX.dat`
+With `Nmax=2`, `keep=200` keeps all $3\times4^3=192$ states.
+At $T=0.05$ `customfdm` contains 0.688, 0.845 and 0.467 for `SX2`, `SY2` and `SZ2`. Their sum must equal $S(S+1)=2$ at any
+temperature. The value of `SZ2` is below the isotropic $2/3$ because $D>0$. `spin_FDM_dens_SX-SX.dat`
 contains the transverse spectral density versus frequency. This short chain
-checks the operators; increase the chain length and check convergence before
+tests the operators; increase `Nmax` and check convergence before
 interpreting peak positions. For a normal bath, remove `bcsgap` and use `symtype=QSZ4`.
 
 ## Operators
 
-For `model=KONDO`, select the symmetry and operator type for the **response** you want:
+For `model=KONDO`, the symmetry type determines how a spin **response** is requested:
 
 - **Longitudinal:** in `QSZ` or `SPU1`, use `ops=SZ` and `specs=SZ-SZ`. Do not use `specs=SX-SX`
-  here: the singlet block keeps only transitions within the same $S_z$ sector, whereas $S_x$ changes $S_z$
-  by one. A vanishing $\langle S_x\rangle$ does not imply a vanishing transverse spectrum.
+  here: `specs` includes only transitions at constant $S_z$, whereas $S_x$ changes $S_z$
+  by one. The spectrum is then zero although the transverse response is not.
 - **Transverse:** when $2S_z \bmod 4$ is conserved, use `QSZ4` (normal bath) or `SPZ4` (paired bath),
   `ops=SX`, and `spect=SX-SX` (output `spin_*`). `SX`, `SY`, `SP`, and `SM` transfer two units of
   $2S_z$ modulo four; `SZ`, `SZ2`, `SX2`, and `SY2` are singlets in these symmetries.
@@ -99,10 +102,10 @@ $S_z=\pm1$ states. The three energies are $0$ and $D\pm\sqrt{E^2+B^2}$,
 which reduce to $0$ and $D\pm E$ at zero field. Exchange with the bath can
 shift and broaden the transitions visible in $\chi_{xx}(\omega)$.
 
-## Native generation
+## Other Anisotropy Terms
 
-For other local Hamiltonians, declare `MAKESPINKET` in a `.m` model
-and construct anisotropy terms using the spin matrices and `nc`.
+For other local Hamiltonians, declare `MAKESPINKET` in a local model
+and construct the terms with the spin matrices and `nc`, see
+[spin and orbital impurity states](native-models.md#native-spin-and-orbital-impurity-states).
 Use `options=COMPLEX` for a complex Hamiltonian
 or an observable such as `SY`.
-[Native spin and orbital impurity states](native-models.md#native-spin-and-orbital-impurity-states)

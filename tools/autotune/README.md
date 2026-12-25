@@ -1,15 +1,24 @@
 # autotune: convergence of NRG observables
 
-Run `autotune` in a calculation directory containing `param`. `expectation`
-measures a named scalar operator in `customfdm` at the physical temperature
-`T` (the real part for complex data). `splitting` measures a signed energy
-difference between two symmetry multiplets. `entropy` tests a shell entropy
-curve over a temperature interval, and `spectral-weight` integrates signed
-unbroadened weights over a frequency window. Select one refinement axis or use
+`autotune` repeats an NRG calculation with refined numerical parameters and tests whether an
+observable changes by more than a given tolerance. Run it in a calculation directory containing
+`param`. The observable is one of:
+
+| Target | Observable |
+| --- | --- |
+| `expectation NAME` | Expectation value of a scalar operator from `customfdm`, at the physical temperature `T` (the real part for complex data) |
+| `splitting` | Signed energy difference between two symmetry multiplets |
+| `entropy` | Shell entropy as a function of temperature on an interval |
+| `spectral-weight FILE.bin` | Sum of the signed unbroadened weights in a frequency window |
+
+Refine one parameter with `--vary` (`keep`, `keepenergy`, `Lambda`, `Nmax` or `Nz`), or use
 `--vary auto` to test truncation, twist averaging, discretization, and chain
-length together. Both modes require two consecutive changes within an
-**absolute** tolerance. Stability applies only to the tested refinements;
-it is not an error bound relative to the continuum.
+length together. An observable is reported as stable after two consecutive changes within the
+**absolute** tolerance `--tol`.
+
+> **Warning.** Stability applies only to the tested refinements. It is not a bound on the error
+> with respect to the continuum: the truncation error at fixed `keep` can hide a
+> discretization error, see [below](#automatic-multi-axis-study).
 
 ## Spinless resonant level
 
@@ -24,14 +33,12 @@ cd "$case_dir"
 autotune expectation n_d --vary keep --keep-max 384 --tol 0.001 --max-runs 6
 ```
 
-With installed `autotune`, `nrg`, and `nrginit++` on `PATH`, just copy the
-example `param` and run the last command. Python 3 is the only additional
-runtime requirement.
+With installed programs on `PATH`, only the last command is needed in a directory with this
+`param`. `autotune` requires Python 3.
 
-The example has one spinless level with $\epsilon_d=0.03$, $U=0$,
-$\Gamma=0.02$, $T=0.03$, and half-bandwidth $D=1$. At particle–hole
-symmetry the occupation would be pinned to $1/2$, making it a poor test
-of truncation. Here, at $\Lambda=2$, $z=1$, and `Nmax=16`, the results are:
+The example has one spinless level with $\epsilon_d=0.03$, $U=0$, $\Gamma=0.02$, $T=0.03$, and
+half-bandwidth $D=1$. (At particle-hole symmetry the occupation is $1/2$ for any truncation.)
+At $\Lambda=2$, $z=1$, and `Nmax=16`, the results are:
 
 | `keep` | $\langle n_d\rangle$ | Change from previous run |
 |---:|---:|---:|
@@ -42,11 +49,11 @@ of truncation. Here, at $\Lambda=2$, $z=1$, and `Nmax=16`, the results are:
 | 192 | 0.32432178 | +0.00045683 |
 | 384 | 0.32452684 | +0.00020505 |
 
-At `keep=192` only one refinement has passed. At `keep=384` two have
-passed. The exact thermal occupation of **the same finite chain** is
+The first change within the tolerance is that at `keep=192`, the second that at `keep=384`,
+where the study ends. The exact thermal occupation of **the same finite chain** is
 0.32462113. For this quadratic problem it is the impurity diagonal element
 of the one-particle Fermi function $[1+\exp(h/T)]^{-1}$, with impurity–bath
-hopping $\sqrt{2D\Gamma/\pi}$ and the on-site energies and hoppings from
+hopping $\sqrt{2D\Gamma/\pi}$ and the onsite energies and hoppings from
 `flow.json`. For comparison, the **continuum** flat band at the same finite
 bandwidth and temperature gives 0.32449583271831. The `autotune_spinless`
 CTest checks finite-chain occupations, including untruncated short chains.
@@ -57,20 +64,20 @@ CTest checks finite-chain occupations, including untruncated short chains.
 autotune expectation n_d --vary Lambda --tol 0.001 --max-runs 3
 ```
 
-By default each step multiplies $\log\Lambda$ by $3/4$. For specific
-values, add e.g. `--values Lambda=2,1.8,1.6`. The list must start at
+By default each step multiplies $\log\Lambda$ by $3/4$. Give other
+values as `--values Lambda=2,1.8,1.6`. The list must start at
 the input value and decrease strictly towards 1. Each $\Lambda$ gets
 a newly generated seed and Wilson chain; `T`, `z`, `keep` and `keepenergy`
 stay fixed.
 
-The baseline uses the initializer's normal length selection: `Nmax`,
-`Tmin`, or an effective `Tmin=T*Tmin_ratio`. For each refinement the driver
+The first run has the chain length given by `Nmax`,
+`Tmin`, or `Tmin=T*Tmin_ratio`. For each refinement `autotune`
 selects the shortest chain with the same final Wilson-site parity that
-reaches the baseline's measured $\omega_N$ or lower. When a temperature
-cutoff is active, the chain also covers every shell the input `Tmin` rule
-would retain at the new $\Lambda$. Refined trial parameters contain the
-resolved `Nmax`; the report records the original cutoff, actual lengths
-and terminal scales. Chain-length convergence itself remains untested.
+reaches the $\omega_N$ of the first run or lower. If `Tmin` or `Tmin_ratio` is
+set, the chain also contains every shell that this rule
+keeps at the new $\Lambda$. The parameters of the refined runs contain the
+resulting `Nmax`; the report records the original cutoff, the lengths
+and the final scales. The convergence with the chain length is not tested.
 
 For the example above with `keep=384` in `param`, the default $\Lambda$
 sequence gives:
@@ -82,9 +89,9 @@ sequence gives:
 | 1.47683 | 30 | 0.321101 | 0.324536 |
 
 With three runs the $10^{-3}$ test is **unconfirmed**: the first change
-passes and the second does not. The exact column shows why a shift at
-fixed `keep` is not a pure estimate of discretization error: here the
-truncation error grows as $\Lambda$ decreases.
+passes and the second does not. A shift at
+fixed `keep` is not an estimate of the discretization error alone: here the
+truncation error, the difference between the last two columns, grows as $\Lambda$ decreases.
 
 ### Averaging over twists
 
@@ -95,14 +102,14 @@ autotune expectation n_d --vary Nz --values Nz=1,2,4,8 --tol 0.001 --max-runs 8 
 `Nz` doubles by default, starting with the input twist $z_0$. An $m$-point
 grid contains $z_0+j/m$ for $j=0,\ldots,m-1$, wrapped into $(0,1]$.
 Custom sizes must be multiples of the preceding size. Each new twist needs
-its own seed and chain. The driver compares **equal-weight means of complete
-grids**; a partial grid uses budget but earns no pass. `report.json` lists
+its own seed and chain. `autotune` compares **equal-weight means of complete
+grids**; the runs of a partial grid count towards the limits, but not as a test. `report.json` lists
 the twists and means at each size and the individual measurements and run
 paths in `samples`, including completed runs from a partial grid.
 
-An explicit chain length stays fixed across twists. With an active `Tmin`
-or `T*Tmin_ratio`, each twist reaches the cutoff and at least the baseline
-terminal energy resolution, with the same final Wilson-site parity.
+An explicit chain length stays fixed across twists. With `Tmin`
+or `T*Tmin_ratio`, each twist reaches the cutoff and at least the final
+energy scale of the first run, with the same final Wilson-site parity.
 
 ### Automatic multi-axis study
 
@@ -112,34 +119,34 @@ Starting from the unmodified spinless example (`keep=12`):
 autotune expectation n_d --vary auto --keep-max 384 --tol 0.001 --max-runs 30 --jobs 2
 ```
 
-After the first authorized truncation step, auto measures one change in each
-of $\Lambda$, `Nmax`, and `Nz` at the input truncation. These `pilot` shifts
-show sensitivity; they earn no convergence passes. For example, with
-`keep=12` the first twist grid uses just two twists, even at `--tol 1e-6`.
-Auto then resolves truncation at the input mesh and restarts all three mesh
-sweeps at the resulting `keep` or `keepenergy`. Each active direction gets
-one turn per round. A twist turn adds at most `--jobs` samples; a shift is
-reported only when the grid is complete. If an axis exhausts its schedule
-without passing twice, joint stability is unconfirmed.
+The study has four stages:
 
-Starting at $\Lambda=2$, the default auto sequence is **2, 1.9, 1.8, 1.7,
+1. After the first truncation step, one change in each
+   of $\Lambda$, `Nmax`, and `Nz` is measured at the input truncation. These `pilot` shifts
+   show the sensitivity and do not count as tests. With
+   `keep=12` the first twist grid has two twists, even at `--tol 1e-6`.
+2. The truncation is refined at the input mesh until it passes twice.
+3. $\Lambda$, `Nmax`, and `Nz` are varied separately at the resulting `keep` or `keepenergy`,
+   one step of each parameter in turn. For `Nz` a step adds at most `--jobs` twists; a shift is
+   reported only when the grid is complete. If a parameter reaches the end of its sequence
+   without passing twice, the result is unconfirmed.
+4. The last three truncation settings are repeated at the final $\Lambda$, `Nz`, and chain
+   lengths, and the truncation sequence is continued if necessary. This detects
+   truncation shifts that could cancel a discretization shift in the joint test.
+   After two consecutive passes the last three settings of all parameters are
+   combined, and the three twist averages are compared. Both joint changes must pass.
+
+Each combined chain reaches the final scale of the corresponding `Nmax` run
+at the new $\Lambda$ and input twist, with the same Wilson-site parity. For a splitting
+each pass also requires agreement of the last two complete sites.
+
+Starting at $\Lambda=2$, the default sequence of `--vary auto` is **2, 1.9, 1.8, 1.7,
 1.6, 1.5, 1.4, 1.3, 1.2**. In general the decrement is
 $(\Lambda_{\rm input}-1)/10$, with the last step shortened to land at 1.2.
-Auto stops earlier if two successive shifts pass. For an input at or below
-1.2, or to choose a different range, supply `--values Lambda=...` beginning
-at the input value. Explicit `--vary Lambda` retains the logarithmic schedule
-described above.
+It ends earlier if two successive shifts pass. For an input at or below
+1.2, or for a different range, give `--values Lambda=...`.
 
-After all four axes pass twice, auto repeats the last three truncation
-settings at fixed final $\Lambda$, `Nz`, and chain lengths. If necessary it
-continues the authorized truncation sequence on this same mesh. This isolates
-truncation shifts that could cancel a discretization shift in a joint test.
-Two consecutive passes on this mesh are required before the driver combines
-the last three accepted settings of each axis and compares the three twist
-averages. Each combined setting matches the `Nmax` trial's terminal scale
-at the new $\Lambda$ and input twist, preserving Wilson-site parity. Both
-joint changes must pass; for a splitting each pass also requires adjacent
-shell agreement. Only complete twist grids count.
+The joint test of the example gives:
 
 | `keep` | `Nz` | $\Lambda$ | Matched `Nmax` | Joint $\langle n_d\rangle$ | Change |
 |---:|---:|---:|---:|---:|---:|
@@ -147,30 +154,31 @@ shell agreement. Only complete twist grids count.
 | 192 | 2 | 1.9 | 20 | 0.32389300 | +0.00002804 |
 | 384 | 4 | 1.8 | 24 | 0.32395526 | +0.00006226 |
 
-This study used 30 new solver runs from an empty cache. The exact mean for
-the four finite chains is 0.32450282. The final NRG occupation is
-$5.41\times10^{-4}$ below the exact continuum value, a larger difference
-than either joint shift. On the fixed finest mesh, the same two `keep`
-increases shifted the occupation by $+0.00087238$ and $+0.00046930$.
-At tolerance 0.0006 the first shift fails: `--keep-max 384` leaves the study
-unconfirmed, while `--keep-max 768` permits another truncation check and
-gives 0.32420698 at the same $\Lambda=1.8$. The separate `Nmax` sweep tested 16, 18, and 20
-sites beyond site zero at $\Lambda=2$; the table gives the actual lengths
-after scale matching. `report.json` records axis
-status and shifts in `axes`, measurements in execution order in `trials`, and
-the individual twist runs in `mesh_truncation_checks` and `joint_checks`.
+This study used 30 solver runs, starting without earlier results in `.autotune/`. The exact
+mean for the four finite chains is 0.32450282. The final NRG occupation is $5.41\times10^{-4}$
+below the exact continuum value, a larger difference than either joint shift. On the fixed
+finest mesh, the same two `keep` increases shifted the occupation by $+0.00087238$ and
+$+0.00046930$. At tolerance 0.0006 the first shift fails. With `--keep-max 384` the result is
+then unconfirmed; `--keep-max 768` permits another truncation step and gives 0.32420698 at the
+same $\Lambda=1.8$. The separate `Nmax` sweep tested 16, 18, and 20 sites beyond site zero at
+$\Lambda=2$; the table gives the lengths of the combined runs. `report.json` records axis
+status and shifts in `axes`, measurements in execution order in `trials`, and the individual
+twist runs in `mesh_truncation_checks` and `joint_checks`.
 
-With fixed-count truncation and no authorized increase in `keep`, the driver
-reports the pilot shifts and leaves truncation untested. With a positive
-`keepenergy`, the driver retries cap-limited runs only up to `--keep-max`;
-`cap_limited_trials` records the rejected measurements and affected shells.
+At fixed `keep`, without a larger `--keep-max`, only the pilot shifts are
+reported and the truncation remains untested. With a positive
+`keepenergy`, runs in which `keep` limits the number of states are repeated with a larger
+`keep` up to `--keep-max`; `cap_limited_trials` records the rejected measurements and the
+affected shells.
+
+## Other observables
 
 ### Impurity entropy on a temperature interval
 
 `entropy --temperature-range LOW HIGH` reads the `S` column of `td` in units
-of $k_B$, at the shell temperatures $T_N=\omega_N/\bar\beta$. By itself it
-measures the total shell entropy. To obtain $S_{\rm imp}=S_{\rm total}-S_{\rm bath}$,
-supply a bath-only calculation directory. For the one-channel spinless example
+of $k_B$, at the shell temperatures $T_N=\omega_N/\bar\beta$. This is the
+total entropy of the shell. For $S_{\rm imp}=S_{\rm total}-S_{\rm bath}$
+give the directory of a calculation for the bath alone. For the one-channel spinless example
 make `bath/param` with these contents:
 
 ```ini
@@ -184,26 +192,22 @@ autotune entropy --temperature-range 0.02 0.2 --bath bath \
   --vary keep --keep-max 384 --tol 0.001 --max-runs 12
 ```
 
-The bath `param` defines the reference Hamiltonian, including the seed. Use
-the same bath and symmetry with the impurity removed. The driver applies the
-primary run's mesh, length selection, temperature, measurement projection, and
-truncation settings to the reference. It checks the resulting scalar chain tables, channel count,
-symmetry, and shell conventions before subtracting. Each new solver launch,
-including the bath run, counts against the budget. A half-completed pair
-cannot earn a pass; its completed run is available for verified reuse.
+Use the same bath and symmetry with the impurity removed. The mesh, chain length, temperature,
+projection (`project`), and truncation settings are those of the main calculation. The scalar
+chains, the number of channels, the symmetry, and the shell conventions of the two calculations
+must agree. The runs for the bath count towards `--max-runs`. A pair with only one completed
+run does not count as a test.
 
-All curves must cover the entire closed interval. Between shell temperatures
-the driver interpolates linearly in $T$, as in `tdavg`. It subtracts the bath
-at each twist and averages the resulting curves pointwise for `Nz`. The
-largest absolute change of two piecewise-linear curves occurs at an endpoint
-or a knot of either curve. The report stores the curves, the signed change
-there, and `change_temperature`; the same criterion applies to `--vary auto`.
-This compares the shell estimator in `td`, not the fixed-temperature `S_fdm`.
+All curves must cover the entire closed interval. Between shell temperatures the entropy is
+interpolated linearly in $T$, as in `tdavg`. The bath is subtracted at each twist, and the
+resulting curves are averaged pointwise for `Nz`. The largest absolute change on the interval
+is compared with the tolerance. The report stores the curves, this change with its sign, and
+its temperature `change_temperature`. The entropy is that of the shells in `td`, not `S_fdm` at
+a fixed temperature.
 
 With the example `param`, the largest shifts at `keep=192` and `384` are
 $+3.10\times10^{-4}$ at $T=0.09017$ and $+1.92\times10^{-6}$ at $T=0.06376$.
-Both are inside the interval. At `keep=384`, $S_{\rm imp}(0.02)=0.36636433$
-and $S_{\rm imp}(0.2)=0.65900947$ in units of $k_B$.
+At `keep=384`, $S_{\rm imp}(0.02)=0.36636433$ and $S_{\rm imp}(0.2)=0.65900947$ in units of $k_B$.
 
 ### Signed unbroadened spectral weight
 
@@ -216,22 +220,21 @@ autotune spectral-weight corr_FDM_dens_n_d-n_d.bin --omega -1 0 \
   --vary keep --keep-max 384 --tol 0.001 --max-runs 6
 ```
 
-The target takes the solver's exact `.bin` basename and enables `savebins`.
-It sums the selected weights with their signs, including bins at either
-frequency endpoint; there is no bin-width factor. Omit `--omega` to include
-all saved bins. The default component is real; `--component imag` requests
-`reim=true` and sums the imaginary weights. The window selects stored bin
-frequencies, so binning and trimming can matter near an edge. A stable
-integral does not establish convergence of the line shape.
+Give the exact name of the `.bin` file of `nrg`; `autotune` sets `savebins=true`. The selected
+weights are added with their signs, including bins at the ends of the window. Without `--omega`
+all saved bins are included. `--component imag` sets `reim=true` and adds the imaginary weights
+instead of the real ones. The window selects the stored frequencies of the bins, so the binning
+and trimming of the spectrum can matter near its ends. A stable integral does not show that the
+line shape is converged.
 
 For the density commutator above, the integral on $[-1,0]$ is $-0.13288580$
 at `keep=96`; the last two shifts are $+0.00082498$ and $+0.00044962$.
 For the fermionic spectrum `spec_FDM_dens_A_d-A_d.bin`, the full signed
 weight instead tests the anticommutator sum rule $\langle\lbrace d,d^\dagger\rbrace\rangle=1$.
 
-## Signed singlet–doublet splitting
+### Signed singlet–doublet splitting
 
-For example, use the following `param` in a separate calculation directory:
+Use the following `param` in a separate calculation directory:
 
 ```ini
 [param]
@@ -255,67 +258,72 @@ The target is $E_{\rm to}-E_{\rm from}$ in physical energy units. The label
 order and the **zero-based** energy rank within that sector. Each multiplet
 counts once. In `SPSU2`, the sector is $2S+1$, so this example measures
 $E_D-E_S$ and a negative result denotes a lower doublet. For a negative
-first quantum number, use the form `--from=-1,1:0`. The driver requests at
-least 128 low-lying multiplets per shell. If a target level is missing at the
-terminal shell, the report identifies the missing label; increase `dumpflow`
-in `param` if the level is outside the recorded range. `flow.jsonl` stores
-level energies to 12 significant digits, which limits the resolution when
-subtracting nearly degenerate excited levels.
+first quantum number, use the form `--from=-1,1:0`. `autotune` sets `dumpflow` to at
+least 128 multiplets for each shell. If a level is missing at the
+last shell, the report names it; increase `dumpflow`
+in `param` if the level is above the recorded range. `flow.jsonl` stores
+energies with 12 significant digits, which limits the accuracy for
+nearly degenerate excited levels.
 
-For `Nmax=4,6,8,10,12` the terminal splittings are $-0.04857342$,
-$-0.06149661$, $-0.06550877$, $-0.06584030$, and $-0.06584374$. At each
-refinement the driver also evaluates the same splitting one **complete Wilson
-site** earlier, multiplying each shell's rescaled energies by its own
-$\omega_N$. A pass requires the terminal change **and** the terminal-minus-adjacent
-shell difference to be within tolerance. A missing adjacent level cannot earn
-a pass. For `Nz`, this check compares the two grid means. In the example the
-last two parity shifts are $4.81\times10^{-5}$ and $1.06\times10^{-7}$;
+For `Nmax=4,6,8,10,12` the splittings at the last shell are $-0.04857342$, $-0.06149661$,
+$-0.06550877$, $-0.06584030$, and $-0.06584374$. At each refinement the splitting is also
+evaluated one **complete Wilson site** earlier, multiplying each shell's rescaled energies by
+its own $\omega_N$. For a pass both the change at the last shell **and** the difference between
+the two shells must be within the tolerance. If the level is missing at the earlier shell, the
+refinement does not pass. For `Nz`, this check compares the two grid means. In the example the
+last two differences between the shells are $4.81\times10^{-5}$ and $1.06\times10^{-7}$;
 truncation, $\Lambda$, and twist averaging remain untested.
 
-## Choosing and limiting refinements
+## Options
 
-- `--vary keep` preserves fixed-count truncation and doubles the input
-  `keep`, with a final step to `--keep-max` if necessary. Supply that
-  ceiling explicitly. NRG's normal multiplet safeguards still apply.
-- `--vary keepenergy` requires a positive input `keepenergy` and increases
-  it by 2 per step. If `keep` binds before the requested energy is
-  reached, the driver lists the affected shells. With `--keep-max` it
-  retries the same cutoff at a larger `keep`; otherwise it stops as
-  blocked. Cap detection currently requires `diagratio=1`.
-- `--vary Nmax` starts at the initializer's resolved length and adds two
-  Wilson sites per refinement. A custom sequence must preserve baseline parity.
-- `--values AXIS=BASELINE,NEXT,...` supplies the whole sequence. A truncation
-  step that leaves a still-truncated space unchanged does not count towards
-  convergence. A binding `keep` cap under positive `keepenergy` also blocks
-  a chain or twist study.
-- Supply `--max-runs N`, `--max-walltime SECONDS`, or both. The baseline
-  and failed solver launches count; verified cache hits are free. The
-  wall-time limit also applies to the initializer and in-flight solvers.
-  Runs are serial by default. `--jobs N` runs up to `N` independent twists
-  concurrently; budgets apply to the entire study.
+| Option | Meaning |
+| --- | --- |
+| `--vary PARAMETER` | Required. Refined parameter, or `auto`. |
+| `--tol TOL` | Required. Absolute tolerance in the unit of the observable. |
+| `--values PARAMETER=FIRST,NEXT,...` | Complete sequence of values, beginning with the input value. For `--vary auto` it can be repeated for each parameter. |
+| `--keep-max N` | Largest `keep`; required for `--vary keep`. |
+| `--max-runs N`, `--max-walltime SECONDS` | Limits for the whole study; give at least one. All new runs of `nrg` count, also failed ones. The time includes the initializer; running solvers are stopped at the limit. |
+| `--jobs N` | Largest number of simultaneous runs for different twists. Default: `1`. |
+| `--initializer PROGRAM` | Name or path of the initializer. Default: `nrginit++`. |
+| `--prepared` | Use the existing `param` and `data`, which must be self-contained. Only for `--vary keep` and `keepenergy`. |
+| `--nrg PROGRAM` | Solver. Default: `nrg` on `PATH`. |
+
+- `--vary keep` requires truncation at a fixed number of multiplets (`keepenergy` not
+  positive). It doubles `keep`, with a final step to `--keep-max` if necessary. `safeguard`
+  still adds states at the truncation.
+- `--vary keepenergy` requires a positive input `keepenergy` and increases it by 2 in each
+  step. If `keep` limits the number of states before this energy is reached, the affected
+  shells are listed, and the run is repeated with a larger `keep` up to `--keep-max`; without
+  `--keep-max` the study stops. A positive `keepenergy` requires `diagratio=1`.
+- `--vary Nmax` starts at the chain length of the first run and adds two Wilson sites in each
+  step. A custom sequence must preserve the parity of the first value. The largest value is 998.
+- A truncation step that leaves the numbers of kept multiplets unchanged, although states are
+  discarded, does not count as a pass. A run in which `keep` limits the number of states at
+  positive `keepenergy` also ends a chain or twist study.
 
 ## Inputs and results
 
-For a new flat-band calculation the default initializer is `nrginit++`.
-Select `--initializer nrginit` for the Mathematica initializer, or supply an
-executable path. Truncation sweeps reuse their baseline seed. Chain
-refinements regenerate `data` before checking for reusable solver results.
-Preparation runs in an isolated directory with local `.m` files and named local hooks copied in.
-An expectation operator is added to `ops` if necessary. Use `--prepared` for an existing,
-self-contained `param`/`data` pair; the operator must already be in the
-seed. `--prepared` is available only for truncation sweeps. If `./data` exists, explicitly choose whether to use or regenerate
-it. External chains, adaptive-broadening sidecars and checkpoint-dependent
-calculations are outside this first implementation.
+The initializer runs in a separate directory, to which the `.m` files of the calculation and
+the files named by `hook_*` parameters are copied. It supports flat bands only (`band=flat`).
+An operator that is missing in `ops` is added. The seed is prepared once for a truncation study
+and for each chain otherwise.
 
-The driver leaves the original calculation untouched. Each study under
-`.autotune/study-*/` has its original parameters and `report.json`; the
-report links to the trial directories containing `param`, `data`, solver
-log and physical outputs. Runs are reused only after checking SHA-256
-fingerprints of the inputs, the solver executable and its shared core,
-and the recorded output files, including `DONE`. Changing the tolerance
-or budget does not invalidate the physical runs.
+If `data` exists, choose explicitly between `--prepared` and `--initializer`, which prepares it
+anew. With `--prepared` the operator must already be in the seed. Calculations with
+`chain_file`, `tdnrg`, `adaptive_broadening`, `resume` or `floquet` are rejected.
 
-Exit status is `0` for stable under the requested refinements, `2` for an
-unconfirmed result (including budget or ceiling exhaustion) or a CLI usage
-error, `1` for a failed calculation or measurement, and `130` for an
-interrupted study.
+The original calculation is not changed. Each study writes a directory
+`.autotune/study-*/` with its original parameters and `report.json`. The
+report gives the paths of the runs, which contain `param`, `data`, the log of the solver
+and its output. A run is used again if the SHA-256 checksums
+of the inputs, of the solver with its shared library,
+and of the recorded output files, including `DONE`, agree. Changing the tolerance
+or the limits does not require new runs. `autotune` does not delete these directories.
+
+`param` is read more strictly than by `nrg`: a line without `=` and a second block with the
+same name are errors. The program requires Linux or macOS and a solver linked to the shared
+library.
+
+The exit status is `0` for a stable result, `2` for an unconfirmed result (including a limit
+that was reached) or an error on the command line, `1` for a failed calculation or measurement,
+and `130` for an interrupted study.

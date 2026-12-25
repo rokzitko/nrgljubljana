@@ -88,7 +88,7 @@ struct NumericalOptions {
   double epsrel = 1e-8;
   size_t workspace_limit = 1000;
   NRG::Tools::QagRule quadrature_rule = NRG::Tools::QagRule::gauss15;
-  NRG::Tools::GslErrorPolicy gsl_error_policy = NRG::Tools::GslErrorPolicy::ignore;
+  NRG::Tools::GslErrorPolicy gsl_error_policy = NRG::Tools::GslErrorPolicy::warn;
   std::optional<size_t> jobs;
 };
 
@@ -168,7 +168,7 @@ class KK {
    double epsrel = 1e-8;
    size_t workspace_limit = 1000;
    NRG::Tools::QagRule quadrature_rule = NRG::Tools::QagRule::gauss15;
-   NRG::Tools::GslErrorPolicy gsl_error_policy = NRG::Tools::GslErrorPolicy::ignore;
+   NRG::Tools::GslErrorPolicy gsl_error_policy = NRG::Tools::GslErrorPolicy::warn;
    size_t jobs = 1;
    std::string jobs_source = "default";
    bool jobs_resolved = false;
@@ -176,12 +176,41 @@ class KK {
 
    struct AnalyticWorker {};
 
+   // Points at which the quadrature missed its tolerance, for one warning after the calculation of the grid.
+   class MissedTolerance {
+    private:
+     std::mutex mutex;
+     std::size_t points = 0;
+     double largest_error = 0.0, location = 0.0;
+     int status = GSL_SUCCESS;
+    public:
+     void add(const double argument, const double error, const int status_) {
+       const std::lock_guard lock(mutex);
+       // The point does not depend on the order of the calculation.
+       if (!points || error > largest_error || (error == largest_error && argument < location)) {
+         largest_error = error;
+         location = argument;
+         status = status_;
+       }
+       ++points;
+     }
+     void report(const std::size_t all_points, const double abs_tolerance, const double rel_tolerance) const {
+       if (!points) return;
+       std::ostringstream message;
+       message << "kk: warning: the quadrature missed its tolerance (epsabs=" << abs_tolerance << ", epsrel=" << rel_tolerance
+               << ") at " << points << " of " << all_points << " points. Largest estimated error of the output: " << largest_error / M_PI
+               << " at z=" << location << " (" << gsl_strerror(status) << "). Compare with --algorithm analytic.";
+       std::cerr << message.str() << std::endl;
+     }
+   };
+
    struct QagWorker {
+     MissedTolerance &missed;
      std::unique_ptr<gsl_interp_accel, gsl_accel_deleter> accelerator;
      std::unique_ptr<gsl_integration_workspace, gsl_workspace_deleter> workspace;
 
-     explicit QagWorker(const size_t limit)
-         : accelerator{gsl_interp_accel_alloc()}, workspace{gsl_integration_workspace_alloc(limit)} {
+     QagWorker(const size_t limit, MissedTolerance &missed_)
+         : missed{missed_}, accelerator{gsl_interp_accel_alloc()}, workspace{gsl_integration_workspace_alloc(limit)} {
        if (!accelerator) throw std::runtime_error("Failed to allocate GSL interpolation accelerator.");
        if (!workspace) throw std::runtime_error("Failed to allocate GSL integration workspace.");
      }
@@ -352,7 +381,7 @@ class KK {
                   << "      --epsrel VALUE             QAG relative tolerance (default: 1e-8)\n"
                   << "      --workspace-limit N        QAG integration workspace size (default: 1000)\n"
                   << "      --quadrature-rule RULE     QAG rule: 15, 21, 31, 41, 51, or 61 (default: 15)\n"
-                  << "      --gsl-error-policy POLICY  QAG policy: ignore, warn, or fail (default: ignore)\n"
+                  << "      --gsl-error-policy POLICY  QAG policy: ignore, warn, or fail (default: warn)\n"
                   << "  -v                             show resolved configuration on standard error\n"
                  << "  -vv                            increase verbosity further\n"
                  << "  -V, --version                  show project version" << std::endl;
@@ -495,19 +524,14 @@ class KK {
                                  + std::string(gsl_strerror(context.interpolation_status)));
 
       const auto failed = NRG::Tools::gsl_integration_failed(status, integral, integration_error);
-      if (failed && gsl_error_policy != NRG::Tools::GslErrorPolicy::ignore) {
+      if (failed && gsl_error_policy == NRG::Tools::GslErrorPolicy::warn) worker.missed.add(argument, integration_error, status);
+      if (failed && gsl_error_policy == NRG::Tools::GslErrorPolicy::fail) {
         std::ostringstream message;
         message << std::setprecision(17) << "GSL QAG failed for z=" << argument << ": status=" << status << " ("
                 << gsl_strerror(status) << "), result=" << integral << ", estimated_error=" << integration_error
                 << ", epsabs=" << epsabs << ", epsrel=" << epsrel << ", workspace_limit=" << workspace_limit
                 << ", quadrature_rule=" << static_cast<int>(quadrature_rule);
-        if (gsl_error_policy == NRG::Tools::GslErrorPolicy::warn) {
-          static std::mutex warning_mutex;
-          const std::lock_guard lock(warning_mutex);
-          std::cerr << "kk: warning: " << message.str() << std::endl;
-        } else {
-          throw std::runtime_error(message.str());
-        }
+        throw std::runtime_error(message.str());
       }
       if (!std::isfinite(integral) || !std::isfinite(integration_error))
         throw std::overflow_error("QAG Cauchy transform is not finite.");
@@ -610,8 +634,11 @@ class KK {
     auto calc(const double argument) const {
       if (algorithm == Algorithm::analytic) return calc_analytic(argument);
       const NRG::Tools::GslErrorHandlerGuard error_handler;
-      QagWorker worker(workspace_limit);
-      return calc_qag(argument, worker);
+      MissedTolerance missed;
+      QagWorker worker(workspace_limit, missed);
+      const auto result = calc_qag(argument, worker);
+      missed.report(1, epsabs, epsrel);
+      return result;
     }
    
     // Perform the calculations for all points on a grid
@@ -622,10 +649,13 @@ class KK {
                                 return calc_analytic(argument);
                               });
       const NRG::Tools::GslErrorHandlerGuard error_handler;
-      return calculate_grid(grid, [this] { return QagWorker{workspace_limit}; },
-                            [this](const double argument, QagWorker &worker) {
-                              return calc_qag(argument, worker);
-                            });
+      MissedTolerance missed;
+      const auto result = calculate_grid(grid, [this, &missed] { return QagWorker{workspace_limit, missed}; },
+                                         [this](const double argument, QagWorker &worker) {
+                                           return calc_qag(argument, worker);
+                                         });
+      missed.report(grid.size(), epsabs, epsrel);
+      return result;
     }
 
     // Legacy interface when kk is used as a command-line tool

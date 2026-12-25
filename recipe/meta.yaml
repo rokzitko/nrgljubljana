@@ -41,7 +41,7 @@ requirements:
     - eigen
     - fmt
     - gmp
-    - gsl >=2.0
+    - gsl >=2.1
     - gtest 1.15.2
     - hdf5
     - highfive
@@ -52,7 +52,7 @@ requirements:
     - range-v3
   run:
     - gmp
-    - gsl >=2.0
+    - gsl >=2.1
     - hdf5
     - libboost-devel
     - libboost-mpi

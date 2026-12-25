@@ -1,50 +1,32 @@
 # Observables In nrginit++
 
-The operators listed in `ops` are written to `data`. The solver calculates
-their expectation values (`custom`) and uses them in the correlators
-requested with `specs`, `specd`, `spect` and the related parameters.
+List the operators by name in `ops`, separated by spaces. `nrginit++` writes
+them to `data`. The solver calculates the expectation values of the singlets and global
+operators (file `custom`, with the columns in alphabetical order, not in that of `ops`)
+and uses the operators in the correlators requested with
+[`specd`, `specs`, `spect` and the other lists](parameter-reference.md#operators-and-algorithms).
 
 <a id="native-qs-observables"></a>
 
 ## Native observables
 
-Select observables by name in the whitespace-separated `ops` list.
-The same Wolfram Language definitions supply the operators for direct
-initialization and template generation.
-A name that is not defined for the chosen symmetry and model is an error, with
-one exception: the components of a localized spin (`SZ`, `SZ2`, `S1Z`, …) are accepted with a
-total-spin symmetry such as QS, but **not written** to `data`. Check that each
-name has a column in the file `custom`.
-For a name outside the standard list, place a declaration in
-`modeloperators.m` in the calculation directory. For example, the
-three-channel QSZ regression defines `SZdz` with
-`mtSingletOp["SZdz", spinz[d[]]]`. Local definitions can use the native
-operator primitives and orbital names. The `mtSingletOp`, `mtDoubletOp`,
-and `mtTripletOp` declarations evaluate the operator expression when its
-name is requested.
-Custom `mtSingletOp` and `mtGlobalOp` declarations in the native initializer
-must commute with the generators of each SU(2) factor. A spin projection,
-for example, requires a spin-projection symmetry or a triplet declaration
-in a spin SU(2) symmetry.
-
-Legacy export lists can place `ireducTable[orbital]` or
-`ireducTable[callback]` after a header `{"dname"}` in
-`texportable`. A callback takes a creation or annihilation flag and a spin.
-In a single-block isospin symmetry, supply an explicit sublattice index
-as the second argument of `ireducTable` for a callback. In U1, the
-second argument selects `UP` or `DO`. In SU2 and DBLSU2, supply the spin
-followed by the sublattice index for a callback. With four fermion blocks, the
-second argument is a block index from zero through three.
-For a triplet, place `ireducsigmaTable[orbital]` after `{"tname"}`.
-It also accepts a list of spherical tensor components in a symmetry
-that supports that triplet.
+A name that is not defined for the chosen symmetry type and model stops the program
+with `unsupported observable`. There is one exception: `SZ` and `SZ2` of a localized
+spin are accepted, but **not written** to `data`, with `QS`, `SPSU2`, their LR
+variants, `QST` and `SPU1LR`. With `SPU1LR` this also applies to `S1X`, `S1Z`,
+`S1X2`, `S1Y2` and `S1Z2` of `model=ONEKONDO2CH`. Check that each singlet has a column in `custom`.
+[Declare](#declaring-operators) an operator that is not in the tables in the file
+`modeloperators.m` in the calculation directory, for example
+`mtSingletOp["SZdz", spinz[d[]]]`.
 
 The tables below list all names defined in `nrginit++/models/observables.m`.
 $d$, $a$ and $b$ are the first, second and third impurity orbital, and
 $f_0$, $f_1$, $f_2$ the orbitals at Wilson site zero of the first, second and
 third channel. $n=\sum_\sigma n_\sigma$ is the occupation of an orbital and
 $\mathbf S$ its spin. Names that contain an orbital exist only if the model
-has that orbital. The column "Symmetries" uses three abbreviations:
+has that orbital. In `QST`, `QSTZ`, `QSZTZ` and `QJ` the names `f` and `f1` denote the
+orbitals `f[0]` and `f[1]` with the projections 0 and +1, and there are no names with
+`f2`. The column "Symmetries" uses three abbreviations:
 
 - "with $S_z$": QSZ, SPU1, ISOSZ, their LR variants, QSZ4, SPZ4, QSZTZ, U1,
   NONE, P, PP, SU2 and the DBL types,
@@ -53,13 +35,22 @@ has that orbital. The column "Symmetries" uses three abbreviations:
   stored separately for each spin.
 
 A model that declares `impuritybasis` provides only the names without $d$, $a$
-and $b$; requesting one of the others stops with an error message. Define the impurity observables of such a model in
+and $b$; requesting one of the others is an error. Define the impurity observables of such a model in
 `modeloperators.m`, for example
 `mtSingletOp["n1", number[d[1]]]` and `mtDoubletOp["A1", d[1]]`.
 
 ### Occupations and charge
 
-These singlets are available in all symmetries unless stated otherwise.
+> **Isospin symmetries** (`ISO`, `ISO2`, `ISOSZ`, their LR variants, `SU2`, `DBLSU2`, `DBLISOSZ`). Most of the operators in this table are not scalars under isospin rotations, and the initializers refuse them
+> with the message `Operator n_d does not conserve the SU(2) quantum numbers`. This concerns `n_*`, `q_*`, `n_*^2`, `P0`, `P2`, `n_d_ud`, `n_d_up`, `n_d_down`, `ntot*`, `n_dn_f`, `n_an_d`, `q_dq_f`, `q_aq_d`,
+> `q_f*q_f1`, `neven`, `nodd`, and in the next table `hop0-n_d` and `hop_f_f1`. Available are `I`, `P1`, `flm`, `Pu`, `Pd`, `q_d^2` and the other squares of
+> $q$, the spin operators, `hop0`, `hop1`, `Himp` and `Hhyb`.
+>
+> The isospin symmetry itself determines the others: $\langle n\rangle=1$ for each orbital, $\langle P_0\rangle=\langle P_2\rangle=\langle q_d^2\rangle/2$, $\langle n_d^2\rangle=1+\langle q_d^2\rangle$. For
+> $\langle q_dq_f\rangle$ define `mtSingletOp["IdIf", 4/3 isoiso[d[], f[0]]];`. Calculate charge susceptibilities with `QS` or `QSZ`.
+>
+> In `QST` and `QJ` the same applies to the operators of a single bath orbital (`n_f`, `q_f`, `n_f^2`, `q_f^2`), which are not scalars under orbital rotations. Define the average over the orbitals, e.g.
+> `mtSingletOp["n3", (number[f[1]]+number[f[0]]+number[f[-1]])/3];`.
 
 | Name | Operator | Symmetries |
 | --- | --- | --- |
@@ -80,8 +71,8 @@ These singlets are available in all symmetries unless stated otherwise.
 | `q_dq_f`, `q_aq_d` | $(n_d-1)(n_{f0}-1)$, $(n_a-1)(n_d-1)$ | all |
 | `q_f*q_f1`, `q_f^2*q_f1^2` | products of $q$ and of $q^2$ at site zero of two channels | all |
 | `q_f012` | $n_{f0}+n_{f1}+n_{f2}-3$ | all, three channels |
-| `neven` | occupation of the equal-weight combination of all impurity orbitals | all |
-| `nodd` | occupation of $(d-a)/\sqrt2$ | all |
+| `neven` | occupation of the normalized equal-weight combination of all impurity orbitals | all |
+| `nodd` | occupation of $(d-a)/\sqrt2$ | all, at least two impurity orbitals |
 
 ### Hopping, spin and pairing
 
@@ -95,30 +86,42 @@ These singlets are available in all symmetries unless stated otherwise.
 | `SZd`, `SZa` | $S_z$ of $d$ and $a$ | with $S_z$ |
 | `SZf`, `SZf0` | $S_z$ of $f_0$ (two names) | with $S_z$ |
 | `SZ2d`, `SZ2f0` | $S_z^2$ of $d$ and $f_0$ | with $S_z$ |
-| `SXd`, `SYd`, `SPd`, `SMd` | $S_x$, $S_y$, $S_+$, $S_-$ of $d$ | singlets: blocks by spin; triplets: QSZ4, SPZ4 (`SPd` and `SMd` also QSZ and SPU1) |
+| `SXd`, `SYd`, `SPd`, `SMd` | $S_x$, $S_y$, $S_+$, $S_-$ of $d$; `SYd` needs `options=COMPLEX` | singlets: blocks by spin; triplets: QSZ4, SPZ4 (`SPd` and `SMd` also QSZ and SPU1) |
 | `Ppar`, `Pperp` | projectors on singly occupied $d$ and $a$ with parallel and antiparallel spins | QSZ, ISOSZ, their LR variants, DBLQSZ, DBLISOSZ |
 | `Sz`, `Sxy` | $S^z_dS^z_a$ and $S^x_dS^x_a+S^y_dS^y_a$ | as for `Ppar` |
-| `sigma_d`, `sigma_a`, `sigma_f` | spin triplet of the orbital | QS, SPSU2, QSTZ; `sigma_d` also QSLR and SPSU2LR for one central orbital |
-| `pair_d`, `pair_a`, `pair_f` | $I_+=c^\dagger_\uparrow c^\dagger_\downarrow$ | pairing |
+| `sigma_d`, `sigma_a`, `sigma_f` | spin triplet of the orbital (reduced matrix elements) | QS, SPSU2, QSTZ; `sigma_d` also QSLR and SPSU2LR for one central orbital |
+| `pair_d`, `pair_a`, `pair_f` | $I_+=c^\dagger_\uparrow c^\dagger_\downarrow$, creates a pair | pairing |
 | `Ix_d`, `Iy_d`, `Iz_d`, `Ix_f`, `Iy_f`, `Iz_f`, `Ix_f1`, `Iy_f1` | $I_x=(I_++I_-)/2$, $I_y=(I_+-I_-)/2i$, $I_z=(n-1)/2$; `Iy_*` need `options=COMPLEX` | pairing |
 | `Ix_d^2`, `Iy_d^2`, `Iz_d^2`, `Ix_f^2`, `Iy_f^2`, `Iz_f^2` | their squares | pairing |
 | `Ixy_d^2`, `pairing_f` | $I_x^2+I_y^2$ of $d$ and of $f_0$ | pairing |
 | `jc2` | Josephson current in units of $e/\hbar$ | `model=ONE`, `variant=SDS` |
-| `Himp`, `Hhyb`, `Hpot` | impurity part, hybridization and potential scattering of the Hamiltonian | direct generation |
+| `Himp`, `Hhyb`, `Hpot` | the [parts of the Hamiltonian](#impurity-and-hybridization-energy) without and with coupling to the bath, and the potential scattering | direct generation |
+
+### Impurity and hybridization energy
+
+In the built-in models `Himp` is the Hamiltonian of the isolated impurity and `Hhyb` its coupling to the bath, so that $H=H_{\rm band}+H_{\rm imp}+H_{\rm hyb}$:
+
+- For impurity orbitals `Himp` contains the levels, the interactions, the fields, and the hopping between the orbitals. `Hhyb` is the hybridization.
+- For localized spins (`KONDO`, `TWOKONDO`, `ONEKONDO2CH`, …) `Himp` contains the Zeeman terms, the anisotropy, and the exchange between the spins. `Hhyb` is the Kondo exchange with $f_0$, including the factor
+  $A_\Lambda$ of the [Yoshida correction](initializer-parameters.md#correction-factor-of-the-yoshida-discretization).
+
+In a local model assign the variables `Himp` and `Hhyb`; the values of the `[extra]` parameters are inserted. Without these assignments `nrginit++` uses `Himp = H1` and `Hhyb = Hc`. If other terms stand directly in `H`, `Himp` is then incomplete, or it is the
+default term $\delta n_d+U(n_d-1)^2/2$, which the Hamiltonian need not contain. `Hpot` is zero unless it is assigned. `nrginit` [divides $H-H_{\rm band}$ itself](nrginit-differences.md#differences-in-local-model-files).
 
 ### Fermion operators
 
 | Name | Operator (creation components) | Symmetries |
 | --- | --- | --- |
-| `A_d`, `A_a` | $d^\dagger_\sigma$, $a^\dagger_\sigma$ | one fermion block per channel |
-| `A_f`, `A_f1`, `A_f2` | $f^\dagger_{0\sigma}$, $f^\dagger_{1\sigma}$, $f^\dagger_{2\sigma}$ | one fermion block per channel |
-| `A_f_i1` | the orbital of the first channel at Wilson site one | the same, `Ninit>=1` |
+| `A_d` | $d^\dagger_\sigma$ | one fermion block per channel; LR variants with one impurity orbital |
+| `A_a` | $a^\dagger_\sigma$ | one fermion block per channel, except the LR variants |
+| `A_f`, `A_f1`, `A_f2` | $f^\dagger_{0\sigma}$, $f^\dagger_{1\sigma}$, $f^\dagger_{2\sigma}$ | as for `A_a` |
+| `A_f_i1` | the orbital of the first channel at Wilson site one | as for `A_a`, `Ninit>=1` |
 | `A_lr` | $(d^\dagger_\sigma+a^\dagger_\sigma)/\sqrt2$ | LR variants with two impurity orbitals |
-| `B_d` | $d^\dagger_\sigma(n_{d\bar\sigma}-1/2)$ | one fermion block per channel |
-| `self_d` | the composite operator `selfopd` defined by the model | the same |
+| `B_d` | $d^\dagger_\sigma(n_{d\bar\sigma}-1/2)$, for the self-energy at particle-hole symmetry | as for `A_d` |
+| `self_d` | the composite operator `selfopd` defined by the model | as for `A_d` |
 | `O_f` | $[\mathbf S\cdot\mathbf s,f_{0\sigma}^\dagger]$ for a localized spin $\mathbf S$ | QSZ, ISOSZ |
 | `O_d` | $[\mathbf S\cdot\mathbf S_d,d^\dagger_\sigma]$ for a localized spin and an orbital $d$ | QS |
-| `O_fxx` | $[\mathbf S_d\cdot\mathbf s,f_{0\sigma}^\dagger]$ with its isospin partners | ISO, `model=SIAM`, `variant=KONDO` |
+| `O_fxx` | $[\mathbf S_d\cdot\mathbf s,f_{0\sigma}^\dagger]$ (exchange with $J=1$) with its isospin partners | ISO, `model=SIAM`, `variant=KONDO` |
 | `A_d_u`, `A_d_d`, `A_f_u`, `A_f_d`, `A_f1_u`, `A_f1_d` | one spin component of $d^\dagger$, $f_0^\dagger$, $f_1^\dagger$ | blocks by spin (use them in place of `A_d` and `A_f`); SPU1 has `A_d_u`, `A_d_d`, `A_f_u`, `A_f_d` equal to `A_d` and `A_f` |
 | `A_d_0`, `A_d_1`, `A_d_2`, `A_d_3` | $d^\dagger_\downarrow$, $d^\dagger_\uparrow$, $d_\downarrow$, $d_\uparrow$ | NONE, P |
 | `sA_d_u`, `sA_d_d`, `sAc_d_u`, `sAc_d_d` | $d_\uparrow$, $d_\downarrow$, $d^\dagger_\uparrow$, $d^\dagger_\downarrow$ stored as singlets | NONE |
@@ -129,7 +132,13 @@ These singlets are available in all symmetries unless stated otherwise.
 | `AU_d`, `AD_d` | only $d_\uparrow$, only $d_\downarrow$ | SPU1 |
 | `nAc_d` | $(n_{d\uparrow}d_\downarrow,\thinspace n_{d\downarrow}d_\uparrow)$ | SPU1 |
 | `A_even`, `A_odd` | $(d^\dagger\pm a^\dagger)/\sqrt2$ | SPU1 |
-| `self_d_u`, `self_d_d`, `selfc_d`, `self_a`, `self_a_u`, `self_a_d`, `selfc_a` | composite operators `selfopd`, `selfopcd`, `selfopa` and `selfopca` defined by the model | SPU1 |
+| `self_d_u`, `self_d_d`, `selfc_d`, `self_a`, `self_a_u`, `self_a_d`, `selfc_a` | composite operators for the normal (`selfopd`, `selfopa`) and anomalous (`selfopcd`, `selfopca`) self-energy, defined by the model | SPU1 |
+
+- In the isospin types these doublets also have the annihilation components, with the sign $(-1)^n$, where $n$ is the
+  value of `nnop` for the orbital.
+- `selfopd` is a pure function of the creation or annihilation flag and the spin, like the operator `F_d` [below](#declaring-operators).
+- In the types that conserve $S_z$ and have one fermion block per channel, e.g. `QSZ`, `SPU1` and `ISOSZ`, request the spectra of the two spins
+  with the [suffixes `-u` and `-d`](parameter-reference.md#operators-and-algorithms), e.g. `specd=A_d-A_d-u A_d-A_d-d`.
 
 ### Localized spins, oscillators and global operators
 
@@ -137,10 +146,10 @@ These singlets are available in all symmetries unless stated otherwise.
 | --- | --- | --- |
 | `S` | spin triplet of a localized spin | QS, SPSU2, their LR variants, QST |
 | `SZ`, `SZ2` | $S_z$, $S_z^2$ of a localized spin | QSZ, SPU1, ISOSZ, their LR variants except SPU1LR, QSZ4, SPZ4, DBL types, SU2, U1, NONE, P, PP |
-| `SX2`, `SY2` | $S_x^2$, $S_y^2$ | as for `SZ`. Where $S_z$ is conserved only expectation values are complete |
-| `SX`, `SY` | $S_x$, $S_y$ | singlets: DBLSU2, SU2, U1, NONE, P, PP; triplets: QSZ4, SPZ4. They vanish within the $S_z$ blocks of the other types |
+| `SX2`, `SY2` | $S_x^2$, $S_y^2$ | as for `SZ`. Where $S_z$ is conserved, only the expectation values are complete, not the correlators |
+| `SX`, `SY` | $S_x$, $S_y$; `SY` needs `options=COMPLEX` | singlets: DBLSU2, SU2, U1, NONE, P, PP; triplets: QSZ4, SPZ4. In the other types with `SZ` they are accepted, but all their blocks are zero, and `nrg` [prints a warning](troubleshooting.md#warnings-of-nrg) if a spectrum contains them |
 | `SP`, `SM` | $S_+$, $S_-$ | QSZ4, SPZ4 |
-| `S1X`, `S1Y`, `S1Z`, `S1X2`, `S1Y2`, `S1Z2` | components of the localized spin and their squares | `model=ONEKONDO2CH` |
+| `S1X`, `S1Y`, `S1Z`, `S1X2`, `S1Y2`, `S1Z2` | components of the localized spin and their squares | `model=ONEKONDO2CH`, as for `SZ` |
 | `S1Z`, `S1Z2`, `S2Z`, `S2Z2`, `S1S2` | the same for two localized spins, and $\mathbf S_1\cdot\mathbf S_2$ | models with two localized spins |
 | `S1X`, `S1P`, `S1M`, `S2X` | transverse components of the two spins | U1 |
 | `O_fS1_u`, `O_fS1_d` | spin components of $[\mathbf S_1\cdot\mathbf s,f_{0\sigma}^\dagger]$ | SU2, two localized spins |
@@ -150,111 +159,104 @@ These singlets are available in all symmetries unless stated otherwise.
 | `displ`, `displ^2` | $x=b^\dagger+b$ and its square | the same |
 | `displq`, `displhop0` | $x(n_d-1)$, $x$ times `hop0` | the same |
 | `M_d`, `N_d` | $x\thinspace d^\dagger_\sigma$, $x f_{0\sigma}^\dagger$ | the same, one fermion block per channel |
-| `SZtot` | total $S_z$ | QSZ, QSZ4, U1, SU2, DBLSU2, DBLISOSZ, DBLQSZ |
-| `Qtot`, `Q1`, `Q2` | total charge relative to half filling, electrons in the first and in the second channel | QS, SPU1, SPSU2 |
-| `Iztot`, `Ixtot`, `Iptot`, `Imtot` | components of the total isospin; $I_z=Q/2$ | SPU1, SPSU2 |
-| `Qtot`, `N1`, `N2`, `N3`, `Qdiff` | sums of $n-1$: total, by channel, and $N_2-N_1$ (`SL` only) | SL, SL3 |
+| `SZtot` | total $S_z$, including the localized spins | QSZ, QSZ4, U1, SU2, DBLSU2, DBLISOSZ, DBLQSZ |
+| `Qtot`, `Q1`, `Q2` | total charge relative to half filling, number of electrons on the Wilson sites of the first and of the second channel | QS, SPU1, SPSU2 |
+| `Iztot`, `Ixtot`, `Iptot`, `Imtot` | components of the total isospin; $I_z=Q/2$. The transverse components of each orbital have the sign $(-1)^n$ with $n$ from `nnop`, the same for all channels at a given Wilson site | SPU1, SPSU2 |
+| `Qtot`, `N1`, `N2`, `N3`, `Qdiff` | sums of $n-1$: total, over the Wilson sites of each channel, and $N_2-N_1$ (`SL` only) | SL, SL3 |
 | `orbsigma_F` | total orbital momentum triplet | QST |
 
-For direct seeds, a local model can assign `Himp`, `Hhyb`, and `Hpot` to
-specify the exported Hamiltonian parts. The initializer substitutes
-`[extra]` parameters into each part. `name := expression` evaluates the
-expression each time the model or an observable reads the name.
-`ValueQ[symbol]` tests whether a symbol has an immediate or delayed value.
-Define the pure function `selfopd` to export the composite doublet
-`self_d` from a local model. Its arguments are the creation or
-annihilation flag and spin component. `Chop[operator]` removes small real
-and imaginary components of approximate coefficients, with a default
-tolerance of `1e-10`. For local tensors the cutoff applies after
-multiplying the fermion coefficient and local matrix elements.
-Local models can form commutators with `komutator[a, b]` and
-anticommutators with `antikomutator[a, b]`. In `modeloperators.m`,
-`mtDoubletOp[name, orbital, index]` or `mtDoubletOp[name, callback, index]`
-accepts an integer sublattice index for the isospin components.
-Local models can also use `number[d]` and `number[a]` for total impurity
-occupations. For two dots in SPU1, `selfopd`, `selfopcd`, `selfopa`, and
-`selfopca` supply the normal and anomalous self-energy doublets.
+### Declaring operators
 
-`A_d` and `A_f` are fermion creation operators for the impurity and
-Wilson site zero. In the isospin symmetries these tensors include the
-staggered annihilation components. `B_d` is the composite impurity
-fermion for the particle-hole-symmetric self-energy. Its creation
-component for spin $\sigma$ is $d^\dagger_\sigma(n_{\bar\sigma}-1/2)$.
-`O_fxx` is the ISO doublet of commutators of the unit Kondo exchange
-with the Wilson site-zero fermion components.
-The `sigma_d`, `sigma_a`, and `sigma_f` blocks contain the reduced spin
-operators on those orbitals. `pair_d` and `pair_a` create a local pair on
-the respective impurity. Models with `a[]` additionally provide
-`n_a`, `n_a^2`, and the spin correlation `SaSd` as singlets. The
-totals `ntot`, `ntot^2`, and `s^2` include all impurity orbitals.
-The interdot charge correlation `q_aq_d` measures $(n_a-1)(n_d-1)$.
-`neven` measures the occupation of the normalized, equal-weight combination
-of all impurity orbitals. With at least two impurity orbitals, `nodd` measures
-the occupation of $(d-a)/\sqrt{2}$.
+Rules for `modeloperators.m`:
 
-In a model with one ordinary oscillator, `acr` and `aan` raise and lower
-its occupation. The `ph0` through `ph9` projectors use the oscillator cutoff
-resolved from the model. Projectors for occupations above that cutoff are
-zero. `displq` and `displhop0` multiply $b^\dagger+b$ by the impurity charge
-$n_d-1$ and the impurity–site-zero hopping, respectively. `M_d` and `N_d`
-dress the impurity and site-zero fermion doublets with the same displacement.
+- **Names.** A definition with the name of a built-in operator, e.g. `n_d`, replaces this operator. The program reports it: `The definition of n_d in modeloperators.m replaces the built-in operator n_d.` Two definitions of
+  the same name in the file are an error. Only the operators requested in `ops` are evaluated, so errors in the others can remain unnoticed.
+- **Parameters.** Those in `[extra]` are symbols here. Write `extraeps`, or replace them with `expr /. params`; otherwise `Unresolved symbol eps` is reported. The variables and functions of the model
+  file are available. The operator for the self-energy is, for example, `mtDoubletOp["F_d", komutator[H1 /. params, d[#1,#2]]&];`.
+- **Singlets**, also those declared with `mtGlobalOp`, must commute with the generators of each SU(2) symmetry of `symtype`. Otherwise `nrginit++` stops with `Operator X does not conserve the SU(2) quantum numbers`. With spin SU(2) a spin
+  projection must therefore be a component of a triplet, or `symtype` a type that conserves only $S_z$.
+- **Conserved quantities.** `data` holds only the part of a singlet that conserves the charge, $S_z$ and parity. The expectation value needs no other part. A susceptibility with `specs` or `specchit` lacks
+  the contribution of the rest, and `nrginit++` prints `WARNING: Operator X has a part that connects states with different quantum numbers`, or `only connects`, if nothing remains. For example, `spinx[d[]]` in `QSZ` and `bcs[d[]]` in `QS` are zero.
+  Use a symmetry type that does not conserve this quantity.
+- **Hermiticity** is not checked. `custom` contains the real part of the expectation value.
+- **Doublets and triplets** are not checked at all. The function that defines a doublet (the callback in the table below) must transform as a spin 1/2. The projection of $d^\dagger_\sigma$ on an occupied orbital $\bar\sigma$ is
+  `(nc[number[d[],1-#2], d[#1,#2]])&`.
+- **Small coefficients.** `Chop[operator]` removes real and imaginary parts below `1e-10`, or below the limit given as a second argument. For an operator that contains a localized spin or an oscillator the limit applies to the
+  product of the coefficient and the matrix elements.
 
-A local QS or ISO2 model can declare a doublet in `modeloperators.m`
-using `mtDoubletOp[name, callback, nn]`. The callback receives the
-SNEG creation or annihilation flag and the spin component. The
-integer `nn` sets the alternating isospin phase in ISO2.
+Components of the declarations:
 
-For a two-channel LR calculation, use `A_d` on a central impurity
-or `A_lr` for the even combination $(d^\dagger+a^\dagger)/\sqrt{2}$
-of two reflected impurity orbitals. In the isospin variants the
-annihilation components carry the orbital phases from `nnop`.
-Local singlets use the part of the operator within each parity sector.
+| Declaration | Argument |
+| --- | --- |
+| `mtTripletOp[name, orbital]` | The spin of the orbital. |
+| `mtTripletOp[name, list]` | The components $m=+1,0,-1$, e.g. `{-spinplus[o]/Sqrt[2], spinz[o], spinminus[o]/Sqrt[2]}`. Signs and factors are not checked. |
+| `mtTripletOp[name, operator]` in `QSZ4` and `SPZ4` | One operator that changes $S_z$ by one, e.g. `spinplus[d[]]`. |
+| `mtDoubletOp[name, orbital]` or a callback of (`CR` or `AN`, spin) | The creation operators $o^\dagger_\sigma$. In isospin types the annihilation operators give the two additional components, with the phase `nnop` of the orbital. |
+| `mtDoubletOp[name, orbital, n]`, `mtDoubletOp[name, callback, n]` | The same with the integer $n$ of the isospin phase $(-1)^n$. A callback requires it in isospin types. |
+| `mtDoubletOp[name, list]` | The creation components `{UP, DO}`; four components in isospin types, one in `SL` and `SL3`, six in `QSTZ` and `QSZTZ`. |
+| `mtDoubletOp["x_u", d[CR,UP]]` | A single component in `U1`, `NONE` and `P`. |
+| `mtDoubletOp["x_u", {d[CR,UP], (-1)^nnop[d[]] d[AN,DO]}]`, `mtDoubletOp["x_d", {d[CR,DO], -(-1)^nnop[d[]] d[AN,UP]}]` | One spin component with its isospin partner in `SU2` and `DBLSU2`. Do not declare an orbital in these types: `mtDoubletOp[name, d[]]` writes **wrong matrix elements**, and `nrginit++` prints a warning with the correct declarations. |
 
-Models with at least two channels add `A_f1`, `n_f1`, `n_f1^2`, `q_f1`, and
-`q_f1^2` for site zero of the second channel. The interchannel
-observables are `hop_f_f1`, `q_f*q_f1`, and `q_f^2*q_f1^2`.
-Three-channel models add `n_f2`, `n_f2^2`, `q_f2`, and
-`q_f2^2` on the third channel, plus `q_f012` for the total occupation
-of the three site-zero orbitals minus three. Symmetries with one
-fermion block per channel also provide the third-channel doublet
-`A_f2`. `n_b` is available on a third impurity orbital.
-`A_f_i1` denotes the doublet on site one of channel zero when that
-site is retained in the seed.
+**Normalization of triplets.** The correlator of a triplet is that of one Cartesian component of the spin, e.g. $\chi_{zz}$. With `QS` and the other types with spin SU(2) this holds by symmetry. In the types with $S_z$, e.g. `QSZ`, `SPU1` and `ISOSZ`, the solver adds the
+contributions of the three components, and `nrginit++` therefore multiplies each of them by $1/\sqrt3$. The result is the average $(\chi_{xx}+\chi_{yy}+\chi_{zz})/3$, equal to that of the same declaration in `QS` if there is no
+magnetic field or anisotropy. If only $n$ of the listed components are nonzero, the factor is $1/\sqrt n$; a single component such as $S_+$ remains unchanged. In a field use `SZd` with `specs` and
+[the ladder operators](operator-conventions.md#spin-operators-in-qs-qsz-and-u1) for the longitudinal and the transverse response.
 
-In QS, SPU1, and SPSU2, `Qtot` sums the charge relative to half filling
-over the retained Wilson and impurity orbitals. `Q1` and `Q2` count the
-electrons in the retained Wilson sites of channels 0 and 1. With
-`substeps=true` only the charge of the active channel changes. If a
-custom `mtGlobalOp` defines `Qdiff`, use `Q2 - Q1` in the seed to match
-the contributions from subsequent sites.
-SPU1 and SPSU2 also expose `Iztot`, `Ixtot`, `Iptot`, and `Imtot`.
-`Iztot` equals `Qtot/2`. The transverse components use the alternating
-sign from `nnop` on each retained orbital, with the same sign for all
-channels at a given Wilson site. Local isospin operators such
-as `isospinx[site, nn]` accept the same explicit site index.
+For the orbital types see [`QSTZ` and `QSZTZ`](native-models.md#native-orbital-projection-models) and [`QST` and `QJ`](native-models.md#native-qst-and-qj-baths).
 
-For `SL` and `SL3`, `Qtot` sums $n-1$ over the retained Wilson and
-impurity orbitals. `N1`, `N2`, and `N3` sum $n-1$ over the retained Wilson
-sites of channels 0, 1, and 2, respectively. `Qdiff` uses `N2 - N1`.
-The solver adds the contributions of each subsequent Wilson site to
-these seed values.
+**Tables in files for `nrginit`.** The list `texportable` of an older file can contain a header `{"dname"}` followed by
+`ireducTable[o]`, where `o` is an orbital or a callback, or a header `{"tname"}` followed by `ireducsigmaTable[o]`, where
+`o` is an orbital or the list of the spherical components of a triplet. `nrginit++` reads both. `ireducTable` requires
+further arguments in some symmetry types:
 
-QSZ, SPU1, ISOSZ, their LR variants, U1, NONE, P, PP, QSZ4, SPZ4, SU2, and the DBL types add
-`SZd`, `SZ2d`, `SZf0`, `SZ2f0`, and the single-occupancy projectors
-`Pu` and `Pd` on their available orbitals. `SZf` is an alias for `SZf0`, the spin projection
-at site zero of the first Wilson channel. The spin occupations are `n_d_up` and
-`n_d_down`, with aliases `n_d_u` and `n_d_d`. The corresponding squares
-are `n_d_up^2` and `n_d_down^2`. For totals over the impurity orbitals,
-use `ntotUP`, `ntotDO`, `ntotUP^2`, and `ntotDO^2`.
-In QSZ, SPU1, ISOSZ, their LR variants, QSZ4, SPZ4, DBLQSZ, and DBLISOSZ, select spin-up and spin-down
-spectra by appending `-u` or `-d` to the operator pair in `specd`.
-For U1, NONE, P, SU2, and DBLSU2 use the spin-specific operator names. The
-transverse operators `SXd`, `SPd`, and `SMd` use `s` blocks for
-U1, NONE, P, SU2, and DBLSU2 and `t` blocks for QSZ4 and SPZ4.
-In QSZ and SPU1, `SPd` and `SMd` are separate `t` blocks for raising
-and lowering the impurity spin.
-`SZtot` starts with the spin projection summed over the retained
-Wilson and impurity orbitals. The solver adds each new Wilson site.
+| Symmetry types | Arguments |
+| --- | --- |
+| isospin types with one fermion block per channel | for a callback, the integer $n$ of the isospin phase: `ireducTable[callback, n]` |
+| `U1` | `ireducTable[o, UP]` or `ireducTable[o, DO]` |
+| `SU2`, `DBLSU2` | the spin as for `U1`; for a callback also $n$ as the third argument |
+| `NONE`, `P` | the index of the fermion block from 0 to 3, in the order of `A_d_0` to `A_d_3` |
+
+### Operator types and symmetry types
+
+An operator defined in `modeloperators.m` must have a type that the solver can transform to the basis of the following
+iterations. Another type stops `nrg` in the first iteration with a failed assertion and `Should never be reached.`
+
+| Declaration | Symmetry types |
+| --- | --- |
+| `mtSingletOp` | all |
+| `mtDoubletOp` | all except `PP` |
+| `mtTripletOp` | QS, QSZ, QSZ4, SPSU2, SPU1, SPZ4, ISO, ISO2, ISOSZ, all LR variants, QST, QSTZ, QSZTZ |
+| `mtOrbTripletOp` | QST |
+| quadruplet (`q` block) | QJ |
+
+The symplectic types have [their own tensors](operator-conventions.md#general-symplectic-tensors). In `U1`, `NONE`, `P`, `PP`, `SU2`, `SL`, `SL3` and the DBL types
+define the components of the spin as singlets and request them with `specs`. The LR variants
+support only doublets and triplets that are even under the exchange of the channels, such as `A_d` for one central
+impurity orbital and `A_lr` for two.
+
+### Names of global operators
+
+A global operator (`mtGlobalOp`) is a sum over all sites. The solver adds the contribution of each new site and
+recognizes the operator **by its name**. Only the following names can be used. The [table above](#localized-spins-oscillators-and-global-operators) gives
+the types with a built-in definition; in the other types, e.g. for `SZtot` in `ISOSZ`, declare the operator in `modeloperators.m`:
+
+| Symmetry types | Names |
+| --- | --- |
+| QS | `Qtot`, `Q1`, `Q2`, `Qdiff` |
+| SPSU2 | `Qtot`, `Q1`, `Q2`, `Qdiff`, `Iztot`, `Ixtot`, `Iptot`, `Imtot` |
+| SPU1, SPZ4 | those of SPSU2, and `Q1UP`, `Q1DO`, `Q2UP`, `Q2DO` |
+| SPU1LR | `Qtot`, `Iztot`, `Ixtot`, `Iptot`, `Imtot` |
+| QSZ, QSZ4 | `SZtot`, `Q1u`, `Q1d` ($n_\sigma-\tfrac12$ summed over the first channel) |
+| U1, SU2, DBLSU2 | `SZtot`, `SXtot`; with `options=COMPLEX` also `SYtot` |
+| NONE, P, PP | `SZtot`, `SXtot`, `Qtot`, `Iztot`, `Ixtot`, `Iptot`, `Imtot`; with `options=COMPLEX` also `SYtot`, `Iytot` |
+| ISOSZ, DBLQSZ, DBLISOSZ | `SZtot` |
+| SL | `Qtot`, `Qdiff`, `N1`, `N2`, … |
+| SL3 | `Qtot`, `N1`, `N2`, `N3` |
+
+The other symmetry types have no global operators. `nrginit++` does not check the name. An unknown one stops `nrg` in the first iteration, with
+`Global operator ... is not supported`, or with `Should never be reached.` in `QSZ`, `SPU1`, `U1`, `NONE`, `P` and `PP`. For operators on the impurity use `mtSingletOp`. For a known name the
+solver cannot check that the seed operator has the same definition as the terms it adds: use $n-1$ for `Qtot`, `N1`, `N2` and `N3`, $n$ for `Q1`, `Q2` and
+their components in `SPU1`, and `Q2 - Q1` for `Qdiff` (`N2 - N1` in `SL`). With `substeps=true` each step adds the site of a single channel.
 
 ## Bare impurity operators
 

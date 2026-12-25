@@ -247,8 +247,14 @@ template<vector SV, vector DV> requires std::is_convertible_v<typename SV::value
 void copy_val(const SV &source, DV &dest, const size_t M) {
   using S = typename SV::value_type;
   my_assert(source.size() >= M);
-  if (std::adjacent_find(source.begin(), source.begin() + M, std::greater<S>()) != source.begin() + M)
-    std::cout << "WARNING: Values are not in ascending order. Bug in LAPACK dsyev* routines." << std::endl;
+  if (M > 1) {
+    // Degenerate levels can come out in any order. They differ by the rounding error of the eigenvalues: the machine
+    // precision times the largest absolute eigenvalue times a modest function of the dimension.
+    const auto [lowest, highest] = std::minmax_element(source.begin(), source.begin() + M);
+    const S tolerance = std::numeric_limits<S>::epsilon() * static_cast<S>(10 + M) * std::max(std::abs(*lowest), std::abs(*highest));
+    if (std::adjacent_find(source.begin(), source.begin() + M, [tolerance](const S a, const S b) { return a - b > tolerance; }) != source.begin() + M)
+      std::cout << "WARNING: Values are not in ascending order. Bug in LAPACK dsyev* routines." << std::endl;
+  }
   dest.resize(M);
   std::copy_n(source.begin(), M, dest.begin());
 }
@@ -692,6 +698,16 @@ template<matrix M> auto diagonalise_values_only(M &m, const DiagParams &DP) {
     d.val = std::move(r.val);
   }
   return d;
+}
+
+// The routine must exist for the type of the matrix elements. Checked before the calculation starts.
+template<scalar S> void validate_diagonalisation_routine(const std::string &diag) {
+  constexpr bool real = std::is_same_v<S, double>;
+  const std::vector<std::string> routines = real ? std::vector<std::string>{"default", "dsyev", "dsyevd", "dsyevr", "cuda", "cuda_dsyevd"}
+                                                 : std::vector<std::string>{"default", "zheev", "zheevd", "zheevr", "cuda", "cuda_zheevd"};
+  if (std::find(routines.begin(), routines.end(), diag) == routines.end())
+    throw std::invalid_argument(fmt::format("diag={} is not available for {} matrix elements; expected one of {}.", diag, real ? "real" : "complex",
+                                            fmt::join(routines, ", ")));
 }
 
 // Wrapper for the diagonalization of the Hamiltonian matrix. The number of eigenpairs returned does NOT need to be

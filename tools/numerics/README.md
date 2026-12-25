@@ -1,16 +1,70 @@
-# Native DMFT Numerics
+# Numerics library for DMFT programs
 
-`nrgljubljana_numerics` 1.2.0 is a small C++20 library, independent of the scientific
-solver. Its public header is `include/nrgljubljana/numerics.hpp`; the namespace
-is `NRG::Numerics`. Only standard-library types cross the public interface.
+`nrgljubljana_numerics` (version 1.2.0) is a C++20 library for programs that couple an NRG
+calculation to a lattice problem. It broadens NRG spectra and calculates Kramers–Kronig
+transforms, lattice Green functions, and integrals of tabulated functions. It works without
+the solver. The header is `nrgljubljana/numerics.hpp`, the namespace
+`NRG::Numerics`. The interface uses only types of the C++ standard library.
 
-## API
+## Example
+
+From the unbroadened spectra of two NRG runs with different twists $z$ to the impurity Green
+function, and from a self-energy to the lattice Green function and the occupation per spin:
 
 ```cpp
-namespace NRG::Numerics {
-struct Table { std::vector<double> x; std::vector<double> y; };
-struct Lattice { Table real; Table spectral; };
+#include <nrgljubljana/numerics.hpp>
+#include <numbers>
 
+namespace num = NRG::Numerics;
+
+// Spectral function A(w) at the frequencies "mesh", averaged over the runs
+const num::BroadeningOptions options{.alpha = 0.3, .temperature = T, .omega0_ratio = 1};
+const num::Table a = num::broaden_files({"1/spec.bin", "2/spec.bin"}, mesh, options);
+
+// Im G = -pi A; Re G from the Kramers-Kronig transform, with 8 threads
+num::Table im_g = a;
+for (double &y : im_g.y) y *= -std::numbers::pi;
+const num::Table re_g = num::kramers_kronig(im_g, 8);
+
+// Lattice Green function for the density of states dos, clipping Im Sigma at -1e-6
+const num::Lattice g = num::lattice(dos, re_sigma, im_sigma, mu, 1e-6);
+const double occupation = num::integrate_fermi(g.spectral, T);
+```
+
+`mesh` must be symmetric around zero for the Kramers–Kronig transform. [Installation and
+use](#installation-and-use) shows how to link the library.
+
+## Conventions
+
+```cpp
+struct Table { std::vector<double> x; std::vector<double> y; };
+```
+
+- All energies and temperatures have the same unit, $k_B=1$. The Fermi level is at
+  zero.
+- In a `Table`, `x` and `y` must have the same length and contain finite numbers, and `x` must be
+  strictly increasing with a finite total width. The tables are not sorted or modified.
+- Between the points $y$ is interpolated by the Steffen piecewise cubic
+  $S(x)$, which needs at least three points and does not overshoot them. Integrals and
+  transforms are those of $S(x)$. They are calculated analytically on each interval, without
+  quadrature error; only the Fermi integral at $T>0$ uses adaptive quadrature. $S(x)$ is zero
+  outside the table.
+- All functions accept values of both signs, except that the density of states
+  in `lattice` must be nonnegative. Results are not normalized or made positive.
+- The argument `jobs` is the number of threads, at most one for each output point. It must be
+  at least 1; zero throws `std::invalid_argument`. Functions without this argument use one
+  thread. The library does not read `OMP_NUM_THREADS` or other environment variables. The
+  results do not depend on `jobs`: they are exactly equal for the same build and input.
+  Different threads of your program can call the library at the same time.
+- Failures are reported as standard C++ exceptions: invalid arguments, points outside the
+  domain, overflow, nonfinite results, and a quadrature that misses its tolerance. An invalid
+  mesh in `kramers_kronig` can throw `std::runtime_error` instead of `std::invalid_argument`.
+  The library prints nothing, does not end the program and does not change the working
+  directory. Only `load_spectrum_bins` and `broaden_files` access files; they only read them.
+
+## Integrals and interpolation
+
+```cpp
 double integrate(const Table &);
 double integrate_range(const Table &, double lower, double upper);
 double integrate_moment(const Table &, unsigned moment);
@@ -18,16 +72,131 @@ double integrate_abs(const Table &);
 double integrate_fermi(const Table &, double temperature,
                        double epsabs = 1e-10, double epsrel = 1e-9);
 Table resample(const Table &, const std::vector<double> &grid);
+```
+
+| Function | Result |
+| --- | --- |
+| `integrate` | $\int S(x)\thinspace dx$ over the table |
+| `integrate_range` | The integral over the part of `[lower,upper]` inside the table. The limits must be finite, with `lower <= upper`. |
+| `integrate_moment` | $\int x^m S(x)\thinspace dx$. The power multiplies the interpolant; the products $x_i^m y_i$ are not interpolated. |
+| `integrate_abs` | $\int\lvert S(x)\rvert\thinspace dx$. The intervals are divided at the roots of $S(x)$; the values $\lvert y_i\rvert$ are not interpolated. |
+| `integrate_fermi` | $\int S(x)f(x)\thinspace dx$ with $f(x)=1/(e^{x/T}+1)$ |
+| `resample` | $S(x)$ at the points of `grid` |
+
+`integrate_fermi` requires a finite $T\geq0$. For $T=0$ it calculates the integral over $x<0$
+analytically. For $T>0$ the sum of the error estimates of all intervals must not exceed
+$\max(\mathtt{epsabs},\mathtt{epsrel}\thinspace\lvert I\rvert)$, where $I$ is the result;
+otherwise the function throws an exception. The tolerances must be finite and nonnegative. If
+`epsabs` is zero, `epsrel` must be at least `max(50*epsilon(double), 0.5e-28)`, i.e.
+$1.1\times10^{-14}$.
+
+`resample` requires a nonempty, finite and strictly increasing grid. Points outside the
+domain $[a,b]$ of the table by more than
+`32*epsilon(double)*max(abs(a),abs(b),b-a)` throw `std::domain_error`. For a smaller distance, which
+arises from roundoff, the value at the end of the table is used; `Table::x` contains the
+requested points.
+
+## Kramers–Kronig transform
+
+```cpp
 Table kramers_kronig(const Table &);
 Table kramers_kronig(const Table &, std::size_t jobs);
-Lattice lattice(const Table &dos, const Table &re_sigma, const Table &im_sigma,
-                 double mu, double clip_sigma, unsigned moment = 0);
-Lattice lattice(const Table &dos, const Table &re_sigma, const Table &im_sigma,
-                 double mu, double clip_sigma, unsigned moment, std::size_t jobs);
+```
 
+The result is, at the points $\omega$ of the input table,
+
+$$
+K(\omega)=\frac{1}{\pi}\operatorname{PV}\int\frac{S(E)}{E-\omega}\thinspace dE.
+$$
+
+With $S=\operatorname{Im}G^R$ it is $\operatorname{Re}G^R$, as for the program
+[`kk`](../kk/README.md). The function $S$ need not be even or odd.
+
+- The mesh must be symmetric around zero, within a relative tolerance of `1e-8`, and have an
+  even number of points. It therefore cannot contain zero.
+- At the first and last point the principal value generally diverges. The function returns the
+  finite value $\pi^{-1}\int[S(E)-S(\omega)]/(E-\omega)\thinspace dE$ there.
+- This transform is the slowest operation: its time grows about as the square of the number of
+  mesh points. 500 points on a logarithmic mesh over five decades took 13 s with one thread,
+  against 0.2 s for the program `kk` with its default method, adaptive quadrature of an Akima
+  interpolant.
+
+## Lattice Green function
+
+```cpp
+struct Lattice { Table real; Table spectral; };
+
+Lattice lattice(const Table &dos, const Table &re_sigma, const Table &im_sigma,
+                double mu, double clip_sigma, unsigned moment = 0);
+Lattice lattice(const Table &dos, const Table &re_sigma, const Table &im_sigma,
+                double mu, double clip_sigma, unsigned moment, std::size_t jobs);
+```
+
+For the density of states $\rho(E)$, the self-energy $\Sigma(\omega)$, the chemical potential
+$\mu$ and $n$ equal to `moment`, `lattice` calculates
+
+$$
+G_n(\omega)=\int\frac{E^n\rho(E)}{z(\omega)-E}\thinspace dE,
+\qquad
+z(\omega)=\omega+\mu-\operatorname{Re}\Sigma(\omega)
++i\max[-\operatorname{Im}\Sigma(\omega),c],
+$$
+
+where $c$ is `clip_sigma`. The frequencies are those of the self-energy tables.
+
+- **The two parts are normalized differently.** `Lattice::real` is $\operatorname{Re}G_n$,
+  `Lattice::spectral` is $-\operatorname{Im}G_n/\pi$. The program [`hilb`](../hilb/README.md)
+  without `-G` divides both parts by $-\pi$.
+- The density of states must be nonnegative and is zero outside its table. It need not be
+  normalized or symmetric, and it can be zero everywhere.
+- The two self-energy tables must have exactly the same frequencies and at least one point.
+  They are not interpolated.
+- `mu` must be finite, and `clip_sigma` finite and at least $1.4916681462400413\times10^{-154}$, the
+  square root of the smallest normal `double`. Positive values of
+  $\operatorname{Im}\Sigma$, which violate causality, are replaced by $-c$ as well.
+- For $n>0$ the result is an energy-weighted correlator, e.g. for the kinetic energy. For odd
+  $n$ its spectral function can be negative. $E^n$ multiplies the interpolant of the density
+  before the transformation. $G_1$ is not calculated from $zG_0-\int\rho(E)\thinspace dE$,
+  which loses precision by cancellation.
+- `moment` must fit in an `int`. High powers can overflow or exhaust the memory.
+
+Each call interpolates the density of states again. For arguments far outside the band the
+transform is calculated from [moments](../hilb/README.md#analytic-tabulated-algorithm), if
+necessary in exact arithmetic, which can dominate the time: $G_1$ for a density with 2,601
+points at 6,290 frequencies took 20 s with eight threads.
+
+## Broadening of NRG spectra
+
+```cpp
 struct SpectrumBin { double frequency; double weight; };
 using SpectrumBins = std::vector<SpectrumBin>;
 enum class SpectrumLayout { real_pairs, complex_real, complex_imaginary };
+
+SpectrumBins load_spectrum_bins(const std::string &,
+                                SpectrumLayout = SpectrumLayout::real_pairs);
+Table broaden(const std::vector<SpectrumBins> &, const std::vector<double> &mesh,
+              const BroadeningOptions &);
+Table broaden_files(const std::vector<std::string> &, const std::vector<double> &mesh,
+                    const BroadeningOptions &,
+                    SpectrumLayout = SpectrumLayout::real_pairs);
+```
+
+`broaden` averages the spectra of several runs and broadens them with the kernels of the program
+[`broaden`](../broaden/README.md#broadening-definition), for a fixed width. `broaden_files`
+reads the spectra with `load_spectrum_bins` first. Give the path of each file, for example
+`{"1/spec.bin", "2/spec.bin"}`.
+
+The weights at exactly equal frequencies are added, and the sum is divided by
+the number of spectra, including empty ones. The bins need not be sorted, and the weights
+can be negative. The list of spectra must not be empty. The total weight is not normalized.
+
+The mesh must be nonempty, finite and strictly increasing; one or two points are allowed. It
+can contain zero, where the hybrid kernels have only their Gaussian part. Input bins at zero
+frequency are allowed for every kernel.
+
+### Options
+
+```cpp
 enum class BroadeningKernel {
   hybrid_output_frequency, hybrid_peak_frequency, gaussian
 };
@@ -45,192 +214,33 @@ struct BroadeningOptions {
   std::optional<double> final_derfd_gamma;
   std::size_t jobs = 1;
 };
-SpectrumBins load_spectrum_bins(const std::string &,
-                               SpectrumLayout = SpectrumLayout::real_pairs);
-Table broaden(const std::vector<SpectrumBins> &, const std::vector<double> &mesh,
-              const BroadeningOptions &);
-Table broaden_files(const std::vector<std::string> &, const std::vector<double> &mesh,
-                    const BroadeningOptions &,
-                    SpectrumLayout = SpectrumLayout::real_pairs);
-}
 ```
 
-All interpolants are Steffen piecewise cubics. Integrals, absolute integrals,
-KK transforms, and lattice transforms use the existing analytic polynomial
-kernels; finite-temperature Fermi integration uses the existing interval-wise
-QAG implementation in `tools/integ/integ.hpp`. There is no new quadrature or
-transform algorithm. The implementation uses the library interface of
-`tools/kk/kk.hpp` and the analytic tabulated path and safety validation from
-`tools/hilb/hilb.hpp` / `tools/common/`. No CLI constructors or parsers run.
+| Field | Meaning | Argument of `broaden` |
+| --- | --- | --- |
+| `alpha`, `temperature` | Logarithmic width $\alpha$ and temperature $T$ | `alpha`, `T` |
+| `omega0_ratio` | Ratio $\omega_0/T$. With the default `1e-9` even the bins at $\lvert\omega\rvert<T$ have a width proportional to their frequency, which leaves narrow artificial peaks there. **For a spectrum at finite temperature set it to 1**, the default of `nrg` and of `SelfEnergyOptions` in the workflow library, or add a final convolution. See [choosing `omega0`](../../docs/docs/parameter-reference.md#choosing-omega0). | `omega0_ratio` |
+| `kernel` | `hybrid_output_frequency`: crossover at the output frequency, as in `nrg`. `hybrid_peak_frequency`: crossover at the frequency of the bin, which conserves its weight. `gaussian`: Gaussian of width `alpha` (standard deviation `alpha/sqrt(2)`) without a shift by `accumulation`. | default, `-n`, `-g` |
+| `accumulation` | [Accumulation point](../broaden/README.md#accumulation-point) $a$ of the logarithmic term | `-a` |
+| `filter_low`, `filter_high` | Bins with $\lvert\omega\rvert$ below or above these limits are omitted; bins at the limits are kept. | `-l`, `-h` |
+| `keep_nonnegative`, `keep_negative` | If false, bins at $\omega\geq0$ or $\omega<0$ are omitted. The sign is that of the frequency, not of the weight. If both are false, the result is zero. | `-N`, `-P` |
+| `final_gaussian_gamma` | Final convolution with a Gaussian of standard deviation `gamma*temperature` | `-f` |
+| `final_derfd_gamma` | Final convolution with the derivative of the Fermi function of width `gamma*temperature` | `-x` |
+| `jobs` | Number of threads | `-j` |
 
-## Numerical Contract
+`alpha`, `temperature`, `omega0_ratio` and each `gamma` must be finite and positive, as must
+`omega0_ratio*temperature` and `gamma*temperature`. `accumulation` must be finite, and the
+filters must satisfy `0 <= filter_low <= filter_high` with finite values.
 
-- Table coordinates and values must be finite, grids strictly increasing,
-  domain widths finite, and x/y lengths equal. Inputs are never sorted or
-  modified. Interpolation requires at least three points.
-- `integrate_range` integrates over the part of `[lower,upper]` that lies in the
-  tabulated domain. `integrate_moment` integrates `x^moment` times the
-  represented cubic, not a cubic through `x^moment*y`.
-- `integrate_abs` integrates the absolute value of the represented cubic,
-  partitioned at its roots. It does not interpolate the absolute sample values.
-- `integrate_fermi` uses `f(x)=1/(exp(x/T)+1)` with Fermi level zero. `T=0`
-  uses the analytic negative-energy integral. Finite `T>=0` and valid finite
-  nonnegative GSL tolerances are required. If absolute tolerance is zero,
-  relative tolerance must be at least `max(50*epsilon(double), 0.5e-28)`.
-  The inherited kernel checks the summed error against the global target;
-  failure throws rather than printing a warning or accepting an inaccurate sum.
-- `resample` requires a nonempty finite strictly increasing target grid.
-  Extrapolation is rejected beyond
-  `32*epsilon(double)*max(abs(a),abs(b),b-a)` of the source domain `[a,b]`.
-  Smaller excursions use the endpoint value, retaining the requested x label.
-- KK retains the CLI convention `PV integral S(E)/(E-w) dE / pi`, converting
-  imaginary input to real output. The grid must be even-sized and symmetric
-  about zero, using the CLI's `gsl_fcmp` symmetry tolerance `1e-8`. Function
-  values need not be even or odd. Endpoints return the CLI's finite subtracted
-  integral `integral (S(E)-S(w))/(E-w) dE / pi`, not a divergent one-sided limit.
-- `lattice` computes `G_n(w) = integral E^n DOS(E)/(z(w)-E) dE`, with
-  `z(w) = w + mu - ReSigma(w) + i*max(-ImSigma(w),clip_sigma)`. The DOS is
-  nonnegative, need not be normalized or symmetric, and is zero outside its
-  tabulated support. The self-energy tables need at least one point, must have
-  exactly matching frequency grids, and are not interpolated.
-- **`Lattice::real` is raw `Re G_n`; `Lattice::spectral` is `-Im G_n/pi`.**
-  This deliberately differs from default CLI `hilb`, which divides both output
-  columns by `-pi`. Output grids are the self-energy grid. For `n>0` these are
-  energy-weighted correlators, and odd moments can have signed spectral weight.
-  Energy weighting multiplies the DOS polynomial before transformation; in
-  particular `n=1` never uses the cancellation-prone `z*G_0-mass` identity.
-- `mu` must be finite and `clip_sigma >= sqrt(min normal double)` must be
-  finite, matching `hilb`'s safety floor (about `1.4916681462400413e-154`). The
-  CLI clipping rule intentionally also clips positive imaginary self-energies.
-  Moments must fit in `int`; high degrees may overflow coefficients or exhaust
-  memory. No normalization or artificial positivity is imposed on results.
-- Signed data is accepted by integration, Fermi integration, resampling, and
-  KK. Negative DOS samples are rejected. Zero DOS is allowed.
+If both final convolutions are set, the
+[Gaussian](../broaden/README.md#final-gaussian-convolution) is applied first and the
+[derivative of the Fermi function](../broaden/README.md#final-fermi-derivative-convolution)
+second. The integral is a sum over the interior mesh points $j$ with the weight
+`(mesh[j+1]+mesh[j])/2 - (mesh[j-1]+mesh[j])/2`; it is not normalized. The values at the
+endpoints and at $\lvert\omega\rvert\geq100\thinspace\sigma$, with $\sigma$ equal to
+`gamma*temperature`, are not changed.
 
-Errors propagate as standard C++ exceptions, including invalid arguments,
-out-of-domain requests, numerical overflow, and quadrature failure. Existing
-KK validation sometimes throws `std::runtime_error` for malformed meshes.
-Nonfinite numerical outputs are rejected. The library does not print, exit,
-read environment worker settings, launch subprocesses, parse CLI arguments, or
-change the working directory. **`load_spectrum_bins` and `broaden_files` are the
-explicit exceptions to the no-file-I/O contract:** they only read the named
-spectral inputs. The full build accepts versioned HDF5 ordinary bins and native
-binary inputs. Enable HDF5 reads in a standalone build with
-`-DNRGLJUBLJANA_NUMERICS_ENABLE_HDF5=ON`. All other entry points, including `broaden`, work in memory.
-
-GSL operations use the shared `NRG::Tools::GslErrorHandlerGuard`, which restores
-the previous process-global handler on success and exceptions, including the
-default aborting handler (`nullptr`) and the distinct disabled handler. Its recursive
-mutex serializes cooperating GSL regions; independent callers must also use
-that shared mechanism rather than concurrently changing GSL's global handler.
-Analytic transforms need no GSL handler changes after interpolation setup.
-Each call prepares its own interpolant; there is currently no public cache or
-`PreparedDos` object.
-
-For exact far-field moments, the shared `exact_global_moment` kernel prepares
-interval polynomials in normalized global `t` using exact-rational affine
-Horner substitution, then integrates powers of `t` at exact interval endpoints.
-Only this exact tier changes: native/wide accumulation, promotion and fallback
-thresholds, tail convergence, and direct physical H1 weighting remain unchanged;
-there is no `z*H0-mass` subtraction. See the
-[analytic Hilbert algorithm](../hilb/README.md#analytic-tabulated-algorithm)
-for the arithmetic and cache-storage bounds, not a universal high-degree speedup.
-
-## Explicit Workers
-
-The original exported `kramers_kronig(table)` and six-argument `lattice(...)`
-signatures are retained and delegate to one worker. Version 1.2.0 adds overloads
-with an explicit, nondefaulted `std::size_t jobs` argument:
-
-```cpp
-auto real = NRG::Numerics::kramers_kronig(imaginary, jobs);
-auto green = NRG::Numerics::lattice(dos, re_sigma, im_sigma, mu, clip_sigma, 0, jobs);
-auto first_moment = NRG::Numerics::lattice(dos, re_sigma, im_sigma, mu, clip_sigma, 1, jobs);
-```
-
-`jobs` must be positive; zero throws `std::invalid_argument`. Workers are capped
-by the number of output points. One worker runs the original per-point math on
-the calling thread. The library never reads `OMP_NUM_THREADS` or other worker
-environment settings; applications must resolve their policy and pass it
-explicitly. The existing `BroadeningOptions::jobs` follows the same policy.
-
-KK uses the existing analytic Steffen grid transform with
-`KK::NumericalOptions::jobs`, including the unchanged subtracted endpoint
-semantics. Lattice prepares and energy-weights the DOS exactly once per call,
-then uses the index-worker helper shared with broadening in
-`tools/common/parallel.hpp`. Workers write fixed output slots, never reduce
-across frequencies, and retain each point's arithmetic and output ordering.
-The shared polynomial's lazy far-field moment caches grow the same moment
-prefixes under a mutex. Polynomial copies share their cache; newly
-energy-weighted polynomials start with a fresh cache.
-Results are exactly equal across worker counts for the same build and inputs.
-
-All started workers are joined before returning or propagating a computation
-or thread-launch exception. Independent calls can run concurrently. GSL setup
-finishes and restores its handler before analytic workers start; no parent
-GSL guard is held around worker calls. External code changing GSL's global
-handler must still cooperate through the shared guard described above.
-
-## Broadening Contract
-
-Broadening shares `tools/broaden/broadening_core.hpp` with the CLI, including
-exact-key averaging, filtering, `std::transform_reduce` accumulation and final
-convolution. Primary kernel formulas remain in `c++/broadening.hpp`, also used
-by the solver. The native implementation does not include the CLI header and
-never accesses or changes the GSL error handler. Calls own all mutable state;
-independent calls and `jobs > 1` are supported, with the same per-destination
-arithmetic regardless of worker count. `jobs` defaults to 1, not an environment
-setting. The CLI retains its existing options, defaults and reporting.
-
-- Binary files contain native-endian, native-representation `double` records,
-  without a header: pairs `(frequency, weight)` for `real_pairs`, or triplets
-  `(frequency, real, imaginary)` for either complex layout. The selected
-  component becomes the signed weight. Record lengths and **all components**,
-  including the unselected component, are validated. Truncation, failed I/O,
-  nonfinite values and invalid layouts throw; empty files are valid.
-- `omega0_ratio` defaults to `1e-9`, as in the program `broaden`. Then even the bins at
-  `|omega| < T` have a width proportional to their frequency, which leaves narrow
-  artificial peaks there. For a spectrum at finite temperature
-  set it to 1, the default of `nrg` and of `SelfEnergyOptions` in the workflow library. See
-  [choosing `omega0`](../../docs/docs/parameter-reference.md#choosing-omega0).
-- Loading preserves input order and duplicates. Broadening accepts unsorted
-  bins, signed weights and empty individual contributions, but the outer list
-  of spectra or filenames must be nonempty. In list order, and then record
-  order, weights are added to a `std::map<double,double>` keyed by exact
-  frequency. Each accumulated value is divided **once** by the number of
-  contributions, including empty ones. No per-file normalization, tolerance
-  coalescing, positive-weight clipping or total-weight normalization occurs.
-- The caller supplies a nonempty, finite, strictly increasing destination mesh,
-  retained exactly in `Table::x`. One- and two-point meshes are allowed.
-  Zero-frequency input bins and destination frequencies are valid for every
-  kernel. At a zero destination frequency, hybrid kernels use the Gaussian
-  term with the selected crossover weight.
-- `alpha`, `temperature`, `omega0_ratio`, and each supplied final gamma must be
-  finite and positive, as must the products `omega0_ratio*temperature` and
-  `gamma*temperature`. `accumulation` must be finite, `jobs >= 1`, and filters
-  must satisfy finite `0 <= filter_low <= filter_high`. Nonfinite accumulated
-  weights or numerical results throw rather than returning NaNs or infinities.
-- Filters zero weights with `abs(frequency) < filter_low` or
-  `abs(frequency) > filter_high`, retaining both boundary values. Sign filters
-  operate on the **frequency**, never the weight; zero is nonnegative. Setting
-  both sign flags false is allowed and yields zero on ordinary valid meshes.
-- `hybrid_output_frequency` is the default CLI crossover. The alternative
-  `hybrid_peak_frequency` corresponds to `-n`; it is a kernel choice, not a
-  post-hoc normalization. Both use `omega0 = omega0_ratio*temperature` and the
-  CLI accumulation-point shift only in the logarithmic term. `gaussian` matches
-  `-g`, using width `alpha` (standard deviation `alpha/sqrt(2)`) and ignoring
-  accumulation in its kernel.
-- Final Gaussian (`-f`) and derivative-of-Fermi (`-x`) passes use
-  `sigma = gamma*temperature`. The Gaussian's standard deviation is `sigma`;
-  the other kernel is `1 / (2*sigma*(1+cosh((x-y)/sigma)))`. When both are set,
-  Gaussian runs first. Each pass snapshots its input, sums **interior** source
-  points using the exact legacy cell width
-  `(mesh[j+1]+mesh[j])/2 - (mesh[j-1]+mesh[j])/2`, and does **not** normalize the
-  kernel sum. Endpoints remain untouched. Only destinations satisfying strict
-  `abs(w) < 100*sigma` are convolved; the source points have no cutoff.
-
-Equivalent to the existing script command
-`broaden -x gamma -L mesh basename Nz alpha T 1e-9`, with an already loaded mesh:
+For example, the command `broaden -x gamma -L mesh NAME Nz alpha T 1e-9` corresponds to
 
 ```cpp
 NRG::Numerics::BroadeningOptions options{.alpha = alpha, .temperature = T};
@@ -238,115 +248,99 @@ options.final_derfd_gamma = gamma;
 auto spectrum = NRG::Numerics::broaden_files(filenames_in_z_order, mesh, options);
 ```
 
-Pass paths explicitly, for example `{"1/spec.bin", "2/spec.bin"}`. The API
-neither constructs numbered directories nor loads a mesh from a text file.
+### Files
 
-## Build And Test
+`.bin` files contain `double` numbers in the byte order of the computer, without a header. The
+layout is `real_pairs` for pairs (frequency, weight). For triples (frequency, real, imaginary),
+which `nrg` writes with `reim=true`, select the component with `complex_real` or
+`complex_imaginary`. **Triples read as pairs give wrong results**, without an exception if the
+number of records is even. An incomplete record, a read error, or a nonfinite number, also in
+the component that is not used, throws an exception. Empty files are valid.
 
-From the repository root, with an out-of-source temporary build directory:
+From `.h5` files the library reads the ordinary bins; it does not contain adaptive broadening.
+The library of the full build reads these files. For a separate build add
+`-DNRGLJUBLJANA_NUMERICS_ENABLE_HDF5=ON`.
 
-```sh
-cmake -S tools/numerics -B /tmp/nrgljubljana-numerics-build \
-  -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_INSTALL_PREFIX=/tmp/nrgljubljana-numerics-install \
-  -DNRGLJUBLJANA_NUMERICS_BUILD_TESTS=ON
-cmake --build /tmp/nrgljubljana-numerics-build --parallel 2
-ctest --test-dir /tmp/nrgljubljana-numerics-build --output-on-failure --no-tests=error
-cmake --install /tmp/nrgljubljana-numerics-build
-```
+## Installation and use
 
-Requires CMake >=3.25, C++20, GSL >=2.1, Boost headers, and platform threads.
-No Eigen, MPI, BLAS/LAPACK solver stack, dependency downloads, or test framework
-are needed. Standalone here means building this subtree within a repository
-checkout: the sibling shared kernels are still needed at build time. The
-installed package does not depend on the checkout or Boost headers. Existing
-private CLI headers use POSIX headers; Linux is the supported/tested platform.
-`BUILD_SHARED_LIBS=ON` selects a shared library instead of the default static
-library. Strict floating-point flags are applied privately to the library.
-
-Seven core CTest groups cover flat/linear and cubic integration oracles, absolute
-interpolant roots, finite/zero-temperature Fermi integrals, Steffen resampling,
-KK sign/parity/endpoints, lattice moments and far-field cancellation, malformed
-input, clipping, and GSL handler restoration including concurrent calls.
-The `numerics.parallel` group checks exact serial/parallel equality at 1, 2, 3,
-8 and more workers than output points, including KK endpoints and nonlinear
-asymmetric ordinates, lattice moments 0/1/2, signed odd moments, asymmetric and
-zero DOS, clipping, single-point output and far-field cancellation. Validation
-rejects zero workers and malformed grids. Handler tests cover interpolation
-and worker failures followed by successful calls, and concurrent transforms
-under custom, default and disabled GSL handlers. Parallel and handler tests run
-with an invalid `OMP_NUM_THREADS` setting to check environment independence;
-they have a timeout to catch hangs. Thread-launch failure cleanup is shared
-with the existing worker implementations, not fault-injected by these tests.
-Six additional broadening groups cover independent kernel/convolution oracles,
-signed symmetry, exact-key averaging and its rounding order, all binary layouts,
-malformed records/options/meshes, empty contributions, cutoff boundaries,
-unmodified endpoints, final-pass order, and repeated/concurrent calls.
-
-The exact far-field cache optimization passed 42 focused upstream tests,
-including new exact-rational moment oracles at order 44, narrow
-denormal-width intervals, complex coefficients, concurrent cold shared-cache
-requests, and stored 400-digit transform references. On the retained DMFT TEST1
-snapshot 13 (2,601 DOS knots and 6,290 frequencies), cold eight-worker H1 fell
-from 217.650 s to 20.010 s through this library and from 218.069 s to 19.988 s
-through the installed `hilb` CLI. Each path's output files were byte-identical
-to its pre-optimization baseline; the native consumer's 32 non-solver groups
-also passed. These timings are workload-specific, not a high-degree guarantee.
-
-Optionally set
-`-DNRGLJUBLJANA_NUMERICS_BROADEN_CLI=/absolute/path/to/broaden` to add CLI parity
-testing (requires Python 3). The harness alone launches subprocesses, in fresh
-temporary directories, and compares ten signed cases at 1, 3 and 20 workers.
-An existing pre-extraction executable can serve as an independent oracle;
-the numerical library itself never launches a CLI. No root CMake linkage
-change is needed for `broaden`, which uses the shared header directly.
-
-## Consume
-
-Installed package:
+The build of NRG Ljubljana includes the library and installs it as the CMake package
+`nrgljubljana_numerics`, which is separate from the package `nrgljubljana` of the solver. In
+the `CMakeLists.txt` of your program:
 
 ```cmake
 find_package(nrgljubljana_numerics 1 CONFIG REQUIRED)
 target_link_libraries(dmft PRIVATE nrgljubljana::numerics)
 ```
 
-Set `CMAKE_PREFIX_PATH` to the installation prefix. The standalone config
-package is named `nrgljubljana_numerics`, not the solver's `nrgljubljana` package.
-GSL and Threads are resolved by the config for static-library linking; Boost
-is a build-only header dependency.
+Set `CMAKE_PREFIX_PATH` to the installation prefix. The package needs GSL and threads, which it
+finds itself, and, if installed by the full build, HDF5 with the high-level library. It needs
+neither Boost nor the source directory.
 
-The normal upstream build includes this library through `tools/CMakeLists.txt`
-and installs the same `nrgljubljana_numerics` package. Its export set remains
-separate from `nrgljubljana-targets`, with no duplicate installed target names.
+To compile only this library from a checkout of the repository:
 
-Alternatively, an external parent can wire just the subtree directly:
+```sh
+cmake -S tools/numerics -B build_numerics \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_INSTALL_PREFIX="$PWD/build_numerics/install" \
+  -DNRGLJUBLJANA_NUMERICS_BUILD_TESTS=ON
+cmake --build build_numerics --parallel 2
+ctest --test-dir build_numerics --output-on-failure --no-tests=error
+cmake --install build_numerics
+```
+
+This requires CMake >=3.25, C++20, GSL >=2.1, Boost headers, and platform threads, but no
+Eigen, MPI, BLAS/LAPACK, or downloads. It uses files from other directories of the repository,
+so `tools/numerics` alone is not sufficient. The code uses POSIX headers; it is tested on Linux
+and macOS. `BUILD_SHARED_LIBS=ON` selects a shared library instead of the default static
+library.
+
+You can also compile the library as a part of your program:
 
 ```cmake
 add_subdirectory(path/to/nrgljubljana/tools/numerics numerics-build)
 target_link_libraries(dmft PRIVATE nrgljubljana::numerics)
 ```
 
-The build target is `nrgljubljana_numerics`; its alias and installed imported
-target are both `nrgljubljana::numerics`. In the upstream build the focused tests
-default on when the root tests are enabled. In other parent projects they default
-off; enable `NRGLJUBLJANA_NUMERICS_BUILD_TESTS` explicitly and have the parent
-enable CTest if desired.
+GSL has one error handler for the whole process. The library disables it during the
+interpolation of a table and during quadrature and restores the previous one afterwards, also
+after an exception. A mutex protects calls of the library from each other. Your program must
+not change the handler in another thread during such a call, unless it uses the same class
+`NRG::Tools::GslErrorHandlerGuard`. `broaden` does not use GSL.
 
-The minimal consumer under `tests/consumer` checks both integration modes:
+## Tests
+
+The tests are compiled with those of the solver, and in a separate build of the library by
+default. Within another project set `NRGLJUBLJANA_NUMERICS_BUILD_TESTS=ON`. The names in CTest are:
+
+| Test | Subject |
+| --- | --- |
+| `numerics.integration` | Integrals of constant, linear and cubic functions, roots in absolute integrals, Fermi integrals at zero and finite temperature |
+| `numerics.resample` | Interpolation |
+| `numerics.kk` | Sign, parity and endpoints of the Kramers–Kronig transform |
+| `numerics.lattice` | Moments of the lattice Green function and cancellation far from the band |
+| `numerics.parallel` | Exact equality of the results for 1, 2, 3, 8 and more threads than output points |
+| `numerics.validation` | Rejection of invalid input |
+| `numerics.gsl_handler` | Restoration of the GSL error handler, also for concurrent calls and after exceptions |
+| `numerics.broadening.*` | Kernels, averaging, final convolutions, files, invalid input, concurrent calls |
+
+`-DNRGLJUBLJANA_NUMERICS_BROADEN_CLI=/absolute/path/to/broaden` adds a comparison with the
+program `broaden` for ten spectra with weights of both signs at 1, 3 and 20 threads; it
+requires Python 3.
+
+The program in `tests/consumer` checks the use of the installed package and of `add_subdirectory`:
 
 ```sh
-cmake -S tools/numerics/tests/consumer -B /tmp/numerics-package-consumer \
-  -DCMAKE_PREFIX_PATH=/tmp/nrgljubljana-numerics-install
-cmake --build /tmp/numerics-package-consumer --parallel 2
-ctest --test-dir /tmp/numerics-package-consumer --output-on-failure
+cmake -S tools/numerics/tests/consumer -B build_numerics/package-consumer \
+  -DCMAKE_PREFIX_PATH="$PWD/build_numerics/install"
+cmake --build build_numerics/package-consumer --parallel 2
+ctest --test-dir build_numerics/package-consumer --output-on-failure
 
-cmake -S tools/numerics/tests/consumer -B /tmp/numerics-subdir-consumer \
+cmake -S tools/numerics/tests/consumer -B build_numerics/subdir-consumer \
   -DNRGLJUBLJANA_NUMERICS_SOURCE_DIR="$PWD/tools/numerics"
-cmake --build /tmp/numerics-subdir-consumer --parallel 2
-ctest --test-dir /tmp/numerics-subdir-consumer --output-on-failure
+cmake --build build_numerics/subdir-consumer --parallel 2
+ctest --test-dir build_numerics/subdir-consumer --output-on-failure
 ```
 
-To check coexistence with an installed solver package, add its prefix to
-`CMAKE_PREFIX_PATH` and configure the package consumer with
-`-DNRGLJUBLJANA_NUMERICS_CHECK_SOLVER_PACKAGE=ON`. The consumer still links only
-the numerical library and does not execute the solver.
+To check it together with an installed solver, add the prefix of the solver to
+`CMAKE_PREFIX_PATH` and set `-DNRGLJUBLJANA_NUMERICS_CHECK_SOLVER_PACKAGE=ON`. The program is
+linked only to this library and does not run the solver.

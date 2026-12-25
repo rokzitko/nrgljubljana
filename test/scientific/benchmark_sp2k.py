@@ -172,73 +172,92 @@ def report(path, runs, entropies, bath_error):
 
     path.write_text(rf"""# Residual entropy of the overscreened multichannel Kondo model
 
-For the {len(rows)} overscreened models with $2\le k\le 6$, the largest absolute
-deviation of the parity-averaged impurity entropy from boundary CFT is
-**{max(errors):.3g}** in units of $k_B$ (largest relative deviation **{100*max(relative):.2f}%**).
-The largest difference within the {len(pairs)} complementary pairs is **{max(differences):.2e}**.
-These numbers refer to the main grid below.
-
-For an isotropic impurity with $0<2S<k$, [boundary CFT](https://arxiv.org/abs/cond-mat/9512099)
-predicts, with $\theta=\pi/(k+2)$,
+The benchmark compares the residual impurity entropy of the isotropic
+$k$-channel Kondo model,
 
 $$
-\frac{{S_{{\rm imp}}(0)}}{{k_B}}=\ln\frac{{\sin[(2S+1)\theta]}}{{\sin\theta}},
-\qquad \mathcal S^{{(1)}}_S=\frac{{\cos[(2S+1)\theta]}}{{\cos\theta}}.
+H=H_{{\rm band}}+J\thinspace\mathbf S\cdot\sum_{{a=1}}^{{k}}\mathbf s_a,
 $$
 
-Under $S\mapsto k/2-S$ the angle in the numerators changes to its supplement.
-The entropy is invariant and the single-particle scattering amplitude changes
-sign. The three self-complementary spins have $S=k/4$ and zero predicted
-amplitude. The [scattering benchmark](SP2K_SCATTERING.md) tests these predictions
-on the same grids.
+with the prediction of boundary conformal field theory (CFT) for the {len(rows)}
+overscreened models, $0<2S<k$, with $2\le k\le 6$. Here $\mathbf s_a$ is the
+electron spin of channel $a$ on site zero. The bands are
+flat and half filled, with half-bandwidth one, and $J=0.4$ in the
+[discretized Hamiltonian](README.md#exchange-constants-in-the-sp2k-reports).
 
-## Low-temperature plateaus
+On the main grid defined below, the largest absolute deviation of the
+parity-averaged entropy from CFT is **{max(errors):.3g}** in units of $k_B$, and the
+largest relative deviation is **{100*max(relative):.2f}%**, both at $k=6$, $S=3/2$. The largest
+difference within the {len(pairs)} pairs of complementary spins $S$ and $k/2-S$ is
+**{max(differences):.2e}**.
 
-At each shell $N$ (site zero is the seed), subtract the `td` entropy of the
-matching `--bath-only` calculation from the interacting `td` entropy.
-The NRG estimate is the mean over shells {SITES-WINDOW}–{SITES-1}, with equal weight
-on the two parities. The even and odd columns show their means separately.
-Individual shell differences can be negative, especially at large $\Lambda$.
+[Boundary CFT](https://arxiv.org/abs/cond-mat/9512099) predicts, with
+$\theta=\pi/(k+2)$,
 
-| $k$ | $S$ | CFT | NRG | NRG − CFT | Even | Odd | Drift | Cutoff change | Mesh change |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-{chr(10).join(rows)}
+$$
+\frac{{S_{{\rm imp}}(0)}}{{k_B}}=\ln\frac{{\sin[(2S+1)\theta]}}{{\sin\theta}}.
+$$
 
-Drift is the absolute change from the preceding {WINDOW} shells. The largest drift is
-{max(drifts):.2e}. The last two columns give signed shifts from separate reruns
-with `keepenergy` reduced by one or $\Lambda$ increased by one. Both reruns
-include their own bath calculations. These sensitivities diagnose systematic
-errors; they are neither statistical uncertainties nor bounds on the continuum
-limit. In particular a stationary two-cycle can retain a discretization bias.
-
-## Complementary spins
-
-Absolute differences of the two independently computed plateau means on each
-grid. The common bath cancels, so agreement here is insensitive to a common
-bath error.
-
-| $k$ | $S$ | $k/2-S$ | Main | Lower cutoff | Coarser mesh |
-| ---: | ---: | ---: | ---: | ---: | ---: |
-{chr(10).join(pairs)}
+Under $S\mapsto k/2-S$ the angle in the numerator changes to its supplement,
+so complementary spins have equal entropies. Their
+[single-electron scattering amplitudes](SP2K_SCATTERING.md) are opposite.
 
 ## Parameters and free-bath check
 
-The `SP2KSU2` runs use a half-filled flat band of half-width one, $J_z=J_\perp=0.4$
-in the [discretized Hamiltonian](README.md#exchange-constants-in-the-sp2k-reports),
-zero field and anisotropies, Yoshida discretization at $z=1$, `betabar={BETA}`,
-`Nmax={SITES-1}` and `keep={KEEP}` multiplets. The main-grid peak is the maximum kept
-over all spins, the bath and all iterations. Temperatures delimit the averaging window.
+The runs use `symtype=SP2KSU2`, i.e. the symmetry
+$\mathrm{{SU}}(2)_{{\rm spin}}\times\mathrm{{Sp}}(2k)$, zero field and anisotropies,
+Yoshida discretization at $z=1$, `betabar={BETA}`, `Nmax={SITES-1}` and `keep={KEEP}`
+multiplets. Shell $N$ contains the sites $0,\ldots,N$. Its energy scale is
+$D_N=(1+\Lambda^{{-1}})\Lambda^{{(1-N)/2}}/2$ and its temperature $T_N=D_N/{BETA}$,
+in units of the half-bandwidth.
+
+The table gives the main grid. The other two grids reduce `keepenergy` by one
+(lower cutoff, `cut`) or increase $\Lambda$ by one (coarser mesh, `mesh`).
+The peak is the largest number of kept multiplets over all spins, the bath and
+all shells. $T_{{{SITES-WINDOW}}}$ and $T_{{{SITES-1}}}$ are the temperatures of the first and last
+shells in the averages below.
 
 | $k$ | $\Lambda$ | `keepenergy` | Peak kept | $T_{{{SITES-WINDOW}}}$ | $T_{{{SITES-1}}}$ | Mean bath error | Max. abs. bath error |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 {chr(10).join(settings)}
 
-Bath errors compare the truncated bath entropy with an independent, untruncated
-free-fermion calculation on the same finite Wilson chain over the same window.
-The even-to-odd hopping block has singular values $s_j$; the one-particle levels
-are $\pm s_j$ plus one zero mode for odd length, each with degeneracy $2k$.
-Each level contributes $\ln(1+e^{{-x}})+x/(1+e^x)$ per species, with
-$x=\lvert\epsilon\rvert/T_N$. The benchmark uses the NRG bath for subtraction.
+Bath errors are deviations of the NRG bath entropy from the exact entropy of
+free fermions on the same finite Wilson chain, on shells {SITES-WINDOW}–{SITES-1} and in units of
+$k_B$. The one-particle levels are $\epsilon=\pm s_j$, where $s_j$ are the
+singular values of the hopping block between even and odd sites, and one zero
+mode if the number of sites is odd, each with degeneracy $2k$.
+Each level contributes $\ln(1+e^{{-x}})+x/(1+e^x)$ per spin and channel, with
+$x=\lvert\epsilon\rvert/T_N$. The benchmark subtracts the NRG bath, not the
+exact one.
+
+## Low-temperature plateaus
+
+On each shell the impurity entropy is the `td` entropy of the interacting run
+minus that of the matching `--bath-only` run. The NRG estimate is the mean
+over shells {SITES-WINDOW}–{SITES-1}, with equal weight on the two parities. The even and odd
+columns give the means over even and odd $N$. The difference on a single shell
+can be negative, especially at large $\Lambda$.
+
+| $k$ | $S$ | CFT | NRG | NRG − CFT | Even | Odd | Drift | Cutoff change | Mesh change |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+{chr(10).join(rows)}
+
+Drift is the absolute change from the mean over the preceding {WINDOW} shells, at
+most {max(drifts):.2e}. The last two columns give the signed shifts on the `cut` and
+`mesh` grids, each with its own bath run. These shifts indicate systematic
+errors; they are neither statistical uncertainties nor bounds on the deviation
+from the continuum limit. A stationary even–odd cycle can still contain a
+discretization error.
+
+## Complementary spins
+
+The table gives the absolute differences between the plateau means from
+independent runs for the two spins. The common bath cancels, so the agreement
+does not test the accuracy of the bath.
+
+| $k$ | $S$ | $k/2-S$ | Main | Lower cutoff | Coarser mesh |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+{chr(10).join(pairs)}
 
 ## Reproduction
 
@@ -250,12 +269,12 @@ cmake --build build --target nrg instantiate --parallel 2
 python3 -B test/scientific/benchmark_sp2k.py --build build --work-root build/sp2k-entropy
 ```
 
-The [driver](benchmark_sp2k.py) runs {len(runs)} calculations and preserves inputs,
-logs, `td`, the shell differences in `shells.tsv` and `SP2K_ENTROPY.md` under
-the run directory. `--analyze` regenerates the derived files from completed runs.
-`--jobs` sets the number of concurrent runs (default one). A six-channel bath
-can require over 6 GiB. The bath uses `dsyev` for its highly degenerate spectrum;
-the interacting runs use `dsyevd`.
+The [script](benchmark_sp2k.py) runs {len(runs)} calculations. The run directory
+contains the inputs, logs and `td` of each run, the entropies of every shell in
+`shells.tsv`, and `SP2K_ENTROPY.md`. `--analyze` regenerates the last two from
+completed runs. `--jobs` sets the number of concurrent runs (default one).
+A six-channel bath can require over 6 GiB. The bath uses `dsyev` because its
+spectrum is highly degenerate; the interacting runs use `dsyevd`.
 """)
     print(f"{len(rows)} models: max relative error {100*max(relative):.3f}%; "
           f"{len(pairs)} complementary pairs: max difference {max(differences):.3g}. {path}")

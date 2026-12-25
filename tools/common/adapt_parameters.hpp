@@ -34,10 +34,7 @@ inline AdaptParameters resolve_adapt_parameters(const std::map<std::string, std:
     return get_or_default(parameters, key, fallback, [&](const auto &value) { return parse_parameter_int(value, key); });
   };
   const auto boolean = [&](const std::string &key, bool fallback) {
-    return get_or_default(parameters, key, fallback, [&](const auto &value) {
-      try { return NRG::parse_bool(value); }
-      catch (const std::runtime_error &error) { throw std::runtime_error(key + ": " + error.what()); }
-    });
+    return get_or_default(parameters, key, fallback, [&](const auto &value) { return parse_parameter_bool(value, key); });
   };
 
   AdaptParameters result;

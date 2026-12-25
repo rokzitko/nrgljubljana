@@ -1,198 +1,106 @@
 # Installing NRG Ljubljana with Conda
 
-NRG Ljubljana is available from **conda-forge** as the package `nrgljubljana`.
-Version `2026.12` includes the native `nrginit++` model initializer, the `nrg`
-solver, numerical tools, and the legacy `nrginit` scripts.
+The conda-forge package `nrgljubljana` contains the solver `nrg`, the
+initializer `nrginit++`, the numerical tools, and the scripts of the
+Mathematica initializer `nrginit`. `nrginit++` is included from version `2026.12`.
+Packages exist for Linux x86-64, Linux aarch64, macOS x86-64, and macOS arm64.
 
-The recommended setup is to install NRG Ljubljana into its own Conda environment.
+## Installation
 
-## Option 1: Starting from scratch
+If Conda, Mamba, or Miniforge is already installed, create a separate environment
+that uses only conda-forge, so that packages of different channels are not mixed:
 
-If you do not already use Conda, we recommend **Miniforge**, a minimal Conda distribution configured to use conda-forge.
-
-### 1. Install Miniforge
-
-Download the appropriate **Miniforge3** installer for your system from the Miniforge GitHub release page.
-
-Typical installer names are:
-
-```text
-Linux x86-64:       Miniforge3-Linux-x86_64.sh
-Linux ARM64:        Miniforge3-Linux-aarch64.sh
-macOS Apple Silicon: Miniforge3-MacOSX-arm64.sh
-macOS Intel:         Miniforge3-MacOSX-x86_64.sh
+```bash
+conda create -n nrg --override-channels -c conda-forge nrgljubljana
+conda activate nrg
 ```
 
-Run the downloaded installer, for example:
+Activate the environment in every new terminal. `conda deactivate` leaves it.
+
+### Without an existing Conda installation
+
+Install **Miniforge**, a minimal Conda distribution that uses conda-forge by
+default. Download the installer for your system from the
+[Miniforge releases](https://github.com/conda-forge/miniforge/releases):
+
+| System | Installer |
+| --- | --- |
+| Linux x86-64 | `Miniforge3-Linux-x86_64.sh` |
+| Linux ARM64 | `Miniforge3-Linux-aarch64.sh` |
+| macOS, Apple silicon | `Miniforge3-MacOSX-arm64.sh` |
+| macOS, Intel | `Miniforge3-MacOSX-x86_64.sh` |
+
+Run it, for example
 
 ```bash
 bash Miniforge3-Linux-x86_64.sh
 ```
 
-or, on an Apple Silicon Mac,
-
-```bash
-bash Miniforge3-MacOSX-arm64.sh
-```
-
-Accept the default installation location unless you have a reason to change it. When asked whether Conda should initialize your shell, answer **yes**.
-
-Then close and reopen the terminal.
-
-You can check that Conda is available with
-
-```bash
-conda --version
-```
-
-### 2. Create an NRG Ljubljana environment
-
-Create a dedicated environment:
-
-```bash
-conda create -n nrg nrgljubljana
-```
-
-Activate it:
-
-```bash
-conda activate nrg
-```
-
-NRG Ljubljana is now installed.
-
----
-
-## Option 2: Using an existing Conda installation
-
-If you already have Conda, Miniconda, Miniforge, Mambaforge, Anaconda, etc., there is no need to install another Conda distribution.
-
-To avoid mixing packages from different channels, create a new environment using only conda-forge:
-
-```bash
-conda create -n nrg --override-channels -c conda-forge nrgljubljana
-```
-
-Then activate it:
-
-```bash
-conda activate nrg
-```
-
-Alternatively, if your Conda installation is already configured to use conda-forge with strict channel priority, simply use
+Answer **yes** when asked whether Conda should initialize your shell. Open a new
+terminal, check the installation with `conda --version`, and create the environment:
 
 ```bash
 conda create -n nrg nrgljubljana
 conda activate nrg
 ```
 
-If you want to configure conda-forge permanently, use
+### Using conda-forge by default
+
+To use conda-forge for all environments of an existing installation:
 
 ```bash
 conda config --add channels conda-forge
 conda config --set channel_priority strict
 ```
 
-and then
-
-```bash
-conda create -n nrg nrgljubljana
-```
-
----
+The options `--override-channels -c conda-forge` are then not needed.
 
 ## Checking the installation
 
-After activating the environment,
-
-```bash
-conda activate nrg
-```
-
-check the installed package:
+In the active environment:
 
 ```bash
 conda list nrgljubljana
-```
-
-and verify that the main programs are available:
-
-```bash
 command -v nrg
 nrginit++ --version
-```
-
-You can also check the installation prefix with
-
-```bash
 echo "$NRGLJUBLJANA_ROOT"
 ```
 
-This should normally correspond to the active Conda environment.
+The last command prints the directory of the active environment.
 
-## Using NRG Ljubljana later
+`autotune`, `nrgflow` and `nrg-hook-build` need Python 3, which the package does not install:
 
-Whenever you open a new terminal, activate the environment before using NRG Ljubljana:
+```bash
+conda install python
+```
+
+`nrg-hook-build` also needs a compiler, CMake, Make and the development packages listed in the
+[hook manual](https://github.com/rokzitko/nrgljubljana/blob/master/hooks/README.md).
+
+Continue with the [first calculation](README.md#first-calculation).
+
+## Updating
 
 ```bash
 conda activate nrg
-```
-
-When finished, you can leave the environment with
-
-```bash
-conda deactivate
-```
-
-## Updating NRG Ljubljana
-
-To update to the latest version available from conda-forge:
-
-```bash
-conda activate nrg
-conda update nrgljubljana
-```
-
-For an existing Conda installation that is not otherwise configured for conda-forge, use
-
-```bash
 conda update --override-channels -c conda-forge nrgljubljana
 ```
 
-## Model initialization without Mathematica
+## Mathematica
 
-Use `nrginit++` to initialize a built-in model or a compatible local `.m` model.
-The initializer and solver run in the Conda environment without Mathematica.
-See the [first calculation](README.md#first-calculation) to generate `data`
-and run `nrg`.
-
-If the native initializer is unavailable, check the installed version and use
-a [source build](docs/docs/getting-started.md#build) if your platform is still
-on an older package.
-
-The included legacy `nrginit` launcher uses a separately installed Wolfram
-kernel for models and hooks that need it. You can run that initialization on
-one machine and transfer the generated inputs to the compute system.
+`nrginit++` and `nrg` do not need Mathematica. The included `nrginit` scripts, for models and hooks
+outside the subset supported by `nrginit++`, use a separately installed Wolfram
+kernel. You can run `nrginit` on one machine and copy the generated `data` to
+another one for the calculation with `nrg`.
 
 ## Troubleshooting
 
-To see whether NRG Ljubljana is available for your current platform:
+- **`nrginit++` is missing.** The installed version is older than `2026.12`. List the versions available for your platform:
 
-```bash
-conda search --override-channels -c conda-forge nrgljubljana
-```
+  ```bash
+  conda search --override-channels -c conda-forge nrgljubljana
+  ```
 
-To see the active Conda environment and platform information:
-
-```bash
-conda info
-```
-
-If an old Conda installation has complicated or conflicting channel settings, creating the environment with
-
-```bash
-conda create -n nrg --override-channels -c conda-forge nrgljubljana
-```
-
-is usually the safest approach.
-
+  If conda-forge has no newer version, [build from source](docs/docs/getting-started.md#build).
+- **Conflicts with other packages or channels.** Create a new environment with `--override-channels -c conda-forge`, as above.
+- **Which environment and platform are active?** `conda info` shows both.

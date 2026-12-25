@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <optional>
@@ -75,11 +76,14 @@ class SymmetrySL3 : public Symmetry<SC> {
     return opch;
   }
 
-  // Doublet operators of channel 1 (Q1 - 1)
+  // Fermion operators. An operator of channel ch changes only the charge Q_ch; the other channels are skipped.
   MatrixElements<SC> recalc_doublet(const DiagInfo<SC> &diag, const SubspaceStructure &substruct, const MatrixElements<SC> &cold) const override {
     MatrixElements<SC> cnew;
-    for (const auto &[I1, eig] : diag)
-      AbelianShell::recalc_tensor<SC>(*this, *shell, diag, substruct, cold, I1, shifted(I1, 0, -1), Invar(1, 0, 0), true, cnew);
+    for (std::size_t ch = 0; ch < 3; ++ch) {
+      if (std::none_of(cold.begin(), cold.end(), [ch](const auto &block) { return block.first.second == shifted(block.first.first, ch, -1); })) continue;
+      for (const auto &[I1, eig] : diag)
+        AbelianShell::recalc_tensor<SC>(*this, *shell, diag, substruct, cold, I1, shifted(I1, ch, -1), shifted(Invar(0, 0, 0), ch, +1), true, cnew);
+    }
     return cnew;
   }
 

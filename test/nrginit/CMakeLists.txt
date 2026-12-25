@@ -46,6 +46,12 @@ add_test(NAME nrginit_retired_settings
          COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/retired-settings ${PROJECT_SOURCE_DIR}/test/nrginit/run ${Mathematica_KERNEL_EXECUTABLE})
 add_test(NAME nrginit_requested_operators
          COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/requested-operators ${PROJECT_SOURCE_DIR}/test/nrginit/run ${Mathematica_KERNEL_EXECUTABLE})
+add_test(NAME nrginit_model_definitions
+         COMMAND ${PERL_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/model-definitions.pl ${PROJECT_SOURCE_DIR}/test/nrginit/run ${Mathematica_KERNEL_EXECUTABLE})
+set_tests_properties(nrginit_model_definitions PROPERTIES TIMEOUT 600)
+add_test(NAME nrginit_operator_symmetry
+         COMMAND ${PERL_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/operator-symmetry.pl ${PROJECT_SOURCE_DIR}/test/nrginit/run ${Mathematica_KERNEL_EXECUTABLE})
+set_tests_properties(nrginit_operator_symmetry PROPERTIES TIMEOUT 600)
 # The checks of bandrescale for nrginit++, applied to the Mathematica initializer (about 50 initializations)
 add_test(NAME nrginit_bandrescale
          COMMAND ${PERL_EXECUTABLE} ${PROJECT_SOURCE_DIR}/test/nrginit++/bandrescale.pl $<TARGET_FILE:nrginit++> $<TARGET_FILE:adapt>

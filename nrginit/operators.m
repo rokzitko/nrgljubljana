@@ -7,9 +7,13 @@ MyPrint["operators.m started"];
 Module[{t = {}},
   t = Join[t, mtSingletOp["I", 1] ]; (* Identity operator. <I>=1. *)
 
-  (* Parts of the total Hamiltonian *)
-  If[!ValueQ[Himp], Himp = H1]; (* Default impurity Hamiltonian *)
-  If[!ValueQ[Hhyb], Hhyb = Hc]; (* Default hybridization Hamiltonian *)
+  (* Parts of the total Hamiltonian. By default, H-H0 is divided into the terms without and with the operators of the
+     Wilson chain, i.e. the Hamiltonian of the isolated impurity and its coupling to the bath. *)
+  Module[{terms = Expand[H - H0]},
+    terms = If[Head[terms] === Plus, List @@ terms, {terms}];
+    If[!ValueQ[Himp], Himp = Total @ Select[terms, FreeQ[#, f]&]];
+    If[!ValueQ[Hhyb], Hhyb = Total @ Select[terms, !FreeQ[#, f]&]];
+  ];
   If[!ValueQ[Hpot], Hpot = 0]; (* Default potential is zero *)
   MPVCFAST = False; (* Workaround *)
   t = Join[t, mtSingletOp["Himp", Himp /. params ]];

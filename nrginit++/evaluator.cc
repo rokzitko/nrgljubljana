@@ -700,6 +700,16 @@ Evaluator::Evaluator() {
     if (const auto *exact = std::get_if<Exact>(&args[0])) return *exact < 0 ? Exact(-*exact) : *exact;
     return finite(std::abs(complex(args[0], location)), location);
   });
+  // The fraction p/q with the smallest q that satisfies |x-p/q| < 1e-4/q^2, as in Mathematica. Without such a fraction x is unchanged.
+  add_builtin("Rationalize", [](const Location &location, const Arguments args) -> Value {
+    if (args.size() != 1) location.fail("Rationalize expects one number");
+    if (std::holds_alternative<Exact>(args[0])) return args[0];
+    const auto x = real(args[0], location);
+    if (std::abs(x) < 1e9)
+      for (int q = 1; q <= 1000; ++q)
+        if (const auto p = std::round(x * q); std::abs(x * q - p) < 1e-4 / q) return Exact(static_cast<long long>(p), q);
+    return x;
+  });
   add_builtin("Factorial", [](const Location &location, const Arguments args) -> Value {
     if (args.size() != 1 || !integer(args[0]) || std::get<Exact>(args[0]) < 0)
       location.fail("Factorial expects a nonnegative integer");
@@ -801,9 +811,23 @@ std::optional<Value> Evaluator::lookup(const std::string_view name) {
   return lookup(name, 0);
 }
 
+void Evaluator::track(std::string name) {
+  tracked.emplace(std::move(name), false);
+}
+
+bool Evaluator::was_read(const std::string_view name) const {
+  const auto entry = tracked.find(name);
+  return entry != tracked.end() && entry->second;
+}
+
+void Evaluator::mark_read(const std::string_view name) {
+  if (const auto entry = tracked.find(name); entry != tracked.end()) entry->second = true;
+}
+
 std::optional<Value> Evaluator::lookup(const std::string_view name, const std::size_t depth) {
   const auto binding = values.find(name);
   if (binding == values.end()) return std::nullopt;
+  mark_read(name);
   if (const auto *value = std::get_if<Value>(&binding->second)) return *value;
   // The body can replace its own definition while it is being evaluated.
   const auto delayed = std::get<std::shared_ptr<const DelayedValue>>(binding->second);
@@ -1381,7 +1405,10 @@ Value Evaluator::replace(const Value &value, const Arguments rules, const std::s
   const auto *expression = std::get_if<CallPtr>(&value);
   for (const auto &entry : rules) {
     if (const auto *immediate = get_call(entry, "Rule")) {
-      if (symbol && symbol->name == std::get<Symbol>(immediate->arguments[0]).name) return immediate->arguments[1];
+      if (symbol && symbol->name == std::get<Symbol>(immediate->arguments[0]).name) {
+        mark_read(symbol->name);
+        return immediate->arguments[1];
+      }
     } else {
       const auto &rule = *std::get<DelayedRulePtr>(entry);
       if (!rule.call) {

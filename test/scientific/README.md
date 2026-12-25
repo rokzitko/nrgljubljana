@@ -1,147 +1,21 @@
 # Scientific Validation
 
-This opt-in suite includes comparisons of untruncated, finite-chain
-single-impurity Anderson model (SIAM) calculations with a separately
-constructed exact-diagonalization (ED) reference. The saved-output regression
-comparisons are described in [`test/README.md`](../README.md).
-
-The [truncated-chain tests](#truncated-chain-spectra-and-thermodynamics)
-independently calculate spectra and thermodynamics after successive
-multiplet cutoffs. They also check the low-temperature entropy of a doublet
-and the sign convention for two-channel charge correlators.
-
-The [AutoSym model regressions](AUTOSYM.md) run both initialization and
-the solver against occupation-space ED for 18 local models, including
-correlated hopping, a two-channel Hund impurity and two Andreev qubits.
-The [longer Wilson chains](AUTOSYM.md#longer-wilson-chains) check a finite
-interacting chain, symmetry equivalence after truncation, FDM shell weights
-and resonant-level convergence against the exact chain and continuum.
-The `nrginit-cpp` cases need neither AutoSym nor Mathematica at test time.
-
-The separate [asymmetric finite-star qualification](STAR.md) exercises scalar
-chain frontends, a nontrivial seed, and a nonflat noninteracting Green function.
-It does not change the flat-SIAM fixtures, provenance, or reference assumptions
-documented below.
-
-[`scientific_sp2k_bands`](validate_sp2k_bands.py) tests symmetric power-law
-and tabulated baths, including divergent DOS, hard gaps, Wilson-chain
-spectral weights and a two-site Kondo comparison with exact diagonalization.
-The [two-channel pseudogap benchmark](../../docs/docs/sp2k-pseudogap.md)
-compares the stable and critical flows with published NRG thermodynamics.
-
-The separate [QSTZ dynamical-spin regression](QSTZ_SPIN.md) checks an exact,
-untruncated three-channel spin response against an independent free-fermion
-Wick sum, including the zero Matsubara frequency. Its prepared input needs
-`SYM_ALL`, but no Mathematica at test time.
-
-[`scientific_sp2k_fundamental`](validate_sp2k_fundamental.py) checks the
-symplectic Kondo initializer against physical lead fermions and explicit
-impurity generators. The [Sp(4) and Sp(6) benchmark](SP2K_FUNDAMENTAL.md)
-compares bath-subtracted entropies, both chain parities and physical
-degeneracies with the unperturbed fixed points of Lotem et al.
-[`scientific_sp6_fixed_point`](validate_sp6_fixed_point.py) runs 32 bath
-sites at $\Lambda=4$ and `keepenergy=8`. On bath lengths 25–32 it checks
-for one Sp(6) singlet ground multiplet with degeneracy 3 on odd lengths
-and 2 on even lengths. Its parity-averaged, bath-subtracted entropy must
-agree with $\ln[(1+\sqrt{5})/2]$ to $5\times10^{-4}$ in units of $k_B$;
-the measured cutoff bias is $-2.63\times10^{-4}$.
-
-[`scientific_sp2k_anderson_hund`](validate_sp2k_anderson_hund.py) checks
-the two-orbital atomic and resonant-level limits, charge- and spin-resolved
-levels, the Hund moment, charge variance, and electron and orbital responses
-against physical Fock-space calculations. It also reproduces the one-orbital
-Anderson reference and the free seed energies and degeneracies for three to six orbitals.
-
-[`scientific_sp2k_impurity`](validate_sp2k_impurity.py) uses the
-[reduced model examples](../../docs/docs/sp2k-impurities.md) with `SYM_MORE`.
-It checks absolute energies and Matsubara responses for a Hund pair,
-a complex three-spin cluster and a symmetric Anderson impurity against
-uncoupled spin and Fock-space diagonalization in both spin symmetries.
-The Sp(4) fundamental example is checked in a Nambu Fock basis using the
-generator completeness relation. Other checks cover two independent
-adjoint embeddings, a spin octupole, a spinless odd operator, complex
-hybridization, ordered tensor products, the Casimir formula and malformed input.
-
-[`scientific_sp2k_boundary`](validate_sp2k_boundary.py) compares independent
-Fock-space channel anisotropy and composite-pairing weights on the five-channel
-seed and on one and two sites with two channels. It also checks all five
-boundary probes, the mixed quadrupole response and scaling with degenerate
-projectors. It needs `SYM_MORE` and `h5dump` in `PATH`. With h5py installed
-it checks the analysis of `raw.h5` against the energy-resolved two-site
-weights and the full trace. The separate [five-channel benchmark](SP2K_BOUNDARY.md)
-requires h5py and measures dimensions, mixing and crossover scales with
-cutoff and mesh controls and explicitly perturbed axial runs.
-
-[`scientific_sp2k_groups`](validate_sp2k_groups.py) checks the five-channel
-partitions `5`, `4 1`, `3 2`, `3 1 1` and `2 2 1` against Fock ED on the
-full seed and in selected two-site charge sectors. The `3 2` seed also
-tests both per-channel scattering normalizations. Smaller systems check
-restoration of symmetry, a spectator bath, and real and complex scalar,
-spin and group-resolved electron responses. The axial tests also compare
-fixed-projection spectra and longitudinal and spin-up responses against
-Fock ED with unequal exchanges, single-ion anisotropy and a local field.
-The [three-plus-two benchmark](SP2K_GROUPS.md) requires h5py and measures
-the crossover on both sides of equal exchange. Its
-[axial control](SP2K_GROUPS.md#fixed-spin-projection-control) compares
-retained levels, thermodynamics, scattering amplitudes and computational cost.
-At equal exchange the [single-ion benchmark](SP2K_SINGLE_ION.md) measures
-the odd-shell triplet splitting and impurity entropy for both signs of $D$.
-
-[`scientific_sp2k_rotations`](validate_sp2k_rotations.py) checks `SP2K` and
-the three $\pi$ rotations against Fock-space spectra, spin means and
-Matsubara correlators, and compares a truncated five-channel axial flow
-in the unrestricted, rotation and fixed-projection bases.
-
-The [`scientific_spin1_kondo`](validate_spin1_kondo.py) test requires `SYM_MORE`.
-It compares `SP2KSU2` and `SP2KSZ` with independently constructed Fock-space
-Hamiltonians for $S=1$ through six channels and all 15 overscreened combinations
-$0<2S<k\le 6$. It checks absolute spectra and thermodynamics of full short chains
-through three channels. At $k=4,5,6$ it checks the full seed, the two-site state
-count and all spin projections with one electron per channel across the two sites
-(at $k=6$ the first channel is empty). The native `instantiate` tool prepares the
-inputs. Other checks cover complex data, checkpoint replay, the free-spin limits
-$S_{\rm imp}=\ln(2S+1)$ and $T\chi_{\rm imp}=S(S+1)/3$, and twelve-site flows
-with matched truncation. The twelve-site flows use $\Lambda=4$ to limit the
-amplification of roundoff by shell rescaling. They compare thermodynamics and
-levels within each spin projection and bath irrep at $(k,S)=(3,1),(5,1),(6,3/2)$.
-Separate [residual entropy](SP2K_ENTROPY.md) and [single-electron scattering](SP2K_SCATTERING.md)
-benchmarks compare all 15 overscreened cases with boundary CFT, varying the
-cutoff and discretization. The scattering runs also test the [leading correction
-to scaling](SP2K_SCALING.md) and compare the retained spectra of complementary
-spins one Wilson site apart. With `--higher-cutoff` the driver also
-[compares scattering normalizations](SP2K_NORMALIZATION.md) against free
-and unitary reference chains. The [fully screened control](SP2K_SCREENED.md)
-compares the one-channel Kondo model with an untruncated resonant level
-at matched shell temperatures. Each report includes reproduction commands.
-
-#### Exchange constants in the SP2K reports
-
-The reports and the reference values quote the exchange constant $J_0$ of the
-Hamiltonian of the **discretized** band. For the Yoshida discretization
-`instantiate` multiplies the physical exchange $J$ in `param` by the correction
-$A_\Lambda=\frac{1}{2}\frac{\Lambda+1}{\Lambda-1}\ln\Lambda$ (1.155 for $\Lambda=4$, 1.207 for
-$\Lambda=5$, 1.297 for $\Lambda=7$, 1.337 for $\Lambda=8$). The benchmark programs therefore write
-$J=J_0/A_\Lambda$ to `param`. Runs with the same $J_0$ and different $\Lambda$ belong to different
-physical couplings, so compare only universal quantities, such as residual
-entropies and scattering amplitudes, between them.
+These tests compare results of `nrg` with independent solutions: exact
+diagonalization (ED) in occupation space, exact one-particle solutions,
+analytic limits and published results. They are off by default. The
+comparisons with stored output files are described in the
+[test guide](../README.md), the build options and labels of all test suites
+in [Testing](../../docs/docs/testing.md).
 
 ## Running Tests
 
-The suite requires Python >=3.10 and NumPy >=1.26,<3, in addition to the normal
+The suite requires Python >=3.10 and NumPy >=1.26,<3, in addition to the
 [source-build dependencies](../../README.md#advanced-compilation-from-source).
-`TEST_SCIENTIFIC` defaults to `OFF`; enabling it requires `Build_Tests=ON` and a
-top-level build. Leaving it off adds no scientific-test Python or NumPy
-dependency to the default build.
+The option `TEST_SCIENTIFIC` (default `OFF`) requires `Build_Tests=ON` and a
+top-level build.
 
-The `scientific_matrix_adaptive` test also requires `h5dump` in `PATH`
-to verify ordinary and sensitivity weights. It runs with `SYM_ALL` and uses
-the [spinless matrix baths](../../discretization/SL/README.md).
-The native scalar adaptive tests use `h5dump` to check seed and shell energy
-slopes, spectrum weights, and reader compatibility. They cover an interior
-twist, both mesh edges, and symbolic QS template instantiation.
-
-From the repository root, create an environment outside the checkout, install
-the requirements, and configure the existing `build` tree with that exact
+From the repository root, create a Python environment outside the checkout,
+install the requirements, and configure the existing `build` tree with this
 interpreter:
 
 ```sh
@@ -156,17 +30,102 @@ ctest --test-dir build -L '^scientific$' --output-on-failure --no-tests=error
 ```
 
 CMake checks NumPy using `Python3_EXECUTABLE`, and CTest uses the same
-interpreter. Installing NumPy into a different Python environment will not
-satisfy that check. CTest runs the build-tree `nrg` target and prefers the
-build-tree library; installation is not required. For a multi-config generator,
-select the same configuration with `cmake --build build --config Release` and
-`ctest --test-dir build -C Release`, retaining the other options above.
+interpreter; NumPy in another Python environment does not satisfy the check.
+CTest runs the programs of the build tree; no installation is needed. For a
+multi-config generator, select the same configuration with
+`cmake --build build --config Release` and `ctest --test-dir build -C Release`,
+keeping the other options above.
 
-The flat-SIAM suite registers a Python unit-test entry and 12 prepared-data
-NRG comparisons under the `scientific` label. The solver comparisons use
-three committed fixtures at two temperatures
-(`T=0.05`, `0.2`) times two execution modes (`rescaled`, `absolute`). Their exact
-names are:
+Tests that start a Wolfram kernel have the label `mathematica`; exclude it on a
+system without a license. The label `chain-generation` marks tests that generate
+their input or their Wilson chain anew. To leave them out:
+
+```sh
+ctest --test-dir build -L '^scientific$' -LE '^chain-generation$' \
+  --output-on-failure --no-tests=error
+```
+
+Some tests without this label also generate input:
+`nrginit_cpp_scientific_adaptive_*`, `nrginit_cpp_scientific_siam_calibration`,
+`nrginit_cpp_qstz_spin_*`, `nrginit_cpp_*_tensor_spectrum`, and most
+[finite-star tests](STAR.md).
+
+To run one test with CTest, or directly with a chosen directory for the results:
+
+```sh
+ctest --test-dir build \
+  -R '^scientific_siam_qsz_T005_rescaled$' --output-on-failure --no-tests=error
+"$HOME/nrg-scientific-venv/bin/python" -B test/scientific/validate_siam.py \
+  --fixture test/scientific/fixtures/siam_qsz \
+  --nrg build/c++/nrg --temperature 0.05 --mode rescaled \
+  --work-root build/scientific-validation
+```
+
+The direct commands on this page use the program paths of a single-config
+build; adjust them for multi-config builds. CTest sets the number of
+threads of the numerical libraries to one and `LC_ALL=C`; `validate_siam.py`
+applies the same settings to each `nrg` process.
+
+## Overview
+
+### Tests
+
+In the names below, `*` stands for the rest of the name. Tests with the prefix
+`nrginit_cpp_` generate their input with `nrginit++`. "Requires" lists the
+conditions beyond `TEST_SCIENTIFIC=ON`; CTest does not list a test whose build
+options are off. `scientific_sp2k_impurity`, `scientific_sp2k_boundary`,
+`scientific_spin1_kondo_operators`, `scientific_matrix_adaptive` and the tests of
+$dE/dz$ also need `h5dump` in `PATH` at run time.
+
+| Test | What is checked | Reference | Requires | Details |
+| --- | --- | --- | --- | --- |
+| `scientific_unit` | Reference solutions and parsers, without a run of `nrg` | Analytic limits, sum rules | | [Independent reference](#independent-reference) |
+| `scientific_siam_*` | Untruncated flat-band SIAM chains: spectra, thermodynamics, Green functions | ED | | [Untruncated SIAM](#untruncated-siam) |
+| `scientific_prepare_*`, `nrginit_cpp_scientific_prepare_*` | The same with inputs generated anew by `nrginit` or `nrginit++` | ED | `SYM_ALL`; Mathematica for `nrginit` | [Fixture preparation](#fixture-preparation) |
+| `scientific_lehmann_*` | Spectra and thermodynamics after successive truncations; low-temperature entropy of a doublet; signs of two-channel charge correlators | Independent shell sums, limiting values | `SYM_MORE` for three cases | [Truncated chains](#truncated-chain-spectra-and-thermodynamics) |
+| `*scientific_autosym_*` | Initialization and solution of 18 local models, including correlated hopping, a two-channel Hund impurity and two Andreev qubits; [longer chains](AUTOSYM.md#longer-wilson-chains) | ED, exact resonant level | `SYM_MORE`, `SYM_ALL` for some models | [AutoSym models](AUTOSYM.md) |
+| `scientific_star_*` | Each program that calculates a scalar chain, for an asymmetric four-pole bath | Exact chain and Green function at $U=0$ | `SYM_ALL` for `nrginit++` and `nrginit`; Mathematica for `nrginit` | [Finite star](STAR.md) |
+| `*_qstz_spin_*` | Spin response of an untruncated three-channel chain, including zero Matsubara frequency | Wick sum of free fermions | `SYM_ALL` | [QSTZ spin](QSTZ_SPIN.md) |
+| `*_qst_tensor_spectrum*`, `*_qj_tensor_spectrum*` | Orbital and $j=3/2$ spectra of a two-site chain | Dimer | `SYM_ALL`; Mathematica for `_generated` | [Tensor spectra](#two-site-tensor-spectra) |
+| `scientific_ifg` | Self-energy correlators and extracted poles | ED | `TEST_CHAIN_RKPW` | [Self-energy](#discrete-self-energy) |
+| `*_adaptive_resonant_level` | Adaptive and fixed broadening at $B=0$ and $0.001$; the adaptive error must be smaller | Resonant level in the continuum | Mathematica for `nrginit` | [Adaptive broadening](../../docs/docs/adaptive-broadening.md) |
+| `*_siam_calibration` | Example SIAM: $T_K=1/(4\chi_\mathrm{imp})$ between $8\times10^{-5}$ and $1.2\times10^{-4}$, occupation between 1.08 and 1.12 | Documented values of the example | Mathematica for `nrginit` | [Examples](../../broadening/README.md) |
+| `nrginit_cpp_scientific_adaptive_{instantiation,interior,upper_edge,lower_edge}`, `scientific_adaptive_derivatives` | $dE/dz$ of seed and shell energies, weights of the spectra, their reading by the tools. Twists inside the mesh and at both mesh edges, symbolic `QS` template | Runs at nearby $z$ | Mathematica for `scientific_adaptive_derivatives` | [Adaptive broadening](../../docs/docs/adaptive-broadening.md) |
+| `scientific_matrix_discretization_sl`, `scientific_matrix_adaptive` | Spinless baths with a matrix $\Gamma$: moments and broadened spectra of short chains; the second test also $dE/dz$ and sensitivity weights | Exact one-particle poles | `SYM_ALL` | [Spinless matrix baths](../../discretization/SL/README.md) |
+| `scientific_matrix_chain` | Matrix Wilson chains read from `chain_file` for `QJ`, `QSTZ`, `QSLR`, `ISO2LR`, `SP2KSU2` and `SP2KSZ`; restart, two MPI ranks, rejected input | Exact free-fermion spectra | `SYM_MORE`, `SYM_ALL` | [Matrix chains](../../docs/docs/matrix-wilson-chains.md) |
+| `scientific_quench_wide_band` | Wide-band formula for a resonant level after a quench, without a run of `nrg` | Stars of 4000 bath levels | | [TDNRG](../../tdnrg/README.md) |
+| `scientific_bcft` | Characters and fusion rules in `tools/bcft`; fits, if SciPy is installed | Free fermions in Fock space | | [BCFT](../../docs/docs/kondo-bcft.md) |
+| `scientific_spin1_kondo` | `SP2KSU2` and `SP2KSZ` Kondo models with up to six channels: $S=1$ and all overscreened spins | ED, free-spin limits | `SYM_MORE` | [Kondo models](#symplectic-kondo-and-anderson-models) |
+| `scientific_spin1_kondo_cross_k*`, `scientific_spin1_kondo_operators` | The same models; impurity and electron operators | `QS`, `QSZ`, ED | `SYM_MORE` | [Cross-symmetry tests](#kondo-cross-symmetry-tests) |
+| `scientific_sp2k_*`, `scientific_sp6_fixed_point` | Baths, channel groups, rotations, boundary operators and impurities of the `SP2K*` types | ED, fixed-point entropy | `SYM_MORE` | [Kondo models](#symplectic-kondo-and-anderson-models) |
+
+### Benchmark Programs
+
+CTest does not run these programs. The linked pages contain the results and the
+commands. All `benchmark_sp2k*` programs require `SYM_MORE`.
+
+| Program | Calculation | Reference | Besides NumPy | Results |
+| --- | --- | --- | --- | --- |
+| `benchmark_sp2k.py` | Residual entropy of all 15 overscreened models with $k\le6$ | Boundary CFT | | [Entropy](SP2K_ENTROPY.md) |
+| `benchmark_sp2k_scattering.py` | Single-electron scattering in the same models | Boundary CFT | | [Scattering](SP2K_SCATTERING.md), [scaling](SP2K_SCALING.md), [normalization](SP2K_NORMALIZATION.md) |
+| `benchmark_sp2k_screened.py` | Fully screened one-channel model | Untruncated resonant level at matched shell temperatures | | [Screened model](SP2K_SCREENED.md) |
+| `benchmark_sp2k_fundamental.py` | Entropy, levels and degeneracies of Sp(4) and Sp(6) impurities on chains of both parities | Fixed points of Lotem et al. | | [Fundamental impurity](SP2K_FUNDAMENTAL.md) |
+| `benchmark_sp2k_boundary.py` | Five-channel spin-one model: scaling dimensions, mixing, crossover scales | Boundary CFT | h5py | [Boundary operators](SP2K_BOUNDARY.md) |
+| `benchmark_sp2k_groups.py`, `benchmark_sp2kg_axial.py` | Three plus two channels: crossover on both sides of equal exchange; [axial control](SP2K_GROUPS.md#fixed-spin-projection-control) | Predicted powers of $\lvert J_A-J_B\rvert$ | h5py | [Channel groups](SP2K_GROUPS.md) |
+| `benchmark_sp2k_single_ion.py` | Splitting of the odd-shell triplet and impurity entropy for both signs of $D$ at equal exchange | Predicted power of $\lvert D\rvert$ | h5py | [Single-ion anisotropy](SP2K_SINGLE_ION.md) |
+| `benchmark_sp2k_pseudogap.py` | Stable and critical flows of the two-channel pseudogap model | Published NRG thermodynamics | | [Pseudogap](../../docs/docs/sp2k-pseudogap.md) |
+| `benchmark_ifg.py`, `ifg_lineshape.py`, `ifg_low_energy.py` | Self-energy for each processing order | ED of short chains, published data | SciPy for the last two | [Processing orders](#processing-orders) |
+| `ifg_siam.py`, `ifg_axes.py`, `ifg_compare.py` | Self-energy of the SIAM at $T=10^{-3}D$ | CT-HYB (`ifg_cthyb.py`) | TRIQS, Matplotlib | [CT-HYB](#eight-twist-siam-and-ct-hyb) |
+| `ifg_fl.py`, `ifg_fl_ct.py`, `ifg_qp.py` | Fermi-liquid scattering rate and $Z$ | Excitation energies at the fixed point, CT-HYB | SciPy, TRIQS, Matplotlib | [Fermi liquid](#low-temperature-fermi-liquid-coefficient) |
+| `fdm_*.py` | Conventional and square-root FDM | Exact finite chains, CT-HYB | SciPy, h5py, Matplotlib | [Square-root FDM](#square-root-fdm-studies) |
+
+## Untruncated SIAM
+
+The `scientific_siam_*` tests compare single-impurity Anderson model (SIAM)
+chains with a flat band, solved by `nrg` without truncation, with ED of the same
+finite chain. Three stored inputs are used at two temperatures (`T=0.05`, `0.2`)
+and with two settings of the energy scale (`rescaled`, `absolute`). Together with
+the self-checks of the references, the names are:
 
 ```text
 scientific_unit
@@ -184,48 +143,386 @@ scientific_siam_u0_qsz_T02_rescaled
 scientific_siam_u0_qsz_T02_absolute
 ```
 
-With `SYM_ALL`, the `nrginit_cpp_scientific_prepare_*` tests regenerate
-the three inputs with `nrginit++` on each enabled chain backend. Each
-generated seed runs all four independent ED comparisons. The
-[Mathematica fixture preparation](#fixture-preparation) tests exercise the
-legacy initializer when enabled. All tests of this suite that start a Wolfram
-kernel have the label `mathematica`; exclude it to run on a system without a
-license. To run only the prepared-data checks, exclude the `chain-generation`
-label.
+### Independent Reference
+
+| File | Purpose |
+| --- | --- |
+| [`ed_siam.py`](ed_siam.py) | Build the Hamiltonian and fermion operators from physical parameters; diagonalize all particle-number sectors; evaluate thermodynamics, expectation values, and Lehmann Green functions. |
+| [`test_ed.py`](test_ed.py) | Check fermion anticommutation, sector dimensions and eigenpairs, atomic and noninteracting limits, thermal limits, spectral moments, and invalid inputs. |
+| [`test_validation.py`](test_validation.py) | Check the parsers, symmetry multiplicities, integrity of the stored inputs, parameters of both chain methods, and handling of failures, without running `nrg` or Mathematica. |
+| [`validate_siam.py`](validate_siam.py) | Convert a model into `nrg` parameters, inspect its seed and chain coefficients, run `nrg`, and compare the output with ED. |
+| [`prepare_siam.py`](prepare_siam.py) | Generate new inputs with an initializer of this repository and check them before writing or checking the stored ones. |
+
+ED constructs the Hamiltonian, the operators and all finite-temperature
+quantities from the model parameters. It does not read `data`, eigenvalues,
+eigenvectors, operator matrices or saved output of `nrg`; only
+`validate_siam.py` reads these files, to obtain the values to be compared.
+
+ED uses `numpy.linalg.eigh`. NumPy and `nrg` may use the same LAPACK library and
+even the same eigensolver, so the diagonalization itself is not checked by an
+independent algorithm.
+
+### Hamiltonian And API
+
+`AndersonModel(epsilon_d, U, V, zeta, t, B=0.0)` describes one impurity `d` and
+bath sites `f0`, `f1`, ... . All parameters must be finite and real. Hopping
+conserves spin; there are no spin-flip, pairing, or complex hopping terms. The
+model has 1-5 bath sites, at most 6 spatial orbitals including the impurity, and
+`len(t) == len(zeta) - 1`.
+
+The physical Hamiltonian is:
+
+```text
+H = epsilon_d * (n_d_up + n_d_down) + U * n_d_up * n_d_down
+  + (B/2) * (n_d_up - n_d_down)
+  + sum_j zeta_j * (n_j_up + n_j_down - 1)
+  + V * sum_sigma (d_sigma^dagger f0_sigma + h.c.)
+  + sum_j t_j * sum_sigma (fj_sigma^dagger f(j+1)_sigma + h.c.)
+```
+
+The impurity term is `epsilon_d * n_d + U * n_d_ud` without a shift, the bath
+onsite terms are centered at one electron, and positive
+`B` raises the up-spin impurity level by `B/2`. Dropping the bath constant
+`-sum_j zeta_j` would change absolute energies and free energies, but not
+excitation energies.
+
+Spin orbitals are ordered `d_up, d_down, f0_up, f0_down, f1_up, ...`, starting at
+bit zero of the integer Fock basis. For `L` spatial orbitals, the full space has
+`4**L` states. `solve(model)` diagonalizes every `(N_up, N_down)` sector, whose
+dimension is `binomial(L, N_up) * binomial(L, N_down)`, and keeps every state.
+The returned `AndersonSolution.energies` and `.vectors` are grouped by sector,
+not globally sorted; `.sector_energies` gives the energies of each sector and
+`.energies.min()` the ground-state energy.
+
+The ensemble includes all particle-number sectors at chemical potential zero,
+with `k_B=1` and finite, positive `T`. `thermodynamics(T)` returns `E`, `F`, `S`,
+and `C` of the entire finite chain, without subtraction of a free
+bath. `expectations(T)` returns `I`, `n_d`, and `n_d_ud`.
+`greens(T, frequencies)` returns an array of shape `(2, len(frequencies))`,
+ordered up then down, from the full thermal Lehmann sum. Give the actual complex
+frequencies, away from poles: the function adds neither a factor of `i` nor
+broadening.
+
+The solver can be used without CMake, `nrg`, or Mathematica. With the
+Python environment above, this example runs from the repository root:
 
 ```sh
-ctest --test-dir build -L '^scientific$' -LE '^chain-generation$' \
+PYTHONPATH=test/scientific "$HOME/nrg-scientific-venv/bin/python" -B - <<'PY'
+import numpy as np
+from ed_siam import AndersonModel, solve
+
+model = AndersonModel(-0.41, 0.93, -0.27, (0.14, -0.22), (0.31,), B=0.19)
+solution = solve(model)
+T = 0.2
+omega = (2 * np.arange(64) + 1) * np.pi * T
+print(solution.thermodynamics(T))
+print(solution.expectations(T))
+print(solution.greens(T, 1j * omega)[:, 0])
+PY
+```
+
+The self-checks of `scientific_unit` can also be run directly:
+
+```sh
+"$HOME/nrg-scientific-venv/bin/python" -B -m unittest discover \
+  -s test/scientific -p 'test_*.py'
+```
+
+### Fixture Models
+
+A fixture is a directory with the stored input of one model: `model.json`, `data`
+and `provenance.json`. `validate_siam.py` accepts fewer models than
+`AndersonModel`. Each `model.json` must contain exactly the
+fields `symmetry` and `model`. `symmetry` is `QS` or `QSZ`; `model`
+must contain exactly these fields:
+
+| Field | Meaning and constraint |
+| --- | --- |
+| `epsilon_d`, `U`, `B` | Finite real impurity parameters in the Hamiltonian above; `B` is required and must be zero for `QS`. |
+| `Gamma` | Constant hybridization width, finite and nonnegative. |
+| `D` | Bath half-bandwidth, finite and positive. |
+| `Lambda` | Logarithmic discretization parameter, finite and greater than one. |
+| `z` | Discretization twist; only `z=1` is supported. |
+| `bath_sites` | Integer number of bath sites, 2-5: `nrg` must add at least one site to the seed `d+f0`. |
+
+`flat_band_model(parameters)` constructs the reference chain from these
+parameters, not from the coefficients stored in `data`. Used alone, it
+also permits one bath site and sets an omitted `B` to zero. For a flat band with
+`discretization=Z` at `z=1`, the coefficients are:
+
+```text
+zeta_j = 0
+V = sqrt(2 * D * Gamma / pi)
+t_n = D * (1 - Lambda^(-1)) / log(Lambda) * Lambda^(-n/2)
+      * (1 - Lambda^(-(n+1)))
+      / sqrt((1 - Lambda^(-(2*n+1))) * (1 - Lambda^(-(2*n+3))))
+```
+
+Here `log` is the natural logarithm, `n >= 0`, and `t_n` connects `f_n` to
+`f_(n+1)`. `wilson_hopping(n, Lambda, D=1.0)` returns this value without the
+rescaling of the NRG iteration. The usual Wilson prefactor
+`(1 + Lambda^(-1))/2` belongs to a different discretization.
+
+The three tested models use `D=1`, `Lambda=2`, `z=1`, `B=0`, and three bath
+sites. The JSON files contain all parameters:
+
+| Fixture | Case |
+| --- | --- |
+| [`siam_qsz`](fixtures/siam_qsz/model.json) | Interacting, particle-hole-asymmetric SIAM with charge and spin-projection symmetry. |
+| [`siam_qs`](fixtures/siam_qs/model.json) | The same interacting model with charge and SU(2) spin symmetry. |
+| [`siam_u0_qsz`](fixtures/siam_u0_qsz/model.json) | Noninteracting (`U=0`) counterpart with charge and spin-projection symmetry. |
+
+#### Prefixes And Normalization
+
+A prefix is the chain up to a given bath site. The seed contains `d+f0`. Thus
+`Ninit=0`, `Nmax=2` gives the final system `d+f0+f1+f2` with three bath sites:
+
+| Compared prefix | Physical state count |
+| --- | ---: |
+| Seed `d+f0` | 16 |
+| First extension `d+f0+f1` | 64 |
+| Final extension `d+f0+f1+f2` | 256 |
+
+With `calc0=true`, `nrg` labels both the seed and the first extension with `N=0`;
+the final extension has `N=1`. `validate_siam.py` checks this sequence and
+compares every prefix with ED of the corresponding chain.
+It uses full diagonalization (`diag=dsyevd`, `diagratio=1`) and a limit
+large enough for the full space (`keep=256`). It also checks
+the dimension of every subspace and requires `kept == total`, so a run that
+truncates states fails.
+
+For a prefix with `L` spatial orbitals, charge is
+`Q = N_up + N_down - L`. `QS` labels reduced multiplets by `(Q, SS)` with
+`SS=2*S+1`; each multiplet energy is repeated for its `2*S+1` spin projections
+before comparison with ED. `QSZ` labels physical sectors by `(Q, SSZ)` with
+`SSZ=2*Sz+1=N_up-N_down+1`, **not** `2*Sz`. Its second label can be zero or
+negative. The state counts above include all spin multiplicities.
+
+Green functions are normalized per spin, with unit zeroth spectral moment and
+`G_sigma(i*omega) ~ 1/(i*omega)` at large frequency. In `QS`, the file
+`spec_FDMmats_dens_A_d-A_d.dat` contains one spin component, not a spin sum. In
+`QSZ`, the suffixes `-u` and `-d` select the up and down components and both are
+compared. No factor of two or fitted normalization is applied.
+
+### Comparisons And Output Files
+
+`validate_siam.py` first checks the seed in `data` (real format `#!9`, physical
+units `# SCALE 1`, `data_has_rescaled_energies=false`), including its ground-energy
+offset and sector spectra. It checks every hopping and onsite coefficient
+in `data` against the analytic formula, including the last hopping,
+which the final Hamiltonian does not use. It then checks the
+absolute ground-state energies, all sector energies and excitation energies of every
+prefix, the numbers of kept states, and the observables of the final chain:
+
+- `customfdm`: identity, impurity occupancy, and impurity double occupancy.
+- `tdfdm`: full-chain energy, heat capacity, free energy, and entropy.
+- `spec_<algorithm>_dens_A_d-A_d*.dat` for `FTmats`, `DMNRGmats` and
+  `FDMmats`: real and imaginary parts of the Green
+  function at 64 positive fermionic Matsubara frequencies
+  `omega_n=(2*n+1)*pi*T`, `n=0,...,63`.
+
+`parameter_text()` in `validate_siam.py` writes the complete `param`. All three
+algorithms are evaluated directly on the Matsubara axis, and the FDM expectation
+values use `fdm_cutoff=0`; binning and broadening on the real axis do not
+enter. `rescaled` and `absolute` select `absolute=false` and `absolute=true`.
+Each is compared with ED in physical units, not with the other.
+
+The comparison uses the symmetric rule
+`abs(actual - expected) <= atol + rtol * max(abs(actual), abs(expected))`:
+
+| Quantity | `atol` | `rtol` |
+| --- | ---: | ---: |
+| Energies, gaps, thermodynamics, expectations, Green-function components | `1e-11` | `1e-10` |
+| Each chain hopping and onsite coefficient | `5e-15` | `5e-15` |
+| Matsubara frequency grid | `1e-14` | `1e-14` |
+
+Shapes, sets of sectors, dimensions, and required table columns are also
+checked; empty comparisons and nonfinite values fail. `compare.pl` and the
+`.tol` files of the regression tests are not involved.
+
+Each run creates a new `run-*` directory under its `--work-root` and must write
+`DONE`. For CTest the work root is
+`build/test/scientific/runs/<config>/<test-name>/`. The directories of
+successful and failed runs are kept: `param`, `data`, the output of `nrg` in
+`log`, and the output files. `validation.json` records the status, errors, the
+`nrg` program, NumPy version and build configuration, and for each quantity the
+number of comparisons and the maximum absolute error. An invalid `model.json` or
+a changed stored file can stop the test before it creates a run directory; `log`
+exists once `nrg` has started. `validate_siam.py` prints the run path; use
+`ctest -V` to see it for successful tests.
+
+### Fixture Preparation
+
+The 12 `scientific_siam_*` tests read the stored `data` and `provenance.json`
+files and need no Mathematica. Other tests generate the input anew and
+compare the result of `nrg` with the same ED reference
+at both temperatures and both settings of the energy scale. They require
+`SYM_ALL=ON`:
+
+- `nrginit_cpp_scientific_prepare_*` use `nrginit++`.
+- `scientific_prepare_*` use `nrginit`. CMake must have found Mathematica
+  (`Mathematica_FOUND`), and the kernel needs a license. Label: `mathematica`.
+
+#### Tests For Each Chain Method
+
+There is one test for each fixture and each method enabled by
+`TEST_CHAIN_LEGACY` and `TEST_CHAIN_RKPW` (both default `ON`). With `nrginit`:
+
+```text
+scientific_prepare_siam_qsz_legacy
+scientific_prepare_siam_qs_legacy
+scientific_prepare_siam_u0_qsz_legacy
+scientific_prepare_siam_qsz_rkpw
+scientific_prepare_siam_qs_rkpw
+scientific_prepare_siam_u0_qsz_rkpw
+```
+
+The names with `nrginit++` have the prefix `nrginit_cpp_`. The tests have the labels
+`scientific`, `chain-generation`, and `chain-legacy` or
+`chain-rkpw`, use `--check` and an explicit `--backend`, and write to separate
+directories `build/test/scientific/runs/<config>/<test-name>/`. The tests of one
+method do not use the other method or its results.
+
+To test the generation only with RKPW, configure with these additional options:
+
+```sh
+cmake -S . -B build -DCMAKE_INSTALL_PREFIX="$HOME/nrgljubljana" \
+  -DBuild_Tests=ON -DTEST_SCIENTIFIC=ON -DSYM_ALL=ON \
+  -DTEST_CHAIN_LEGACY=OFF -DTEST_CHAIN_RKPW=ON \
+  -DPython3_EXECUTABLE="$HOME/nrg-scientific-venv/bin/python"
+cmake --build build --target nrg nrgchain instantiate --parallel
+ctest --test-dir build -R '^scientific_prepare_.*_rkpw$' \
   --output-on-failure --no-tests=error
 ```
 
-A focused run, or a direct invocation with an explicit work root, is:
+With both methods enabled, select all six tests with
+`-R '^scientific_prepare_'`, the legacy ones with
+`-R '^scientific_prepare_.*_legacy$'`, or one fixture with
+`-R '^scientific_prepare_siam_qs_rkpw$'`.
+
+#### Direct Preparation
+
+From the repository root, replace the kernel path below with yours:
 
 ```sh
-ctest --test-dir build \
-  -R '^scientific_siam_qsz_T005_rescaled$' --output-on-failure --no-tests=error
-"$HOME/nrg-scientific-venv/bin/python" -B test/scientific/validate_siam.py \
+"$HOME/nrg-scientific-venv/bin/python" -B test/scientific/prepare_siam.py \
   --fixture test/scientific/fixtures/siam_qsz \
-  --nrg build/c++/nrg --temperature 0.05 --mode rescaled \
-  --work-root build/scientific-validation
+  --kernel /path/to/WolframKernel \
+  --nrg build/c++/nrg \
+  --backend rkpw \
+  --work-root build/scientific-preparation \
+  --check
 ```
 
-The direct commands here use the single-config executable path; adjust it for
-multi-config builds. CTest also fixes numerical-library thread counts to one
-and uses `LC_ALL=C`. The adapter applies these settings to each NRG subprocess.
+`--check` generates the input, compares it with ED, and then inspects
+the seed, coefficients and hashes of the stored fixture. It changes no
+file of the fixture. It does **not** require the new and the stored `data` to be
+identical, and it does not compare their operator matrices or the phases of
+eigenvectors. To compare the stored fixtures with ED, run the 12 tests above.
+
+`--write`, in place of `--check`, updates `data` and
+`provenance.json` of the fixture after all four comparisons with ED pass.
+Repeat the command for the other fixtures. The generated input,
+`initialization.log`, and the runs are kept in a new `prepare-*` directory.
+
+`--initializer build/nrginit++/nrginit++` in place of `--kernel` runs
+`nrginit++`; this is possible only with `--check`.
+
+`--backend legacy|rkpw` defaults to `legacy`. Legacy sets `tri=old` and
+`tridiag_method=lanczos`; RKPW sets `tri=rkpw` and
+`tridiag_method=rkpw`. Both keep `wilsonchain=legacy`, which selects the
+format of scalar chains in `data`, not the method. In
+`validate_siam.py`, `--backend` only selects parameters of the run with existing
+data.
+
+`--source` defaults to the repository that contains the script. With `--kernel`,
+the script runs `nrginit/sneg.m` and `nrginit/initial.m` of that source tree
+directly, sets `PACKAGEPATH={NRGDIR}` and `SYMTYPE="runtime"`, and takes the
+symmetry type from `param`. It does not use an installed `nrginit` or files in
+the home directory such as `~/sneg.m`. The working directory and its parent are
+new, so optional modules in the directory of the caller cannot replace those of
+the repository. `HOME` is not changed, so that the kernel finds its license.
+
+`provenance.json` records the SHA-256 hashes of the model and `data`, source
+revision, hash of the initializer sources, hash of the script, kernel version
+(for `nrginit++`: path and hash of the program), `mMAX`, `prec`, `backend`, and
+the full parameter text of the generation (`parameters`), with `T=0.05` and
+`rescaled`. The hashes detect changes of the stored files. The stored
+`provenance.json` files contain the parameters used when the fixtures were
+created; parameters missing there had the default values of that version.
+
+#### Convergence Checks
+
+Preparation defaults to `mMAX=80` (`--mmax 80`) and `prec=1000`
+(`--precision 1000`). These are the cutoff of the sums over discretization intervals
+and the precision of the arithmetic, not a number of many-body states.
+A check with a higher cutoff and higher precision is:
+
+```sh
+"$HOME/nrg-scientific-venv/bin/python" -B test/scientific/prepare_siam.py \
+  --fixture test/scientific/fixtures/siam_qsz \
+  --kernel /path/to/WolframKernel \
+  --nrg build/c++/nrg \
+  --backend legacy \
+  --work-root build/scientific-preparation \
+  --mmax 120 --precision 1500 --check
+```
+
+For a convergence study, first vary one parameter at a time: use
+`--mmax 120 --precision 1000`, then `--mmax 80 --precision 1500`, before the
+combined check above. Repeat for each fixture and for `--backend rkpw`, and compare
+the errors in `validation.json`. RKPW calculates the chain in machine precision;
+`prec` then controls only the preceding steps of the initializer.
+
+### Recorded Results
+
+On 2026-09-05, all 12 comparisons and 50 Python self-checks passed
+on Linux x86-64 with GCC 14.2, MKL 2024.0 ILP64, Python 3.13.1, and NumPy 2.3.1.
+The 13 tests took about five seconds with two at a time.
+The largest absolute difference was approximately `3.1e-14`.
+
+The fixtures were prepared with Wolfram Mathematica 13.3. The QSZ case
+also passed all four comparisons after separate generation with
+`mMAX=120, prec=1000` and `mMAX=80, prec=1500`. These checks concern the
+coefficients of the short chain, not convergence to the continuum. This run did not
+include the OpenBLAS and MKL LP64 configurations of the CI on GitHub.
+
+### Validation Limits
+
+The `scientific_siam_*` tests do not cover:
+
+- Truncation errors and the FDM contributions between kept and discarded states
+  (`DK`/`KD`), which require discarded states on earlier shells. See
+  [below](#truncated-chain-spectra-and-thermodynamics).
+- Convergence with chain length, `Lambda` or z averaging: all chains have three
+  bath sites, `D=1`, one `Lambda`, and `z=1`. Other parameters allowed in
+  `model.json` have not been tested.
+- Fields, signed hoppings, and bath onsite terms: the fixtures use `B=0` and a
+  flat band. The ED self-checks include these terms; the [AutoSym
+  models](AUTOSYM.md) have fields and the [finite star](STAR.md) bath onsite
+  terms. Complex, spin-mixing, and superconducting models are outside this
+  reference.
+- Binning and broadening on the real axis, analytic continuation, and other
+  spectral algorithms.
+- Diagonalization on a GPU or with MPI, and other diagonalization or
+  multiplication routines: the tests use serial `dsyevd` and BLAS on the CPU,
+  also if `nrg` was built with other features.
+- Errors of a LAPACK library shared by NumPy and `nrg`. The independent
+  construction and the analytic limits do not exclude all of them.
 
 ## Truncated-chain spectra and thermodynamics
 
-With `TEST_SCIENTIFIC=ON`, build `nrg` and run:
+These tests calculate spectra and thermodynamics after successive truncations
+and compare them with `nrg` runs that keep the same states. They need only `nrg`:
 
 ```sh
 cmake --build build --target nrg --parallel 2
 ctest --test-dir build -R '^scientific_lehmann_' --output-on-failure --no-tests=error
 ```
 
-[`validate_lehmann.py`](validate_lehmann.py) copies only `param` and `data`
-into a fresh run directory and requires `DONE`. These tests use NumPy and
-the prepared inputs in the source tree. They need no saved spectra, Git
-history, SciPy or Mathematica.
+[`validate_lehmann.py`](validate_lehmann.py) copies `param` and `data` of a
+regression test into a new run directory, runs `nrg` and requires `DONE`. It does
+not read the reference spectra stored with the test.
 
 | Suffix of `scientific_lehmann_` | Comparison |
 | --- | --- |
@@ -242,10 +539,10 @@ history, SciPy or Mathematica.
 
 For the first six cases, [`lehmann.py`](lehmann.py) constructs the Anderson
 Hamiltonian with impurity term $\delta n_d+(U/2)(n_d-1)^2$, hybridization
-$V=\sqrt{2\Gamma/\pi}$ and analytic flat-band Wilson hoppings at $D=z=1$.
-It diagonalizes in sectors of fixed $2S_z$. Each spin multiplet contributes
-exactly one state at $2S_z=0$ or $1$ to the cutoff count. The first three
-cases use a five-site bath with `keep=100` and retain the full final shell.
+$V=\sqrt{2\Gamma/\pi}$ and analytic flat-band Wilson hoppings at $D=z=1$. It
+diagonalizes in sectors of fixed $2S_z$. Each spin multiplet has exactly one
+state at $2S_z=0$ or $1$, so these states count the kept multiplets. The first
+three cases use a five-site bath with `keep=100` and keep the full final shell.
 For `tdfdm` the reference enumerates all 4096 states of the discarded basis,
 including environment copies, before applying the thermal cutoff.
 
@@ -253,123 +550,303 @@ The reference traces out the last site in the occupation basis and evaluates
 the impurity electron, density and longitudinal spin responses. FT and DM-NRG
 interpolate between shell scales at the transition energy for Matsubara
 sums and at the logarithmic bin center for real-frequency broadening.
-The comparison tests the specified NRG approximations. It does not measure
-their error relative to an untruncated chain or the continuum.
+The comparison tests that `nrg` implements these approximations. It does not
+measure their error relative to an untruncated chain or the continuum.
 [`test_lehmann.py`](test_lehmann.py) checks the untruncated limit against
 [`ed_siam.py`](ed_siam.py), integrated addition and removal weights, static
 bosonic terms, logarithmic binning and the partition of unity of the shell windows.
 
-Every predicted table must match in shape and have finite entries. Frequency
-and temperature grids use relative tolerance `1e-8` with exact zeros.
-Dependent columns must satisfy both the [strict regression limits](../README.md#built-in-tolerance-policies)
-and `abs(actual - expected) <= 1e-10 + 1e-7 * abs(expected)`, separately
-for real and imaginary parts. The doublet and channel checks use limiting
-values and identities between observables.
+All tables must have the expected shape and finite entries. Frequency and
+temperature grids use relative tolerance `1e-8` with exact zeros. Dependent
+columns must satisfy both the [strict regression
+limits](../README.md#built-in-tolerance-policies) and
+`abs(actual - expected) <= 1e-10 + 1e-7 * abs(expected)`, separately for real
+and imaginary parts. The doublet and channel checks use limiting values and
+identities between observables.
+
+## Symplectic Kondo And Anderson Models
+
+These tests require `SYM_MORE`. `instantiate` prepares the inputs. To run them and
+the [cross-symmetry tests](#kondo-cross-symmetry-tests):
+
+```sh
+ctest --test-dir build -R '^scientific_(sp2k|sp6|spin1)_' --output-on-failure --no-tests=error
+```
+
+[`scientific_spin1_kondo`](validate_spin1_kondo.py) compares `SP2KSU2` and
+`SP2KSZ` with Fock-space Hamiltonians for $S=1$ through six channels and for all
+15 overscreened combinations $0<2S<k\le 6$. It checks:
+
+- through three channels, absolute spectra and thermodynamics of the full short
+  chains;
+- at $k=4,5,6$, the full seed, the number of states of two sites, and all spin
+  projections with one electron per channel on the two sites
+  (at $k=6$ the first channel is empty);
+- the free-spin limits $S_{\rm imp}=\ln(2S+1)$ and $T\chi_{\rm imp}=S(S+1)/3$;
+- twelve-site flows of the two symmetry types with matched truncation:
+  thermodynamics and the levels for each spin projection and bath representation
+  at $(k,S)=(3,1),(5,1),(6,3/2)$. They use $\Lambda=4$ to limit the
+  amplification of roundoff by the rescaling of the shells;
+- complex data and a restart from checkpoints.
+
+[`scientific_sp2k_bands`](validate_sp2k_bands.py) tests symmetric power-law and
+tabulated baths: divergent densities of states, hard gaps, spectral weights of
+the Wilson chain, and a two-site Kondo model against ED.
+
+[`scientific_sp2k_groups`](validate_sp2k_groups.py) checks the five-channel
+partitions `5`, `4 1`, `3 2`, `3 1 1` and `2 2 1` against ED for the full seed
+and for selected charge sectors of two sites. The `3 2` seed also tests both
+per-channel scattering normalizations. Smaller systems check the restored
+symmetry at equal exchange, a group decoupled from the impurity, and real and
+complex scalar, spin and group-resolved electron responses. The axial tests also
+compare spectra at fixed $S_z$ and longitudinal and spin-up responses with ED
+for unequal exchanges, single-ion anisotropy and a local field.
+
+[`scientific_sp2k_rotations`](validate_sp2k_rotations.py) checks `SP2K` and
+the three types with a $\pi$ rotation (`SP2KX4`, `SP2KY4`, `SP2KZ4`) against
+Fock-space spectra, spin expectation values and
+Matsubara correlators. A truncated five-channel axial flow is compared between
+`SP2K`, `SP2KZ4` and `SP2KSZ`.
+
+[`scientific_sp2k_boundary`](validate_sp2k_boundary.py) compares the weights of
+channel anisotropy and composite pairing with Fock-space results for the
+five-channel seed and for one and two sites with two channels. It also checks
+all five boundary operators, the mixed quadrupole response and scaling with
+degenerate projectors. If h5py is installed, it also checks the analysis of
+`raw.h5` against the energy-resolved two-site weights and the full trace.
+
+[`scientific_sp2k_impurity`](validate_sp2k_impurity.py) uses the [impurity
+examples](../../docs/docs/sp2k-impurities.md). It checks absolute energies and
+Matsubara responses of a Hund pair, a complex three-spin cluster and a symmetric
+Anderson impurity in `SP2KSU2` and `SP2KSZ` against diagonalization in an
+uncoupled spin basis and in Fock space. The Sp(4) fundamental example is checked
+in a Nambu Fock basis using the completeness relation of the generators. Other
+checks cover two independent adjoint embeddings, a spin octupole, a spinless odd
+operator, complex hybridization, ordered tensor products, the Casimir formula
+and malformed input.
+
+[`scientific_sp2k_anderson_hund`](validate_sp2k_anderson_hund.py) checks the
+two-orbital atomic and resonant-level limits, charge- and spin-resolved levels,
+the Hund moment, charge variance, and electron and orbital responses against
+Fock-space calculations. It also reproduces the one-orbital Anderson reference
+and the free seed energies and degeneracies for three to six orbitals.
+
+[`scientific_sp2k_fundamental`](validate_sp2k_fundamental.py) checks the input
+of the symplectic Kondo model against physical lead fermions and explicit
+impurity generators; see [the
+report](SP2K_FUNDAMENTAL.md#physical-finite-chain-reference).
+[`scientific_sp6_fixed_point`](validate_sp6_fixed_point.py) runs 32 bath sites
+at $\Lambda=4$ and `keepenergy=8`. On bath lengths 25–32 it checks for one Sp(6)
+singlet ground multiplet with degeneracy 3 on odd lengths and 2 on even lengths.
+The parity-averaged, bath-subtracted entropy must agree with
+$\ln[(1+\sqrt{5})/2]$ to $5\times10^{-4}$ in units of $k_B$; the measured error
+of the truncation is $-2.63\times10^{-4}$.
+
+### Exchange constants in the SP2K reports
+
+The reports and the reference values quote the exchange constant $J_0$ of the
+Hamiltonian of the **discretized** band. For the Yoshida discretization
+`instantiate` multiplies the physical exchange $J$ in `param` by the correction
+$A_\Lambda=\frac{1}{2}\frac{\Lambda+1}{\Lambda-1}\ln\Lambda$ (1.155 for
+$\Lambda=4$, 1.207 for $\Lambda=5$, 1.297 for $\Lambda=7$, 1.337 for
+$\Lambda=8$). The benchmark programs therefore write $J=J_0/A_\Lambda$ to
+`param`. Runs with the same $J_0$ and different $\Lambda$ have different
+physical couplings. Compare only universal quantities, such as residual
+entropies and scattering amplitudes, between them.
+
+### Kondo Cross-Symmetry Tests
+
+The tests `scientific_spin1_kondo_cross_k1` through
+`scientific_spin1_kondo_cross_k5` require `SYM_MORE`. At $S=1$ each compares
+`SP2KSU2` with `QS` at $(J_z,J_\perp,D)=(0.20,0.20,0)$ and `SP2KSZ` with `QSZ`
+at $(0.24,0.18,0.05)$. NumPy constructs the `QS` and `QSZ` seeds from the Fock
+Hamiltonian and creation operators; `instantiate` prepares the symplectic seeds.
+All four runs use the same $\Lambda=10$, $z=1$ Yoshida chain and `fixeps=1e-10`.
+
+The tests with $k\le3$ compare complete spectra and thermodynamics through
+three sites for $k=1,2$ and two sites for $k=3$. Those with $k=4,5$ compare the
+full one-site seed spectrum, then truncate both runs at the excitation energy $0.15$
+for the isotropic pair and $0.19$ for the axial pair. This keeps 19 physical
+seed states at $k=4$ and 34 at $k=5$. Each solver extends its projected seed
+by one site and the test compares all resulting states. Spectra include
+physical multiplicities in every total-spin or spin-projection sector summed
+over charge. The tests also compare the shell temperature, entropy, heat capacity,
+and the longitudinal spin variance $T\chi_z$.
+
+`scientific_spin1_kondo_operators` reads both impurity singlets from `raw.h5`
+with `h5dump`. It compares $\mathrm{Tr}(P_E O)$ and
+$\mathrm{Tr}(P_E O P_{E'} O)$ over degenerate eigenspaces with Fock ED and with
+`QSZ` runs from a separately constructed seed through two sites. The axial
+two-channel cases use local fields $B=\pm0.071$, including a complex solver run
+and a matched seed truncation at $0.25$. A five-channel seed is checked against
+full Fock ED. One-channel isotropic and decoupled cases check the complete
+equal-time sums, including elastic weight. The test compares signed unbroadened
+FT bins and four Matsubara frequencies, including zero, to the final two-site
+Lehmann sum. Only shell zero belongs to the even patching sequence on this
+chain. A five-site field run compares expectations and FT bins with `QSZ` across
+four matched truncations. The isotropic `SP2KSU2` rank-1 and rank-2 reduced
+matrices are checked against the same energy-projector weights and forward
+spectra. Separate runs with matched truncation compare `SP2KSU2` with `SP2KSZ`
+and axial FDM with `QSZ`. On untruncated chains the axial FDM commutator bins,
+greater-function elastic and total weights, and Matsubara values are compared to
+the last-shell Fock-space trace. The isotropic cases cover $S=0,1/2,\ldots,3$,
+including vanishing tensors of rank greater than $2S$. The axial tests check an
+independent quartic splitting at $S=2$ and the constant energy shifts when
+$S_z^4$ reduces to a linear combination of $S_z^2$ and the identity at smaller
+spins. The fermion tests construct the channel-zero electron and the
+spin-exchange vertex directly in the Fock basis. They check both autocorrelators
+and their mixed response in signed FT bins, on the Matsubara axis and in the
+thermal transport integral, including complex arithmetic and vanishing exchange.
+On untruncated chains they also check the reconstruction of both thermal
+autocorrelators from the open chain end.
+
+To run these tests together with `scientific_spin1_kondo`:
+
+```sh
+ctest --test-dir build -R '^scientific_spin1_kondo($|_operators$|_cross_k[1-5]$)' \
+  --output-on-failure --no-tests=error
+```
+
+## Two-Site Tensor Spectra
+
+The tests `scientific_qst_tensor_spectrum` and
+`scientific_qj_tensor_spectrum` require `SYM_ALL`. They use an
+untruncated, flat, three-channel bath with two sites, which is equivalent
+to three identical spinful dimers with the hopping $t$ of the analytic
+`Z` chain at `z=1`. The integrated weights are compared with the exact values,
+allowing for the split between adjacent logarithmic bins:
+
+- `QST` measures the orbital $T_z$ on the first site, with weights
+  $\pm\tanh[t/(2T)]$ at frequencies $\pm 2t$. This includes both spin
+  components.
+- `QJ` measures the spectral function of a normalized $j=3/2$ fermion
+  component on the first site, with weight $1/2$ at each of $\pm t$.
+
+These two tests read the stored `data` in `fixtures/tensor_spectra`, generated with
+Mathematica. The `_generated` variants (label `mathematica`) and
+`nrginit_cpp_{qst,qj}_tensor_spectrum` run the same checks with new input from
+`nrginit` and `nrginit++`, calculated from the stored model files.
+
+```sh
+ctest --test-dir build -R '^scientific_(qst|qj)_tensor_spectrum($|_generated$)' \
+  --output-on-failure --no-tests=error
+```
 
 ## Discrete self-energy
 
-The [pole tests](../../docs/docs/discrete-ifg.md) check extraction on a given
-set of bins. To assess physical accuracy, compare with [CT-HYB on the
-Matsubara axis](#eight-twist-siam-and-ct-hyb), the [low-temperature
-fixed-point spectrum](#low-temperature-fermi-liquid-coefficient) or
-[exact finite-chain dynamics](#square-root-fdm-studies). See the
-[recommendations by observable](../../docs/docs/siam-self-energy.md#recommendations-by-observable).
-
 `scientific_ifg` (`TEST_CHAIN_RKPW=ON`) generates the four ordered SIAM
-correlators and Hartree term from the supplied QS template. It checks every
-saved bin, greater plus lesser spectra, direct solver Matsubara data, the
-unbroadened rational identity and causality failures. The 256-state reference
-uses the finite-star weight from `instantiate.log` and the chain in `data`.
-With truncation it compares shell-local FDM and exact dynamics of the same
-projected Hamiltonian. The occupation, double occupancy and Hartree term
-in `customfdm` must agree directly with the complete projected Lehmann sum.
+correlators and the Hartree term from the stored QS template. It checks every
+saved bin, the sum of greater and lesser spectra, the Matsubara data of the
+solver, the identity between the pole expansion and the estimator without
+broadening, and the rejection of noncausal expansions. The reference with 256
+states uses the finite-star weight from `instantiate.log` and the chain in
+`data`. With truncation it compares shell-local FDM and the exact dynamics of
+the same projected Hamiltonian. The occupation, double occupancy and Hartree
+term in `customfdm` must agree with the complete projected Lehmann sum.
 
-The default `fdm_identity` test uses an isolated Anderson atom with
-zero-energy bath sites. Successive shells discard the doubly occupied
+`fdm_identity` belongs to the default test suite. It uses an isolated Anderson
+atom with zero-energy bath sites. Successive shells discard the doubly occupied
 and empty impurity states. At each `fdmexpvn` it checks $\langle I\rangle=1$,
-the exact atomic occupations and the global charges, including the
-contribution of the maximally mixed environment.
+the exact atomic occupations and the global charges, including the contribution
+of the maximally mixed environment.
 
 ```sh
 cmake --build build --target nrg nrginit++ adapt instantiate nrg-selfenergy workflow_self_energy workflow_matrix --parallel 2
 ctest --test-dir build -R '^(fdm_identity|scientific_ifg|solver_workflow_(self_energy(_cli)?|matrix))$' --no-tests=error --output-on-failure
 ```
 
-For an optional comparison of all processing orders, run:
+`solver_workflow_self_energy_cli` also checks the layout of HDF5 input when h5py is
+available.
+
+These tests check the [extraction of poles](../../docs/docs/discrete-ifg.md)
+from a given set of bins. To assess physical accuracy, compare with [CT-HYB on
+the Matsubara axis](#eight-twist-siam-and-ct-hyb), the [low-temperature
+fixed-point spectrum](#low-temperature-fermi-liquid-coefficient) or [exact
+finite-chain dynamics](#square-root-fdm-studies). See the [recommendations by
+observable](../../docs/docs/siam-self-energy.md#recommendations-by-observable).
+
+### Processing orders
+
+The estimator can be evaluated before or after broadening, and for each twist or for
+averaged correlators. To compare all four orders, run:
 
 ```sh
 python3 -B test/scientific/benchmark_ifg.py build --points 48 --jobs 3
 ```
 
-The sweep creates `ifg-orders-*` directories under the build tree.
-`summary.jsonl` includes inapplicable and rejected cases;
+The program creates an `ifg-orders-*` directory in the build tree with the
+inputs, solver outputs, `reference.json` of each twist, logs, pole files and
+sampled self-energies. `summary.jsonl` includes inapplicable and rejected cases;
 inspect the reasons before comparing results. `points` is the number of
-logarithmic samples per sign. The script retains inputs, solver outputs,
-per-twist `reference.json`, postprocessing logs, pole files and sampled
-self-energies. `mats_rms` compares the trapezoidal spectral integral with
-mean direct per-twist IFG on 16 Matsubara frequencies, including finite
-mesh and broadening errors. `identity_error` tests the raw pole expansion
-against its own estimator on exactly the same bins. For the two short
-chains `ed_rms` uses the mean untruncated ED self-energy as reference.
-`projected_rms` uses full-excitation IFG on the projected Hamiltonian.
-The corresponding `*_pole_rms` errors bypass broadening and quadrature.
-IFG repeats on a doubled grid for these chains and the asymmetric
-square-root FDM case. Timing and peak RSS refer to the postprocessor
-on Unix. The CLI test also checks HDF5 input layout when h5py is available.
+logarithmic samples per sign. `mats_rms` compares the trapezoidal spectral
+integral with the mean over twists of direct IFG on 16 Matsubara frequencies; it
+includes mesh and broadening errors. `identity_error` tests the raw pole
+expansion against its own estimator on the same bins. For the two short chains
+`ed_rms` uses the mean untruncated ED self-energy as reference. `projected_rms`
+uses full-excitation IFG on the projected Hamiltonian. The corresponding
+`*_pole_rms` errors bypass broadening and quadrature. For these chains and the
+asymmetric square-root FDM case, IFG is repeated on a doubled grid. Times and
+peak memory refer to `nrg-selfenergy` and are recorded on Unix only.
 
-For the [real-frequency line shape](../../docs/docs/discrete-ifg.md#real-frequency-line-shape),
-set `orders` to the `ifg-orders-*` directory printed by the sweep. The
-following comparison requires SciPy. It uses the two short-chain cases
-from the sweep, including the unbroadened `poles.dat` files.
+For the [real-frequency line
+shape](../../docs/docs/discrete-ifg.md#real-frequency-line-shape), set `orders`
+to the `ifg-orders-*` directory printed by `benchmark_ifg.py`. The following
+comparison requires SciPy. It uses the two short-chain cases and their
+unbroadened `poles.dat` files.
 
 ```sh
 python3 -B test/scientific/ifg_lineshape.py "$orders" > "$orders/finite-chain.dat"
 ```
 
-Use the same `--points` value as in the sweep to locate the pole files.
+Use the same `--points` value as for `benchmark_ifg.py` to locate the pole files.
 The [table](../../docs/docs/data/siam/finite-chain.dat) compares the damping
 with the mean of the two untruncated ED Dyson spectra at Gaussian widths
 $\eta=T,2T,4T$. `relative_error` and `coarse_error` are integrated absolute
 errors divided by the integrated reference on the same interval. The
 last column gives the minimum signed damping on the fine mesh.
 
+### Semicircular SIAM
+
 For the [semicircular SIAM comparison](https://arxiv.org/html/2605.04974v2),
 use SciPy in addition to the test dependencies. Download
 `Figs1-2_SIAM-low-energy.zip` from [Zenodo](https://zenodo.org/records/22829586).
-The script checks its checksum. Run with `--keep` and no values for the
-published-data analysis alone, or omit `--published` for local runs only.
+The script verifies its checksum. Use `--keep` without values to analyze only the
+published data, or omit `--published` to analyze only local runs.
 
 ```sh
 python3 -B test/scientific/ifg_low_energy.py build --published Figs1-2_SIAM-low-energy.zip --keep 160 400 800 --jobs 3
 ```
 
 `ifg-semicircle-*/summary.json` records the fitting windows, regularization
-scales, individual twists, fits omitting one twist at a time, pooled
-results and rejected spectra. It checks the pooling correction on the
-Matsubara grid against the mixed-correlator covariance. The local
-calculation uses $D=1$, $U=2$, $\epsilon_d=-1$, $\Gamma(\omega)=\sqrt{1-\omega^2}/2$,
-$\Lambda=1.7$, four twists, `Nmax=48` and $T=2\times10^{-5}$.
-See the [semicircular SIAM results](../../docs/docs/discrete-ifg.md#semicircular-siam)
+scales, individual twists, fits omitting one twist at a time, results from
+pooled correlators and rejected spectra. It checks the pooling correction on the
+Matsubara grid against the mixed-correlator covariance. The local calculation
+uses $D=1$, $U=2$, $\epsilon_d=-1$, $\Gamma(\omega)=\sqrt{1-\omega^2}/2$,
+$\Lambda=1.7$, four twists, `Nmax=48` and $T=2\times10^{-5}$. See the
+[semicircular SIAM results](../../docs/docs/discrete-ifg.md#semicircular-siam)
 for the sensitivity to truncation, pooling and the fit interval.
 
-For a scalar Jamova snapshot with both mixed correlators, use
-`--fixed-bath /path/to/snapshot --nz 2 --temperature 0.01 --alpha 0.3`
-with `benchmark_ifg.py`, matching `param.loop`. This mode uses the USED
-mesh, `SigmaHd`, the peak-frequency kernel and `broaden_gamma=0.2`.
-It writes results separately from the retained calculation.
+### Bath of a DMFT iteration
+
+To use a saved iteration of the DMFT program Jamova for one orbital, with both
+mixed correlators, add
+`--fixed-bath /path/to/snapshot --nz 2 --temperature 0.01 --alpha 0.3` to the
+command `benchmark_ifg.py`. The values must agree with `param.loop` of that
+iteration. This mode uses the mesh in `mesh.used.dat`, `SigmaHd`, the
+peak-frequency kernel and `broaden_gamma=0.2`. It does not write into the saved
+iteration.
 
 ### Eight-twist SIAM and CT-HYB
 
-The [finite-temperature comparison](../../docs/docs/siam-self-energy.md)
-uses direct FDM Matsubara data at $T=10^{-3}D$ for the primary FG and IFG
-test. The broadening sweep uses the same saved bins for each processing
-order. Use a fresh `work` path and a build with QS symmetry, the RKPW
-backend and the targets listed above. The scripts use
-Python 3.10 or later with NumPy; plotting also needs Matplotlib >=3.7. For
-Monte Carlo, use a separate environment with `triqs=4.0.2`,
-`triqs_cthyb=4.0.1`, `triqs_ctseg=4.0.1` and NumPy (tested with Python
-3.12). Only the `ifg_cthyb.py` commands require this environment.
-For example, with Conda:
+The [finite-temperature comparison](../../docs/docs/siam-self-energy.md) uses
+direct FDM Matsubara data at $T=10^{-3}D$ for the primary FG and IFG test. The
+comparison of broadening widths uses the same saved bins for each processing
+order. Use a new `work` path and a build with the targets listed
+[above](#discrete-self-energy). The scripts use Python 3.10 or later with NumPy;
+plotting also needs Matplotlib >=3.7. For Monte Carlo, use a separate
+environment with `triqs=4.0.2`, `triqs_cthyb=4.0.1`, `triqs_ctseg=4.0.1` and
+NumPy (tested with Python 3.12). Only the `ifg_cthyb.py` commands require this
+environment. For example, with Conda:
 
 ```sh
 conda create -p "$PWD/build/qmc" -c conda-forge python=3.12 numpy \
@@ -377,12 +854,12 @@ conda create -p "$PWD/build/qmc" -c conda-forge python=3.12 numpy \
 qmc="$PWD/build/qmc/bin/python"
 ```
 
-Run from the repository root. Set `jobs` to the number of independent
-processes or numerical workers the host can support. Keep the two
-cutoff checks next to `work` with the indicated suffixes. The full
+Run from the repository root. Set `jobs` to the number of processes the
+computer can run at the same time. Keep the directories of the two runs with
+other values of `keepenergy` next to `work` with the indicated suffixes. The full
 calculation includes 48 NRG runs, 416 Monte Carlo replicas and a
 separate 48-replica check. The Monte Carlo runs alone took about
-4.1 hours summed over serial workers on the arm64 macOS host.
+4.1 hours of serial computing time on arm64 macOS.
 
 ```sh
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 MKL_NUM_THREADS=1
@@ -415,26 +892,26 @@ python3 -B test/scientific/ifg_compare.py "$work" "$work/results" --check-z7
 python3 -B test/scientific/plot_ifg_siam.py "$work" "$work/results" "$work/figures"
 ```
 
-`standard/` and `sqrt/` retain every solver input, log, `customfdm`,
-four untrimmed spectra and four direct Matsubara files. The cutoff
-calculations use the same eight baths. `poles/` stores raw CLI probes, pole expansions
-and rejections. `axes/` stores direct observables and the independent
-real-frequency quadrature. Its filenames give contraction, mesh size,
-log-Gaussian width, crossover frequency in units of temperature and
-half-width of the frequency interval. `check_ifg_siam.py` checks the
-finite-Hamiltonian sums, bath, normalization, covariance, mesh refinement,
-analytic estimates and the missing term of `ifg-im`. Passing `--cli`
-also runs the slower Steffen KK comparison.
+`standard/` and `sqrt/` contain every solver input, log, `customfdm`, four
+untrimmed spectra and four direct Matsubara files. The runs with other values of
+`keepenergy` use the same eight baths. `poles/` stores the self-energies sampled
+by `nrg-selfenergy`, pole expansions and rejections. `axes/` stores direct
+observables and the independent real-frequency quadrature. Its file names give
+contraction, mesh size, log-Gaussian width, crossover frequency in units of
+temperature and half-width of the frequency interval. `check_ifg_siam.py` checks
+the finite-Hamiltonian sums, bath, normalization, covariance, mesh refinement,
+analytic estimates and the missing term of `ifg-im`. Passing `--cli` also runs
+the slower comparison with the Steffen rule for the Kramers–Kronig transform.
 
-Each `qmc/SOLVER/BATH/NNN.npz` holds one serial TRIQS replica. Bath 0 is
-the continuum, 1 through 8 are the individual `data` files. Keep these
-archives: `config` records the seed and settings; `delta`, `g_tau` and
-`g_iw` retain the input and spin-resolved output. The segment runs also
-store `f_tau` and `f_iw`. The replica limits are exclusive. The second
-batch starts at `--first` with new seeds and longer equilibration.
-The separate `check-z7/` sample uses indices 24–71. To reproduce only the
-main comparison, omit that sample and `--check-z7`. It never contributes
-to the mean over the eight chains.
+Each `qmc/SOLVER/BATH/NNN.npz` holds one serial TRIQS replica. Bath 0 is the
+continuum, 1 through 8 are the individual `data` files. Keep these archives:
+`config` records the seed and settings; `delta`, `g_tau` and `g_iw` retain the
+input and spin-resolved output. The segment runs also store `f_tau` and `f_iw`.
+`--replicas` and `--chain-replicas` are exclusive upper indices. The second
+batch starts at `--first` with new seeds and longer equilibration. The separate
+`check-z7/` sample uses indices 24–71. To reproduce only the main comparison,
+omit that sample and `--check-z7`. It does not enter the mean over the eight
+chains.
 
 `ifg_compare.py` requires all 416 main replicas, checks the bath and
 seed identifiers, and writes `reference.json` (jackknife errors and
@@ -456,14 +933,13 @@ the eight-twist results in `docs/docs/data/siam/` and `docs/docs/images/siam/`.
 
 ### Low-temperature Fermi-liquid coefficient
 
-The [low-temperature benchmark](../../docs/docs/siam-fermi-liquid.md)
-compares the frequency and thermal slopes of the scattering rate with
-an estimate from the excitation energies. It uses the same model, QS
-build, numerical libraries and TRIQS environment
-as the [eight-twist comparison](#eight-twist-siam-and-ct-hyb). Install
-SciPy in the analysis environment as well. The two sets of raw inputs
-are independent. Use a fresh `fl` directory; analysis scripts also
-require new output directories. Run from the repository root.
+The [low-temperature benchmark](../../docs/docs/siam-fermi-liquid.md) compares
+the frequency and thermal slopes of the scattering rate with an estimate from
+the excitation energies. It uses the same model, build, and TRIQS environment as
+the [eight-twist comparison](#eight-twist-siam-and-ct-hyb). Install SciPy in the
+analysis environment as well. The two studies share no results. Use a new `fl`
+directory; the analysis scripts also require new output directories. Run from
+the repository root.
 
 ```sh
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 MKL_NUM_THREADS=1
@@ -492,30 +968,28 @@ python3 -B test/scientific/ifg_fl.py "$fl/matched" "$fl/results/matched" --beta 
 python3 -B test/scientific/plot_ifg_fl.py "$fl/results" "$fl/figures"
 ```
 
-The first six temperatures require 96 runs, the cutoff and resolution
-checks another 28, and the matched point at $\beta=30000$ another 16.
-These 140 calculations took about 2.6 hours summed over serial workers,
-using up to about 0.8 GB per worker at cutoff 12 on arm64 macOS.
-`--ratio` implements the initializer's
-`Tmin_ratio` convention. `--flow` stores the lowest multiplets on each
-shell for the independent fixed-point calculation. The direct FDM
-files supply three positive Matsubara points. `--cli` checks the
-Gaussian convolution of each discrete estimator against its explicit
-pole expansion for the last twist. `--thermal` selects the higher
-temperatures for the difference from $T=10^{-6}$ at fixed Gaussian
-width. `extrapolated.dat` also gives the frequency slopes after
-extrapolating each temperature pair linearly in $T^2$ to zero.
-The cutoff-12 table includes only the square-root contraction
-at the higher temperature. To reproduce the figures without running
-either solver, use `docs/docs/data/siam-fl` as the first argument of
-`plot_ifg_fl.py`.
+The first six temperatures require 96 runs, the checks of `keepenergy`, chain
+length and bin width another 28, and the matched point at $\beta=30000$ another 16.
+These 140 runs took about 2.6 hours of serial computing time and up to about 0.8
+GB per process at `keepenergy=12` on arm64 macOS. `--ratio` has the meaning of
+`Tmin_ratio` of the initializer. `--flow` stores the lowest multiplets on each
+shell for the independent fixed-point calculation. The direct FDM files supply
+three positive Matsubara points. `--cli` checks the Gaussian convolution of each
+discrete estimator against its explicit pole expansion for the last twist.
+`--thermal` selects the higher temperatures for the difference from $T=10^{-6}$
+at fixed Gaussian width. `extrapolated.dat` also gives the frequency slopes
+after extrapolating each temperature pair linearly in $T^2$ to zero. The table
+for `keepenergy=12` includes only the square-root contraction at the higher
+temperature. To reproduce the figures without running either solver, use
+`docs/docs/data/siam-fl` as the first argument of `plot_ifg_fl.py`.
 
-To compare [estimates of the quasiparticle weight](../../docs/docs/siam-fermi-liquid.md#quasiparticle-weight)
-from one and three direct Matsubara points, use the public flat-band
-tables or substitute `"$fl/results"` for `docs/docs/data/siam-fl`.
-The first command needs no solver run. To reproduce the combined
-[table](../../docs/docs/data/siam-fl/quasiparticles.dat), set `semi` to
-the directory printed by `ifg_low_energy.py` for `--keep 160 400 800`.
+To compare [estimates of the quasiparticle
+weight](../../docs/docs/siam-fermi-liquid.md#quasiparticle-weight) from one and
+three direct Matsubara points, use the public flat-band tables or substitute
+`"$fl/results"` for `docs/docs/data/siam-fl`. The first command below needs no
+solver run. To reproduce the combined
+[table](../../docs/docs/data/siam-fl/quasiparticles.dat), set `semi` to the
+directory printed by `ifg_low_energy.py` for `--keep 160 400 800`.
 
 ```sh
 python3 -B test/scientific/ifg_qp.py docs/docs/data/siam-fl
@@ -547,10 +1021,10 @@ sample_fl 30000 0  4  20000 25000  65537 24
 sample_fl 30000 4 12  10000 25000 131073 96
 ```
 
-The 44 runs took about 3.1 hours summed over serial workers. The
-following single-stream checks stay outside the ensembles. The
-first two commands use identical random numbers in different energy
-units. The last two test equilibration at $\beta=10^5$.
+The 44 runs took about 3.1 hours of serial computing time. The following checks
+with one random-number stream each are not part of the ensembles. The first two
+commands use identical random numbers in different energy units. The last two
+test equilibration at $\beta=10^5$.
 
 ```sh
 "$qmc" -B test/scientific/ifg_cthyb.py "$fl/timing/b4000" segment --beta 4000 \
@@ -582,7 +1056,7 @@ separate. `cthyb.dat` gives the central estimate, standard error and
 estimated jackknife bias for each quantity, including the paired grid
 difference. The bias is not subtracted. `samples.dat` preserves the
 first three spin-averaged frequencies and local observables of each
-run. `replicas.json` retains the full configurations, Matsubara data
+run. `replicas.json` contains the full configurations, Matsubara data
 and effective seeds. `--pilots` compares the measured arrays in the two
 energy units and writes `pilots.dat`. The `.dat` tables under `results/`
 and `ct/`, together with `quasiparticles.dat`, reproduce the files in
@@ -607,9 +1081,9 @@ python3 -B test/scientific/check_fdm.py docs/docs/data/fdm --figure build/fdm-fi
 
 #### Finite-chain references
 
-For fresh runs, enable `SYM_MORE` for SPSU2 and install h5py in the
+For new runs, enable `SYM_MORE` for SPSU2 and install h5py in the
 analysis environment. Use new paths under the build tree. Run from
-the repository root with one BLAS thread per worker. The 315 pairs
+the repository root with one BLAS thread per process. The 315 pairs
 include 80 short chains, 216 longer chains and 19 controls. Allow
 about half an hour of serial computation and 0.25 GB per solver
 process on arm64 macOS. The `resonance` control needs the `power` results.
@@ -632,16 +1106,17 @@ hoppings. The hard gap uses `boundary=0.1`, `mMAX=10` and the complete
 22-site bath. For the superconductor `nrginit++` generates an SPSU2
 flat band with $\Gamma=0.08$ and onsite pairing 0.1 on each bath site.
 The parameters `nmax` and `keep` in the tables denote the last bath
-index and requested multiplet cutoff. Degenerate levels may increase
-the number retained. The short chains use 150 bins per decade and
+index and requested number of kept multiplets. Degenerate levels may increase
+the number kept. The short chains use 150 bins per decade and
 `emin=1e-7`; the longer ones use 1,200 and `emin=1e-11` except for
 the doubled-resolution controls. `data` is identical between paired
 runs; the reference reads the actual finite chain.
 
-`fdm_poles.py` measures the IFG weight by contour integration before
-and after binning, then checks the sum of extracted residues. It records
-failed extractions and tests [underflow](../../docs/docs/fdm-sqrt.md#underflow-in-saved-residues)
-on separate copies. The filtered inputs are for diagnosis only.
+`fdm_poles.py` measures the IFG weight by contour integration before and after
+binning, then checks the sum of extracted residues. It records failed
+extractions and tests the [underflow of
+residues](../../docs/docs/fdm-sqrt.md#underflow-in-saved-residues) on separate
+copies. The copies without these residues are for diagnosis only.
 
 #### Production convergence
 
@@ -739,472 +1214,3 @@ Electron weights refer to one spin and $D=1$. The `mode` column uses
 - `slopes.dat`: at $T=10^{-6}D$, the fixed-point estimate uses shells
   44, 46 and 48. `C_omega` is the [finite-temperature slope](../../docs/docs/siam-fermi-liquid.md#measuring-the-two-slopes)
   fitted over widths $16T$ through $48T$; `R_T` uses width $T$.
-
-## Kondo Cross-Symmetry Tests
-
-The tests `scientific_spin1_kondo_cross_k1` through
-`scientific_spin1_kondo_cross_k5` require `SYM_MORE`. At $S=1$ each compares `SP2KSU2` with `QS` at
-$(J_z,J_\perp,D)=(0.20,0.20,0)$ and `SP2KSZ` with `QSZ` at
-$(0.24,0.18,0.05)$. NumPy constructs the `QS` and `QSZ` seeds from the Fock
-Hamiltonian and creation operators. Native `instantiate` prepares the
-symplectic seeds. All four runs use the same $\Lambda=10$, $z=1$ Yoshida chain
-and `fixeps=1e-10`.
-
-The first three ranks compare complete spectra and thermodynamics through
-three sites for $k=1,2$ and two sites for $k=3$. The last two ranks compare the
-full one-site seed spectrum, then use a shared excitation cutoff of $0.15$
-for the isotropic pair and $0.19$ for the axial pair. This retains 19 physical
-seed states at $k=4$ and 34 at $k=5$. Each solver extends its projected seed
-by one site and the test compares all resulting states. Spectra include
-physical multiplicities in every total-spin or spin-projection sector summed
-over charge. The tests also compare shell temperature, entropy, heat capacity,
-and the longitudinal spin variance $T\chi_z$.
-
-`scientific_spin1_kondo_operators` uses `h5dump` in `PATH` to read both
-impurity singlets from `raw.h5`. It compares $\mathrm{Tr}(P_E O)$ and
-$\mathrm{Tr}(P_E O P_{E'} O)$ over degenerate eigenspaces against Fock ED
-and independently seeded `QSZ` through two sites. The axial two-channel cases
-use local fields $B=\pm0.071$, including a complex solver run and a matched
-seed projection with cutoff $0.25$. A five-channel seed is checked against
-full Fock ED. One-channel isotropic and decoupled cases check the complete
-equal-time sums, including elastic weight. The test compares signed
-unbroadened FT bins and four Matsubara frequencies, including zero, to
-the final two-site Lehmann sum. Only shell zero belongs to the even
-patching sequence on this chain. A five-site field
-run compares expectations and FT bins with `QSZ` across four matched truncations.
-The isotropic `SP2KSU2` rank-1 and rank-2 reduced matrices are checked against
-the same energy-projector weights and forward spectra. Separate matched-cutoff
-runs compare `SP2KSU2` with `SP2KSZ` and axial FDM with `QSZ`. On untruncated
-chains the axial FDM commutator bins, greater-function elastic and total
-weights, and Matsubara values are compared to the last-shell Fock-space trace.
-The isotropic cases cover $S=0,1/2,\ldots,3$, including vanishing tensors of
-rank greater than $2S$. The axial tests check an independent quartic splitting
-at $S=2$ and the constant energy shifts when $S_z^4$ reduces to a linear
-combination of $S_z^2$ and the identity at smaller spins.
-The fermion tests construct the channel-zero electron and the spin-exchange
-vertex directly in the Fock basis. They check both autocorrelators and their
-mixed response in signed FT bins, on the Matsubara axis and in the thermal
-transport integral, including complex arithmetic and vanishing exchange.
-On untruncated chains they also check the reconstruction of both thermal
-autocorrelators from the open chain end.
-
-Run the cross-symmetry and independent Fock-space checks together with
-
-```sh
-ctest --test-dir build -R '^scientific_spin1_kondo($|_operators$|_cross_k[1-5]$)' \
-  --output-on-failure --no-tests=error
-```
-
-## Two-Site Tensor Spectra
-
-The `scientific_qst_tensor_spectrum` and
-`scientific_qj_tensor_spectrum` cases require `SYM_ALL`. They use an
-untruncated, flat, three-channel bath with two sites. The oracle treats it
-as three identical spinful dimers and derives the hopping from the analytic
-`Z` chain at `z=1`. For hopping $t$ it checks the following integrated
-weights, allowing for the split between adjacent logarithmic bins.
-
-- `QST` measures the orbital $T_z$ on the first site, with weights
-  $\pm\tanh[t/(2T)]$ at frequencies $\pm 2t$. This includes both spin
-  components.
-- `QJ` measures the spectral function of a normalized $j=3/2$ fermion
-  component on the first site, with weight $1/2$ at each of $\pm t$.
-
-The `data` inputs in `fixtures/tensor_spectra` were generated with
-Mathematica and are sufficient for all tests without the `mathematica` label. The
-`_generated` variants run the same checks with fresh initializer output
-in a scratch directory, using the checked-in model and QST basis files.
-
-```sh
-ctest --test-dir build -R '^scientific_(qst|qj)_tensor_spectrum($|_generated$)' \
-  --output-on-failure --no-tests=error
-```
-
-## Reference Boundary
-
-| File | Responsibility |
-| --- | --- |
-| [`ed_siam.py`](ed_siam.py) | Build the Hamiltonian and fermion operators from physical parameters; solve all number sectors; evaluate thermodynamics, expectations, and Lehmann Green functions. |
-| [`test_ed.py`](test_ed.py) | Check fermion anticommutation, sector dimensions and eigenpairs, atomic and noninteracting limits, thermal limits, spectral moments, and invalid inputs. |
-| [`test_validation.py`](test_validation.py) | Check parsers, symmetry multiplicities, fixture integrity, isolation, backend parameter/provenance handoffs, and failure handling without running real NRG or Mathematica. |
-| [`validate_siam.py`](validate_siam.py) | Translate a fixture model into NRG parameters, inspect its seed and chain coefficients, run NRG, and compare parsed outputs with ED. |
-| [`prepare_siam.py`](prepare_siam.py) | Generate candidate NRG inputs with the repository initializer and qualify them before writing or checking fixtures. |
-
-The independent reference is the Hamiltonian/operator construction and the
-full finite-temperature calculation from the model specification. ED does not
-read NRG `data`, eigenvalues, eigenvectors, operator matrices, or saved reference
-outputs to construct its answer. The adapter reads those input/output formats
-only on the NRG side of the comparison.
-
-ED uses `numpy.linalg.eigh`. NumPy and NRG may share a LAPACK implementation or
-even the same eigensolver algorithm, so this is not a claim of an independent
-diagonalization algorithm or independent numerical libraries.
-
-## Hamiltonian And API
-
-`AndersonModel(epsilon_d, U, V, zeta, t, B=0.0)` describes one impurity `d` and
-bath sites `f0`, `f1`, ... . All parameters must be finite and real. Hopping is
-spin-conserving, with no spin-flip, pairing, or complex hopping terms. There must
-be 1-5 bath sites, at most 6 spatial orbitals including the impurity, and
-`len(t) == len(zeta) - 1`.
-
-The physical Hamiltonian is:
-
-```text
-H = epsilon_d * (n_d_up + n_d_down) + U * n_d_up * n_d_down
-  + (B/2) * (n_d_up - n_d_down)
-  + sum_j zeta_j * (n_j_up + n_j_down - 1)
-  + V * sum_sigma (d_sigma^dagger f0_sigma + h.c.)
-  + sum_j t_j * sum_sigma (fj_sigma^dagger f(j+1)_sigma + h.c.)
-```
-
-In particular, the impurity uses the unshifted `epsilon_d * n_d + U * n_d_ud`
-convention, the bath onsite terms are centered at one electron, and positive
-`B` raises the up-spin impurity level by `B/2`. Dropping the bath constant
-`-sum_j zeta_j` changes absolute energies and free energies, even though it
-does not change excitation gaps.
-
-Spin orbitals are ordered `d_up, d_down, f0_up, f0_down, f1_up, ...`, starting at
-bit zero of the integer Fock basis. For `L` spatial orbitals, the full space has
-`4**L` states. `solve(model)` diagonalizes every `(N_up, N_down)` sector, whose
-dimension is `binomial(L, N_up) * binomial(L, N_down)`, and retains every state.
-The returned `AndersonSolution.energies` and `.vectors` are grouped by sector,
-not globally sorted; `.sector_energies` exposes that grouping and
-`.energies.min()` gives the ground energy.
-
-The ensemble includes all particle-number sectors at chemical potential zero,
-with `k_B=1` and finite, strictly positive `T`. It is not restricted to half
-filling or a fixed particle number. `thermodynamics(T)` returns `E`, `F`, `S`,
-and `C` for the entire finite chain, not impurity quantities obtained by
-subtracting a free bath. `expectations(T)` returns `I`, `n_d`, and `n_d_ud`.
-`greens(T, frequencies)` returns an array of shape `(2, len(frequencies))`,
-ordered up then down, from the full thermal Lehmann sum. Supply actual complex
-frequency arguments away from poles: it adds neither a factor of `i` nor
-broadening implicitly.
-
-The solver can be used without CMake, NRG, fixtures, or Mathematica. With the
-Python environment above, this example runs from the repository root:
-
-```sh
-PYTHONPATH=test/scientific "$HOME/nrg-scientific-venv/bin/python" -B - <<'PY'
-import numpy as np
-from ed_siam import AndersonModel, solve
-
-model = AndersonModel(-0.41, 0.93, -0.27, (0.14, -0.22), (0.31,), B=0.19)
-solution = solve(model)
-T = 0.2
-omega = (2 * np.arange(64) + 1) * np.pi * T
-print(solution.thermodynamics(T))
-print(solution.expectations(T))
-print(solution.greens(T, 1j * omega)[:, 0])
-PY
-```
-
-Standalone self-checks likewise need only Python and NumPy:
-
-```sh
-"$HOME/nrg-scientific-venv/bin/python" -B -m unittest discover \
-  -s test/scientific -p 'test_*.py'
-```
-
-## Fixture Models
-
-The NRG adapter has a narrower, explicit model source schema than the general
-`AndersonModel` API. Each fixture's `model.json` must contain exactly the
-top-level fields `symmetry` and `model`. `symmetry` is `QS` or `QSZ`; `model`
-must contain exactly these fields:
-
-| Field | Meaning and constraint |
-| --- | --- |
-| `epsilon_d`, `U`, `B` | Finite real impurity parameters in the Hamiltonian above; `B` is mandatory in the JSON and must be zero for `QS`. |
-| `Gamma` | Constant hybridization width, finite and nonnegative. |
-| `D` | Bath half-bandwidth, finite and positive. |
-| `Lambda` | Logarithmic discretization parameter, finite and greater than one. |
-| `z` | Discretization twist; only `z=1` is supported. |
-| `bath_sites` | Integer number of bath sites; 2-5 for the NRG adapter, which requires an extension beyond the `d+f0` seed. |
-
-`flat_band_model(parameters)` constructs the reference chain from these
-physical parameters rather than from the fixture's numerical coefficient
-trailer. As a standalone helper it also permits one bath site and defaults
-an omitted `B` to zero. For a flat band with `discretization=Z` at `z=1`, the
-analytic physical coefficients are:
-
-```text
-zeta_j = 0
-V = sqrt(2 * D * Gamma / pi)
-t_n = D * (1 - Lambda^(-1)) / log(Lambda) * Lambda^(-n/2)
-      * (1 - Lambda^(-(n+1)))
-      / sqrt((1 - Lambda^(-(2*n+1))) * (1 - Lambda^(-(2*n+3))))
-```
-
-Here `log` is the natural logarithm, `n >= 0`, and `t_n` connects `f_n` to
-`f_(n+1)`. `wilson_hopping(n, Lambda, D=1.0)` implements this formula without
-iteration-dependent rescaling. This is the `Z` convention, not the usual
-Wilson prefactor `(1 + Lambda^(-1))/2` from a different discretization.
-
-The registered baseline uses `D=1`, `Lambda=2`, `z=1`, `B=0`, and three bath
-sites. The JSON files remain the source of the full parameter sets:
-
-| Fixture | Case |
-| --- | --- |
-| [`siam_qsz`](fixtures/siam_qsz/model.json) | Interacting, particle-hole-asymmetric SIAM with charge and spin-projection symmetry. |
-| [`siam_qs`](fixtures/siam_qs/model.json) | The same interacting model with charge and SU(2) spin symmetry. |
-| [`siam_u0_qsz`](fixtures/siam_u0_qsz/model.json) | Noninteracting (`U=0`) counterpart with charge and spin-projection symmetry. |
-
-### Prefixes And Normalization
-
-The initializer includes `d+f0` in the seed. Thus `Ninit=0`, `Nmax=2` means
-the final system is `d+f0+f1+f2`, not an impurity with only two bath sites:
-
-| Compared prefix | Physical state count |
-| --- | ---: |
-| Seed `d+f0` | 16 |
-| First extension `d+f0+f1` | 64 |
-| Final extension `d+f0+f1+f2` | 256 |
-
-With `calc0=true`, the seed and first extension both have report index `N=0`;
-the final extension has `N=1`. The validator checks this report sequence and
-every prefix against the corresponding independently constructed ED chain.
-It uses full diagonalization (`diag=dsyevd`, `diagratio=1`) and a keep limit
-large enough for the full space (`keep=256` here). More importantly, it checks
-every subspace's expected dimension and requires `kept == total`, so a run
-cannot silently truncate states and still pass.
-
-For each prefix with `L` spatial orbitals, charge is
-`Q = N_up + N_down - L`. `QS` labels reduced multiplets by `(Q, SS)` with
-`SS=2*S+1`; each multiplet energy is expanded over its `2*S+1` spin projections
-before comparison with ED. `QSZ` labels physical sectors by `(Q, SSZ)` with
-`SSZ=2*Sz+1=N_up-N_down+1`, **not** `2*Sz`. Its second label can be zero or
-negative. The state counts above include all spin multiplicities.
-
-Green functions are normalized per spin, with unit zeroth spectral moment and
-`G_sigma(i*omega) ~ 1/(i*omega)` at large frequency. In `QS`, the single
-`spec_FDMmats_dens_A_d-A_d.dat` file represents either identical spin component,
-not a spin sum. In `QSZ`, the `-u` and `-d` suffixes select the up/down components
-and both are compared. There is no extra factor of two or fitted normalization.
-
-## Comparisons And Artifacts
-
-The adapter checks the real legacy `#!9` seed in physical units (`# SCALE 1`,
-`data_has_rescaled_energies=false`), including its ground-energy offset and
-sector spectra. It checks every hopping and onsite coefficient in the chain
-trailer against the analytic formula, including the final trailer hopping
-that is not needed in the last finite-chain Hamiltonian. It then checks
-absolute ground energies, all sector energies and excitation gaps at every
-prefix, the no-truncation subspace counts, and final-chain observables:
-
-- `customfdm`: identity, impurity occupancy, and impurity double occupancy.
-- `tdfdm`: full-chain energy, heat capacity, free energy, and entropy.
-- `spec_<algorithm>_dens_A_d-A_d*.dat` for `FTmats`, `DMNRGmats` and
-  `FDMmats`: real and imaginary parts of the Green
-  function at 64 positive fermionic Matsubara frequencies
-  `omega_n=(2*n+1)*pi*T`, `n=0,...,63`.
-
-`parameter_text()` in `validate_siam.py` is the source of the complete runtime
-parameters. It selects direct Matsubara evaluation for all three algorithms
-and FDM expectations, with `fdm_cutoff=0`. No real-frequency binning, broadening,
-or subsequent spectral-to-Matsubara transform enters this comparison.
-`rescaled` and `absolute` select `absolute=false` and `absolute=true` execution,
-respectively; both are compared in the same physical units, not by matching
-one NRG run to the other.
-
-Current numerical comparisons use the symmetric rule
-`abs(actual - expected) <= atol + rtol * max(abs(actual), abs(expected))`:
-
-| Quantity | `atol` | `rtol` |
-| --- | ---: | ---: |
-| Energies, gaps, thermodynamics, expectations, Green-function components | `1e-11` | `1e-10` |
-| Each chain hopping and onsite coefficient | `5e-15` | `5e-15` |
-| Matsubara frequency grid | `1e-14` | `1e-14` |
-
-Shapes, sector sets, dimensions, and required table columns are checked
-explicitly; empty comparisons and nonfinite numerical values fail. These
-tolerances belong to the scientific adapter, not to `compare.pl` or `.tol`
-regression sidecars.
-
-Each invocation creates a fresh `run-*` directory beneath its `--work-root`
-and requires a fresh `DONE` marker. CTest work roots are under
-`build/test/scientific/runs/<config>/<test-name>/`. Successful and failed run
-directories are preserved: inspect `param`, `data`, NRG stdout/stderr in `log`,
-and the generated outputs when present. `validation.json` records status,
-errors, the executable, NumPy version and build configuration, and per-quantity comparison counts
-and maximum absolute errors. Initial schema or provenance failures can occur
-before a run directory is created; `log` exists once NRG has been launched.
-The validator prints the run path; use CTest's `-V` to see it on successful
-runs as well.
-
-## Fixture Preparation
-
-The 12 prepared-data comparisons consume committed `data` and `provenance.json`
-files and need no Mathematica kernel or license. Regeneration is separate
-coverage requiring a licensed Wolfram kernel and a built `nrg`; these tests
-have the label `mathematica`. Each generation run creates a fresh candidate and
-qualifies it against the same independent ED oracle at both temperatures in
-both execution modes, not against output from the other backend.
-
-### Backend-Qualified CTest Coverage
-
-Generation tests are registered only with `TEST_SCIENTIFIC=ON`, detected
-Mathematica (`Mathematica_FOUND`), and `SYM_ALL=ON`. They iterate the parent
-configuration's `CHAIN_TEST_BACKENDS` list, filtered by `TEST_CHAIN_LEGACY` and
-`TEST_CHAIN_RKPW` (both default `ON`). Three tests are registered per enabled
-backend:
-
-```text
-scientific_prepare_siam_qsz_legacy
-scientific_prepare_siam_qs_legacy
-scientific_prepare_siam_u0_qsz_legacy
-scientific_prepare_siam_qsz_rkpw
-scientific_prepare_siam_qs_rkpw
-scientific_prepare_siam_u0_qsz_rkpw
-```
-
-Each has labels `scientific`, `chain-generation`, and `chain-legacy` or
-`chain-rkpw`, uses `--check` and an explicit `--backend`, and has an independent
-work root under `build/test/scientific/runs/<config>/<test-name>/`. They inherit
-the build-tree library environment and single-thread settings used by the
-prepared-data tests. There are no cross-backend test dependencies or shared
-generated artifacts. RKPW qualification does not invoke the production legacy
-generator and remains runnable with the legacy generation tests disabled or
-removed, regardless of production defaults. The committed historical fixtures
-are still inspected for integrity, not used as the candidate's ED oracle.
-
-For RKPW-only generation coverage, configure with these additional options
-(alongside the install prefix and Python selection shown above):
-
-```sh
-cmake -S . -B build -DCMAKE_INSTALL_PREFIX="$HOME/nrgljubljana" \
-  -DBuild_Tests=ON -DTEST_SCIENTIFIC=ON -DSYM_ALL=ON \
-  -DTEST_CHAIN_LEGACY=OFF -DTEST_CHAIN_RKPW=ON \
-  -DPython3_EXECUTABLE="$HOME/nrg-scientific-venv/bin/python"
-cmake --build build --target nrg nrgchain instantiate --parallel
-ctest --test-dir build -R '^scientific_prepare_.*_rkpw$' \
-  --output-on-failure --no-tests=error
-```
-
-Mathematica must be detected during configuration and its kernel must have a
-working license. With both backends enabled, select all six using
-`-R '^scientific_prepare_'`, only legacy using
-`-R '^scientific_prepare_.*_legacy$'`, or a single fixture using
-`-R '^scientific_prepare_siam_qs_rkpw$'`. The 12 prepared-data tests retain their
-original names and are not duplicated or relabeled as RKPW generation tests.
-
-### Direct Preparation
-
-From the repository root, replace the kernel path below with your executable:
-
-```sh
-"$HOME/nrg-scientific-venv/bin/python" -B test/scientific/prepare_siam.py \
-  --fixture test/scientific/fixtures/siam_qsz \
-  --kernel /path/to/WolframKernel \
-  --nrg build/c++/nrg \
-  --backend rkpw \
-  --work-root build/scientific-preparation \
-  --check
-```
-
-Choose exactly one action: `--check` as above, or replace it with `--write` to
-update that fixture's `data` and `provenance.json` only after all four
-temperature/mode validations pass. Repeat with the other fixture paths when
-regenerating the complete suite. Candidate directories, `initialization.log`,
-and validation runs are preserved under a fresh `prepare-*` directory.
-
-`--backend legacy|rkpw` defaults to `legacy` for compatibility with existing
-preparation commands. Legacy explicitly pins `tri=old` and
-`tridiag_method=lanczos`; RKPW explicitly pins `tri=rkpw` and
-`tridiag_method=rkpw`. Both retain `wilsonchain=legacy`, which selects the
-scalar data interface, not the generation algorithm. The selected backend is
-passed to all four candidate validations. Calling `validate_siam.py` alone
-with `--backend` only selects runtime parameters for existing data; it does not
-regenerate that data or change its recorded origin.
-
-`--source` defaults to the repository containing the script. Preparation calls
-that source tree's `nrginit/sneg.m` and `nrginit/initial.m` directly, sets
-`PACKAGEPATH={NRGDIR}` and `SYMTYPE="runtime"`, and resolves the actual symmetry
-from the generated parameters. It does not use an installed `nrginit` wrapper
-or home-directory overrides such as `~/sneg.m`. Both the candidate directory
-and its parent are fresh, preventing optional modules in the caller's working
-directory from overriding repository modules. `HOME` is not changed, so normal
-kernel license discovery remains available.
-
-Provenance records the model-case and `data` SHA-256 hashes, source revision,
-aggregate initializer-source hash, preparation-script hash, kernel version,
-`mMAX`, `prec`, the selected `backend`, and the full generation parameter text
-(`parameters`). The generation parameters use `T=0.05` and `rescaled` mode;
-the candidate is then validated in both modes at both temperatures. Historical
-committed provenance retains the actual parameters used at its creation,
-including omitted parameters that then used defaults. It is not rewritten or
-reinterpreted as having used the newly selected backend.
-
-`--check` regenerates a new candidate and revalidates it against ED. It also
-inspects the stored fixture's seed and coefficients and verifies its case/data
-hashes, without modifying source files. It does **not** require byte equality
-between the candidate and stored `data`, nor does it compare their operator
-matrices or eigenvector phases. Run the scientific CTest suite to validate the
-stored fixtures end to end. Provenance hashes detect changed stored inputs;
-they are not a byte-for-byte regeneration criterion.
-
-### Convergence Checks
-
-Preparation defaults to `mMAX=80` (`--mmax 80`) and `prec=1000`
-(`--precision 1000`). These control the discretization/Lanczos sum cutoff and
-initializer arithmetic precision, not the number of retained many-body states.
-A higher-cutoff, higher-precision check is:
-
-```sh
-"$HOME/nrg-scientific-venv/bin/python" -B test/scientific/prepare_siam.py \
-  --fixture test/scientific/fixtures/siam_qsz \
-  --kernel /path/to/WolframKernel \
-  --nrg build/c++/nrg \
-  --backend legacy \
-  --work-root build/scientific-preparation \
-  --mmax 120 --precision 1500 --check
-```
-
-For a convergence study, first vary one control at a time: use
-`--mmax 120 --precision 1000`, then `--mmax 80 --precision 1500`, before the
-combined check above. Repeat for each fixture and retain the provenance and
-validation reports to compare numerical errors.
-Repeat with `--backend rkpw` to qualify that backend independently; `prec`
-controls upstream initializer arithmetic, while RKPW reconstruction uses
-machine arithmetic.
-
-### Initial Qualification
-
-On 2026-09-05, all 12 numerical cases and 50 Python self/contract checks passed
-on Linux x86-64 with GCC 14.2, MKL 2024.0 ILP64, Python 3.13.1, and NumPy 2.3.1.
-The 13-entry scientific CTest suite took about five seconds with two concurrent
-tests. The largest absolute discrepancy among the checked numerical values was
-approximately `3.1e-14`; each quantity was judged against its own stated
-tolerance, without fitted offsets or normalization.
-
-The fixtures were prepared with Wolfram Mathematica 13.3. The primary QSZ case
-also passed all four temperature/mode checks after separate regenerations at
-`mMAX=120, prec=1000` and `mMAX=80, prec=1500`. These checks address the short
-chain's coefficient preparation, not continuum convergence. The OpenBLAS and
-MKL LP64 configurations enabled in GitHub CI were not run during this local
-qualification.
-
-## Validation Limits
-
-The following limits apply to the untruncated flat-SIAM comparisons in
-`validate_siam.py`:
-
-- No states are truncated. The tests do not qualify truncation errors or the
-  FDM discarded-kept/kept-discarded (`DK`/`KD`) contributions that require
-  discarded states at earlier shells.
-- Three bath sites at `D=1`, one `Lambda`, and `z=1` do not establish continuum,
-  chain-length, discretization, or z-averaging convergence. The schema's wider
-  parameter range is not a qualification of every accepted model.
-- The NRG fixtures use `B=0` and a flat band. General bath onsite terms, signed
-  hoppings, and finite fields have standalone ED checks, not the same complete
-  NRG fixture coverage. Complex, spin-mixing, and superconducting models are
-  outside this reference's scope.
-- Direct Matsubara checks do not validate real-frequency binning, broadening,
-  analytic continuation, or the other spectral algorithms.
-- The adapter uses serial CPU `dsyevd` diagonalization and BLAS multiplication.
-  Passing it does not qualify GPU/CUDA, distributed, or alternative solver
-  paths, even if those features were enabled when building NRG.
-- NumPy-backed ED can share LAPACK with NRG. The independent physical
-  construction and analytic-limit self-checks do not eliminate all common
-  numerical-library failure modes.

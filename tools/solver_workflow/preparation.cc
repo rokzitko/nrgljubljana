@@ -275,7 +275,7 @@ void validate_preparation_parameters(const std::map<std::string, std::string> &r
     NRG::Tools::validate_cquad_tolerances(0.0, config.allowed_error);
     if (config.adapt)
       (void)NRG::Tools::get_or_default(rendered_param_section, "loadg", false,
-                                     [](const auto &value) { return NRG::parse_bool(value); });
+                                     [](const auto &value) { return NRG::Tools::parse_parameter_bool(value, "loadg"); });
     if (rendered_param_section.contains("Nmax")) {
       detail::validate_initializer_parameters(rendered_param_section);
     } else {

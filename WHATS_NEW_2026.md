@@ -1,57 +1,55 @@
-# NRG Ljubljana 2026.09: Major New Release
+# NRG Ljubljana 2026.09
 
-This release summarizes changes since the `2024.12` release, with major improvements in GPU accelerator support, performance, memory efficiency, physical capabilities, and workflows.
+These notes describe the changes since version `2024.12`.
 
 ## CUDA And Numerical Performance
 
-- NVIDIA CUDA support has been added for numerical linear algebra operations.
-- CUDA-enabled builds can select `diag=cuda` to use cuSOLVER diagonalisation routines (real and complex).
+- Builds with NVIDIA CUDA can select `diag=cuda` to use cuSOLVER diagonalization routines (real and complex).
 - Selected operator-recalculation matrix products can be offloaded with `mult=cuda`.
 - Eigenvector blocks and intermediate accumulators remain cached on the GPU during recalculation.
-- BLAS/LAPACK integration has been improved, including support for ILP64 numerical libraries for really large problems.
-- Threaded BLAS, MPI scheduling, and oversubscription diagnostics are handled more consistently.
+- BLAS/LAPACK libraries with 64-bit integers (ILP64) are supported.
+- The solver reports oversubscription by threaded BLAS and MPI processes.
 - CPU diagonalization now defaults to the divide-and-conquer LAPACK routines `dsyevd` and `zheevd`.
 
 ## Performance And Memory
 
-- All unnecessary matrix, eigenspace, and density-matrix copies have been eliminated.
-- Multithreading in tools (kk, hilb, broaden).
+- Copies of matrices, eigenspaces, and density matrices have been eliminated.
+- The tools `kk`, `hilb` and `broaden` use several threads.
 - Seed operators, diagonalization data, and obsolete eigenvector representations are released from memory earlier.
-- FDM and DMNRG spectral kernels now reuse weights, contractions, and existing operator-block information.
+- FDM and DM-NRG spectral kernels now reuse weights, contractions, and existing operator-block information.
 - FDM back-iteration exploits the diagonal structure of discarded-state density matrices.
-- Memory requirements for diagonalization workspaces are now reported more clearly.
-- Completed Wilson shells no longer redundantly retain full eigenvector and operator-block matrices.
+- The memory needed for diagonalization workspaces is reported.
+- Completed Wilson shells no longer keep the full eigenvector and operator matrices.
 - Thermodynamic histories and density-matrix back-iteration data now use separate, compact storage.
 
 ## New Physics Capabilities
 
 - Multiple local phonon modes are supported, including independent bosonic cutoffs.
-- Tensor-product construction of phonon bases and mode-resolved operators has been generalized.
+- Phonon bases are tensor products of the modes, with operators for each mode.
 - Superconducting Wilson chains can be instantiated using Nambu onsite and hopping coefficients.
 - Symmetry triangle inequalities are enforced before constructing reduced operator matrix elements.
 - Floquet-NRG support introduces Floquet bases
   and quasienergy-aware truncation.
-- Three-channel `QST` calculations received important low-energy Hamiltonian and recalculation fixes.
-- Orbital-triplet operator generation and several SNEG symbolic-algebra operations were corrected.
+- The low-energy Hamiltonian and the recalculation of operators in three-channel `QST` calculations were corrected.
+- The generation of orbital-triplet operators and several symbolic operations of SNEG were corrected.
 
 ## Spectra And Observables
 
-- `report.nrg` can list low-lying states together with diagonal observables, aiding fixed-point and sub-gap-state identification.
+- `report.nrg` can list low-lying states together with diagonal observables, to identify fixed points and subgap states.
 - `broaden` accepts arbitrary user-provided output-frequency meshes.
 - `adapt --flat Gamma` directly supports constant hybridization functions.
 - `hilb`, `kk`, `integ`, and `resample` can select GSL's monotonicity-preserving Steffen interpolation.
-- `integ` is now a unified integrator.
 - Thermal Fermi and Bose kernels are stable at extreme energies and near the Bose pole.
-- FDM partition-function accumulators consistently retain high numerical precision.
+- FDM partition functions are accumulated in high precision.
 - Level-flow energies can be reported in user-selected or physical energy units.
-- Raw HDF5 output and broadening sum-rule diagnostics received correctness fixes.
+- Errors in the raw HDF5 output and in the sum-rule checks of the broadening were corrected.
 
-## Workflows And Reliability
+## Input And Packages
 
-- Parameter files, spectral meshes, and truncated inputs now receive substantially stricter validation.
-- The new `instantiate`/`nrgspawn` workflow can run prepared model templates without invoking Mathematica for every parameter point.
+- Invalid parameter files and spectral meshes, and incomplete input files are refused.
+- `instantiate` and `nrgspawn` run prepared model templates without Mathematica for every parameter point.
 - Basis, Hamiltonian, and operator blocks can be saved and reused in parameter sweeps.
-- Conda packaging and build coverage now include broader Linux, macOS, ARM, BLAS, and compiler configurations.
+- The Conda packages cover Linux and macOS on x86-64 and ARM.
 
 ## Installation
 
@@ -60,12 +58,11 @@ NRG Ljubljana is available from conda-forge:
     conda install -c conda-forge nrgljubljana
 
 Packages are available for Linux x86-64, Linux aarch64, macOS x86-64,
-and macOS arm64. Source builds remain appropriate when CUDA support or
-nonstandard numerical-library configurations are required.
+and macOS arm64. For CUDA or other numerical libraries, build from source.
 
 ## Requirements And Compatibility
 
 - The C++ runtime requires a C++20 compiler.
-- CPU diagonalization now defaults to the divide-and-conquer LAPACK routines `dsyevd` and `zheevd`. Numerical results should remain equivalent within floating-point tolerances.
-- BLAS/LAPACK and OpenMP runtime selection is handled more explicitly. Users combining MPI with threaded numerical libraries should review their rank and thread settings to avoid oversubscription.
-- CUDA support is optional and must be enabled explicitly in source builds. It is not currently included in the standard conda-forge packages.
+- The new default routines for CPU diagonalization give the same results within roundoff.
+- If you combine MPI with threaded numerical libraries, check the numbers of processes and threads to avoid oversubscription.
+- CUDA must be enabled when building from source. The conda-forge packages do not include it.

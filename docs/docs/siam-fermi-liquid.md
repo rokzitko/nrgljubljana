@@ -1,8 +1,9 @@
 # Fermi-liquid damping of the Anderson impurity
 
 **Fit the damping with a free intercept and check the absolute rate
-separately.** In the Fermi-liquid regime the same coefficient $C$
-controls the frequency and temperature dependence:
+separately.** In the Fermi-liquid regime the same coefficient $C$, the
+*curvature*, controls the frequency and temperature dependence of the
+damping:
 
 $$
 R(\omega,T)=-\mathrm{Im}\thinspace\Sigma^R(\omega,T)
@@ -12,18 +13,23 @@ $$
 For the [flat-band Anderson impurity](siam-self-energy.md#physical-problem),
 the [fixed-point spectrum](#reference-from-the-fixed-point) gives
 $C\simeq1.11\times10^4/D$ from excitation energies alone. Check this
-estimate with full IFG at the [first three Matsubara frequencies](#direct-matsubara-estimates).
-With conventional FDM at `keepenergy=10`, extrapolation to zero
-temperature gives $1.08\times10^4/D$ without broadening.
+estimate in one of two ways:
 
-On the real axis, measure the two slopes independently. Form the
-self-energy at each twist **before** Gaussian broadening and use the
-same widths at both temperatures. The [IFG pole calculation](#measuring-the-two-slopes)
-gives $C\simeq1.09\times10^4/D$. Broadening the correlators first
-[nearly tripled the fitted slope](#why-broadening-first-changes-the-slope).
+- **On the Matsubara axis**, use full IFG at the
+  [first three frequencies](#direct-matsubara-estimates). With conventional
+  FDM at `keepenergy=10`, extrapolation to zero temperature gives
+  $1.08\times10^4/D$ without broadening.
+- **On the real axis**, measure the slopes in $\omega^2$ and $T^2$
+  independently. Form the self-energy at each twist $z$ before Gaussian
+  broadening and use the same widths at both temperatures. The [IFG pole calculation](#measuring-the-two-slopes)
+  gives $C\simeq1.09\times10^4/D$. Broadening the correlators first
+  [nearly tripled the fitted slope](#why-broadening-first-changes-the-slope).
+
 All estimates share the Wilson discretization, so the continuum error
-remains unknown. See the [recommendations by observable](siam-self-energy.md#recommendations-by-observable)
-for other uses of the self-energy.
+remains unknown. FG is the ratio of two correlators and IFG the improved
+estimator with all four, see [their definitions](siam-self-energy.md#the-self-energy-trick)
+and the [recommendations by observable](siam-self-energy.md#recommendations-by-observable).
+*Cutoff* denotes the parameter `keepenergy`.
 
 ## Measuring the two slopes
 
@@ -31,12 +37,12 @@ Set $D=1$. The impurity has $U=0.1$, $\epsilon_d=-0.045$ and
 $\Gamma=0.01$ per spin. We use `QS`, Z discretization, $\Lambda=2$,
 $z=j/8$ for $j=1,\ldots,8$, and `keep=10000`. The two temperatures
 are $T_1=10^{-6}$ and $T_2=3T_1$. The bath-subtracted susceptibility
-gives $T_K^\chi\simeq5.33\times10^{-4}$ at cutoff 10, so
-$T_1/T_K^\chi\simeq0.0019$.
+[gives](#reference-from-the-fixed-point) $T_K^\chi\simeq5.33\times10^{-4}$
+at cutoff 10, so $T_1/T_K^\chi\simeq0.0019$.
 
-The real-axis calculation requires positive semidefinite joint residues
-for discrete IFG. Conventional FDM gave negative electron weights at
-every twist in this benchmark, so both pole estimators use square-root FDM.
+Discrete IFG requires positive semidefinite joint residues. Conventional
+FDM gave [negative electron weights](fdm-sqrt.md#production-convergence)
+at every twist in this benchmark, so both pole estimators use square-root FDM.
 
 > **Warning: experimental [square-root FDM](fdm-sqrt.md) can create
 > spurious low-energy peaks.** Check peak positions and weights at several
@@ -64,7 +70,9 @@ C_T(\eta)=\frac{R_\eta(3T_1)-R_\eta(T_1)}{8(\pi T_1)^2},
 R_\eta^{(0)}=\frac{9R_\eta(T_1)-R_\eta(3T_1)}{8}.
 $$
 
-Fit $R_\eta^{(0)}=A+C_\omega(0)v+Bv^2$ by least squares over
+Here $C_T$ is the thermal slope. The frequency slope $C_\omega(0)$ at
+zero temperature follows from a least-squares fit
+$R_\eta^{(0)}=A+C_\omega(0)v+Bv^2$ over
 $\eta/T_1=16,20,\ldots,48$. These widths exceed both temperatures
 but stay well below the renormalized resonance width $Z\Gamma\simeq668T_1$,
 where $Z$ is the quasiparticle weight.
@@ -92,8 +100,9 @@ $C_\omega(T_1)=10{,}608/D$ for IFG.
 ![Damping versus Gaussian variance at the coldest temperature, and the frequency slopes for six fit intervals](images/siam/fl-frequency.png)
 
 The figure shows **finite-temperature** fits at $T_1$. The dotted line
-on the left is $C_{\rm fp}[(\pi T_1)^2+v]$. The right panel shows how
-weakly the IFG slope depends on the interval used for the fit.
+on the left is $C_{\rm fp}[(\pi T_1)^2+v]$ with the fixed-point value
+$C_{\rm fp}$ of $C$. The right panel shows how weakly the IFG slope
+depends on the interval used for the fit.
 
 | Cutoff | Estimator | $C_\omega(3T_1)$ | $C_\omega(T_1)$ | $C_\omega(0)$ | Six intervals at $T=0$ |
 | ---: | --- | ---: | ---: | ---: | ---: |
@@ -114,8 +123,7 @@ errors common to all fits.
 ## How reliable is the absolute rate?
 
 The fixed-point prediction at $\omega=0$, $T=T_1$ is only
-$1.09\times10^{-7}$. The [cutoff comparison](fdm-sqrt.md#production-convergence)
-uses the prediction at the same resolution $\eta=T_1$:
+$1.09\times10^{-7}$. At the resolution $\eta=T_1$ of the table it is
 $C_{\rm fp}[(\pi T_1)^2+T_1^2/2]=1.149\times10^{-7}$.
 
 | Cutoff | IFG $R_{T_1}(T_1)$ | FG $R_{T_1}(T_1)$ | Twists with negative FG damping |
@@ -142,15 +150,13 @@ $$
 \qquad (\mathrm{Im}\thinspace\zeta>0).
 $$
 
-FG lacks this constraint. With conventional FDM the mean absolute
-negative electron weight was 0.01158, 0.01027 and 0.00644 at cutoffs
-8, 10 and 12.
+FG lacks this constraint.
 
 ## Why broadening first changes the slope
 
 With the same square-root FDM data at $T_1$, applying IFG after Gaussian
-convolution gives an apparent $C_\omega$ of **30,399** at cutoff 10 and
-**29,476** at 12. FG gives 31,142 and 32,542. The bias persists even
+convolution gives an apparent $C_\omega$ of 30,399 at cutoff 10 and
+29,476 at 12. FG gives 31,142 and 32,542. The bias is present even
 for smooth exact correlators.
 
 Let brackets denote the convolution at zero. In the exact scalar problem,
@@ -174,7 +180,7 @@ $$
 
 The fixed-point parameters give 19,481 and 20,867, respectively.
 This accounts for the scale of the bias. Extracting first avoids
-introducing these terms.
+these terms.
 
 ## Direct Matsubara estimates
 
@@ -196,8 +202,8 @@ at the cost of sampling a higher frequency.
 
 ![Two- and three-frequency estimates across six temperatures for conventional and square-root FDM at cutoff 10](images/siam/fl-matsubara.png)
 
-Direct solver values at $T_1$ illustrate how much of the FG discrepancy
-the free offset removes. IFG remains more stable across cutoffs.
+In the direct solver values at $T_1$ the free offset removes most of
+the FG discrepancy. IFG varies less with the cutoff.
 
 | Cutoff | FDM | FG $C_{01}$ | IFG $C_{01}$ | FG $C_{012}$ | IFG $C_{012}$ |
 | ---: | --- | ---: | ---: | ---: | ---: |
@@ -247,8 +253,8 @@ Check that $5\pi T$ is inside the Fermi-liquid regime. At $T=30T_1$,
 conventional FG already gives $Z_{012}=0.07341$ at cutoff 10.
 Also inspect the sign of each $D_m$. In the
 [semicircular SIAM](discrete-ifg.md#semicircular-siam),
-conventional FG gives a plausible $Z_{012}=0.383$ at `keep=800` even
-though $D_0<0$ on three of four twists and in the mean.
+conventional FG gives a plausible $Z_{012}=0.383$ at `keep=800`
+although $D_0<0$ on three of four twists and in the mean.
 Removing a fitted offset cannot restore causality.
 
 ## Reference from the fixed point
@@ -356,8 +362,8 @@ attempt CT-HYB there.
 TRIQS checks enabled, we multiply energies by $s=32$, divide $\beta$
 by $s$ and scale $\Delta(\tau)$ by $s^2$ at fixed $\tau/\beta$.
 At order $k$ the determinant gains $s^{2k}$, canceled by the measure
-of the $2k$ times. Divide the measured $F(\tau)$ by $s$ on return;
-$G(\tau)$ is unchanged. At $\beta=4000$ a same-seed run reproduced
+of the $2k$ times. Divide the measured $F(\tau)$ by $s$ to return to the
+original units; $G(\tau)$ is unchanged. At $\beta=4000$ a same-seed run reproduced
 every measured array exactly after conversion.
 
 ## Numerical data

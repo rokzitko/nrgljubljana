@@ -68,12 +68,13 @@ class ThermoStore : public std::vector<ThermoSubs<S>> {
      }
    }
    void dump_all_absolute_energies(const std::string &filename = "absolute_energies.dat"s) {
-     std::ofstream F(filename);
+     auto F = safe_open(filename);
      this->dump_abs_G(F);
+     safe_close(F, filename);
    }
    // Save a dump of all subspaces, with dimension info, etc.
    void dump_subspaces(const std::string &filename = "subspaces.dat"s) const {
-     std::ofstream O(filename);
+     auto O = safe_open(filename);
      for (const auto N : Nall()) {
        O << "Iteration " << N << std::endl;
        O << "len_dm=" << this->at(N).size() << std::endl;
@@ -81,6 +82,7 @@ class ThermoStore : public std::vector<ThermoSubs<S>> {
          O << "I=" << I << " kept=" << sub.kept() << " total=" << sub.total() << std::endl;
         O << std::endl;
       }
+      safe_close(O, filename);
     }
     void shift_abs_energies(const double GS_energy) {
       for (const auto N : Nall())

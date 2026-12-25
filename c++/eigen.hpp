@@ -558,7 +558,7 @@ class DiagInfo : public std::map<Invar, Eigen<S>> {
    void set_shift_Egs(const t_eigen Egs) {
      ranges::for_each(eigs(), [Egs](auto &eig) { eig.set_shift_Egs(Egs); });
    }
-   // shifts corr(ected) and criterion; raw values (v) remain untouched
+   // shifts the raw values (v) and corr(ected) by Egs, and the criterion (c) by Clw
    void shift(const t_eigen Egs, const t_eigen Clw) {
      ranges::for_each(eigs(), [Egs, Clw](auto &eig) { eig.shift(Egs, Clw); });
    }

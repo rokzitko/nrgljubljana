@@ -3,6 +3,10 @@
 file(STRINGS simple_tests simple_tests)
 
 foreach(test ${simple_tests})
+  nrg_symmetry_compiled(compiled ${CMAKE_CURRENT_SOURCE_DIR}/${test}/param)
+  if(NOT compiled)
+    continue()
+  endif()
   if(test STREQUAL "legacy_discretization_dmft_asym_U1-polarized")
     foreach(backend ${CHAIN_TEST_BACKENDS})
       add_chain_test(${test} ${backend} MODE runtime SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/${test}

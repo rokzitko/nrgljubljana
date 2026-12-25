@@ -7,27 +7,49 @@ H_n(z)=\int_{-B}^{B}\frac{E^n\rho(E)}{z-E}\thinspace dE,
 \qquad z=x+iy.
 $$
 
-The power $n$ is a nonnegative integer selected with `-n`. Its default is
-`0`, which gives the original transform $H_0(z)$. The denominator convention
-is `z-E`, so for a positive imaginary part of $z$ and a nonnegative effective
-density $E^n\rho(E)$, the imaginary part of $H_n$ is negative. Odd powers on
+For $n=0$ (default) and $y>0$ this is the retarded local Green function of a lattice
+with the density of states $\rho$. In the DMFT mode the program reads a self-energy and
+writes the local Green function. The power $n$ is a nonnegative integer selected with `-n`.
+
+The denominator is $z-E$. For $y>0$ and a nonnegative
+$E^n\rho(E)$ the imaginary part of $H_n$ is therefore negative. Odd powers on
 a band containing negative energies do not satisfy this sign condition.
 
-The command-line tool uses a real density of states. The low-level C++
-functions in `hilb.hpp` can also transform a complex function
-$\rho(E)=\rho_r(E)+i\rho_i(E)$.
+The density of states is real. It is read from a file (`-d`) or is the built-in
+semicircular density. The arguments must have
+$\lvert\mathrm{Im}\thinspace z\rvert\geq1.4917\times10^{-154}$; for the principal value on the real
+axis use [`kk`](../kk/README.md).
 
-All transform-data numbers use `std::numeric_limits<double>::max_digits10`
-significant digits so that finite `double` values can be read back without
-losing precision. Timing and diagnostics are human-readable reports.
+## Examples
 
-The command-line default is adaptive QAG for both the built-in and tabulated
-densities. The alternative analytic algorithm is available only for a
-tabulated density selected with `-d`.
+Local Green function of the Bethe lattice with $B=1$ at $z=0.2+0.01i$:
+
+```sh
+hilb -G 0.2 0.01
+```
+
+```text
+(0.39591773856524842,-1.9396981055404177)
+```
+
+The energy-weighted transform $H_2$ at the same point:
+
+```sh
+hilb -G -n 2 0.2 0.01
+```
+
+Local Green function of a lattice with the tabulated density `dos.dat` for the chemical
+potential $\mu=0.5$, from a self-energy on a mesh of real frequencies:
+
+```sh
+hilb -G -x 0.5 -d dos.dat resigma.dat imsigma.dat reg.dat img.dat
+```
 
 ## Usage
 
-`hilb` has three positional-argument modes.
+The number of positional arguments, two, one or four, selects the mode. All energies,
+including the shifts and `-c`, have the same unit. For a density of states in the inverse of
+this unit, $H_n$ has the unit energy$^{n-1}$.
 
 ### One complex argument
 
@@ -42,21 +64,10 @@ z=(x+\Delta_x)+i(y+\Delta_y),
 $$
 
 where $\Delta_x$ and $\Delta_y$ are set by `-x` and `-y`. Without `-G`, the
-program prints one value, `Im H_n(z)`. With `-G`, it prints the complete
-complex result in C++ complex-number format:
+program prints one value, `Im H_n(z)`. With `-G`, it prints
+`(Re(H_n),Im(H_n))`.
 
-```text
-(Re(H_n),Im(H_n))
-```
-
-Example:
-
-```sh
-hilb -G -n 2 0.2 0.01
-```
-
-Use `--` before a negative positional `x` so that `getopt` does not interpret
-it as an option:
+Use `--` before a negative `x`; otherwise it is read as an option:
 
 ```sh
 hilb -n 1 -- -0.2 0.01
@@ -68,18 +79,13 @@ hilb -n 1 -- -0.2 0.01
 hilb [options] inputfile
 ```
 
-Each input record consists of three whitespace-separated numbers:
+Each row of the input consists of three numbers:
 
 ```text
 label x y
 ```
 
-Input is line-oriented: each nonblank physical line must contain exactly one
-three-field record. Blank lines are skipped. Partial records, extra fields,
-comments, nonnumeric fields, and nonfinite values are errors reported with the
-filename and line number.
-
-The label is copied to the output. Without `-G`, each output row is
+The label is copied to the output, for example the frequency. Without `-G`, each output row is
 
 ```text
 label Im(H_n)
@@ -91,10 +97,8 @@ With `-G`, each row is
 label Re(H_n) Im(H_n)
 ```
 
-The `-o FILE` option writes these data to a file instead of standard output.
-The program's `# hilb ...` identification line remains on standard output.
-All argument records are read and staged before parallel transformation begins,
-and output rows retain their input order.
+Option `-o FILE` writes these rows to a file instead of standard output.
+The line `# hilb ...`, which identifies the program, remains on standard output.
 
 ### DMFT self-energy conversion
 
@@ -109,127 +113,47 @@ omega ReSigma
 omega ImSigma
 ```
 
-Each nonblank physical line must contain exactly one two-field record. Blank
-lines are skipped, while comments, partial records, extra fields, nonnumeric
-fields, and nonfinite values are errors. The two files must contain the same
-number of data records; otherwise `hilb` reports the first unpaired record and
-exits with failure.
-
-The frequency labels in corresponding rows must agree within the tolerance set
-by `-f`, whose default is $10^{-6}$. The imaginary self-energy is capped as
-
-$$
-\mathrm{Im}\thinspace\Sigma\leftarrow
-\min(\mathrm{Im}\thinspace\Sigma,-c),
-$$
-
-where the positive clipping magnitude $c$ is set by `-c`. Define the smallest
-positive normal `double` as
-
-$$
-m_{\mathrm{normal}} = 2.2250738585072014\times10^{-308}.
-$$
-
-The default clipping magnitude is
-
-$$
-c_{\min}=\sqrt{m_{\mathrm{normal}}}
-\simeq 1.4916681462400413\times10^{-154}.
-$$
-
-Here $m_{\mathrm{normal}}$ is `std::numeric_limits<double>::min()`. The API uses
-$c_{\min}$ as a conservative safety floor whose square remains a normal
-nonzero `double`. Values of `-c` below $c_{\min}$ are rejected. The transform
-is evaluated at
+They must have the same number of rows, and the frequencies in corresponding rows
+must agree within the tolerance set by `-f` (default $10^{-6}$); otherwise the
+program stops. The transform is evaluated at
 
 $$
 z=\omega-\mathrm{Re}\thinspace\Sigma(\omega)
   +i[-\mathrm{Im}\thinspace\Sigma(\omega)],
 $$
 
-followed by any shifts requested with `-x` and `-y`. If one or more input
-values are changed by the cap, `hilb` writes one summary to standard error with
-the number changed, the cap, and the first affected frequency and value. Since
-the shifts are applied after clipping, a shift that makes the final
-$|\mathrm{Im}\thinspace z|$ smaller than the safe minimum is rejected.
+followed by any shifts requested with `-x` and `-y`. A chemical potential $\mu$ is
+given as `-x mu`.
 
-Without `-G`, both real and imaginary results are divided by $-\pi$ before
-being written to `reaw.dat` and `imaw.dat`. With `-G`, the raw real and
-imaginary parts of $H_n$ are written. For `n=0` this is the usual local Green
-function transform. For `n>0` it is the corresponding energy-weighted
-transform. The `-o` option is invalid in this mode; the two output paths are
-the final positional arguments.
+**The normalization of the output depends on `-G`.** Without it, both the real and the
+imaginary part of $H_n$ are divided by $-\pi$ before being written to `reaw.dat` and
+`imaw.dat`; for $n=0$ the second file then contains the spectral function. With `-G`, the
+real and imaginary parts of $H_n$ are written.
 
-Both self-energy files are read and paired in full before parallel
-transformation begins. Results are nevertheless written in the original row
-order.
+The imaginary part of the self-energy is capped as
 
-## Output Safety
+$$
+\mathrm{Im}\thinspace\Sigma\leftarrow
+\min(\mathrm{Im}\thinspace\Sigma,-c),
+$$
 
-An output path must not refer to an input file or the tabulated density of
-states. In DMFT mode, the two outputs must also differ from each other. These
-checks recognize normalized paths, symbolic links, and hard links. For
-portable behavior across case-sensitive and case-insensitive filesystems,
-names that differ only in ASCII letter case within one directory are
-conservatively treated as the same location.
+where the positive clipping magnitude $c$ is set by `-c`. Positive values, which violate
+causality, are replaced as well. If values
+are changed, `hilb` writes to standard error
+their number, the cap, and the first affected frequency and value. The default and
+smallest allowed value is
 
-`hilb` assembles complete output text in memory before opening a destination.
-The tabulated density, argument file, or paired DMFT inputs are likewise staged
-before worker threads start. An existing file therefore survives input parsing
-and transform-calculation failures. Output open, write, flush, and close
-failures are fatal, but writing is not an atomic replacement: a failure after
-opening can leave a destination truncated or incomplete. The two DMFT outputs
-are written sequentially, so the first can be updated if writing the second
-fails. On systems that provide it, `-o /dev/stdout` sends the staged data to
-standard output and does not enable a timing report.
+$$
+c_{\min}=\sqrt{m_{\mathrm{normal}}}
+\simeq 1.4916681462400413\times10^{-154},
+$$
 
-## Options
+where $m_{\mathrm{normal}} = 2.2250738585072014\times10^{-308}$ is the smallest positive normal
+`double`, so that $c_{\min}^2$ does not underflow. The shifts are applied after
+clipping; a shift that makes
+$|\mathrm{Im}\thinspace z|$ smaller than $c_{\min}$ is an error.
 
-| Option | Meaning |
-| --- | --- |
-| `-h`, `--help` | Print command-line help. |
-| `-v` | Print the resolved configuration to standard error. |
-| `-vv` | Also print detailed setup diagnostics to standard error. |
-| `-V`, `--version` | Print the project version. |
-| `-d FILE` | Read a tabulated density of states from `FILE`. Otherwise use the built-in semicircular density. |
-| `--algorithm ALGORITHM` | Select `qag` or `analytic`. Default: `qag`. This option has no short form; `analytic` requires `-d`. |
-| `-i METHOD`, `--interpolation METHOD` | Interpolate a tabulated density with `linear`, `cspline`, `akima`, or `steffen`. Default: `cspline`. |
-| `-j N`, `--jobs N` | Request `N` positive workers. Otherwise use the first value of a fully valid `OMP_NUM_THREADS` list, or `1` when it is unset. |
-| `-n N` | Multiply the density by $E^N$. `N` must be a nonnegative integer. Default: `0`. |
-| `-G` | Print or write both parts of the raw complex transform instead of the mode-specific default. |
-| `-s SCALE` | Set the positive scale $s$ of the built-in semicircular density, with $B=1/s$. |
-| `-B B` | Set the positive half-bandwidth $B$ of the built-in semicircular density, with $s=1/B$. |
-| `-o FILE` | Write results to `FILE` in the single-point and argument-file modes. |
-| `-x DX` | Add `DX` to the real part of every transform argument. |
-| `-y DY` | Add `DY` to the imaginary part of every transform argument. |
-| `-c C` | Set the positive clipping magnitude for $\mathrm{Im}\thinspace\Sigma$ in DMFT mode. Default: $c_{\min}\simeq1.4917\times10^{-154}$. |
-| `-t T` | Set the QAG direct/singularity-subtracted threshold. Default: $10^{-3}$. |
-| `-a A`, `--epsabs A` | Set the absolute QAG tolerance. Default: $10^{-14}$. |
-| `-r R`, `--epsrel R` | Set the relative QAG tolerance. Default: $10^{-10}$. |
-| `--workspace-limit N` | Set each QAG worker's positive workspace subdivision limit. Default: `1000`. |
-| `--quadrature-rule RULE` | Select QAG Gauss-Kronrod rule `15`, `21`, `31`, `41`, `51`, or `61`. Default: `15`. |
-| `--gsl-error-policy POLICY` | Handle QAG failures with `ignore`, `warn`, or `fail`. Default: `warn`. |
-| `-f F` | Set the absolute frequency-label tolerance in DMFT mode. Default: $10^{-6}$. |
-
-Use either `-s` or `-B`; if both are present, the last one takes effect. They
-configure only the built-in density and do not rescale data loaded with `-d`.
-The shifts affect $z$, not the integration energy $E$ or the factor $E^n$.
-Verbose diagnostics are written to standard error and never mix with numeric
-standard output.
-
-`--algorithm` is deliberately long-only. The short option `-a` remains an
-alias for `--epsabs`, not an algorithm selector; `-r` remains an alias for
-`--epsrel`. Explicit QAG controls (`-t`, `-a`/`--epsabs`,
-`-r`/`--epsrel`, `--workspace-limit`, `--quadrature-rule`, or
-`--gsl-error-policy`) are silently ignored with `--algorithm analytic`. Their
-values are still parsed and must satisfy each option's individual constraints,
-but QAG-specific combinations are not validated in analytic mode.
-
-Malformed options, invalid numeric arguments, and positional argument counts
-other than 1, 2, or 4 produce a nonzero exit status. Help and version requests
-exit successfully without requiring positional arguments.
-
-## Density Of States
+## Density of states
 
 ### Built-in semicircular density
 
@@ -243,144 +167,160 @@ $$
 \end{cases}
 $$
 
-The default half-bandwidth is $B=1$. Internally, the scale is $s=1/B$ and the
-same density is evaluated as
-
-$$
-\rho_B(E)=\frac{2s}{\pi}\sqrt{1-(Es)^2}.
-$$
+Set the half-bandwidth with `-B` or its inverse $s=1/B$ with `-s`. The default is $B=1$.
 
 ### Tabulated density
 
-A file selected with `-d` contains two whitespace-separated numeric columns:
+A file selected with `-d` contains two numeric columns:
 
 ```text
 E rho(E)
 ```
 
-Each nonblank physical line must contain exactly one two-field record. Blank
-lines are skipped. Headers, comments, partial records, extra fields,
-nonnumeric values, and nonfinite values are rejected with a filename and line
-number.
+The rows are sorted by energy. Duplicate energies are rejected, and the width
+$E_{\max}-E_{\min}$ must be finite. **The data are not normalized**; `-v` prints the
+integral of the interpolated density.
 
-Records are sorted by energy after loading. The implementation constructs one
-GSL interpolant through the supplied density values and materializes its
-intervalwise polynomial coefficients. QAG evaluates the selected interpolant;
-the analytic algorithm uses the coefficients directly, as does the reported
-DOS integral. `linear` is piecewise linear and requires at least two points;
-`cspline` is a natural cubic spline and requires at least three points; `akima`
-is a local piecewise-cubic interpolant and requires at least five points;
-`steffen` is a monotonicity-preserving piecewise-cubic interpolant and requires
-at least three points. The default is `cspline`. The interpolant is zero outside
-the tabulated interval `[Emin,Emax]`, which lies within the symmetric enclosing
-interval
+The density is interpolated with the method given by `-i` (`linear`, `cspline`, `akima` or
+`steffen`, [described here](../README.md#interpolation)). The default `cspline` and `akima`
+can overshoot between the points and give a negative density; `steffen` keeps a
+nonnegative density nonnegative. Outside the tabulated interval
+$[E_{\min},E_{\max}]$ the density is zero, and
+$B=\max(|E_{\min}|,|E_{\max}|)$.
+
+For $n>0$ the density is interpolated first and then multiplied by the power,
 
 $$
-[-B,B],\qquad B=\max(|E_{\min}|,|E_{\max}|).
+g(E)=E^n S_\rho(E),
 $$
 
-Under the default QAG algorithm, integration is performed over this full
-`[-B,B]` interval and every evaluation outside `[Emin,Emax]` returns zero.
-Each polynomial interval is integrated in its own normalized local coordinate,
-so narrow intervals remain representable and are sampled independently. The
-analytic algorithm integrates the same materialized interval polynomials,
-which represents the same zero extension.
-
-The data are not normalized automatically. In verbose mode, `hilb` reports the
-analytic integral of the interval polynomials and checks that it is finite.
-Energies must be finite and strictly increasing after sorting; duplicate
-energies are rejected, and the overall width $E_{\max}-E_{\min}$ must be
-finite. `cspline` and `akima` can overshoot between samples and do not preserve
-positivity. `steffen` stays within each interval's endpoint range and therefore
-preserves positivity of nonnegative samples, at the cost of a possibly
-discontinuous second derivative and a more conservative shape near extrema.
-
-For an energy-weighted transform, interpolation is performed first:
-
-$$
-g(E)=E^n S_\rho(E).
-$$
-
-The analytic algorithm forms this numerator by multiplying every interval
-polynomial by the power exactly; QAG evaluates the same product at its sampling
-points. Both are intentionally different from constructing a spline through
+where $S_\rho$ is the interpolant. This differs from an interpolant through
 the weighted samples $E_i^n\rho(E_i)$.
 
-## Numerical Algorithm
+## Options
 
-Write the effective, possibly complex numerator as
+| Option | Meaning |
+| --- | --- |
+| `-h`, `--help` | Print command-line help. |
+| `-v`, `-vv` | Print the parameters in use, also with details of the setup, to standard error. |
+| `-V`, `--version` | Print the project version. |
+| `-d FILE` | Read a tabulated density of states from `FILE`. Otherwise use the built-in semicircular density. |
+| `--algorithm ALGORITHM` | Select adaptive quadrature (`qag`) or the [analytic transform](#analytic-tabulated-algorithm) (`analytic`, requires `-d`). Default: `qag`. There is no short form. |
+| `-i METHOD`, `--interpolation METHOD` | Interpolate a tabulated density with `linear`, `cspline`, `akima`, or `steffen`. Default: `cspline`. |
+| `-j N`, `--jobs N` | Calculate the points with `N` threads. `N` must be positive. Default: first value of `OMP_NUM_THREADS`, or `1` ([rules](../README.md#threads-and-elapsed-time)). The results do not depend on `N`. |
+| `-n N` | Multiply the density by $E^N$. `N` must be a nonnegative integer. Default: `0`. |
+| `-G` | Write both parts of $H_n$, without the factor $-1/\pi$ of the DMFT mode. |
+| `-s SCALE` | Set the positive scale $s$ of the built-in semicircular density, with $B=1/s$. |
+| `-B B` | Set the positive half-bandwidth $B$ of the built-in semicircular density, with $s=1/B$. |
+| `-o FILE` | Write results to `FILE` in the modes with one argument or a file of arguments. Invalid in the DMFT mode. |
+| `-x DX` | Add `DX` to the real part of every transform argument. |
+| `-y DY` | Add `DY` to the imaginary part of every transform argument. |
+| `-c C` | Set the positive clipping magnitude for $\mathrm{Im}\thinspace\Sigma$ in DMFT mode. Default: $c_{\min}\simeq1.4917\times10^{-154}$. |
+| `-t T` | Integrate directly for $\lvert\mathrm{Im}\thinspace z\rvert\geq T$ and subtract the singularity below. Default: $10^{-3}$. |
+| `-a A`, `--epsabs A` | Set the absolute QAG tolerance. Default: $10^{-14}$. |
+| `-r R`, `--epsrel R` | Set the relative QAG tolerance. Default: $10^{-10}$. |
+| `--workspace-limit N` | Set the largest number of subintervals. Default: `1000` for each thread. |
+| `--quadrature-rule RULE` | Select the Gauss-Kronrod rule `15`, `21`, `31`, `41`, `51`, or `61`. Default: `15`. |
+| `--gsl-error-policy POLICY` | If the quadrature misses its tolerance: `ignore`, `warn`, or `fail`. Default: `warn`. [Meaning](../README.md#integration) |
+| `-f F` | Set the absolute frequency-label tolerance in DMFT mode. Default: $10^{-6}$. |
+
+Use either `-s` or `-B`; if both are present, the last one takes effect. They
+configure only the built-in density and do not rescale data loaded with `-d`.
+The shifts affect $z$, not the integration energy $E$ or the factor $E^n$.
+
+The short option `-a` sets `--epsabs`; it does not select the algorithm as in `kk`.
+With `--algorithm analytic` the quadrature options (`-t`, `-a`, `-r`, `--workspace-limit`,
+`--quadrature-rule`, `--gsl-error-policy`) are ignored without a message, although an
+invalid value is still an error.
+
+## Input rules, output files and errors
+
+- Input is read line by line. Each line that is not blank must contain exactly the
+  stated number of finite numbers. Headers and comments are not allowed. Errors are reported with
+  the file name and line number.
+- Rows are written in the order of the input. Numbers have 17
+  significant digits, which preserve a `double` exactly.
+- An output file must differ from the input files, from the density of states and,
+  in the DMFT mode, from the other output file. Symbolic links and hard links are
+  recognized. Names in one directory that differ only in the case of ASCII letters count
+  as the same file.
+- The output files are opened after the calculation, so an existing file survives an
+  error in the input or in the transform. An error while writing can leave an incomplete
+  file; in the DMFT mode the first file may then be new and the second old.
+- `-o /dev/stdout` writes to standard output.
+- After writing regular files, `hilb` prints the elapsed time, with `-v` also the
+  [performance](../README.md#threads-and-elapsed-time). No such lines are printed if the results
+  go to standard output.
+- The exit status is nonzero after an invalid option or number, a wrong number of
+  positional arguments, or a failed calculation.
+
+## Identities and limitations
+
+If
+
+$$
+\mu_k=\int_{-B}^{B}E^k\rho(E)\thinspace dE,
+$$
+
+then
+
+$$
+H_{n+1}(z)=zH_n(z)-\mu_n,
+$$
+
+so $H_n$ differs from $z^nH_0$.
+
+Limitations:
+
+- Values with $|\mathrm{Im}\thinspace z|<c_{\min}$ are rejected. There is no
+  principal-value mode for real $z$.
+- Large powers can overflow or underflow in $E^n$ and can amplify cancellation
+  in the integral.
+- The clipping magnitude and the threshold `-t` are absolute
+  energies and are not scaled with the bandwidth. The absolute tolerance
+  has the unit of $H_n$; the relative tolerance is dimensionless.
+- The subtraction of the singularity assumes that $g(E)$ is smooth near
+  $E=x$. Discontinuous functions and tables whose first or last value is not zero are
+  difficult cases.
+
+## Numerical algorithm
+
+Write the numerator, which can be complex in the C++ functions, as
 
 $$
 g(E)=E^n\rho(E)=g_r(E)+ig_i(E).
 $$
 
-### Algorithm selection
-
-The executable accepts `--algorithm qag|analytic`; there is no short algorithm
-option. QAG is the default for both the built-in semicircular density and a
-tabulated density. The analytic algorithm requires `-d` and is unavailable for
-the built-in density. It uses the existing piecewise-polynomial transform
-described below. QAG controls are valid for built-in and tabulated QAG alike,
-and are accepted but silently ignored by the analytic algorithm.
-
 ### Analytic tabulated algorithm
 
-With `--algorithm analytic -d FILE`, and in the tabulated C++ interfaces, the
-selected GSL interpolant is represented as a polynomial on every input
-interval. The transform of each weighted polynomial is evaluated analytically
-using polynomial division and complex logarithms. A global subtraction of the
-interpolant at $\mathrm{Re}\thinspace z$ stabilizes arguments close to the real axis;
-compensated summation combines the intervals, and a moment expansion avoids
-loss of precision far from the tabulated support. Ambiguous cancellation in
-the moments is resolved with wider or exact arithmetic before the result is
-narrowed to the public numeric type.
+With `--algorithm analytic -d FILE` the interpolant is a polynomial on every interval of
+the table, and the transform of each polynomial, multiplied exactly by $E^n$, is
+evaluated with polynomial division and complex logarithms. The value of the interpolant
+at $\mathrm{Re}\thinspace z$ is subtracted on the whole support, which stabilizes
+arguments close to the real axis. The intervals are combined with compensated
+summation. This algorithm uses no quadrature and has no tolerances.
 
-The exact far-field tier, `exact_global_moment`, prepares each interval
-polynomial in the normalized global coordinate
-`t = (E-Emin)/(Emax-Emin)` using exact-rational affine Horner substitution.
-It then computes successive moments from exact endpoint-power integrals of
-`t^(k+j)`, rather than repeatedly expanding the kth global power in each local
-coordinate. Native/wide accumulation, promotion and fallback thresholds, and
-tail-convergence criteria are unchanged. Physical H1 still directly transforms
-the energy-weighted polynomial; it never subtracts mass from `z*H0`.
+For $\lvert z-E_{\min}\rvert>2(E_{\max}-E_{\min})$ the logarithms of neighboring intervals
+cancel, and the transform is calculated from its expansion in moments of the
+density. If cancellation in the moments could affect the result, they are recalculated in
+wider or exact rational arithmetic before rounding to `double`. The exact moments
+(`exact_global_moment`) are integrals of powers of the global coordinate
+`t = (E-Emin)/(Emax-Emin)`. For `N` intervals, at most `d` coefficients per interval, and
+`K` moments, they need `O(N*d^2 + N*K*d)` operations and `O(N*d+N)` storage in
+addition to the `O(K)` moments, not counting the growth of the rational
+numbers. $H_1$ is calculated from the weighted polynomials and not from
+$zH_0-\mu_0$, which loses precision by cancellation.
 
-For `N` intervals, at most `d` coefficients per interval, and `K` moments,
-exact-tier arithmetic work is `O(N*d^2 + N*K*d)` instead of `O(N*d*K^2)`.
-Its auxiliary cache storage is `O(N*d+N)` instead of `O(N*K)`, in addition to
-the unchanged `O(K)` moment prefix. These counts exclude rational bit-size
-growth and do not promise a speedup for every high-degree input. The cache
-still grows the same moment prefix under a mutex; polynomial copies share it,
-while a newly energy-weighted polynomial starts with a fresh cache.
+### Adaptive quadrature
 
-This path performs no adaptive quadrature and allocates no GSL integration
-workspace. Explicit QAG threshold, tolerance, workspace, quadrature-rule, and
-error-policy options are therefore silently ignored. The transform still
-requires a nonzero imaginary part as described under
-[Identities And Limitations](#identities-and-limitations).
-
-### QAG for built-in, tabulated, and callable densities
-
-For the built-in semicircular density, a tabulated density under the default
-QAG algorithm, and arbitrary callable C++ interfaces, the real and imaginary
-parts of the transform are integrated separately. The algorithm switches
-between direct adaptive quadrature and a singularity-subtracted form according
-to the magnitude of $y=\mathrm{Im}\thinspace z$.
-
-A tabulated QAG calculation treats every polynomial interval as a separate
-local-coordinate partition. For small $|y|$, the weighted polynomial value
-nearest $\mathrm{Re}\thinspace z$ is subtracted on each interval and its constant
-transform is restored with complex logarithms. This removes the narrow pole
-before quadrature without converting close knots through a global coordinate.
-Component error estimates are rescaled, summed across all intervals, and
-compared with the requested tolerance for the final transform. Local QAG
-statuses are included in diagnostics only when that global target is missed.
+The real and imaginary parts are integrated separately with the adaptive
+Gauss-Kronrod routine `gsl_integration_qag`. The method depends on
+$y=\mathrm{Im}\thinspace z$ and the threshold $T$ set by `-t`.
 
 #### Direct quadrature
 
-Normally, when $|y|\ge T$, the defining integral is evaluated directly, where
-$T$ is set by `-t` and defaults to $10^{-3}$. The direct path is also used for
-extremely far arguments outside the band when ordered logarithmic transformed
-limits cannot be represented. With $z=x+iy$, the two real integrands are
+For $|y|\ge T$ the defining integral is evaluated directly. With $z=x+iy$, the two real
+integrands are
 
 $$
 \mathrm{Re}\thinspace\frac{g(E)}{z-E}
@@ -392,23 +332,21 @@ $$
 =\frac{-g_r(E)y+g_i(E)(x-E)}{(x-E)^2+y^2}.
 $$
 
-Each is integrated over `[-B,B]` with GSL `gsl_integration_qag` using the
-selected Gauss-Kronrod rule. The default is the 15-point rule. Tabulated QAG
-instead maps each spline interval to `[0,1]`, includes its physical width in the
-integrand, and combines the interval results with compensated summation.
+The built-in density is integrated over `[-B,B]`. Direct integration is also used for
+arguments so far outside the band that the logarithmic limits of the next section cannot be
+represented.
 
 #### Small imaginary part
 
-For the built-in and callable paths, when $|y|<T$, direct quadrature would need
-to resolve a narrow structure near $E=x$. The implementation instead subtracts
-the complete weighted numerator at that point:
+For $|y|<T$ the integrand has a narrow structure near $E=x$. For the built-in density and
+for C++ functions the numerator at this point is subtracted if $x$ is inside the band:
 
 $$
 H_n(z)=
 \int_{-B}^{B}\frac{g(E)-g(x)}{z-E}\thinspace dE+g(x)Q(z),
 $$
 
-where the constant part is integrated analytically,
+where
 
 $$
 Q(z)=\int_{-B}^{B}\frac{dE}{z-E}=Q_R+iQ_I,
@@ -422,7 +360,7 @@ $$
 Q_I=\arctan\frac{x-B}{y}-\arctan\frac{x+B}{y}.
 $$
 
-For complex $g(x)=a+ib$, the analytic contribution is assembled as
+For complex $g(x)=a+ib$, the second term is
 
 $$
 \mathrm{Re}[g(x)Q]=aQ_R-bQ_I,
@@ -430,144 +368,46 @@ $$
 \mathrm{Im}[g(x)Q]=aQ_I+bQ_R.
 $$
 
-The remaining integral is rescaled with
+The remaining integral is written in terms of
 
 $$
 W=\frac{E-x}{|y|},
 $$
 
-split into its positive and negative parts, and transformed again with
+split into its positive and negative parts, and transformed with
 
 $$
 W=\pm e^r,\qquad dE=|y|e^r\thinspace dr.
 $$
 
-This logarithmic coordinate supplies more integration points near the narrow
-feature. When $x$ is inside the band, the lower limit $r=-\infty$ is truncated
-to `-36.8`, for which $e^r$ is approximately $10^{-16}$.
+This logarithmic coordinate places more integration points near $E=x$. When $x$ is inside the
+band, the lower limit $r=-\infty$ is replaced by `-36.8`, for which $e^r$ is
+approximately $10^{-16}$.
 
-### QAG settings
+#### Tabulated density
 
-The executable uses these defaults for both built-in and tabulated QAG:
+Each interval of the table is integrated separately in its own coordinate from 0 to 1, so
+narrow intervals are not missed. For $|y|<T$ the numerator at the point of the interval nearest
+to $\mathrm{Re}\thinspace z$ is subtracted, and its transform is added in terms of complex
+logarithms. The error estimates of all intervals are summed separately for the real and the
+imaginary part and compared with the tolerance for this part of the whole transform,
+$\max(\mathtt{epsabs},\mathtt{epsrel}\thinspace\lvert\mathrm{Re}\thinspace H_n\rvert)$ for the
+real part. Only a miss of this tolerance is a failure.
 
-| Setting | Value |
-| --- | ---: |
-| GSL routine | `gsl_integration_qag` |
-| Local rule (`--quadrature-rule`) | `15` |
-| Workspace subdivision limit (`--workspace-limit`) | `1000` per worker |
-| Absolute tolerance (`-a`, `--epsabs`) | $10^{-14}$ |
-| Relative tolerance (`-r`, `--epsrel`) | $10^{-10}$ |
-| GSL error policy (`--gsl-error-policy`) | `warn` |
-| Direct/subtracted threshold (`-t`) | $\lvert\mathrm{Im}\thinspace z\rvert=10^{-3}$ |
+#### Tolerances and failures
 
-The rule can be `15`, `21`, `31`, `41`, `51`, or `61`; its number is the number
-of Kronrod points used on each adaptive subinterval. Higher-order rules can be
-more efficient for smooth integrands, while lower-order rules can better focus
-adaptive subdivision around local difficulties. The workspace limit bounds
-the number of stored subintervals in each worker's workspace. Tolerances must
-be finite and nonnegative and must form a combination accepted by GSL.
+Tolerances must be finite and nonnegative; if `epsabs` is zero, `epsrel` must be at least
+$1.1\times10^{-14}$. A nonzero status of the quadrature or a nonfinite result or error
+estimate is a failure. It is treated according to
+[`--gsl-error-policy`](../README.md#integration). The default `warn` keeps the
+result and writes one line to standard error with the number of failures and the first one.
 
-The callable C++ `hilbert_transform` interface exposes `lim_direct`, `epsabs`,
-and `epsrel`. An overload accepting an `integrator&` lets callers select the
-workspace, rule, and policy and reuse the workspace. The executable uses one
-workspace per actual QAG worker for either density source. The overload taking
-a `PiecewisePolynomial` and an explicit $B$ requires the polynomial support to
-lie within `[-B,B]`.
+### C++ functions
 
-The GSL global error handler is disabled. A nonzero QAG status or a nonfinite
-result or error estimate is handled by `--gsl-error-policy`: `ignore` silently
-retains GSL's returned result, `warn` retains it and writes at most one summary
-line to standard error with counts and the first failure, and `fail` aborts
-with a nonzero exit status. Input errors and unrelated runtime errors remain
-fatal under every policy.
-
-## Parallel Execution
-
-Every command-line output point is independent. `-j N` or `--jobs N` requests
-up to `N` positive workers. If neither form is present, `hilb` validates the
-entire comma-separated `OMP_NUM_THREADS` value as a list of positive integers
-and uses its first value. Thus `OMP_NUM_THREADS=8` and
-`OMP_NUM_THREADS=8,4` both request eight workers, while a malformed or
-nonpositive value anywhere in the list is an error. If the variable is unset,
-one worker is requested. An explicit jobs option takes precedence over the
-environment. The verbose configuration report shows the requested count and
-whether it came from the option, environment, or built-in default.
-
-The actual worker count is
-
-$$
-N_{\mathrm{workers}}=\min(N_{\mathrm{requested}},N_{\mathrm{points}}).
-$$
-
-Each actual QAG worker owns a separate GSL integration workspace; analytic
-workers need none. Every selected input file, including a tabulated DOS, an
-argument file, or paired DMFT files, is staged before workers start. Parallel
-scheduling does not change output order: rows and labels are emitted
-deterministically in input order.
-
-The worker pool is an internal command-line implementation detail. No public
-batch API is added. Existing scalar C++ APIs remain synchronous and emit no
-CLI progress, timing, or performance reports; their existing numerical-error
-policy behavior is unchanged.
-
-## Timing
-
-Only successful runs that write transform data to regular files report timing.
-This comprises single-point and argument-file modes with `-o FILE`, and DMFT
-mode when both output destinations are regular files. The report is written to
-standard output after all required output writes have succeeded:
-
-```text
-Time elapsed: 1.234 s
-```
-
-The wall time includes command parsing, input staging, density/interpolant
-setup, transformation, and output-file writing. With `-v` or `-vv`, a second
-line reports wall time, process CPU time, effective parallelism (CPU time divided
-by wall time), throughput, the actual worker count, and the selected algorithm:
-
-```text
-Performance: wall=1.234s cpu=2.100s effective_parallelism=1.70178x throughput=810.373 points/s workers=4 algorithm=qag
-```
-
-The `workers` field is the actual count after capping by the number of points,
-not the requested count. If process CPU time is unavailable, the relevant
-fields are `cpu=n/a effective_parallelism=n/a`. Effective parallelism describes
-observed CPU use and is not a speedup measurement against a separate serial
-run.
-
-No timing is emitted when transform data go to standard output, including when
-`-o` is omitted or `-o /dev/stdout` is used. A DMFT run involving
-`/dev/stdout` likewise emits no timing report. Failed calculations or output
-writes do not report timing.
-
-## Identities And Limitations
-
-If
-
-$$
-\mu_k=\int_{-B}^{B}E^k\rho(E)\thinspace dE,
-$$
-
-then the weighted transforms satisfy the useful recurrence
-
-$$
-H_{n+1}(z)=zH_n(z)-\mu_n.
-$$
-
-This also shows why $H_n$ is not simply $z^nH_0$.
-
-Numerical limitations include:
-
-- Values with $|\mathrm{Im}\thinspace z|<c_{\min}$ are conservatively rejected by the
-  public API. `hilb` does not expose a real-axis principal-value mode.
-- Large powers can overflow or underflow in $E^n$ and can amplify cancellation
-  in the integral.
-- The clipping magnitude and QAG direct/subtracted threshold are absolute
-  energy scales and are not scaled with the bandwidth. The absolute QAG
-  tolerance has the units of the transformed integral; the relative tolerance
-  is dimensionless.
-- QAG singularity subtraction assumes that $g(E)$ is sufficiently smooth near
-  $E=x$. Discontinuous callable densities and zero-extension jumps at
-  tabulated-support endpoints are difficult cases.
-- Descriptive headers and comments are not part of the numeric input grammar.
+For DMFT codes use the [numerics library](../numerics/README.md), which contains the analytic
+transform. The functions `hilbert_transform` in `hilb.hpp` also accept a complex density
+$\rho(E)=\rho_r(E)+i\rho_i(E)$, as tables, which are transformed analytically, or as functions
+of $E$, which are integrated with QAG. Their arguments `lim_direct`, `epsabs` and `epsrel`
+correspond to `-t`, `-a` and `-r`. An overload with an `integrator&` selects the workspace,
+rule and error policy and reuses the workspace. The overload with a `PiecewisePolynomial` and
+an explicit $B$ requires that the support lies within `[-B,B]`.

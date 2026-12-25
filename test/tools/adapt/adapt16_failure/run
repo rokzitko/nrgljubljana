@@ -1,0 +1,45 @@
+#!/bin/sh
+# A calculation that fails leaves neither a partial table nor a temporary file, and does not change an existing table.
+set -eu
+export PATH="$1:$PATH"
+rm -f FSOL.dat GSOL.dat
+cp "$3/param" param
+
+fails() {
+  if adapt P >log 2>error; then
+    echo "adapt succeeded with $1"
+    exit 1
+  fi
+  if ls | grep -q '\.tmp\.'; then
+    echo "temporary file after $1"
+    exit 1
+  fi
+}
+
+echo max_subdiv=0 >>param
+fails 'max_subdiv=0, no table'
+test ! -e FSOL.dat
+sed 's/^adapt=true$/adapt=false/' param >fixed
+echo f_method=ode >>fixed
+mv fixed param
+fails 'max_subdiv=0, fixed mesh'
+test ! -e FSOL.dat
+
+cp "$3/param" param
+adapt P >log
+head -1 FSOL.dat | grep -qx '# Lambda=2 bandrescale=1 adapt=true boundary=0'
+head -1 GSOL.dat | grep -qx '# Lambda=2 bandrescale=1 adapt=true boundary=0'
+cp FSOL.dat complete.dat
+echo max_subdiv=0 >>param
+fails 'max_subdiv=0, existing table'
+cmp FSOL.dat complete.dat
+grep -q 'FSOL.dat belongs to an earlier calculation' error
+
+# loadg=true reads a grid for the same Lambda only.
+cp "$3/param" param
+echo loadg=true >>param
+adapt P >log
+sed 's/^Lambda=2$/Lambda=1.8/' param >other
+mv other param
+fails 'the grid of another Lambda'
+grep -q 'GSOL.dat was calculated with Lambda=2, but Lambda=1.8 now' error

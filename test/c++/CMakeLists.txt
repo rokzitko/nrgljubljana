@@ -10,6 +10,10 @@ set(chain_runtime_tests
   legacy_spectral_gtls-qsz-T1e-10)
 
 foreach(test ${simple_tests})
+  nrg_symmetry_compiled(compiled ${CMAKE_CURRENT_SOURCE_DIR}/${test}/param)
+  if(NOT compiled)
+    continue()
+  endif()
   if(test IN_LIST chain_runtime_tests)
     foreach(backend ${CHAIN_TEST_BACKENDS})
       add_chain_test(${test} ${backend} MODE runtime SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/${test}

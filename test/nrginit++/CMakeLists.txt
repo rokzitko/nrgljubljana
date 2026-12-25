@@ -84,7 +84,10 @@ add_test(NAME nrginit_cpp_total_observables
   COMMAND ${PERL_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/total-observables.pl $<TARGET_FILE:nrginit++> $<BOOL:${SYM_MORE}>)
 add_test(NAME nrginit_cpp_settings_diagnostics
   COMMAND ${PERL_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/settings-diagnostics.pl $<TARGET_FILE:nrginit++> $<TARGET_FILE:nrg> $<BOOL:${SYM_MORE}>)
-set_tests_properties(nrginit_cpp_bandrescale nrginit_cpp_settings_diagnostics nrginit_cpp_template_hybridization nrginit_cpp_total_observables PROPERTIES LABELS nrginit-cpp ENVIRONMENT "${TEST_BUILD_ENV}")
+add_test(NAME nrginit_cpp_operator_definitions
+  COMMAND ${PERL_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/operator-definitions.pl $<TARGET_FILE:nrginit++> $<TARGET_FILE:nrg> $<BOOL:${SYM_MORE}>
+    $<BOOL:${SYM_ALL}>)
+set_tests_properties(nrginit_cpp_bandrescale nrginit_cpp_operator_definitions nrginit_cpp_settings_diagnostics nrginit_cpp_template_hybridization nrginit_cpp_total_observables PROPERTIES LABELS nrginit-cpp ENVIRONMENT "${TEST_BUILD_ENV}")
 
 if(SYM_MORE)
   add_test(NAME nrginit_cpp_sp2k_couplings
@@ -705,7 +708,7 @@ foreach(backend IN LISTS CHAIN_TEST_BACKENDS)
       COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/run ${PROJECT_SOURCE_DIR} ${PROJECT_BINARY_DIR} ${source} $<TARGET_FILE:nrginit++> solve
       LABELS nrginit-cpp)
   endforeach()
-  foreach(fixture IN ITEMS test32_arbitrary_DOS test33_Delta test34_bandrescale test46_adapt test48_adapt_tri=old test50_ref1 test52_ref2 test54_ref3)
+  foreach(fixture IN ITEMS test32_arbitrary_DOS test46_adapt test48_adapt_tri=old test50_ref1 test52_ref2 test54_ref3)
     set(source ${PROJECT_SOURCE_DIR}/test/c++/${fixture})
     set(mode solve)
     if(fixture STREQUAL "test46_adapt")
@@ -716,12 +719,16 @@ foreach(backend IN LISTS CHAIN_TEST_BACKENDS)
       COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/run ${PROJECT_SOURCE_DIR} ${PROJECT_BINARY_DIR} ${source} $<TARGET_FILE:nrginit++> ${mode}
       LABELS nrginit-cpp)
   endforeach()
-  foreach(fixture IN ITEMS test33_Delta test34_bandrescale)
-    set(source ${PROJECT_SOURCE_DIR}/test/c++/${fixture})
-    add_chain_test(nrginit_cpp_${fixture}_deferred ${backend} MODE initializer SOURCE ${source}
-      INPUTS param Delta.dat FSOL.dat FSOLNEG.dat
-      COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/run ${PROJECT_SOURCE_DIR} ${PROJECT_BINARY_DIR} ${source} $<TARGET_FILE:nrginit++> deferred-solve
-      LABELS nrginit-cpp)
+  # The band of test33_Delta and test34_bandrescale with the tables of the integral method. The archived tables of these
+  # fixtures have negative representative energies and are refused. The references were calculated from the Mathematica seed.
+  foreach(fixture IN ITEMS asymode_step asymode_step_bandrescale)
+    set(source ${CMAKE_CURRENT_SOURCE_DIR}/${fixture})
+    add_chain_test(nrginit_cpp_${fixture} ${backend} MODE initializer SOURCE ${source} INPUTS param Delta.dat
+      COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/run ${PROJECT_SOURCE_DIR} ${PROJECT_BINARY_DIR} ${source} $<TARGET_FILE:nrginit++> adapt-solve
+      LABELS nrginit-cpp chain-preparation)
+    add_chain_test(nrginit_cpp_${fixture}_deferred ${backend} MODE initializer SOURCE ${source} INPUTS param Delta.dat
+      COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/run ${PROJECT_SOURCE_DIR} ${PROJECT_BINARY_DIR} ${source} $<TARGET_FILE:nrginit++> adapt-deferred-solve
+      LABELS nrginit-cpp chain-preparation)
   endforeach()
   set(source ${PROJECT_SOURCE_DIR}/test/c++/test46_adapt)
   add_chain_test(nrginit_cpp_test46_adapt_regenerate ${backend} MODE initializer SOURCE ${source} INPUTS param Delta.dat

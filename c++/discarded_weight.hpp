@@ -160,8 +160,7 @@ inline DiscardedWeightSummary summarize_discarded_weight(std::vector<DiscardedWe
 }
 
 inline void write_discarded_weight(const DiscardedWeightSummary &s, const Params &P, const std::string &filename) {
-  std::ofstream F(filename);
-  if (!F) throw std::runtime_error("Can't open " + filename + " for writing");
+  auto F = safe_open(filename);
   F << "# Discarded weight, A. Weichselbaum, Phys. Rev. B 84, 125130 (2011)\n";
   F << fmt::format("# n0={} chi={} grouptol={}\n", size_t(P.discarded_weight_n0), double(P.discarded_weight_chi),
                    double(P.grouptol));
@@ -177,7 +176,7 @@ inline void write_discarded_weight(const DiscardedWeightSummary &s, const Params
     F << fmt::format("{} {} {:.10e} {} {} {} {:.15f} {:.10e} {} {:.10e} {:.10e} {:.6g}\n", r.n + 1, r.n, P.SCALE(r.n + 1),
                      int(r.truncated), r.kept, r.total, r.w.trace, r.w.Emax, r.w.window, r.w.eps_chi, r.w.eps_min,
                      r.rank_bound);
-  if (!F) throw std::runtime_error("Error writing " + filename);
+  safe_close(F, filename);
 }
 
 // Entanglement spectrum of one shell (paper Sec. III): entanglement energies xi_r = -ln rho_r of rho^[n;n0] with the
@@ -204,7 +203,7 @@ void write_entanglement_flow(const std::vector<std::pair<size_t, std::vector<Ent
                              const Symmetry<S> &Sym, MF mult, const Params &P, const std::string &dir = "entanglement") {
   std::filesystem::create_directories(dir);
   {
-    std::ofstream H(dir + "/flow.json");
+    auto H = safe_open(dir + "/flow.json");
     H << "{\n";
     H << "  \"format\": \"nrgljubljana-flow\",\n";
     H << "  \"format_version\": " << FlowOutput::format_version << ",\n";
@@ -245,9 +244,9 @@ void write_entanglement_flow(const std::vector<std::pair<size_t, std::vector<Ent
     if (fparam) text << fparam.rdbuf();
     H << "  \"param_file\": " << (fparam ? flowjson::str(text.str()) : "null") << "\n";
     H << "}\n";
-    if (!H) throw std::runtime_error("Error writing " + dir + "/flow.json");
+    safe_close(H, dir + "/flow.json");
   }
-  std::ofstream F(dir + "/flow.jsonl");
+  auto F = safe_open(dir + "/flow.jsonl");
   const size_t nmax = P.entanglement_flow;
   for (const auto &[n, levels] : shells) {
     size_t len = std::min(levels.size(), nmax);
@@ -265,7 +264,7 @@ void write_entanglement_flow(const std::vector<std::pair<size_t, std::vector<Ent
         << mult(levels[i].I) << ",1]";
     F << "]}\n";
   }
-  if (!F) throw std::runtime_error("Error writing " + dir + "/flow.jsonl");
+  safe_close(F, dir + "/flow.jsonl");
 }
 
 // Compute the discarded weight for shells ndx = first_iteration() ... Nmax-1-n0 from the unitary checkpoints. One backward

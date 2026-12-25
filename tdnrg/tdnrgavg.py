@@ -417,6 +417,8 @@ def main(argv=None):
     if args.spec:
         if not args.times or args.broaden <= 0 or not 0 < args.wmin < args.wmax:
             p.error("--spec needs --times, --broaden > 0 and 0 < wmin < wmax")
+        if args.alpha or args.spread:
+            p.error("--spec does not support --alpha and --spread")
         return spec_main(args, args.times)
     if args.work or args.echo:
         if args.broaden or args.alpha or args.spread or args.lorentz:

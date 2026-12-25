@@ -235,7 +235,7 @@ TEST(KK, numerical_options_defaults) { // NOLINT
   EXPECT_DOUBLE_EQ(options.epsrel, 1e-8);
   EXPECT_EQ(options.workspace_limit, 1000);
   EXPECT_EQ(options.quadrature_rule, NRG::Tools::QagRule::gauss15);
-  EXPECT_EQ(options.gsl_error_policy, NRG::Tools::GslErrorPolicy::ignore);
+  EXPECT_EQ(options.gsl_error_policy, NRG::Tools::GslErrorPolicy::warn);
   EXPECT_FALSE(options.jobs);
 }
 

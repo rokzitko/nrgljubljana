@@ -1,19 +1,19 @@
 # Model Initialization
 
-Run `nrginit++` from the directory containing `param`. It constructs the
-symmetry-adapted basis, diagonalizes the initial Hamiltonian, and writes the
-requested operators and Wilson-chain data for `nrg`. Built-in models and
-local `.m` models using the supported Wolfram Language and SNEG subset run
-without an external kernel. Start with the
-[first end-to-end calculation](getting-started.md#first-end-to-end-calculation).
+Run `nrginit++` in the directory that contains `param`. It constructs the
+symmetry-adapted basis, diagonalizes the initial Hamiltonian, and writes its
+eigenstates, the requested operators and the Wilson chain to `data` for `nrg`. The model is
+built in or defined in a local `.m` file, in a subset of the Wolfram Language
+and SNEG; Mathematica is not needed. See the
+[first end-to-end calculation](getting-started.md#first-end-to-end-calculation) for an example.
 With `tdnrg=initial` or `tdnrg=final` in `[param]`, `nrginit++` also writes
 `seed.vec`, the seed eigenvectors for a [Hamiltonian quench](tdnrg.md#running-a-quench).
 For a [local operator quench](tdnrg.md#local-operator-quenches), put the
 preparation operator and observables in `ops`; `tdnrg=local` uses `data` alone.
 
-For models that need arbitrary Wolfram code, custom band scripts, or
-legacy basis and chain hooks beyond the native subset, use the
-[legacy `nrginit` launcher](nrginit-legacy.md#legacy-mathematica-initialization).
+For models that need other Wolfram Language functions, custom band scripts, or
+hooks that `nrginit++` does not support, use the
+[Mathematica initializer `nrginit`](nrginit-legacy.md#legacy-mathematica-initialization).
 
 <a id="native-qs-anderson-initialization"></a>
 
@@ -48,18 +48,39 @@ set `tri=none` and `chain_file`: `nrginit++` takes the coupling and the
 site-zero energies from that file
 ([seeds from the chain](matrix-wilson-chains.md#seeds-from-the-chain)).
 
-Use `tri=old` for native Lanczos or `tri=rkpw` for native RKPW to write
-the full chain. With `tri=cpp`, `nrginit++` writes the coefficients
-through `Ninit` and the star tables for reconstruction by `nrg` using
-`tridiag_method`. Existing inputs can keep a positive integer `prec`
-for Mathematica. Native Lanczos chooses at least 4096 bits from `Lambda`
-and the length of the chain or prefix being generated. `preccpp` overrides
-this choice in bits.
-Use `tri=none` for a seed that will receive Wilson coefficients from an
-external source. `tridiag_method` still selects the backend through `Ninit`.
-Omit `gap` or set `gap=0`. `nrginit++` rejects a nonzero staggered onsite
-shift. Use `bcsgap` for constant superconducting pairing or `hardgap=true`
-and `boundary` for a supported tabulated hard-gap bath.
+`tri` selects the calculation of the Wilson chain: `old` (Lanczos) and `rkpw`
+(RKPW) write the full chain to `data`, with `cpp` the solver computes it from the discretized
+band, and `none` writes only the seed. See
+[Tridiagonalization](initializer-parameters.md#tridiagonalization).
+
+### Size of the seed
+
+The seed can contain up to six orbitals: the impurity orbitals and `Ninit+1` sites of each channel. The matrices are dense. Typical times and memory on one processor core:
+
+| Seed | Time | Memory |
+| --- | --- | --- |
+| 4 orbitals | 0.05 s | |
+| 5 orbitals | 0.5 s | 0.2 GB |
+| 6 orbitals, `QS` | 24 s | **4 GB** |
+| 6 orbitals, `QSZ` or `U1` | 9 s, 18 s | 0.4 GB, 0.5 GB |
+| one orbital with an oscillator, `Nph=50`, `100`, `200` | 0.7 s, 5 s, 36 s | 0.1 GB, 0.3 GB, 1.3 GB |
+
+Take the memory into account when several values of `z` are initialized at the same time.
+
+### Output of `nrginit++`
+
+The program accepts only `--help` and `--version`; the input is always `param` in the current directory. The output on the screen contains
+
+- `Unused settings` and `Extra params`. The first list also contains settings that `nrginit++` uses (`Nmax`, `band`, `U`, `model`), and the second all entries of `[extra]`, used or not;
+- warnings about [entries of `[extra]` that nothing reads](native-models.md#parameters-of-the-model), about [operators](native-observables.md#declaring-operators) that lose a part or replace a built-in one, and about a small
+  [`mMAX`](initializer-parameters.md#number-of-intervals). The warnings go to standard error;
+- `int_pos1`, `int_neg1`, `theta1` (only for `band=flat` and `asymode`): the weight of the hybridization at positive and negative energies and their sum. For a tabulated band `theta1` is $\int\Gamma(\omega)\thinspace d\omega$ in the energy units of the
+  calculation. **Compare it with your function.** For a flat band it is normalized to 1;
+- `1-checksum`: the missing weight of the intervals, of the order $10^{-16}$;
+- the coefficients `xi(n)`, `zeta(n)` in units of the half-bandwidth. Those in `data` are multiplied by `bandrescale`;
+- the output of `MyPrint` in the model file, the symmetry type and `Success!`.
+
+Errors go to standard error, begin with `nrginit++:` and give the exit status 1. See the [list of messages](native-models.md#error-messages-of-nrginit).
 
 ### Files of an earlier run
 
@@ -69,7 +90,8 @@ the message `Input file 'data' does not exist` and does not repeat the previous 
 elsewhere if you need them. If `data` is a symbolic link, only the link is deleted.
 
 The files are not deleted if there is no `param`, if `nrginit++` or `nrginit` generates a template
-(`options=GENERATE_TEMPLATE`), and by `instantiate --wilson-only` and `instantiate --diag-seed-only`.
+(`options=GENERATE_TEMPLATE`), or by `instantiate --wilson-only` and `instantiate --diag-seed-only`.
+If `nrginit++` is killed, a directory with a random name of six characters remains; it can be deleted.
 The functions of the [workflow library](solver-workflow.md) keep `data` after an error and report the error
 to the calling program.
 
@@ -114,7 +136,7 @@ nrginit++
 nrg
 ```
 
-`adapt P` and `adapt N` write the representative energies for positive and
+The two calls of `adapt` write the representative energies for positive and
 negative energies to `FSOL.dat` and `FSOLNEG.dat`. The parameter `Gamma` is
 not used: the second column of `Delta.dat` is the hybridization itself. The
 conventions for this file, several channels and gaps are in
@@ -122,19 +144,13 @@ conventions for this file, several channels and gaps are in
 
 ### Manual scalar chains
 
-In QS and QSZ, select `band=manual` with `tri=manual` to import real
-Wilson coefficients from the calculation directory. For a single set,
-supply `xi.dat`, `zeta.dat`, and `theta.dat`. For multiple sets, number
-each file starting at one, as in `xi1.dat`. In polarized QSZ, list all
-spin-up channels before all spin-down channels.
-
-The initializer reads the hopping and onsite coefficients from site zero
-through `Nmax`. They are in the energy units of the calculation, as written by
-`nrgchain`, and are used as they are; `bandrescale` must equal the
-half-bandwidth of the chain but does not multiply them. The onsite energy
-at site zero contributes to the seed Hamiltonian. `theta` is the
-integral of the hybridization function. It is multiplied by `Gamma`
-(default 0.1), so set `Gamma=1` if `theta` is the physical weight.
+For `QS` and `QSZ`, `band=manual` with `tri=manual` imports the
+Wilson coefficients from the files `xi.dat` (hoppings), `zeta.dat` (onsite energies) and
+`theta.dat` (integral of the hybridization function) in the calculation directory. The
+[format, units and numbering of the files](initializer-parameters.md#imported-coefficient-tables)
+are described with the parameters. `theta` is multiplied by `Gamma`
+(default 0.1), so set `Gamma=1` if `theta` is the physical weight. The onsite energy
+of site zero enters the seed Hamiltonian.
 
 For example, a calculation with a chain computed by `nrgchain` from a
 tabulated $\Gamma(\omega)$:
@@ -147,38 +163,35 @@ nrginit++
 nrg
 ```
 
-with `band=manual`, `tri=manual` and `Gamma=1` in the `param` of `nrginit++`.
+with `band=manual`, `tri=manual` and `Gamma=1` in `param`.
 `nrgchain` normalizes a flat band (`band=flat`) to unit weight, $\theta=1$, because it does not know the
 hybridization. For such a table set `Gamma` $=2D\Gamma=\pi V^2$.
 
-For SPU1 and SPSU2, `band=manual` with `tri=manual_nambu_new` also reads
-`scdelta.dat` and `sckappa.dat` for onsite and intersite pairing.
-Supply both through `Nmax`, using the same numbering and units as `xi`
-and `zeta`. These **files** still follow the coefficient-set layout: in a
-polarized one-channel calculation supply both numbered file sets, with
-the same singlet pairing for both spins. The initializer includes pairing on all retained sites and
-bonds in the seed Hamiltonian.
-Use `options=COMPLEX` and two columns for complex hopping or pairing
-coefficients. The columns give the real and imaginary parts on each site.
+For `SPU1` and `SPSU2`, `band=manual` with `tri=manual_nambu_new` also reads
+the onsite pairing `scdelta.dat` and the intersite pairing `sckappa.dat`.
+Pairing on all sites and bonds up to `Ninit` is included in the seed Hamiltonian.
+The files are numbered by coefficient set: in a
+polarized one-channel calculation supply both numbered files, with
+the same singlet pairing for both spins.
 
-For two-channel QS and QSZ, `tri=manual` can also import channel mixing.
-Set `rungs=true` and supply numbered `xiR` hopping and `zetaR` onsite
-tables. With `polarized=true` in QSZ, give both spin-up sets before the
-spin-down sets. Use `band=flat` for the flat-band hybridization weight
-or `band=manual` to import the weight from the `theta` tables.
+For two-channel `QS` and `QSZ`, `tri=manual` with `rungs=true` also imports
+channel mixing, from numbered `xiR` hopping and `zetaR` onsite
+tables. With `polarized=true` in `QSZ`, give both spin-up sets before the
+spin-down sets. The hybridization weight is that of the flat band with `band=flat`
+and that of the `theta` tables with `band=manual`.
 
 ### Yoshida DMFT bands
 
-Set `band=dmft` and `discretization=Yoshida` or `C` for a real hybridization
-specified by a scalar Wolfram Language expression in `[dmft] gamma`.
-Native support covers QS, QSZ, SPSU2, SPU1, U1, NONE, P, PP, QSZ4,
-and SPZ4 in builds that include the selected symmetry.
+With `band=dmft` and `discretization=Yoshida` or `C` the hybridization function
+is given by a real scalar expression in the Wolfram Language, `[dmft] gamma`. The
+[table of bands](initializer-parameters.md#bands-and-symmetries-supported-by-nrginit)
+lists the symmetry types.
 
 `eps` is the band energy in units of `bandrescale`, in the interval
-$[-1,1]$. `ch` numbers coefficient sets starting at one. With
+$[-1,1]$. `ch` is the number of the coefficient set, starting at one. With
 `polarized=true`, all spin-up channels precede the spin-down channels.
 The following parameters give the two spin components of a one-channel
-SIAM different densities.
+SIAM different hybridization functions.
 
 ```ini
 [dmft]
@@ -194,53 +207,106 @@ Nmax=8
 
 The hybridization must be finite and nonnegative. `nrginit++`
 numerically integrates its weight and energy moments on each logarithmic
-shell. Yoshida uses the weighted arithmetic mean of the shell energy,
-and Campo–Oliveira (`C`) uses the weighted harmonic mean. Empty shells
-have zero amplitude and use the shell midpoint. The initializer normalizes the retained
-weights and checks their sum against the integrated band weight, using
-`[dmft] discchecksum` with a default of `1e-10`. Increasing `mMAX`
-retains more shells near zero. The same star supplies full and deferred
-chains.
+shell. The representative energy of a shell is the weighted arithmetic mean of the energy for `Yoshida`
+and the weighted harmonic mean for Campo–Oliveira (`C`). Empty shells
+have zero amplitude and use the shell midpoint. The integrated weight $\theta_{\rm ch}$ does not appear in the output; in a local model print it with `MyPrint["theta ", thetaCh[1]]`. The initializer normalizes the
+weights of the shells $m=0,\dots,\mathtt{mMAX}$ and checks their sum against the integrated band weight, using the tolerance
+`[dmft] discchecksum` with a default of `1e-10`. A larger `mMAX`
+adds shells near zero energy.
 
-The local hopping to each band is
+The expression can contain only `eps`, `ch`, numbers and the [arithmetic functions](native-models.md#the-language); parameters of `[param]` and `[extra]`, `Log`, `1e-3` and a
+leading `!` are not allowed. Each interval must be integrable to a relative accuracy of $10^{-9}$, otherwise the program stops with
+`Could not integrate the hybridization shell to the required accuracy`. Therefore
+
+- a step must be at a boundary of the mesh, $\lvert\epsilon\rvert=\Lambda^{-(m+z)}$. `If[Abs[eps]<0.5, 0.1, 0.2]` works for `Lambda=2`, `z=1`, but not for `z=0.5`. Smooth the step if you average over `z`;
+- a power law $\lvert\epsilon\rvert^r$ with $r<1$ must be set to zero below the last interval, $\Lambda^{-(\mathtt{mMAX}+z)}$, with numbers inserted, as in the example below. For $r\ge1$ no cutoff is needed;
+- if the band ends inside $[-1,1]$, reduce `bandrescale` instead. `Sqrt[1-(eps/0.8)^2]` is not real beyond the edge;
+- with a gap around $\epsilon=0$ only as many sites are possible as there are intervals outside the gap. A longer chain stops with `Lanczos breakdown at n=...`; more precision does not help. Use
+  [`hardgap=true`](initializer-parameters.md#bands-with-a-hard-gap) with `band=asymode`;
+- for $\Lambda\le1.3$ increase `mMAX` if `DMFT discretization checksum failed` appears.
+
+For example, the pseudogap Anderson model with $\Gamma(\epsilon)=0.1\sqrt{\lvert\epsilon\rvert}$ for `Lambda=2`, `z=1` and the default `mMAX=80` has `Gamma=1` in `[param]` and
+
+```ini
+[dmft]
+gamma=0.1 If[Abs[eps] <= 2^-81, 0, Abs[eps]^0.5]
+```
+
+The hopping between the impurity and the band is
 $\sqrt{A_\Lambda\thinspace\mathrm{bandrescale}\thinspace\Gamma\thinspace\theta_{\rm ch}/\pi}$,
-where $\theta_{\rm ch}$ is the integral of `gamma` over the normalized
-band. A negative `Gamma` selects a unit multiplier for $\theta_{\rm ch}$.
-`thetaCh[ch]` gives the integrated band weight in a local model.
-Native integration uses machine arithmetic.
-Select `band=cosine` with `discretization=Yoshida` or `Z` for the legacy
-semicircular hybridization. It has $\gamma(\epsilon)=\sqrt{1-\epsilon^2}$
-on the normalized band and integrated weight $\pi/2$. For Z, the
-initializer integrates the logarithmic shell weights and obtains the
-representative energies from the integrated discretization equation.
-The pole equation uses the legacy $10^{-5}$ band-edge regularizer.
+where $\theta_{\rm ch}$ is the integral of `gamma` over $[-1,1]$.
+`Gamma` is thus a [multiplier](initializer-parameters.md#meaning-of-gamma-for-each-band) with the default 0.1; a negative value acts as one.
+The integration uses double precision.
+
+`band=cosine` with `discretization=Yoshida` or `Z` selects the
+semicircular hybridization $\gamma(\epsilon)=\sqrt{1-\epsilon^2}$,
+with the integrated weight $\pi/2$. For `Z`, the
+initializer integrates the weights of the logarithmic shells and obtains the
+representative energies from the integrated discretization equation, in which
+$10^{-5}$ is added to $\gamma(\epsilon)$ to regularize the band edge.
 
 ### Reusable templates
 
-A template keeps the model parameters symbolic, so one bundle serves many
+A template keeps the model parameters symbolic, so that one set of template files, a bundle, serves many
 parameter sets. Set `Ninit=0`, `substeps=false` and `options=GENERATE_TEMPLATE`
-in `[param]`. Add `COMPLEX` to `options` for a complex model.
-Model options such as `Nph=3` follow `GENERATE_TEMPLATE` in `options`.
+in `[param]`, with `band=flat` and `tri=old` or `tri=rkpw`. For `QS` and `QSZ`
+without pairing, `band=manual` with `tri=manual` for
+[imported scalar tables](#manual-scalar-chains) is also possible. Then run
 
-Supported models include SIAM (including the projected `variant=KONDO`),
-KONDO, TWOKONDO, SIDE, CLEAN, ONE, 3CH1 and SL3. Local models can use
-[up to four channels](howto-multichannel.md#model-definition), spin kets,
-a phonon mode or a basis projector `BASISRULE` independent of the model
-parameters. For `model=ONE` with `variant=SDS`, generate `data` directly
-with `nrginit++` so it checks the gap signs. For symplectic spin Kondo
-models use `instantiate --sp2k-kondo`.
+```sh
+nrginit++
+instantiate --template-dir .
+nrg
+```
+
+`nrginit++` writes `data.in`, the matrix elements of the Hamiltonian in each subspace as expressions,
+and files for the selected `ops`. `instantiate` evaluates the
+expressions, diagonalizes the seed, and writes the seed and the full chain to `data`.
+In the build tree the program is `build/tools/instantiate`.
+
+Templates and direct generation give the same solver results; the `data`
+files can differ by rotations within degenerate levels.
+
+To use the bundle again, change the model parameters, `Gamma`, `bcsgap`, `discretization`, `z`, `Lambda`, `bandrescale` or the chain
+length in `param` and rerun `instantiate`. Generate a new bundle after a change of the model, variant, model options or observable list.
+
+> **Warning.** `instantiate` does not compare `model`, `variant`, `ops` and the model options in `param` with the bundle. After
+> a change of `model=SIAM` to `KONDO` it writes the same `data` as before, with exit status 0. A different `symtype` stops it, but with an unspecific message
+> (`FAILED ASSERTION`). `Ninit` of a bundle from `nrginit` must be the value with which the bundle was generated; another value
+> gives a wrong chain without a message.
+
+#### Model parameters
 
 `instantiate` reads the values of the model parameters
 (`U`, `delta`, `eps`, `B`, `t`, `Jkondo`, `omega`, `g`, ...) from `[extra]`;
-a parameter of the template missing there is an error.
-The symmetries that admit pairing (SPSU2, SPU1, NONE, P, SPZ4, PP, and the
-mirror SPSU2LR and SPU1LR) take the constant bath gap `bcsgap` (zero if
-omitted), also resolved by `instantiate`.
+a parameter of the template missing there is an error. `U`, `delta` and `Gamma` are exceptions: they may also be in `[param]`, and if they are missing, the
+defaults `U=0.1`, `delta=0` and `Gamma=0.1` are used **without a message**. Unlike `nrginit++`, `instantiate` ignores unknown names, e.g. `Delta=0.02`, without a message.
+For symmetry types that admit pairing (`SPSU2`, `SPU1`, `NONE`, `P`, `SPZ4`, `PP`, and
+`SPSU2LR` and `SPU1LR` with mirror symmetry) it also reads the constant bath gap `bcsgap` (zero if
+omitted).
 
-With several channels, the band must be flat (`band=flat`); `instantiate`
+#### Supported models
+
+Templates are available for SIAM (including the projected `variant=KONDO`),
+KONDO, TWOKONDO, SIDE, CLEAN, ONE, 3CH1 and SL3. Local models can use
+[up to four channels](howto-multichannel.md#model-definition), spin kets,
+a phonon mode or a basis projector `BASISRULE` independent of the model
+parameters. Add `COMPLEX` to `options` for a complex model, and write
+model options such as `Nph=3` after `GENERATE_TEMPLATE`. In these cases use another method:
+
+- `model=ONE` with `variant=SDS`: generate `data` directly
+  with `nrginit++`, which checks the signs of the gaps;
+- symplectic spin Kondo models: use `instantiate --sp2k-kondo`;
+- cases excluded by the
+  [restrictions of `instantiate`](https://github.com/rokzitko/nrgljubljana/blob/master/tools/instantiate/README.md#restrictions):
+  generate `data` directly with `nrginit++`.
+
+#### Several channels
+
+The band must be flat (`band=flat`). `instantiate`
 uses the same Wilson chain in every channel, as direct generation does. The
 gap is `bcsgap` for all channels or `bcsgap1`, `bcsgap2`, ... per channel,
-and the legacy hybridizations `gammaPolch1` to `gammaPolch3` (as in
+and the hybridizations `gammaPolch1` to `gammaPolch3` (as in
 `model=SL3`) take `Gamma1` to `Gamma3` from `[extra]`. With mirror
 symmetry (the LR types), each term of a template must conserve the mirror
 parity on its own: mirror-related terms must share one parameter, as
@@ -250,66 +316,52 @@ Separate couplings (`model=ONE` with `Jkondo1` and `Jkondo2`) are refused;
 generate such `data` directly. Unequal gaps with mirror symmetry are refused
 as in direct generation.
 
-A term that breaks the symmetry, such as a field $B S_z$ with spin SU(2)
-(QS, SPSU2, ISO, ISO2, SL) or the level $\delta(n_d-1)$ with isospin
-symmetry (ISO, ISOSZ, ISO2, SU2), is allowed, as in direct generation, only
+#### Terms that break the symmetry
+
+A field $B S_z$ with spin SU(2)
+(`QS`, `SPSU2`, `ISO`, `ISO2`, `SL`) or the level $\delta(n_d-1)$ with isospin
+symmetry (`ISO`, `ISOSZ`, `ISO2`, `SU2`) is allowed, as in direct generation, only
 if its coefficient vanishes. The template then fixes these parameters at
 zero (a `# fixed` line in `data.in`), and `instantiate` refuses other values.
-A complex template keeps phases symbolic: a hopping
+
+#### Complex templates
+
+The phases stay symbolic: a hopping
 `genhop[t Exp[I phi], d[], a[]]` stays a function of `t` and `phi`, and
 `instantiate` evaluates it in complex arithmetic. The model parameters in
 `[extra]` are real numbers.
-Templates and direct generation give the same solver results; the `data`
-files can differ by rotations within degenerate levels. For cases excluded by the
-[restrictions of `instantiate`](https://github.com/rokzitko/nrgljubljana/blob/master/tools/instantiate/README.md#implementation-gaps),
-generate `data` directly with `nrginit++`.
-Set `band=flat` with `tri=old` or `tri=rkpw` for a flat band, or (QS and QSZ
-without pairing) `band=manual` and `tri=manual` for
-[imported scalar tables](#manual-scalar-chains).
 
-```sh
-nrginit++
-instantiate --template-dir .
-nrg
-```
+#### Imported chains
 
-`nrginit++` writes `data.in`, the Hamiltonian recipe for each seed sector,
-and companions for the selected `ops`. `instantiate` evaluates the
-recipes, diagonalizes the seed, and generates the full chain in `data`.
-The build-tree executable for this step is `build/tools/instantiate`.
-In manual mode, `instantiate` reads the coefficient tables beside `param`.
-The bundle binds the scaled site-zero onsite energy and uses the table's
-weight for the hybridization. Use a freshly generated bundle for a chain
-with nonzero site-zero onsite energy.
-
-Update the model parameters, `Gamma`, `bcsgap`, or the Wilson-chain settings in `param`
-and rerun `instantiate` to reuse the bundle. This also applies when
-changing `discretization`, `z`, `Lambda`, `bandrescale`, or the chain
-length. Generate a new bundle when changing the model, variant, model options or observable list.
+With `tri=manual`, `instantiate` reads the coefficient tables in the directory of `param`,
+uses the weight of the table for the hybridization, and inserts the onsite energy of site zero in the seed Hamiltonian.
+If it reports `This nrginit++ SIAM template requires zero bath onsite energy at site zero`, generate the bundle again.
 
 ## Prepare adaptive spectra
 
-Set `adaptive_broadening=true` in `[param]` before preparing each numbered
-z directory. For a directly generated scalar chain, `nrginit` or
-scalar-template `instantiate` writes `dhdz.in` beside `data`. The derivative
-step defaults to `0.0001` and can be changed with `adaptive_dz`. The
-initializer keeps the seed basis, chain length, and star grid size fixed
-across the two nearby z evaluations. It uses a centered difference where
+[Adaptive broadening](adaptive-broadening.md) needs the derivatives of the seed Hamiltonian and of the Wilson chain
+with respect to the twist `z`. Set `adaptive_broadening=true` in `[param]` before preparing each numbered
+z directory. The initializer then writes them to `dhdz.in` beside `data`:
+
+- `nrginit++`: `QS` and `QSZ`, real or complex, with `band=flat` or `asymode` and
+  `tri=old`, `rkpw` or `cpp`;
+- `nrginit`: the same values of `tri`, with `Ninit=0` and without `polarized`, `pol2x2`, `rungs` and `substeps`;
+- `instantiate`: real scalar templates with a directly generated chain, not with `tri=cpp`. Generate the template with
+  `nrginit++` for a flat band without pairing, and set `adaptive_broadening=true` when running `instantiate`. The template can use
+  `variant=EPS` to take the impurity level from `[extra] eps`.
+
+The derivative is a finite difference with the step `adaptive_dz` (default `0.0001`): a centered difference where
 both shifts fit in $0<z\leq1$ and a second-order inward difference near
-either endpoint. For `tri=cpp`, `nrginit` stores the neighboring star tables
-for the solver's selected tridiagonalizer.
-For real or complex QS and QSZ calculations with `band=flat` or
-`asymode`, `nrginit++` writes `data` and `dhdz.in` together.
-It writes Wilson-coefficient derivatives with `tri=old` or `rkpw`.
-With `tri=cpp`, it writes the two neighboring star snapshots for
-runtime reconstruction.
+either endpoint. The
+initializer keeps the seed basis, the chain length, and the number of intervals of the star fixed
+in the two nearby evaluations. For `tri=cpp` the file contains the two neighboring discretized bands (stars), from which
+the solver computes the chains.
 
-For native template preparation, run `nrginit++` with
-`options=GENERATE_TEMPLATE` for a flat band without pairing. The template can use
-`variant=EPS` to take the impurity level from `[extra] eps`. Enable
-`adaptive_broadening=true` when running `instantiate` with that template.
+Keep `data`, `param`, and `dhdz.in` together. The solver checks the fingerprint of `data`
+and the chain parameters before the iteration.
 
-A prepared calculation may supply `dhdz.in` directly using the following
+You can also supply your own `dhdz.in`. Write it after `data`, because the
+initializers [delete an old file](#files-of-an-earlier-run). The file consists of the following
 whitespace-delimited records.
 
 1. `NRGLJUBLJANA-DHDZ 1`.
@@ -319,19 +371,15 @@ whitespace-delimited records.
    numbers, dimension, and full Hermitian derivative matrix in the `data`
    eigenbasis. Write every element as `real imag` in row-major order.
 4. `chain` and the `d(xi)/dz` tables followed by the `d(zeta)/dz` tables, one of
-   each per channel, or `stars z1 z2` for deferred reconstruction. Each
+   each per channel, or `stars z1 z2` for `tri=cpp`. Each
    coefficient table starts with its last index and then includes the
-   coefficients from index 0. The two star snapshots use the order
+   coefficients from index 0. The two stars use the order
    `ep, em, u0p, u0m` from the `data` file. Use physical energy units for the
    seed and chain derivatives.
 
-Keep `data`, `param`, and `dhdz.in` together. The solver checks the data
-fingerprint and chain metadata before iteration. Write `dhdz.in` after `data`, because the
-initializers [delete an old file](#files-of-an-earlier-run). [Adaptive broadening guide](adaptive-broadening.md)
-
 ### Matrix chain derivatives
 
-With `chain_file`, the solver reads the following version 2 layout.
+With `chain_file`, the solver reads version 2 of the file `dhdz.in`:
 
 1. `NRGLJUBLJANA-DHDZ 2`.
 2. The unsigned decimal 64-bit FNV-1a fingerprints of the exact `data` and
@@ -352,35 +400,10 @@ With `chain_file`, the solver reads the following version 2 layout.
    for bonds `Ninit..last_site-1` and `E` for sites `Ninit+1..last_site`.
    Optional `A` and `D` on those bonds and sites default to zero.
 
-Write both seed and chain derivatives in physical energy units. Use a smooth
-common gauge across z and the same symmetry and orbital order as the base
-calculation. For a manually supplied chain, align nearby Hamiltonians in that
-basis before differencing their coefficients. The solver checks symmetry,
-matrix structure, and interleaving compatibility. A real calculation requires
+Write both seed and chain derivatives in physical energy units. Use a gauge that is
+smooth in z and the same symmetry and orbital order as the base
+calculation. For a manually supplied chain, transform the nearby Hamiltonians to this
+basis before taking the difference of their coefficients. The solver checks the symmetry, the
+matrix structure, and the compatibility with interleaving. A real calculation requires
 zero imaginary derivatives. For a complex derivative of an otherwise real
-Hamiltonian, select complex arithmetic in the base input.
-
-## Hand-Off To The C++ Runtime
-
-Both initializers produce `data` for the C++ solver.
-
-From the C++ point of view, `data` contains:
-
-- header information such as symmetry and channel count
-- seed eigenspectra
-- seed operator blocks
-- chain coefficient tables
-
-That file is then read by `InputData<S>` in `c++/read-input.hpp`. Although the
-file begins with a format marker, it is a generated same-release hand-off, not
-a supported user-editable result format. Regenerate it after changing model,
-symmetry, discretization, operator, or Wilson-chain settings.
-
-## Relationship To `param`
-
-The initializer uses `param` to construct the model and write `data`. The
-solver uses the same file to configure the iteration and postprocessing.
-The [parameter reference](parameter-reference.md) identifies shared,
-initializer-only, and runtime settings. The solver reports initializer-only
-keys under `Unused settings`. See [Input and configuration](input-and-configuration.md)
-and the [output format reference](output-formats.md) for the hand-off.
+Hamiltonian, use `options=COMPLEX` or a `chain_file` with `complex=1`.

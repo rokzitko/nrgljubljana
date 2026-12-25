@@ -1,4 +1,4 @@
-# Independent verification of NRG symmetries against exact diagonalisation
+# Independent verification of NRG symmetries against exact diagonalization
 
 **38 of 38 registered symmetry types passed the finite-chain checks.** 156 of 156 runs passed.
 These runs compared 248,832 many-body states in 18,584 shell-resolved sectors,
@@ -82,7 +82,7 @@ additional check in this run.
   of a free three-site chain at five frequencies against its analytic resolvent.
 - **Static spin response:** [Curie and dimer](../test/unit/core/specchit.cpp) are unit tests of
   $T\chi$ with supplied operator matrices. They check free spins $1/2$ and $1$, local and global
-  scalar normalisations, and, for the dimer, a four-state Lehmann sum. [QSTZ](../test/scientific/validate_qstz_spin.py)
+  scalar normalizations, and, for the dimer, a four-state Lehmann sum. [QSTZ](../test/scientific/validate_qstz_spin.py)
   also checks the solver against Wick contractions: local $T\chi_d$ at two shell temperatures
   and the FDM spin correlator $C_{zz}$ at four bosonic frequencies including zero, with
   $\chi_d=-C_{zz}(0)$ at the same temperature.
@@ -221,7 +221,7 @@ Hamiltonian in addition to the hopping along each chain.
 
 The half-bandwidth and Boltzmann constant are one. The real run uses
 $\Lambda=3$ and `dsyevd`; the complex run uses $\Lambda=2.4$ and `zheevd`.
-Both use a flat band, Yoshida discretisation and $z=1$. With $x=1/\Lambda$,
+Both use a flat band, Yoshida discretization and $z=1$. With $x=1/\Lambda$,
 the hopping from site $n$ to $n+1$ is
 
 $$

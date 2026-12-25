@@ -1,22 +1,16 @@
 # Tools
 
-Run each command in the directory containing its inputs. For examples
-with numbered directories, run the command in their parent. The examples
-use different inputs; choose the row for your task.
+Run each command in the directory containing its inputs. If the inputs are in numbered
+directories, one for each twist $z$, run it in their parent directory.
 
 | Task | Required inputs | Example command | Output |
 | --- | --- | --- | --- |
-| Discretize a tabulated bath on a fixed mesh | `param` with `adapt=false`, table of $\Gamma(\omega)$ in `Delta.dat` | `adapt --integral P` then `adapt --integral N` | `FSOL.dat`, `FSOLNEG.dat` |
+| Discretize a tabulated bath on a fixed mesh | `param` with `adapt=false`, table of $\Gamma(\omega)$ in `Delta.dat` | `adapt P` then `adapt N` | `FSOL.dat`, `FSOLNEG.dat` |
 | Construct a scalar Wilson chain | `param`, $\Gamma(\omega)$ and discretization tables for a tabulated bath, or `band=flat` | `nrgchain param` | `xi.dat`, `zeta.dat`, `theta.dat` |
-| Evaluate a [model template](nrginit-workflow.md#reusable-templates) | `param`, model bundle in `template/`, matching bath inputs | `instantiate --template-dir template` | `data` |
+| Evaluate a [model template](nrginit-workflow.md#reusable-templates) | `param`, template files in `template/`, and the tables of a tabulated bath | `instantiate --template-dir template` | `data` |
 | Average and broaden [four spectra](getting-started.md#combining-spectra-from-several-z-runs) | Same unbroadened spectrum in `1/` through `4/`, $T=0.001$, $\omega_0=T$ | `broaden spec_FDM_dens_A_d-A_d.bin 4 0.25 0.001 1` | `spec.dat` |
-| Average thermodynamics | `td.dat` made with `cat 1/td 2/td 3/td 4/td > td.dat` | `tdavg -c` | `td-avg.dat` |
+| Average thermodynamics, subtract the reference `td-ref.dat` if present | `td.dat` made with `cat 1/td 2/td 3/td 4/td > td.dat` ([more runs](#tdavg)) | `tdavg -c` | `td-avg.dat` |
 | Extract a [real-frequency self-energy](solver-workflow.md#self-energy-extraction) | Symmetric frequency mesh, `customfdm` and four ordered FDM correlators in each of `1/` and `2/` | `nrg-selfenergy --nz 2 --mesh mesh.dat --temperature 0.001 --alpha 0.2` | `sigma.dat` |
-
-`tdavg` automatically subtracts `td-ref.dat` if present. For impurity
-thermodynamics, assemble this file from matching bath-only `td` blocks
-in the same twist order. For an average without subtraction, run in a
-directory without `td-ref.dat`.
 
 ## List of programs
 
@@ -24,20 +18,20 @@ directory without `td-ref.dat`.
 | --- | --- | --- |
 | `adapt` | Representative energies of a tabulated bath | [below](#adapt), [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/adapt/README.md) |
 | `nrgchain` | Scalar Wilson chain | [below](#nrgchain), [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/nrgchain/README.md) |
-| `mixchain` | Wilson chain of a matrix-valued hybridization | [Matrix Wilson chains](matrix-wilson-chains.md), [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/mixchain/README.md) |
+| `mixchain` | Wilson chain of a matrix hybridization function | [Matrix Wilson chains](matrix-wilson-chains.md), [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/mixchain/README.md) |
 | `nrginit++` | Model initialization | [Model initialization](nrginit-workflow.md) |
 | `instantiate` | Evaluation of templates, symplectic seeds | [Templates](nrginit-workflow.md#reusable-templates), [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/instantiate/README.md) |
 | `matrix` | Numerical values of the expressions in a template | [below](#matrix) |
 | `autotune` | Convergence of an observable with the NRG parameters | [below](#autotune-observable-convergence), [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/autotune/README.md) |
-| `broaden` | $z$-averaging and broadening of spectra | [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/broaden/README.md), [choice of `omega0`](parameter-reference.md#choosing-omega0) |
+| `broaden` | $z$ averaging and broadening of spectra | [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/broaden/README.md), [choice of `omega0`](parameter-reference.md#choosing-omega0) |
 | `bw` | Broadening with a self-consistent frequency-dependent width | [below](#bw), [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/bw/README.md) |
-| `binavg` | $z$-averaging of unbroadened spectra | [below](#binavg) |
+| `binavg` | $z$ averaging of unbroadened spectra | [below](#binavg) |
 | `specmoments` | Moments of unbroadened spectra | [below](#specmoments) |
 | `mats` | Matsubara Green function from unbroadened spectra | [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/mats/README.md) |
 | `kk` | Kramers–Kronig transformation | [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/kk/README.md) |
 | `hilb` | Hilbert transformation, lattice Green function of DMFT | [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/hilb/README.md) |
 | `nrg-selfenergy` | Self-energy from FDM correlators | [Self-energy extraction](solver-workflow.md#self-energy-extraction) |
-| `resample` | Interpolation on a new grid | [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/resample/README.md) |
+| `resample` | Interpolation of a table on a new grid | [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/resample/README.md) |
 | `integ`, `integrate`, … | Integrals of tabulated functions | [below](#integ), [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/integ/README.md) |
 | `intavg` | Average of text tables over runs | [below](#intavg) |
 | `tdavg` | Average of the thermodynamic functions over $z$ | [below](#tdavg) |
@@ -47,74 +41,70 @@ directory without `td-ref.dat`.
 | `nrg-hook-build` | Build a compiled solver hook | [Hooks](https://github.com/rokzitko/nrgljubljana/blob/master/hooks/README.md) |
 | `nrg-bcft` | Boundary conformal field theory of the Kondo model; Python package, [installed separately](kondo-bcft.md#installation-and-example) | [Conformal spectra](kondo-bcft.md) |
 
-All C++ programs accept `-h`, `-v`, `-vv` and `-V`. The [options common to several
+All C++ programs accept `-h`, `-v`, `-vv` and `-V`; in `broaden` and `specmoments` `-h` prints the help only if it is the sole argument. The [options common to several
 tools](https://github.com/rokzitko/nrgljubljana/blob/master/tools/README.md) (interpolation, quadrature tolerances, number of threads) are listed
 together with their defaults.
 
+**Output files.** Existing files are replaced without a message. Most programs have a fixed output name, so rename the result before treating the next spectrum:
+
+| Program | Output |
+| --- | --- |
+| `broaden` | `spec.dat`; no option for another name |
+| `mats` | `spec.dat` too, or the file given with `-O` |
+| `bw` | `a10.dat` |
+| `tdavg` | `td-avg.dat`, or `<input>.avg.dat` |
+| `intavg`, `binavg` | the name of the input, in the working directory |
+| `nrg-selfenergy` | `sigma.dat`, or the file given with `--out` |
+
+**Exit status.** All programs return 0 after a successful calculation, otherwise another value. Some end with status 134 (`Abort trap`, `terminating due to uncaught
+exception`) after an unknown option or a wrong input file; this is an error of usage.
+
+**Numbers on the command line** are not checked in `broaden`, `bw`, `mats`, `specmoments` and `h5write`: text is read as 0 and trailing characters are ignored. `-l abc` is `-l 0`. The order of the
+arguments differs: `broaden NAME Nz alpha T [ratio]`, `bw NAME b0 Nz`, `mats NAME Nz T number`, `specmoments NAME Nz`.
+
 ## `autotune`: observable convergence
 
-`autotune expectation n_d --vary keep --keep-max 384 --tol 0.001 --max-runs 6`
-reads `param` in the current directory and tests the FDM impurity occupation
-at the physical temperature `T`. The verdict requires two consecutive
-refinements within the absolute tolerance and applies only to the tested
-parameter (`keep`, `keepenergy`, `Lambda`, `Nmax`, or `Nz`). `--vary Lambda` regenerates
-the seed and chain at decreasing $\Lambda$, matching the terminal energy
-scale and shell parity while respecting `Tmin` or `T*Tmin_ratio` when active.
-`--vary Nmax` extends the chain by two Wilson sites; `--vary Nz` compares means
-on nested twist grids anchored to the input `z` (`--jobs` limits concurrent runs).
+```sh
+autotune expectation n_d --vary keep --keep-max 384 --tol 0.001 --max-runs 6
+```
 
-`--vary auto` first measures one refinement in each available direction. It
-resolves truncation before expanding twist grids, then tests `Nz`, chain
-length, and $\Lambda$ at the refined truncation. Large twist grids advance
-by at most `--jobs` samples per turn. From $\Lambda=2$ the default auto
-sequence decreases by 0.1 down to 1.2, stopping after two consecutive
-passes. `--values Lambda=...` sets an explicit range. Smaller
-$\Lambda$ weakens scale separation and can increase truncation error. Auto
-therefore rechecks truncation on the finest complete twist grid at fixed
-$\Lambda$ and chain lengths. Stability requires two passes on each axis, on
-this fixed grid, and under the joint refinements, all within the same budget.
+repeats the calculation of `param` in the current directory with increasing `keep` until the FDM impurity occupation at the
+temperature `T` changes by at most 0.001 (absolute) in two consecutive refinements, with at most six runs. `--vary` can also select `keepenergy`, `Lambda`, `Nmax` or
+`Nz`, or all of them in turn (`auto`). The result applies only to the tested parameters.
 
-For a superconducting `SPSU2` calculation,
-`autotune splitting --from 1:0 --to 2:0 --vary Nmax --tol 0.001 --max-runs 5`
-tests the signed physical energy difference between the lowest doublet and
-the lowest singlet. A pass also requires agreement with the preceding
-complete Wilson site within the same tolerance. Trial inputs, outputs, and the
-convergence report are stored under `.autotune/`.
-
-`autotune entropy --temperature-range LOW HIGH` compares the `td` entropy
-curve over a closed interval. Add `--bath DIR` to subtract a matched bath-only
-run at each twist. The test uses the largest pointwise change, including
-interior shell temperatures. `autotune spectral-weight FILE.bin --omega LOW HIGH`
-sums signed unbroadened weights inside the closed frequency window; omit
-`--omega` for the whole spectrum. Both targets use the same refinement and
-budget options as `expectation`.
-[Spinless example and driver options](https://github.com/rokzitko/nrgljubljana/tree/master/tools/autotune)
+Instead of an expectation value you can test the energy difference of two multiplets (`splitting`), the entropy on a temperature
+interval (`entropy`) or the spectral weight in a frequency window (`spectral-weight`). The runs and the report are stored in `.autotune/`. The
+[autotune guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/autotune/README.md) has examples and describes how the parameters are changed.
 
 ## Input and chain preparation
 
 ### `adapt`
 
-Supply a two-column table of the energy $\omega$ and the hybridization function
-$\Gamma(\omega)\ge0$ on both sides of the Fermi level (`dos=Delta.dat`), in the
+```sh
+adapt P
+adapt N
+```
+
+calculates the representative energies for positive and for negative $\omega$. The input `Delta.dat` (parameter `dos`) has two columns, the energy $\omega$ and the hybridization function
+$\Gamma(\omega)\ge0$ on both sides of the Fermi level, in the
 energy units of the calculation. For a flat band with constant $\Gamma$ no table is
-needed: `adapt --flat 0.02 P`. Run both branches,
-`P` for positive and `N` for negative energies. `--integral` computes
-representative energies by integration. For an adaptive mesh set `adapt=true`
-and use `adapt P` and `adapt N` with the default ODE method. This also
-produces `GSOL.dat` and `GSOLNEG.dat`. The [adapt guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/adapt/README.md#input)
-lists the parameters and defines the file formats.
+needed: `adapt --flat 0.02 P`. `adapt=true` selects an adaptive mesh and also
+writes `GSOL.dat` and `GSOLNEG.dat`.
+
+The default is the integral method. Tables calculated with the differential equation (`f_method=ode`, the default of older
+versions) [can be inaccurate at large $x$](https://github.com/rokzitko/nrgljubljana/blob/master/tools/adapt/README.md#which-method-to-use).
 
 ### `nrgchain`
 
-For a tabulated bath, run `nrgchain param` beside the `adapt` tables,
-using the same $\Gamma(\omega)$, interpolation and mesh settings. For an analytic
-flat band, `band=flat` needs only `param`. The outputs give hopping (`xi`),
-onsite energy (`zeta`) and hybridization weight (`theta`). `xi` and `zeta` are in
-the energy units of the calculation: they already contain `bandrescale`, and
-the initializers do not multiply them by it again. `theta` is
-$\int\Gamma(\omega)\thinspace d\omega$ for a tabulated bath and 1 for `band=flat`. See
-[manual scalar chains](nrginit-workflow.md#manual-scalar-chains) to use
-these tables with `nrginit++`.
+```sh
+nrgchain
+```
+
+calculates the hopping coefficients $\xi_n$ (`xi.dat`), the onsite energies $\zeta_n$ (`zeta.dat`) and the hybridization weight (`theta.dat`). For a tabulated bath run it
+beside the tables of `adapt`, with the same $\Gamma(\omega)$ and the same `param`. For an analytic
+flat band, `band=flat`, only `param` is needed. The coefficients are in
+the energy units of the calculation and already contain `bandrescale`. To use
+them with `nrginit++`, see [manual scalar chains](nrginit-workflow.md#manual-scalar-chains).
 
 ### `matrix`
 
@@ -122,12 +112,20 @@ these tables with `nrginit++`.
 such as `{{U, Sqrt[2]*gammaPolCh[1]}, {coefzeta[1,0], coefxi[1,0]}}`, with the parameters of the block
 `[param]` of the first file and the Wilson-chain coefficients `xi.dat`,
 `zeta.dat`, `theta.dat` (and `scdelta.dat`, `sckappa.dat`, `V11.dat`, … if they
-exist) of the working directory. It prints one row per line. The accessors are
-`coefxi[ch,n]`, `coefzeta[ch,n]`, `coefdelta[ch,n]`, `coefkappa[ch,n]`,
+exist) of the working directory. It prints one row per line. The coefficients are
+written as `coefxi[ch,n]`, `coefzeta[ch,n]`, `coefdelta[ch,n]`, `coefkappa[ch,n]`,
 `coefV[i,j]` and `gammaPolCh[ch]`, which is $\sqrt{\theta/\pi}$. `-c K` reads the tables `xi1.dat`, …,
-`xiK.dat` of $K$ channels. The
-[templates](nrginit-workflow.md#reusable-templates) use the same expressions, and
-`instantiate` evaluates them without this program.
+`xiK.dat` of $K$ channels.
+
+The program is a small calculator: `+ - * /`, parentheses, and the functions `Sqrt`, `sqrt`, `exp` and `log`. There are no powers, no constants `Pi` and `I` and no complex
+numbers.
+
+An error stops the program with a nonzero exit status and a message with the file and the line, e.g. `matrix: template:3: Gama is not defined`. Errors are undefined names, syntax errors, division by zero, unknown functions, missing tables, and
+coefficients outside the tables.
+
+`xi.dat` and `zeta.dat` must exist also if they are not used. In `param`, values that begin with a letter are skipped, so such a parameter is not defined; `c=2*U` is evaluated, and comments after a value are not
+allowed. `instantiate` evaluates [templates](nrginit-workflow.md#reusable-templates) without this program and
+with [other rules](https://github.com/rokzitko/nrgljubljana/blob/master/tools/instantiate/README.md#expressions-in-recipes).
 
 ## Unbroadened spectra
 
@@ -136,11 +134,15 @@ writes with `savebins=true` and average over the $N_z$ runs. With `-o` and
 `Nz=1` they read `NAME` in the working directory. `.bin` and `.h5` files are
 accepted.
 
-> **Warning.** `bw` and `specmoments` read records of two numbers (energy and weight). They
-> do not detect files written with `reim=true`, which have three numbers per
-> record, and print wrong values for them. For such files `broaden`, `binavg` and `mats` need the option `-2`
+> **Warning.** `.bin` files have no header. `bw`, `specmoments`, and without an option also `broaden` and `binavg`, read records of two numbers (energy and weight). Files written with
+> `reim=true` have three numbers per
+> record. If the number of records is odd, the programs stop with an error; if it is even, they print wrong values. For such files `broaden`, `binavg` and `mats` need the option `-2`
 > (real part) or `-3` (imaginary part). HDF5 files describe their layout;
 > `bw` and `specmoments` use the real part.
+
+**The programs do not check that the runs belong together.** They average the files in `1/`, …, `Nz/`, whatever they contain. Not compared are the values of `z`, `T`, `Lambda` and the model,
+the number of existing directories, and the temperature in the command with that of the runs. Remove the directories of an earlier scan. Only adaptive broadening checks `T` and
+the values of `z`.
 
 ### `broaden`
 
@@ -151,7 +153,19 @@ broaden spec_FDM_dens_A_d-A_d.bin 4 0.25 0.001 1
 averages four runs, broadens the result with $\alpha=0.25$ at the temperature $T=0.001$ and writes
 `spec.dat` (columns $\omega$, $A$). The last argument is $\omega_0/T$. Without it the program uses
 $\omega_0=10^{-9}T$, which is suitable only if a second convolution (`-x` or `-f`) follows; see
-[choosing `omega0`](parameter-reference.md#choosing-omega0).
+[choosing `omega0`](parameter-reference.md#choosing-omega0). For [adaptive](adaptive-broadening.md) `.h5` files omit the last argument.
+
+**Range of frequencies.** The mesh extends from `-m` $10^{-7}$ to `-M` 2 on both sides, in the energy units of the calculation. It does not depend on `T`, `bandrescale` or the spectrum, and
+it differs from [that of `nrg`](parameter-reference.md#broadening-and-execution-control). Weight outside the mesh is lost without a message.
+
+- Set `-M` above the highest excitation energy. A test spectrum with a half-bandwidth of 10 had the area 0.22 instead of 0.51 with the default.
+- Set `-m` well below `T`, which is necessary for `T` below about $10^{-6}$. Otherwise the second convolution has no effect.
+- Compare the printed `Estimated weight (trapezoidal rule)` with the sum of the weights (first number of `specmoments NAME Nz`).
+
+**Weight at zero frequency.** The elastic part of the greater and lesser correlators (`FDMgt`, `FDMls`) of bosonic operators, e.g. $\langle n\rangle^2$, is saved in the
+[lowest positive bin](output-formats.md#operator-order-and-spectral-sign). The default kernel gives such a peak only a part of its area. In a test with the total weight 1.077, `broaden` with
+$\omega_0=T$ returned 0.82, and the `.dat` file of `nrg` 0.79. Use `-n` with the last argument 1, or `-x 1` with `-m` at least two decades below the lowest bin; both conserve the
+weight. Do not use `bw` for these spectra.
 
 ### `bw`
 
@@ -163,6 +177,9 @@ broadens the average of four runs with the asymptotic width $b_0=0.3$ and a widt
 $b(\omega)$ that decreases where the spectrum changes rapidly. The result of the
 last of the ten iterations is `a10.dat` (columns $\omega$, $A$).
 
+`bw` has no temperature: the kernel is logarithmic at all frequencies. The result is meaningful only for $\lvert\omega\rvert\gg T$. For $\lvert\omega\rvert\lesssim T$ it shows
+artificial structure; do not read the height of a Kondo peak or a conductance from it. The mesh has the same range as that of `broaden`, with the options `-m` and `-M`.
+
 ### `binavg`
 
 ```sh
@@ -170,8 +187,9 @@ binavg spec_FDM_dens_A_d-A_d.bin 4
 ```
 
 writes the averaged unbroadened spectrum under the same name in the working
-directory. Weights at equal energies are added and divided by $N_z$. With `-o`
-the output is `spec.bin` or `spec.h5`.
+directory. Weights at equal energies are added and divided by $N_z$. The output is always
+a `.bin` file, also for `.h5` input; the sensitivities for adaptive broadening are lost. With `-o`
+the output is `spec.bin`. `-2` and `-3` write the real or the imaginary part as a file with two numbers per record, both under the same name.
 
 ### `specmoments`
 
@@ -180,68 +198,55 @@ specmoments spec_FDM_dens_A_d-A_d.bin 4
 ```
 
 prints the moments $M_n=\sum_j w_j\omega_j^n$, $n=0,\dots,4$, in one line. They are not divided by
-$M_0$. For the impurity level of the Anderson model $M_0=1$ and, at particle–hole
+$M_0$. For the impurity level of the Anderson model $M_0=1$ and, at particle-hole
 symmetry, $M_2=V^2+U^2/4$ with $V^2=2D\Gamma/\pi$. With `-c` the numbers are
 $M_0$, $M_1$ and the central moments $n=2,3,4$ divided by $M_0$. `-p` and `-n` restrict the sums to
 positive or negative energies, `-l X` and `-h X` to
-$\lvert\omega\rvert\ge X$ and $\lvert\omega\rvert\le X$.
+$\lvert\omega\rvert\ge X$ and $\lvert\omega\rvert\le X$. Weight at exactly zero is counted by both `-p` and `-n`.
+
+At $T>0$ the sum over negative energies is not the occupation. `broaden -s` prints $\sum_jw_j/(1+e^{\omega_j/T})$, the
+[thermal sums](https://github.com/rokzitko/nrgljubljana/blob/master/tools/broaden/README.md#options) of the spectrum.
+
+### `mats`
+
+```sh
+mats spec_FDM_dens_A_d-A_d.bin 4 0.001 100
+```
+
+writes $G(i\omega_n)=\sum_jw_j/(i\omega_n-\omega_j)$ for the first 100 fermionic frequencies at $T=0.001$ to `spec.dat`; `-b` selects bosonic frequencies.
+
+> **Warning.** With `-b` the value at $n=0$ is **not** the static susceptibility. The bins do not contain the contribution of degenerate states and the elastic part, i.e. the Curie term $\propto1/T$. In
+> a test the program gave $-3.7$ instead of $-1003.7$. The values for $n\ge1$ are correct. For the static value use
+> [`fdmmats=true`](output-formats.md#matsubara-dat) in `nrg`.
 
 ### Spectral conventions
 
-- On a real-frequency mesh, `nrg-selfenergy` defaults to full IFG on the
-  averaged, broadened correlators (`ifg`, `continuous-averaged`). It also accepts
-  complex-frequency probes or a request for discrete poles. See the
-  [recommendations by observable](siam-self-energy.md#recommendations-by-observable)
-  for when to reverse this order and the [table formats](output-formats.md#self-energy-tables)
-  for input and output conventions.
-- For [native `.bin` files](output-formats.md#unbroadened-bin), `broaden`
-  uses fixed-width broadening and expects two doubles per record by default. For files written with
-  `reim=true`, select the real or imaginary weight with `-2` or `-3`,
-  respectively. Either flag makes the reader expect three doubles per record.
-- For [HDF5 spectra](output-formats.md#unbroadened-hdf5-spectra), `broaden`
-  selects adaptive broadening from the file flag. Use `--fixed-width`
-  to broaden the ordinary bins from the same runs.
-- `binavg` averages ordinary weights from either format and writes native
-  binary pairs. Check the record width before use.
-- `broaden` uses the solver's output-frequency crossover by default. Use
-  `broaden -n` with `omega0_ratio=1` to match the area-preserving
-  peak-frequency kernel of `nrg-selfenergy` at $\omega_0=T$.
-- `kk` returns
-  $K[S] (\omega)=\pi^{-1}\mathrm{PV}\int S(\epsilon)/(\epsilon-\omega)\thinspace d\epsilon$
-  on the input grid. To recover
-  $\mathrm{Re}\thinspace G^R$ from a real NRG density $\rho=-\mathrm{Im}\thinspace G^R/\pi$,
-  use $S=-\pi\rho$ as the second input column. Equivalently, multiply
-  the output of `kk` on $\rho$ by $-\pi$. In either case supply two columns
-  on a symmetric frequency grid.
-- `hilb -G -d DOSFILE` evaluates
-  $H_n(z)=\int \epsilon^n\rho(\epsilon)/(z-\epsilon)\thinspace d\epsilon$ and returns
-  both components. The default `n=0` is the Green function transform. Use
-  $\mathrm{Im}\thinspace z>0$ for a retarded Green function. In the DMFT
-  self-energy file mode without `-G`, **both** components written to the
-  output files are divided by $-\pi$. Include `-G` to obtain the Green
-  function components in that mode.
+- `nrg-selfenergy` broadens and averages the correlators first and then calculates the self-energy with the full IFG
+  (`ifg`, `continuous-averaged`). It also accepts complex frequencies and can calculate discrete poles. For the choice of the order see the
+  [recommendations by observable](siam-self-energy.md#recommendations-by-observable); the files are described in the
+  [table formats](output-formats.md#self-energy-tables).
+- `broaden` and `nrg-selfenergy` use different kernels by default. `broaden -n` with the last argument 1 gives the
+  kernel of `nrg-selfenergy` with $\omega_0=T$, which conserves the area.
+- `broaden` uses adaptive broadening if an [HDF5 file](output-formats.md#unbroadened-hdf5-spectra) contains the data for it. `--fixed-width` broadens
+  the ordinary bins of the same runs.
+- [`kk`](https://github.com/rokzitko/nrgljubljana/blob/master/tools/kk/README.md) transforms $\mathrm{Im}\thinspace G^R$ to $\mathrm{Re}\thinspace G^R$. For a spectral function
+  $\rho=-\mathrm{Im}\thinspace G^R/\pi$ multiply the result by $-\pi$; for a complex $\rho_{AB}$ do this for both parts. The frequency grid must be symmetric.
+- [`hilb`](https://github.com/rokzitko/nrgljubljana/blob/master/tools/hilb/README.md#dmft-self-energy-conversion) writes the Green function only with `-G`. Without it both components
+  in the output files of the DMFT mode are divided by $-\pi$.
 
 ## Tables
 
 ### `integ`
 
-`integ` accepts strict two-column data from standard input, one file, or
-multiple files that are merged and sorted as one logical table. It constructs
-one selected GSL interpolant and computes only the requested total, bounded,
-sign-restricted, absolute, negative-absolute, first-moment, or Fermi-weighted
-quantity.
+```sh
+integ spec.dat
+integ -f -t 0.001 spec.dat
+```
 
-The interpolant is represented as a polynomial of degree at most three on each
-input interval. All modes except positive-temperature Fermi integration use
-analytic polynomial antiderivatives; absolute modes first locate interval
-roots. Positive-temperature Fermi integration alone uses stable, interval-wise
-adaptive QAG with temperature-scaled breakpoints around zero, while `T=0` is
-exactly the negative-domain integral.
-
-The installed `integrate`, `integrateab`, `integratepos`, `integrateneg`,
-`integrateabs`, `integratenegabs`, and `integrateeps` commands are
-linear-interpolation front ends to `integ`. `integrateab` defaults to
-`[-1,1]`.
+prints the integral of a two-column table and the integral weighted with the Fermi function at $T=0.001$. Other options select an interval, the positive or the
+negative part, the absolute value or the first moment. Several files are merged into one table. The default interpolation `akima` can overshoot between the points; the commands
+`integrate`, `integrateab`, `integratepos`, `integrateneg`,
+`integrateabs`, `integratenegabs` and `integrateeps` use [linear interpolation](https://github.com/rokzitko/nrgljubljana/blob/master/tools/integ/README.md#commands-with-linear-interpolation).
 
 ### `intavg`
 
@@ -250,24 +255,44 @@ The tables are interpolated linearly on the union of their abscissas; the
 result is `NAME` in the working directory. Use `tdavg` for `td`, which has more
 columns, and `broaden` or `binavg` for unbroadened spectra.
 
+Each file must contain exactly two columns with at least two rows and different abscissas; the order of the rows is arbitrary. Other files, e.g. with three columns, are errors. Beyond
+its ends each table is continued with its last value, so tables with different ranges
+distort the average there.
+
 ### `tdavg`
 
 `tdavg [-c] [-j] [-e] [input] [reference]` averages thermodynamics over the twist
-parameter $z$. The input (default `td.dat`) holds one `td` block per $z$, for
-example `cat z*/td > td.dat`. A new block starts at a `#` line that follows
+parameter $z$. The input (default `td.dat`) holds one `td` block per $z$, in the order of increasing $z$:
+
+```sh
+for i in $(seq 1 $Nz); do cat $i/td; done > td.dat
+```
+
+`cat */td` and the script `gathertd_nosrt` sort the directories by name (1, 10, 11, …, 2), which is wrong for `-e` and for the pairing with the reference if there are ten or more. Do
+not use the script `gathertd`: it sorts the rows of all runs by temperature into one block, and `tdavg` then averages nothing.
+
+A new block starts at a `#` line that follows
 data. The reference (default `td-ref.dat`, if present) holds the
-conduction-band calculation with the same $z$ values in the same block order
-and is subtracted block by block, which gives the impurity contribution. All
+calculation of the bath without the impurity, with the same $z$ values in the same block order,
+and is subtracted block by block, which gives the impurity contribution. For an average without subtraction run `tdavg` in a directory without `td-ref.dat`. All
 blocks are interpolated linearly in $T$ on the union of their temperatures
 (values closer than a relative $10^{-6}$ are merged) and are held constant
-beyond their ends.
+beyond their ends. Only the number of columns of the reference is checked.
+
+`tdavg` also averages other tables with a `#` header and the temperature in the first column, i.e. `custom`, `tdfdm` and `customfdm`:
+
+```sh
+for i in $(seq 1 $Nz); do cat $i/customfdm; done > customfdm.dat
+tdavg -c customfdm.dat                 # writes customfdm.dat.avg.dat
+```
+
+The output file is opened first: after an error, e.g. a missing input file, it is empty and the earlier result is lost.
 
 The output is `td-avg.dat`, or `<input>.avg.dat`. `-c` copies the column
-header of the input. `-j` also writes the provenance record `td-avg.json` (or
-`<input>.avg.json`) described in
-[the output formats](output-formats.md#averaged-thermodynamics-td-avgdat-and-td-avgjson).
-The RG flow viewer reads both files, and it can also do the same averaging
-itself from the individual `td` files.
+header of the input. `-j` also writes `td-avg.json` (or
+`<input>.avg.json`), which [records the input files and the method](output-formats.md#averaged-thermodynamics-td-avgdat-and-td-avgjson).
+The RG flow viewer reads both files, and it can also average
+the individual `td` files itself.
 
 `-e` also writes the spread over the blocks, with the reference subtracted,
 in the same layout: `td-avg-std.dat` holds the standard deviation over $z$
@@ -275,8 +300,8 @@ in the same layout: `td-avg-std.dat` holds the standard deviation over $z$
 oscillations, i.e. the error for a single value of $z$. `td-avg-split.dat` holds
 $|\bar f_{\rm odd}-\bar f_{\rm even}|/2$, half the difference between the
 averages over the odd blocks ($z=1/N_z,3/N_z,\dots$) and the even blocks. It
-estimates the error of the $N_z$-point average and is usually larger by a
-factor of 2 to 5. `-e` needs an even number of blocks in the order
+estimates the error of the $N_z$-point average from above: in the example of `diagnostics/z_spread` it is
+3 to 4 times larger for $N_z=4$ and 8, and 10 times for $N_z=2$. `-e` needs an even number of blocks in the order
 $z=1/N_z,2/N_z,\dots,1$. See
 [`diagnostics/z_spread`](https://github.com/rokzitko/nrgljubljana/tree/master/diagnostics/z_spread).
 
@@ -299,25 +324,79 @@ transpose $A$ and $C$, so `unitary -l -o out.txt vec.dat m.txt vec.dat` transfor
 
 `h5write file.h5 group/name m.txt` adds the matrix in the text file `m.txt` to an HDF5
 file as a dataset of double precision numbers. `h5write -s file.h5 group/x 1.5` writes a scalar as an
-array with one element. `-t` first deletes the content of the file.
+array with one element. The file must exist and the dataset must not. `-t` creates a new file or deletes the
+whole content of an existing one.
 
 ## Helper scripts
 
 The directory [`scripts/`](https://github.com/rokzitko/nrgljubljana/tree/master/scripts)
 contains about 120 short Perl and shell scripts for text tables. Except for
 `integrate`, `integrateab` and similar front ends to `integ`, `nrgflow` and
-`nrg-hook-build`, they are not installed: add the directory to `PATH`. The first lines of each script
-describe its use.
+`nrg-hook-build`, they are not installed. Append the directory to `PATH`, as in `PATH=$PATH:/path/to/scripts`. Do not put it first: `split` and `column`
+have the names of system programs. Do not copy single scripts, since many need `TableIO.pm` in the same directory or call other scripts and tools. The first
+lines of most scripts describe their use.
+
+> **Warning.** `delete_NRG_output` **deletes all numbered directories that contain `param`**, without asking. `looper` with `#OVERWRITE` deletes existing numbered directories. `symmetrize FILE` and
+> `setparam` change the file in place. `nin` repeats `nrginit` until `data` exists, also after an error in `param`.
 
 | Task | Scripts |
 | --- | --- |
-| Collect results from many runs | `gather`, `gatherfiles`, `gathertd`, `gatherlastlines`, `custparam` |
-| Read or change `param` | `getparam`, `setparam`, `looper` (parameter sweeps) |
-| Average tables | `average.pl`, `averagefiles`, `averagefiles_mc` (with error estimates), `mean` |
-| Columns and blocks | `extractcolumn`, `extractcolumns`, `joincolumns`, `block`, `lastblock` |
+| Collect results from many runs | [`gather`](#collecting-results), `gatherfiles`, `gatherlastlines`, `gathertd_nosrt` |
+| Read or change `param` | `getparam`, `setparam`, [`looper`](#parameter-sweeps-with-looper) (parameter sweeps) |
+| Average tables | `averagefiles`, `averagefiles_mc` (with error estimates), `mean`, `mixfiles` (weighted sum of two tables) |
+| Columns and blocks | `extractcolumn`, `extractcolumns`, `joincolumns`, `report` (one file for each column), `block`, `lastblock` |
+| Levels in `annotated.dat` | `split`, `extract`; both require `dumpgroups=false`. [`nrgflow`](https://github.com/rokzitko/nrgljubljana/blob/master/tools/flowviewer/README.md) does not. |
 | Arithmetic with tables | `scalex`, `scaley`, `shiftx`, `subtracty`, `multy`, `sumy`, `mapxy` |
-| Symmetrization, cuts | `symmetrize`, `positivepart`, `negativepart`, `cutoutlow`, `cutouthigh` |
+| Symmetrization, cuts | `symmetrize`, `positivepart`, `negativepart`, `cutoutlow`, `cutouthigh`, `invertx` (remove comment lines first) |
+| Integrals of a table | `moments`, `normalize`, `interpolate` |
+| Frequency meshes for `broaden -L` | `mesh_union`, `optimize_mesh` |
+| Examples for DMFT loops; read them before use | `calc_mats_G`, `calc_mats_sigma`, `getiter`, `newiter`, `cpdelta`, `odesolv` |
 | Kondo temperature | `tk U Gamma`: $T_K=0.182\thinspace U\sqrt{\rho J}\thinspace e^{-1/\rho J}$, $\rho J=8\Gamma/\pi U$, for the symmetric Anderson model; [other definitions](#definitions-of-the-kondo-temperature) differ by constant factors |
+
+### Parameter sweeps with `looper`
+
+`looper FILE` runs a command for every combination of parameters. The file contains the loops and the text of `param`. Example `param.loop`, for two values of $U$ and four twists:
+
+```text
+#PRELUDE: $Nz=4;
+#AUTOLOOP: nrginit++ && nrg > log
+@$U=0.1; $U<0.25; $U+=0.1
+@$iz=1; $iz<=$Nz; $iz++
+[param]
+symtype=QS
+model=SIAM
+U=$U
+z=@{[$iz/$Nz]}
+```
+
+`looper param.loop` creates the directories `1` to `8`, writes `param` in each and runs the command there. The last loop is the innermost one.
+
+| Line | Meaning |
+| --- | --- |
+| `@INIT; CONDITION; STEP` | Loop in the syntax of Perl. |
+| `#PRELUDE: code` | Perl code before the loops. |
+| `#AUTOLOOP: command` | Create the next free directory `1`, `2`, …, write `param` there and run the command in it. |
+| `#LOOP: command` | Run the command in the current directory, with the text of `param` on standard input. |
+| `#BEFORE: command`, `#AFTER: command` | Command before and after the loops. |
+| `#CONTINUE` | Skip existing directories. |
+| `#OVERWRITE` | **Delete** existing directories. |
+| `#STOP` | Stop after the first combination. |
+
+All other lines are written to `param` with the variables replaced; `@{[ ... ]}` inserts an expression. Write a backslash before `$`, `@` and `"` that belong to the text. Other lines with `#` are omitted.
+Each of the commands can be given once.
+
+- Without `#CONTINUE` and `#OVERWRITE` a second run **adds** directories: 9 to 16 in the example. `broaden ... 4` then still reads the old ones.
+- If a command of `#LOOP` or `#AUTOLOOP` fails, `looper` prints the number of the combination and the directory, continues with the next combination, and ends with a nonzero status. An error in `#BEFORE` or in the Perl code
+  stops it.
+- `setparam KEY VALUE` replaces a value in an existing `param`. If the key does not exist, it is added at the end of the file, which can be the wrong
+  block, e.g. `[extra]`. The output `nrsubst=0` shows this.
+
+### Collecting results
+
+`gather U` takes the last row of `custom` in each numbered directory with `DONE`, replaces the temperature by the value of `U` in `param` and writes `custom.dat`, a table of expectation values against $U$. These are
+values of the last shell, not the [thermal expectation values](output-formats.md#customfdm) in `customfdm`. `gatherfiles FILE` does the same for directories with names such as `U=1_G=2`.
+
+`gatherE`, `gettotalenergy` and `getxi_scaled` read the standard output of `nrg`, saved as `log`. With DM-NRG or FDM the energies are printed in both sweeps, so each value appears twice.
 
 ### Definitions of the Kondo temperature
 

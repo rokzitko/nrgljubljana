@@ -1,17 +1,17 @@
 # Scalar Mapping Qualification
 
-These tests separate reconstruction error on an identical finite star from
-finite-cutoff error and from physical frontend/seed errors. They do not change
-production defaults or call the other production backend as an oracle.
+These tests compare the hopping coefficients $\xi_n$ and the onsite energies $\zeta_n$ of a scalar Wilson
+chain, calculated from a finite star with the Lanczos (`legacy`) or the RKPW (`rkpw`) method, with a separate
+high-precision calculation. The error due to the finite number of star levels is measured separately, that of
+the seed in the [scientific star tests](scientific/STAR.md).
 
-**Current qualification policy:** compact qualification passes for both backends.
-The known extended RKPW hard-gap hopping miss documented below is a non-blocking
-advisory, not a numerical fix. Successful tests neither prove a universal
-`2e-12` bound nor recommend a production-default switch.
+Both methods pass the compact set of tests. In the extended set RKPW misses the target for one coefficient of
+one star with a hard gap; the test reports this as an [advisory](#known-hard-gap-limit) and does not fail.
+Passing the tests does not prove a universal bound of `2e-12`.
 
 ## Commands And Gates
 
-With ordinary unit tests enabled, build and run the compact numerical suite:
+The compact set belongs to the ordinary unit tests:
 
 ```sh
 cmake --build build --target scalar_chain_qualification --parallel 2
@@ -19,9 +19,8 @@ ctest --test-dir build -R '^scalar_chain_qualification_(legacy|rkpw|report_(lega
   --output-on-failure --no-tests=error
 ```
 
-Backend registration follows `TEST_CHAIN_LEGACY` and `TEST_CHAIN_RKPW`.
-`TEST_CHAIN_QUALIFICATION_EXTENDED` defaults OFF and is intentionally independent
-of `TEST_LONG`. To run the extended acceptance gate:
+`TEST_CHAIN_LEGACY` and `TEST_CHAIN_RKPW` select the methods. The extended set requires
+`TEST_CHAIN_QUALIFICATION_EXTENDED=ON` (default OFF, independent of `TEST_LONG`):
 
 ```sh
 cmake -S . -B build -DCMAKE_INSTALL_PREFIX="$HOME/nrgljubljana/" \
@@ -31,147 +30,117 @@ ctest --test-dir build -R '^scalar_chain_qualification_extended_(report_)?(legac
   --output-on-failure --no-tests=error
 ```
 
-Under this policy, the known RKPW miss measured on GCC 14.2/x86-64 is advisory.
-No `WILL_FAIL` property inverts the result. Different platform rounding may meet
-the unchanged target and produce no advisory. Disable the extended option again
-for the ordinary compact suite.
+The tests have the label `chain-qualification` and one of `chain-legacy` and `chain-rkpw`; the extended tests
+also have `chain-qualification-extended`.
 
-Tests have `chain-qualification` and their independent `chain-legacy` or
-`chain-rkpw` labels; extended numerical entries additionally have
-`chain-qualification-extended`. Each backend/tier has a separate workdir under
-`build/test/unit/nrgchain/`. Neither needs another backend's outputs.
-
-The scientific finite-star frontend suite is separately opt-in through
-`TEST_SCIENTIFIC`. Its extra units/temperature/solver-scaling combinations use
-`TEST_SCIENTIFIC_STAR_EXTENDED`, not the numerical acceptance-gate option above.
-See [asymmetric finite-star qualification](scientific/STAR.md).
+The scientific star tests have separate options: `TEST_SCIENTIFIC`, and `TEST_SCIENTIFIC_STAR_EXTENDED` for
+additional combinations of units, temperature and solver scaling.
 
 ## Same-Star Contract
 
-`test/unit/nrgchain/scalar_chain_qualification.cpp` builds analytic scalar
-measures on a fixed logarithmic mesh, computes their exact-form shell masses
-and Z representative energies in high precision, then rounds each input
-energy and amplitude once to double. The same rounded values are sent to:
+`test/unit/nrgchain/scalar_chain_qualification.cpp` defines hybridization functions in closed form on a
+logarithmic mesh, calculates the weight of each shell and the representative energies of the Z discretization
+in high precision, and rounds each energy and amplitude once to double precision. The same rounded values are
+the input of
 
-- the real `nrgchain` loaded-table API;
-- runtime `Tridiag<double>`;
-- runtime `Tridiag<std::complex<double>>` with real input.
+- `nrgchain`, through the function that loads tables
+- `Tridiag<double>` of the solver
+- `Tridiag<std::complex<double>>` of the solver, with real input
 
-The tool adapter uses round-trip text precision. All three paths request a
-strict prefix shorter than effective support, since legacy reconstruction
-does not have an exact-terminal-zero contract. They use physical coefficients
-with `bandrescale=1` and `rescalexi=false`; separate scientific tests cover
-nonunit bandwidth and impurity-coupling conventions.
+The text input of `nrgchain` has enough digits to recover each double exactly. The chains are shorter than the
+number of star levels with nonzero weight, because the Lanczos implementation does not end the chain with an
+exact zero. The coefficients are physical (`bandrescale=1`, `rescalexi=false`); the scientific tests cover
+other bandwidths and the conventions for the impurity coupling.
 
-The oracle is independent diagonal-star Krylov construction with Rayleigh
-quotients, residual norms and two full reorthogonalization passes. It uses
-Boost's header-only multiprecision only in the test reference, at explicitly
-specified **binary** precisions:
+The reference is a Krylov (Lanczos) construction for the diagonal star with Rayleigh quotients, residual norms
+and two full reorthogonalization passes. It uses Boost multiprecision numbers with these **binary**
+precisions:
 
-| Contract | Compact | Extended |
+| Quantity | Compact | Extended |
 | --- | --- | --- |
-| Oracle precision pair | 256 / 512 bits | 512 / 1024 bits |
-| Relative hopping / local onsite oracle agreement | `<1e-35` | `<1e-35` |
-| Maximum basis orthogonality defect | `<1e-50` | `<1e-50` |
-| Production hopping relative-error target | `<=2e-12` | `<=2e-12` |
-| Production onsite local-scale error | `<=2e-12` | `<=2e-12` |
+| Pair of precisions of the reference | 256 / 512 bits | 512 / 1024 bits |
+| Relative agreement of the two references: hopping, onsite energy (local scale) | `<1e-35` | `<1e-35` |
+| Maximum deviation of the basis from orthogonality | `<1e-50` | `<1e-50` |
+| Relative error of a hopping coefficient, target | `<=2e-12` | `<=2e-12` |
+| Error of an onsite energy in units of the local scale, target | `<=2e-12` | `<=2e-12` |
 
-The unchanged `2e-12` is a provisional engineering target reused from earlier
-tests, not a theoretical or paper-derived bound or a demonstrated physics
-requirement. Only RKPW hop index 19 of the exact extended `gap_large_lambda`
-tuple below is exempt from its fatal relative-error gate. All other hops and
-all onsites, finite/positive checks (including that hop), and independent
-reference convergence remain fatal gates. Legacy is unchanged.
+The target `2e-12` was chosen for these tests; it does not follow from theory or from a physical requirement.
+All coefficients must be finite and the hoppings positive. All must meet the target except the hopping with
+index 19 calculated with RKPW for the star `gap_large_lambda`.
 
-Precision agreement is checked before narrowing the oracle. An unconverged
-reference fails rather than becoming the expected result. Onsite errors use
-`max(abs(zeta[n]), xi[n], xi[n-1])` from the reference, omitting the preceding
-link at site zero. There is no fixed bandwidth-sized absolute floor on tail
-hoppings. Legacy precision is explicitly set to a conservative test budget,
-`512 + ceil(count^2 log2(Lambda))` GMP bits; RKPW does not use that parameter.
+The two references are compared before rounding to double precision; if they disagree, the test fails. The
+error of $\zeta_n$ is divided by `max(abs(zeta[n]), xi[n], xi[n-1])` of the reference, without `xi[n-1]` at
+site zero. The error of $\xi_n$ is relative to $\xi_n$ itself, also in the tail of the chain. The Lanczos
+method uses `512 + ceil(count^2 log2(Lambda))` bits of GMP precision, a conservative choice; RKPW does not use
+this parameter.
 
-The compact matrix has eight stars: a flat analytic anchor, power laws with
-exponents `0.5`, `1`, and `2`, a smooth asymmetric density, a near-unity
-`Lambda=1.05` case, and symmetric/asymmetric hard gaps. Positive/negative
-weights include ratios up to 20:1, twists `0.05`, `0.37`, and `1`, and 16--24
-requested coefficients. The extended matrix adds ten cases, reaching 100
-coefficients and `Lambda=12`. The complete immutable tuples live in the
-driver's `matrix()` function and are recorded in each report.
+The compact set has eight stars: a flat band with a known analytic chain, power laws with exponents `0.5`,
+`1`, and `2`, a smooth asymmetric density, a case with `Lambda=1.05`, and symmetric and asymmetric hard gaps.
+The ratio of the weights at positive and negative energies is up to 20:1, the twists are `0.05`, `0.37`, and
+`1`, and the chains have 16 to 24 coefficients. The extended set adds ten stars, with up to 100 coefficients
+and `Lambda` up to 12. All parameters are in the function `matrix()` of the test and in each report.
 
-Power measures are `rho_+(E)=E^r`, `rho_-(-E)=Cminus*E^r`. Smooth measures are
-`rho_+(E)=1+0.8E`, `rho_-(-E)=Cminus*(1-0.4E)`. Hard gaps use constant density
-on `boundary<abs(E)<1`, obtained by an affine transformation of the flat measure.
-Stars remain in outer-to-inner sign-paired order. This study does not claim
-accuracy for arbitrary insertion orders or unresolved gap-edge poles.
-Analytic construction isolates reconstruction and cutoff effects; it does not
-measure `adapt`/FSOL tabulation error or general DOS-integration precision.
-Those need separate input-resolution studies, not a larger `preccpp` value.
+The power laws are `rho_+(E)=E^r`, `rho_-(-E)=Cminus*E^r`, the smooth densities `rho_+(E)=1+0.8E`,
+`rho_-(-E)=Cminus*(1-0.4E)`. Hard gaps have a constant density for `boundary<abs(E)<1`, obtained by an affine
+transformation of the flat band. The star levels are ordered from high to low energy in pairs of opposite
+sign. The tests do not cover other orders or poles at a gap edge that the mesh does not resolve. They also do
+not measure the error of the tables of `adapt` or of the integration of a tabulated density; these depend on
+the resolution of the input, not on `preccpp`.
 
 ## Cutoff And Finite Resolvent
 
-The cutoff study fixes `Lambda=1.05`, `z=0.37`, `r=2`, `Cminus=0.05` and a
-16-coefficient prefix. Extended mode uses `mMAX=80,160,320,640`; compact mode
-uses the final two. Each finite star first receives its own precision-converged
-reference and production check. Reference prefixes are then compared with the
-`mMAX=640` anchor, with a `1e-10` acceptance target only on the final pair.
-Coarse differences are diagnostics; convergence is not assumed monotone.
-Analytic omitted-weight fractions are reported separately.
+The error due to the finite number of star levels is calculated for `Lambda=1.05`, `z=0.37`, `r=2`,
+`Cminus=0.05` and 16 coefficients, with `mMAX=80,160,320,640` in the extended set and the last two values in
+the compact set. The chain of each star is first tested against its own reference, as above. The references
+are then compared with the one for `mMAX=640`. The difference between the last two must be below `1e-10`; the
+others are only reported, because the convergence need not be monotonic. The report also contains the omitted
+fraction of the weight, from the analytic formula.
 
-On the tested build, the final-pair hopping drift is about `4.91e-19`. The
-coarse `mMAX=80` prefix differs by about `7.93e-4` even though reconstruction
-of that finite star is accurate. This is omitted-shell error, not a failure
-of the tridiagonalizer, and illustrates why the two checks are separate.
+On the tested build the hopping coefficients for the last two values differ by about `4.91e-19`. For `mMAX=80`
+the difference is about `7.93e-4`, although the chain of this star is accurate: the error comes from the
+omitted shells, not from the tridiagonalization.
 
-An additional eight-pole test compares the boundary-bath resolvent with its
-direct spectral sum. Both backends produce `rank-1` coefficients; the last
-diagonal is closed by trace invariance, with an exact zero terminal link.
-This is an explicitly identified test adapter, not a claim that production
-legacy supports terminal hopping generation. The independent oracle also
-reconstructs the entire finite matrix and checks that identity separately.
-The scientific suite instead validates a full physical impurity Green function
-and treats legacy's truncated prefix as a different physical system.
+Another test compares the resolvent of the bath at the first site with the direct sum over the levels for a
+star with eight poles. Both methods calculate `rank-1` coefficients; the last diagonal element follows from
+the trace, and the last hopping is exactly zero. The test adds this last step itself, because the Lanczos
+implementation cannot calculate the end of the chain; the reference calculation includes the last site. The
+scientific tests compare the impurity Green function and treat the shorter Lanczos chain as a different
+physical system.
 
 ## Reports
 
-Each numerical invocation writes
-`scalar_chain_qualification_<backend>_<compact|extended>.tsv` and a companion
-`.tsv.status.json` in its own workdir. Rows contain the case parameters,
-precision budgets, frontend, error maxima and worst indices, omitted weight,
-gap-edge distance, and gate status. Metric families are `reference_precision`,
-`reconstruction`, `known_gap_hop`, `analytic_anchor`, `cutoff`, and `bath_resolvent`.
+Each test writes `scalar_chain_qualification_<backend>_<compact|extended>.tsv` and `.tsv.status.json` in its
+own directory under `build/test/unit/nrgchain/`. A row contains the parameters of the star, the precisions,
+the program (`frontend`), the maximum errors and their indices, the omitted weight, the distance from the gap
+edge, and the status. The column `metric` is one of `reference_precision`, `reconstruction`, `known_gap_hop`,
+`analytic_anchor`, `cutoff`, and `bath_resolvent`.
 
-The reporting contract splits only the exempt RKPW hop into `known_gap_hop`,
-with `gated=0` and status `advisory` when the target is exceeded, `pass` otherwise.
-The `reconstruction` row retains all remaining hops and all onsites as fatal
-checks. An exceedance prints `ADVISORY` to stdout; the TSV retains the measured
-error, index, and target. The `gated` column also distinguishes coarse-cutoff
-diagnostics from acceptance checks.
+`gated=1` marks results that decide whether the test passes; the differences for small `mMAX` have `gated=0`.
+The exceptional hopping coefficient has its own row `known_gap_hop`, with `gated=0` and the status `advisory`
+if it exceeds the target, `pass` otherwise. The `reconstruction` row of the same star contains all other
+coefficients. An advisory is also printed on standard output (`ADVISORY`).
 
-Always check the process exit status and completion JSON as well as TSV rows:
-a case-construction or oracle exception may prevent a row from being emitted.
-Completion retains `running`, `passed`, `failed`, `not-run`, and `incomplete`
-and the actual execution/failure/skip counts. It adds `advisories`, counting
-exceeding frontend rows, including repeated executions. `passed-with-advisories`
-requires at least one advisory and completed real execution with no fatal
-failures or skips; no-op runs cannot receive this status. With zero advisories,
-otherwise successful completion remains `passed`.
-Listing tests, an empty filter, or zero repetitions cannot report a successful
-qualification. `scalar_chain_qualification_report_<backend>` checks these
-contracts, including inherited `GTEST_REPEAT=0` and repeated real executions.
-The opt-in `scalar_chain_qualification_extended_report_<backend>` tests also
-check the known-hop rows, retained blocking checks, stdout warnings, and
-advisory counts against a fresh extended matrix run.
+Check the exit status and the JSON file as well as the table: if the construction of a star or the reference
+fails, the row is missing. The JSON file contains the numbers of tests that ran, failed and were skipped, and
+of `advisories` (one for each row above the target, also in repeated runs). Its status is `running`, `passed`,
+`passed-with-advisories` (no failed or skipped tests), `failed`, `incomplete` (skipped tests), or `not-run`
+(no test ran, e.g. with an empty filter or zero repetitions).
+
+`scalar_chain_qualification_report_<backend>` checks these rules, including `GTEST_REPEAT=0` in the
+environment and repeated runs. `scalar_chain_qualification_extended_report_<backend>` also checks the
+`known_gap_hop` rows, that all other coefficients still decide the result, the `ADVISORY` lines, and the
+number of advisories in a new run of the extended set.
 
 ## Known Hard-Gap Limit
 
-The extended `gap_large_lambda` tuple is:
+The parameters of `gap_large_lambda` are:
 
 ```text
 Measure=gap, Lambda=4, z=1, r=0, Cminus=0.05, boundary=0.1, mMAX=13, count=20
 ```
 
-It remains well inside the test's geometric representability checks, but the
-inverse reconstruction is sensitive. On GCC 14.2/x86-64, hop index 19 is:
+The chain is sensitive to rounding of the star energies. With GCC 14.2 on x86-64, the hopping coefficient with
+index 19 is:
 
 ```text
 reference: 4.3519025361456866e-6
@@ -180,16 +149,11 @@ relative error: approximately 4.35e-12 (target 2e-12)
 absolute error: approximately 1.89e-17
 ```
 
-The 512/1024-bit independent references agree to roughly `8.5e-151` in relative
-hopping error. All three C++ frontends reproduce the miss, while legacy passes.
-Additional scratch investigations found that one adjacent-double perturbation
-of an input energy can change this hopping by about `7.56e-12` relatively.
-FMA or local arithmetic rearrangements that improve this single case do not
-consistently qualify its neighborhood. These diagnostics do not justify a
-universal relaxed gap tolerance.
+The references with 512 and 1024 bits agree to a relative difference of about `8.5e-151`. `nrgchain` and both
+types of `Tridiag` give the same deviation; the Lanczos method meets the target. Changing one input energy to
+an adjacent double can change this coefficient by about `7.56e-12` relative. Fused multiply-add instructions
+or a different order of the operations can improve this case, but not consistently its neighborhood in
+parameter space. On other platforms the coefficient may meet the target.
 
-By explicit policy, this exact case remains enabled, with only the hop-19
-relative-error miss treated as advisory. There is no global tolerance
-relaxation, algorithm patch, higher-precision production fallback, or
-production-default change. Broader accuracy claims or a default-switch
-recommendation need separate qualification.
+These results do not justify a larger tolerance for all stars with a gap; only the target for this one
+coefficient is not enforced. The solver does not switch to higher precision for such stars.

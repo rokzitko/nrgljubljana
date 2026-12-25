@@ -2,6 +2,7 @@
 #define NRGLJUBLJANA_TOOLS_FLAT_SIAM_HPP
 
 #include "parser.hpp"
+#include "star_length.hpp"
 #include "../nrgchain/nrgchain.hpp"
 
 #include "parameter_sections.hpp"
@@ -38,6 +39,11 @@ inline std::string channel_pairing_symbol(const std::size_t channel) { return st
 inline std::string setting(const ParameterSection &values, const std::string &key, std::string fallback = {}) {
   const auto found = values.find(key);
   return found == values.end() ? std::move(fallback) : found->second;
+}
+
+inline bool boolean_setting(const ParameterSection &values, const std::string &key, const bool fallback) {
+  const auto found = values.find(key);
+  return found == values.end() ? fallback : parse_parameter_bool(found->second, key);
 }
 
 inline void require_setting(const bool enabled, const std::string_view name, const std::string_view supported) {
@@ -142,7 +148,7 @@ inline void validate_scope(const ParameterSection &settings, const Params &param
                   "band=dmft", "discretization=Y or C");
   require_setting(band != "cosine" || params.discretization.value() == "Y" || params.discretization.value() == "Z",
                   "band=cosine", "discretization=Yoshida or Z");
-  require_setting(!parse_bool(setting(settings, "hardgap", "false")) || band == "asymode", "hardgap=true", "band=asymode");
+  require_setting(!boolean_setting(settings, "hardgap", false) || band == "asymode", "hardgap=true", "band=asymode");
   require_setting(setting(settings, "wilsonchain", "legacy") == "legacy", "wilsonchain", "legacy");
   if (params.matrix_chain_requested()) {
     require_setting(tri == "none", "chain_file", "tri=none");
@@ -154,15 +160,15 @@ inline void validate_scope(const ParameterSection &settings, const Params &param
     require_setting(!settings.contains("globalB") && !settings.contains("globalh"), "chain_file", "no globalB or globalh");
   }
 
-  require_setting(!parse_bool(setting(settings, "spinless", "false")) || spinless || symtype == "QS",
+  require_setting(!boolean_setting(settings, "spinless", false) || spinless || symtype == "QS",
                   "spinless=true", "symtype=QS, SL, or SL3");
   require_setting(!params.rungs || (tri == "manual" && !params.substeps), "rungs=true", "tri=manual and substeps=false");
   require_setting(!params.floquet || symtype == "SPU1", "floquet=true", "symtype=SPU1");
   for (const auto *key : {"pol2x2", "adapt",
                           "rescalexi", "nrgchain_tables_load", "nrgchain_tables_save"})
-    require_setting(!parse_bool(setting(settings, key, "false")), key, "false");
+    require_setting(!boolean_setting(settings, key, false), key, "false");
   for (const auto *key : {"nrgchain_tridiag", "nrgchains_tridiag"})
-    require_setting(parse_bool(setting(settings, key, "true")), key, "true");
+    require_setting(boolean_setting(settings, key, true), key, "true");
   const auto model = setting(settings, "model", "SIAM");
   const auto variant = setting(settings, "variant");
   const bool local_field = traits->field || symtype == "U1" || symtype == "NONE" || symtype == "P" || symtype == "SU2" || symtype == "DBLSU2";
@@ -258,7 +264,7 @@ inline void validate_template_scope(const ParameterSection &settings, const Para
   require_setting(params.Ninit.value() == 0, "options=GENERATE_TEMPLATE", "Ninit=0");
   require_setting(!params.substeps && !params.rungs, "options=GENERATE_TEMPLATE", "substeps=false and rungs=false");
   require_setting(!params.adaptive_broadening || (!paired && band == "flat"), "adaptive_broadening=true", "a flat band without pairing");
-  require_setting(!parse_bool(setting(settings, "spinless", "false")), "options=GENERATE_TEMPLATE", "spinless=false");
+  require_setting(!boolean_setting(settings, "spinless", false), "options=GENERATE_TEMPLATE", "spinless=false");
   validate_scope(settings, params);
 }
 
@@ -307,6 +313,9 @@ inline ParameterSection chain_parameters(const ParameterSection &settings, const
   if (mmax < 1 || mmax > 998) throw std::invalid_argument("param: mMAX must be in [1, 998]");
 
   const bool prefix = params.tri.value() == "cpp" || params.tri.value() == "none";
+  // For tri=cpp the solver tridiagonalizes the star, so that the initializer calculates only the first Ninit coefficients.
+  if (params.tri.value() == "cpp" && !boolean_setting(settings, "hardgap", false))
+    check_star_length(params.Lambda, nmax, static_cast<unsigned>(mmax));
   const auto method = prefix ? params.tridiag_method.value() : (params.tri.value() == "rkpw" ? "rkpw" : "lanczos");
   ParameterSection result{{"band", "flat"}, {"Nmax", std::to_string(prefix ? params.Ninit.value() : nmax)}, {"mMAX", std::to_string(mmax)},
                           {"Lambda", setting(settings, "Lambda", "2.0")}, {"z", setting(settings, "z", "1.0")}, {"tridiag_method", method}};

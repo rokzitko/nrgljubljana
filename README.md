@@ -5,39 +5,35 @@
 
 NRG Ljubljana implements Wilson's numerical renormalization group (NRG) for
 quantum impurity models. The continuum bath is logarithmically
-discretized and mapped to a Wilson chain, whose sites are added successively to
-the impurity. The Hamiltonian is diagonalized in symmetry sectors after each
-addition and high-energy states are discarded. The resulting flow of rescaled
-many-body levels and the associated thermodynamic and dynamical observables
-span many decades of energy and temperature. For the single-impurity Anderson
-model, this resolves the free-orbital and local-moment regimes, Kondo screening,
+discretized and mapped to a Wilson chain, whose sites are added one by one to
+the impurity. After each addition the Hamiltonian is diagonalized in the
+subspaces of the chosen symmetry and the high-energy states are discarded. The
+results are the flow of the rescaled many-body levels, and thermodynamic and
+dynamical quantities over many decades of energy and temperature. For the single-impurity Anderson
+model they show the free-orbital and local-moment regimes, Kondo screening,
 and the strong-coupling fixed point.
 
 ## December 2026 release · Native model initialization
 
-**After roughly 20 years, NRG Ljubljana can run the usual impurity-model
-calculations end to end without Mathematica.** The new C++ initializer
-`nrginit++` builds the impurity Hamiltonian, symmetry-adapted basis, local
-operator matrices, and Wilson chain. Run it in the calculation directory,
-then run `nrg` for the iterative solution.
+The C++ initializer `nrginit++` builds the impurity Hamiltonian, the
+symmetry-adapted basis, the operator matrices and the Wilson chain, so that most
+impurity-model calculations no longer need Mathematica. Run it in the calculation
+directory, then run `nrg` for the iterative diagonalization.
 
-- Start with a built-in Anderson, Kondo, or multiorbital model. Native
-  initialization also covers superconducting and spin-polarized baths,
-  local spins and phonons, and several multichannel and spinless symmetries.
-- Define your own Hamiltonian in `model.m` and observables in
-  `modeloperators.m`. `nrginit++` evaluates a subset of Wolfram Language and
-  implements common [SNEG](https://github.com/rokzitko/sneg) operations
-  directly. Existing model definitions can often be copied into a local
-  model file, with neither a Wolfram kernel nor a SNEG installation.
-- The legacy `nrginit` launcher remains available for specialized workflows
-  that use broader Wolfram Language features or legacy initialization hooks.
+- Built-in models: Anderson, Kondo, multiorbital and spinless models, local
+  phonons, superconducting and spin-polarized baths, several channels.
+- Your own models: define the Hamiltonian in `model.m` and observables in
+  `modeloperators.m`. `nrginit++` evaluates a subset of the Wolfram Language and
+  of [SNEG](https://github.com/rokzitko/sneg), so many existing model files can be
+  used without a Wolfram kernel.
+- The Mathematica initializer `nrginit` remains available for models and hooks
+  outside this subset.
 
-The December release also adds matrix-valued Wilson chains, derivative-based
-adaptive spectral broadening, and a native symplectic Kondo workflow for
-integer and half-integer spins with up to six equivalent channels.
-See the [2026.12 release notes](docs/docs/release-2026-12.md) and the
-[model initialization guide](docs/docs/nrginit-workflow.md) for examples and
-supported configurations.
+The release also adds matrix-valued Wilson chains, adaptive spectral
+broadening, time-dependent NRG, and Kondo models with symplectic symmetry for any
+spin and up to six equivalent channels.
+See the [2026.12 release notes](docs/docs/release-2026-12.md), which also list
+corrected results, and the [model initialization guide](docs/docs/nrginit-workflow.md).
 
 ## Physical Quantities and NRG Schemes
 
@@ -45,9 +41,9 @@ supported configurations.
 - many-body level flows, crossover scales, and fixed-point spectra
 - real-frequency spectral densities and Matsubara-frequency correlation functions
 - linear-response conductance, transport moments, and finite-temperature response functions
-- conventional NRG, complete-Fock-space (CFS), density-matrix NRG (DM-NRG), and full-density-matrix NRG (FDM-NRG)
-- Abelian and non-Abelian symmetry sectors for charge, spin, axial charge (isospin), and orbital degrees of freedom
-- logarithmic discretization, Wilson-chain coefficients, Hilbert transforms, $z$-averaging, and spectral broadening
+- conventional NRG, complete-Fock-space (CFS), density-matrix (DM-NRG) and full-density-matrix (FDM) spectral functions
+- Abelian and non-Abelian symmetries for charge, spin, axial charge (isospin), and orbital degrees of freedom
+- logarithmic discretization, Wilson-chain coefficients, Hilbert transforms, $z$ averaging, and spectral broadening
 
 ## Validation and comparisons
 
@@ -58,13 +54,13 @@ it checks many-body energies, thermodynamics, a local expectation value,
 Matsubara correlators, and unbroadened real-frequency spectral weights.
 
 The [self-energy guide](docs/docs/siam-self-energy.md#recommendations-by-observable)
-explains how to compute real-frequency spectra and Matsubara data.
-For the asymmetric Anderson impurity, it compares FG and IFG with
-CT-HYB and checks the [Fermi-liquid damping](docs/docs/siam-fermi-liquid.md)
+compares the FG and IFG estimators with continuous-time quantum Monte Carlo
+(CT-HYB) for the asymmetric Anderson model. The
+[Fermi-liquid damping](docs/docs/siam-fermi-liquid.md) is checked
 against the fixed-point spectrum.
 
-The [packe](https://github.com/rokzitko/packe) community project collects
-reference data for comparisons across impurity solvers. Each entry specifies
+The [packe](https://github.com/rokzitko/packe) project collects
+reference data from different impurity solvers. Each entry specifies
 the model, observables, and numerical uncertainties. For the symmetric
 Anderson model in the [SIAM tutorial](#siam-tutorial), compare the
 [impurity entropy and uniform susceptibility](https://github.com/rokzitko/packe/tree/main/problems/siam-002)
@@ -73,8 +69,7 @@ You can [contribute independent results or report a discrepancy](https://github.
 
 ## Installation
 
-Install NRG Ljubljana from conda-forge in a dedicated environment with one
-command:
+Install NRG Ljubljana from conda-forge in a separate environment:
 
 ```sh
 conda create -n nrg -c conda-forge nrgljubljana
@@ -86,16 +81,15 @@ Packages are available for Linux x86-64, Linux aarch64, macOS x86-64,
 and macOS arm64. See the [full Conda installation guide](README.conda-forge.md)
 for Miniforge setup, updating, and troubleshooting.
 
-The example below uses `nrginit++` from version `2026.12` or later. Check your
-installation with `nrginit++ --version`. If conda-forge still offers an older
-version on your platform, use a [source build](#advanced-compilation-from-source)
-for the native workflow.
+The example below needs `nrginit++`, i.e. version `2026.12` or later. Check your
+installation with `nrginit++ --version`. If conda-forge offers an older
+version for your platform, [build from source](#advanced-compilation-from-source).
 
 ## First Calculation
 
-Run a short single-impurity Anderson calculation in a fresh directory.
-`nrginit++` writes `data` from `param`. A successful solver run writes `td`
-for thermodynamics and `custom` for the requested impurity occupation.
+Run a single-impurity Anderson model in a new directory.
+`nrginit++` writes `data` from `param`. `nrg` writes the thermodynamic quantities to `td`
+and the impurity occupation requested with `ops` to `custom`.
 
 ```sh
 cat > param <<'EOF'
@@ -115,21 +109,18 @@ EOF
 nrginit++ && nrg
 ```
 
-To adapt the Hamiltonian, start with the
+With `Nmax=4` this only tests the installation.
+[Getting started](docs/docs/getting-started.md#first-end-to-end-calculation) continues with a
+physical calculation. For your own Hamiltonian start from the
 [local model example](docs/docs/native-models.md#models-and-local-operators).
-To extract additional observables from a running solver, see the
-[compiled C++ hook manual and SIAM examples](hooks/README.md).
 
 ### SIAM tutorial
 
 The [NRG Ljubljana SIAM tutorial](https://github.com/rokzitko/NRG_SIAM) is the
-recommended introduction. Its first calculation considers the
-particle-hole-symmetric single-impurity Anderson model with bath half-bandwidth
-$D$, interaction $U=0.1D$, and constant hybridization spectrum
-$\Gamma(\omega)=0.01D$ for $|\omega|\leq D$. It logarithmically discretizes the
-hybridization spectrum, constructs the Wilson chain, and iteratively
-diagonalizes the many-body Hamiltonian. With NRG Ljubljana installed, the
-calculation can be completed in about ten minutes and requires Git, Bash, and
+recommended introduction. Its first calculation treats the
+particle-hole-symmetric Anderson model with half-bandwidth
+$D$, interaction $U=0.1D$, and constant hybridization function
+$\Gamma(\omega)=0.01D$ for $|\omega|\leq D$. With NRG Ljubljana installed, it takes about ten minutes. It requires Git, Bash, and
 Make:
 
 ```sh
@@ -138,33 +129,24 @@ cd NRG_SIAM/01_minimal
 make
 ```
 
-The tutorial uses supplied Hamiltonian and operator matrix elements.
-The calculation produces the following files.
+The matrix elements of the Hamiltonian and of the operators are supplied. The results are in two files:
 
-- `run/td`: shell-by-shell thermodynamic quantities and thermal moments of total spin and charge
+- `run/td`: thermodynamic quantities of each shell and thermal moments of the total spin and charge
 - `run/custom`: the impurity occupancy `n_d` and double occupancy `n_d_ud`
 
-Inspect the first results with:
-
-```sh
-cat run/custom
-cat run/td
-```
-
-At particle-hole symmetry, `n_d` should remain one within numerical precision.
-The subsequent lessons extract the impurity entropy and susceptibility by
-subtracting the corresponding impurity-free system, follow the crossover from
-a local moment to the screened strong-coupling fixed point, display the
-many-body level flow, and calculate the FDM-NRG impurity spectral density with
-$z$-averaging.
+At particle-hole symmetry, `n_d` is one within numerical precision.
+The following lessons calculate the impurity entropy and susceptibility by
+subtracting the results without the impurity, follow the crossover from
+a local moment to the strong-coupling fixed point, display the
+flow of the many-body levels, and calculate the $z$-averaged FDM spectral function.
 
 ## Example Result
 
 [Lesson 5](https://github.com/rokzitko/NRG_SIAM/tree/main/05_z_averaging)
 calculates the per-spin local impurity spectral function
-$A(\omega)=-\mathrm{Im}\ G_{d\sigma}^R(\omega)/\pi$ with FDM-NRG. The
+$A(\omega)=-\mathrm{Im}\ G_{d\sigma}^R(\omega)/\pi$ with FDM. The
 unbroadened, frequency-binned weights from four shifted logarithmic grids,
-$z=0.25, 0.50, 0.75, 1.00$, are averaged before a common broadening is applied.
+$z=0.25, 0.50, 0.75, 1.00$, are averaged and then broadened.
 The figure shows $\pi\Gamma A(\omega)$: the narrow Kondo resonance is centered
 at the Fermi level, while the Hubbard satellites occur near the atomic charge
 excitation energies $\omega=\pm U/2$.
@@ -183,37 +165,26 @@ NRG Ljubljana is used for research on:
 
 - quantum dots, nanostructures, Kondo screening, and impurity quantum phase transitions
 - magnetic impurities in superconductors and Yu-Shiba-Rusinov states
-- molecular magnets, multiorbital impurity models, and magnetic anisotropy physics
+- molecular magnets, multiorbital impurity models, and magnetic anisotropy
 - impurities in Dirac, Weyl, altermagnetic, and other structured hosts
 - dynamical mean-field theory (DMFT) and correlated materials
-- equilibrium reference calculations and benchmarks for other many-body methods
+- reference results for other many-body methods
 
-For research-grade DMFT(NRG) calculations for strongly correlated electron
-systems, see
-[DMFT_NRG_KLM](https://github.com/rokzitko/DMFT_NRG_KLM), a Kondo-lattice-model
-implementation in which NRG is the DMFT impurity solver. It uses the improved
-logarithmic discretization and self-energy estimator, accepts a user-specified
-tabulated noninteracting density of states, adjusts the chemical potential to
-the desired filling, and calculates single-particle spectra and transport
-coefficients. It is a robust production-quality code.
-
-## Publications Using NRG Ljubljana
-
-The [research bibliography](docs/docs/publications.md) collects a
-representative, non-exhaustive selection of applications by independent groups
-and project collaborators in quantum impurity physics, superconductivity,
-nanostructures, DMFT, and correlated materials.
-
-If you publish work using NRG Ljubljana, please add your paper via a
+The [bibliography](docs/docs/publications.md) lists a
+selection of these publications. If you publish work using NRG Ljubljana, please add your paper with a
 [pull request](https://github.com/rokzitko/nrgljubljana/edit/master/docs/docs/publications.md)
 or [open an issue](https://github.com/rokzitko/nrgljubljana/issues).
 
+[DMFT_NRG_KLM](https://github.com/rokzitko/DMFT_NRG_KLM) is a DMFT code for the
+Kondo lattice model with NRG as the impurity solver. It uses the improved
+logarithmic discretization and self-energy estimator, accepts a
+tabulated noninteracting density of states, adjusts the chemical potential to
+the desired filling, and calculates single-particle spectra and transport
+coefficients.
+
 ## Documentation
 
-The [current documentation](https://auger.ijs.si/nrgljubljana/site/) describes
-the definition of an impurity problem, numerical parameters, observables,
-normalization conventions, and advanced numerical considerations. Useful
-starting points are:
+The documentation is available [online](https://auger.ijs.si/nrgljubljana/site/). Starting points:
 
 - first steps: [getting started](docs/docs/getting-started.md), [parameter files](docs/docs/input-and-configuration.md), [parameters to set first](docs/docs/parameter-reference.md#parameters-to-set-first)
 - the model: [catalogue of built-in models](docs/docs/model-catalogue.md), [model initialization](docs/docs/nrginit-workflow.md), [your own Hamiltonian and operators](docs/docs/native-models.md), [symmetry types](docs/docs/choosing-symmetry.md), [differences between `nrginit` and `nrginit++`](docs/docs/nrginit-differences.md)
@@ -245,17 +216,16 @@ citation format.
   [GitHub Discussions](https://github.com/rokzitko/nrgljubljana/discussions/categories/q-a).
   Reproducible numerical problems can be submitted with the
   [bug report](https://github.com/rokzitko/nrgljubljana/issues/new?template=bug.md).
-- See [`CONTRIBUTING.md`](CONTRIBUTING.md) for ways to add a published
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) explains how to add a published
   application, example, model, benchmark, documentation improvement, or code
-  change.
-- Visit the [project home page](https://nrgljubljana.ijs.si/) for additional background and examples.
+  change. Most contributions do not require compiling the source.
+- [Project home page](https://nrgljubljana.ijs.si/)
 - Contact Rok &#381;itko at [rok.zitko@ijs.si](mailto:rok.zitko@ijs.si) for project and research inquiries.
 
 ## Advanced: Compilation from Source
 
-Most users should install the conda-forge distribution. Compile from source
-when modifying the NRG implementation, enabling CUDA diagonalization, or using
-a specific BLAS/LAPACK installation.
+Compile from source to modify the code, to use CUDA diagonalization, or to use
+a specific BLAS/LAPACK library. Otherwise install the conda-forge package.
 
 The programs require CMake 3.25 or newer, C and C++ compilers with C++20
 support, threaded BLAS and LAPACK, MPI, Boost (with MPI and serialization), GSL,
@@ -285,10 +255,10 @@ CMake requires an explicit absolute install prefix. Source
 
 - `c++/`: iterative diagonalization, truncation, symmetries, operators, density matrices, and numerical routines
 - `tools/`: bath discretization, Wilson-chain construction, spectral analysis, and numerical transformations
-- `nrginit++/`: native initializer, built-in models, and Wolfram Language and SNEG support for local model files
-- `nrginit/`: legacy Mathematica initializer and bundled SNEG library
+- `nrginit++/`: C++ initializer, built-in models, and Wolfram Language and SNEG support for local model files
+- `nrginit/`: Mathematica initializer and bundled SNEG library
 - `nrgspawn/`: example inputs and reference results prepared with `tools/instantiate/`
-- `test/`: numerical checks, native initialization and solver regressions, and optional Mathematica integration tests
+- `test/`: tests of the initializers, the solver and the tools
 - `share/`: CMake and environment files installed with NRG Ljubljana
 - `scripts/`: utilities for inspecting and combining numerical results
 - `hooks/`: examples of compiled observation hooks
@@ -296,12 +266,7 @@ CMake requires an explicit absolute install prefix. Source
 - `tdnrg/`: worked quench calculations with time-dependent NRG
 - `broadening/`: examples of adaptive broadening
 - `symmetry_verification/`: comparison of all symmetry types with exact diagonalization
-- `docs/`: current documentation
-
-## Contributing
-
-See `CONTRIBUTING.md` for research, documentation, example, benchmark, and code
-contributions. Most contributions do not require compiling the source.
+- `docs/`: source of the documentation
 
 ## License
 
@@ -310,6 +275,5 @@ NRG Ljubljana is distributed under the GNU General Public License. See `COPYING`
 ## Acknowledgements
 
 NRG Ljubljana started during Rok &#381;itko's PhD work at the University of
-Ljubljana and the Jo&#382;ef Stefan Institute. The implementation reflects
-collaboration and discussions with researchers in the NRG community and
-contributions from collaborators over many years.
+Ljubljana and the Jo&#382;ef Stefan Institute. Collaborators and researchers in the NRG community
+have contributed to it through code, discussions and joint work.

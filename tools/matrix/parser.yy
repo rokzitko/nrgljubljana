@@ -16,7 +16,6 @@
 #include <cstdio>
 #include <cstring>
 #include <cmath>
-#include <cassert>
 #include <unistd.h>
 #include <string>
 #include <vector>
@@ -43,6 +42,7 @@ double coefzeta(int, int);
 double coefdelta(int, int);
 double coefkappa(int, int);
 double coefV(int, int); // Nambu indexes; channel index not implemented yet
+double call(const struct symtab *, double);
 void yyerror(const char *);
 int yylex();
 
@@ -92,6 +92,7 @@ statement:	NAME '=' expression	{
 		     cerr << "Defining " << $1->name << "=" << $3 << endl;
 		   }
                    $1->value = $3; 
+                   $1->defined = true;
 		}
 	|	expression		{ OUT << prefix << $1 << endl; }
 	|       vector                  { OUT << prefix; dump_vector($1); free_vector($1); }
@@ -107,32 +108,19 @@ expression:	expression '+' expression { $$ = $1 + $3; }
 	|	expression '-' expression { $$ = $1 - $3; }
 	|	expression '*' expression { $$ = $1 * $3; }
 	|	expression '/' expression
-				{	if($3 == 0.0)
-						yyerror("divide by zero");
-					else
-						$$ = $1 / $3;
+				{	if($3 == 0.0) fail("divide by zero");
+					$$ = $1 / $3;
 				}
 	|	'-' expression %prec UMINUS	{ $$ = -$2; }
 	|	'(' expression ')'	{ $$ = $2; }
 	|	NUMBER
 	|       INTEGER                 { $$ = $1; }
-	|	NAME			{ $$ = $1->value; }
-	|	NAME '(' expression ')'	{
-			if($1->funcptr)
-				$$ = ($1->funcptr)($3);
-			else {
-				cerr << $1->name << " not a function" << endl;
-				$$ = 0.0;
-			}
+	|	NAME			{
+			if(!$1->defined) fail(string($1->name) + ($1->funcptr ? " needs an argument" : " is not defined"));
+			$$ = $1->value;
 		}
-	|	NAME '[' expression ']'	{
-			if($1->funcptr)
-				$$ = ($1->funcptr)($3);
-			else {
-			        cerr << $1->name << " not a function" << endl;
-				$$ = 0.0;
-			}
-		}
+	|	NAME '(' expression ')'	{ $$ = call($1, $3); }
+	|	NAME '[' expression ']'	{ $$ = call($1, $3); }
 	;
 
 expression:   GAMMAPOLCH '[' INTEGER ']' { $$ = gammapolch($3); }
@@ -200,9 +188,14 @@ struct symtab * symlook(char *s)
 		}
 		/* otherwise continue to next */
 	}
-	yyerror("Too many symbols");
-	exit(1);	/* cannot continue */
+	fail("too many symbols");
 } /* symlook */
+
+double call(const struct symtab *function, double x)
+{
+   if (!function->funcptr) fail(string(function->name) + " is not a function");
+   return function->funcptr(x);
+}
 
 void addfunc(const char *name, double (*func)(double))
 {
@@ -349,7 +342,10 @@ void load_discretization()
     load_required_vector("zeta" + suffix, zeta[ch-1]);
 
     has_theta[ch-1] = load_scalar("theta" + suffix, theta[ch-1]);
-    if (has_theta[ch-1]) assert(theta[ch-1] >= 0);
+    if (has_theta[ch-1] && !(theta[ch-1] >= 0)) {
+      cerr << "matrix: theta" << suffix << " must not be negative." << endl;
+      exit(1);
+    }
 
     has_delta[ch-1] = load_vector("scdelta" + suffix, delta[ch-1]);
     has_kappa[ch-1] = load_vector("sckappa" + suffix, kappa[ch-1]);
@@ -379,17 +375,15 @@ int current = 0;
 FILE *file;
 extern FILE *yyin;
 
-extern "C" {
-int yywrap(void)
+extern "C" int yywrap(void) { return 1; } // the rule for the end of a file switches to the next one
+
+bool next_file()
 {
-    if (current != 0 && file) {
+    if (current == remaining) return false; // we're done! The scanner may still read from the last file.
+
+    if (file) {
       fclose(file);
       file = nullptr;
-    }
-
-    if (current == remaining) {
-      // we're done!
-      return 1;
     }
 
     char *filename = filelist[current];
@@ -403,9 +397,9 @@ int yywrap(void)
       exit(1);
     }
     yyin = file;
+    enter_file(filename);
     current++;
-    return 0;
-}
+    return true;
 }
 
 void report_configuration()
@@ -490,10 +484,10 @@ int main(int argc, char *argv[])
 
  if (remaining != 0) {
    // Read from files!
-   yywrap();
+   next_file();
  }
 
- yyparse();
+ if (yyparse() != 0) return EXIT_FAILURE;
 
  if (verbose) {
   cerr << "DONE!" << endl;
@@ -581,43 +575,50 @@ struct vec * duplicate_vector(struct vec *dvec)
   return head;
 }
 
+void check_channel(const char *name, int ch)
+{
+  if (ch < 1 || ch > nrchannels) fail(string(name) + ": channel " + to_string(ch) + " is not in 1.." + to_string(nrchannels));
+}
+
 double gammapolch(int ch)
 {
   // In initial.m, gammaPolCh[] is defined as sqrt(theta/pi * Gamma) !!
-  assert(1 <= ch && ch <= nrchannels);
+  check_channel("gammaPolCh", ch);
   require_table(has_theta[ch-1], coeffile("theta", ch), "gammaPolCh");
   return sqrt(theta[ch-1]/M_PI);
 }
 
 // channel nr. has offset 1, i is 0 based
+double coefficient(const char *name, const vector<vector<double>> &table, int ch, int i)
+{
+  check_channel(name, ch);
+  if (i >= int(table[ch-1].size()))
+    fail(string(name) + "[" + to_string(ch) + "," + to_string(i) + "]: the table has " + to_string(table[ch-1].size()) + " coefficients");
+  return table[ch-1][i];
+}
+
 double coefzeta(int ch, int i)
 {
-  assert(1 <= ch && ch <= nrchannels);
-  assert(i < zeta[ch-1].size());
-  return zeta[ch-1][i];
+  return coefficient("coefzeta", zeta, ch, i);
 }
 
 double coefxi(int ch, int i)
 {
-  assert(1 <= ch && ch <= nrchannels);
-  assert(i < xi[ch-1].size());
-  return xi[ch-1][i];
+  return coefficient("coefxi", xi, ch, i);
 }
 
 double coefdelta(int ch, int i)
 {
-  assert(1 <= ch && ch <= nrchannels);
+  check_channel("coefdelta", ch);
   require_table(has_delta[ch-1], coeffile("scdelta", ch), "coefdelta");
-  assert(i < delta[ch-1].size());
-  return delta[ch-1][i];
+  return coefficient("coefdelta", delta, ch, i);
 }
 
 double coefkappa(int ch, int i)
 {
-  assert(1 <= ch && ch <= nrchannels);
+  check_channel("coefkappa", ch);
   require_table(has_kappa[ch-1], coeffile("sckappa", ch), "coefkappa");
-  assert(i < kappa[ch-1].size());
-  return kappa[ch-1][i];
+  return coefficient("coefkappa", kappa, ch, i);
 }
 
 // channel number has offset 1
@@ -626,12 +627,11 @@ double coefV(int i, int j)
 {
   const int ch = 1;
   require_table(has_V[ch-1], coeffile("V11", ch), "coefV");
-  assert(1 <= i && i <= V[ch-1].size());
-  assert(1 <= j && j <= V[ch-1][i-1].size());
+  if (i < 1 || i > 2 || j < 1 || j > 2) fail("coefV[" + to_string(i) + "," + to_string(j) + "]: the indices are 1 or 2");
   return V[ch-1][i-1][j-1];
 }
 
 void yyerror(const char *error)
 {
-  cerr << error << endl;
+  fail(error);
 }

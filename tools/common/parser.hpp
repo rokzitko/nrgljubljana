@@ -13,6 +13,8 @@
 #include <string_view>
 #include <system_error>
 
+#include <parse_bool.hpp>
+
 namespace NRG::Tools {
 
 inline std::string trim_whitespace(const std::string &value) {
@@ -39,6 +41,12 @@ inline auto parse_parameter_int(const std::string_view value, const std::string_
   if (error != std::errc{} || end != value.data() + value.size())
     throw std::invalid_argument(std::string(name) + " must be an integer: " + std::string(value));
   return result;
+}
+
+inline bool parse_parameter_bool(const std::string_view value, const std::string_view name) {
+  try {
+    return NRG::parse_bool(value);
+  } catch (const std::runtime_error &error) { throw std::runtime_error(std::string(name) + ": " + error.what()); }
 }
 
 inline bool find_block(std::ifstream &stream, const std::string &name) {

@@ -328,6 +328,9 @@ std::string initialize() {
     if (name == "MPVCSLOW")
       throw std::invalid_argument("param: options=MPVCSLOW has been removed. Omit MPVCSLOW to use the standard matrix construction.");
   }
+  const auto report = [](const Model &model) {
+    for (const auto &note : model.notes) std::cerr << "nrginit++: " << note << '\n';
+  };
   const bool template_mode = generates_template(tokens);
   bool complex_data = false;
   std::optional<int> floquet_cutoff;
@@ -366,6 +369,7 @@ std::string initialize() {
   const auto directory = fs::path(staging.get());
   if (template_mode) {
     const auto model = evaluate_model(settings, extra, params, {}, complex_data);
+    report(model);
     // instantiate generates one flat-band chain and uses it in every channel, as direct generation does.
     SIAM::require_setting(model.layout.channels == 1 || SIAM::setting(settings, "band", "flat") == "flat",
                           "options=GENERATE_TEMPLATE with several channels", "band=flat");
@@ -411,6 +415,7 @@ std::string initialize() {
     return std::pair(std::move(model), std::move(*prepared));
   };
   const auto [model, chain] = prepare_model(settings, chain_parameters, directory);
+  report(model);
   if (symtype == "PP") {
     SIAM::require_setting(model.layout.channels == 2, "symtype=PP", "two conduction channels");
     SIAM::require_setting(model.layout.orbital_count() == 2, "symtype=PP", "two Wilson-site orbitals with Ninit=0 and no impurities");

@@ -42,3 +42,6 @@ while(<F>) {
         }
     }
 }
+
+# The file can end without an empty line after the last block.
+print @block if @block && $ctr + 1 == $N;

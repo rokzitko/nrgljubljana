@@ -12,10 +12,10 @@ z=0.5
 Nmax=2
 keep=300
 
-ops=q_d q_f q_d^2 q_f^2 hop0 A_d_u A_d_d A_f_u A_f_d SdSf q_dq_f s^2
+ops=q_d^2 q_f^2 hop0 A_d_u A_d_d A_f_u A_f_d SdSf s^2
 
 specd=A_d_d-A_d_d A_d_u-A_d_u A_f_d-A_f_d A_f_u-A_f_u
-specs=q_d-q_d q_f-q_f
+specs=q_d^2-q_d^2 q_f^2-q_f^2
 
 strategy=kept
 safeguard=0.001

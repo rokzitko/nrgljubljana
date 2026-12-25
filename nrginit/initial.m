@@ -1714,8 +1714,10 @@ mtOp[opname_String, opinput_, prefix_, OPTABLEFNC_] :=  Module[{t, op = HoldComp
     opfn = opfilename <> "." <> opname; (* Global variable !! *)
     opdata = {}; (* Global variable !! This will be saved to file 'opfn'. *)
     checkoperatororbitals[opname, ReleaseHold[op]];
+    If[MemberQ[{"s", "g"}, prefix], checkoperatorscalar[opname, ReleaseHold[op]]];
     t = OPTABLEFNC[ op ];
     checkoperatornumbers[opname, op, t];
+    warnoperatorempty[opname, op, prefix];
     t = Prepend[t, {prefix <> opname}];
     MyPut[opdata, opfn, option["GENERATE_TEMPLATE"]];
     t,
@@ -2070,6 +2072,69 @@ checkoperatornumbers[opname_, op_, table_] :=
   If[!option["GENERATE_TEMPLATE"] && !option["GENERATE_TEMPLATE_ALL"] && !VectorQ[Flatten[table], NumericQ],
     MyError["The matrix elements of operator ", opname, " are not numbers. Its definition is ",
       StringTake[ToString[op, InputForm], {14, -2}], ". Check that all symbols have a value."]
+  ];
+
+(* Generators of the SU(2) factors of the symmetry type, as {hint for the error message, S_+, S_-}. The kets of impurity
+   spins and orbital moments are not included. *)
+su2generators[] := Module[{phase, isospins, triplets, ladder, orbital, isohint, orbhint, generators = {}},
+  phase[o_] := If[ValueQ @ nnop[o], nnop[o], 0];
+  isohint = ". Charge operators are components of the isospin: <n>=1 in every orbital by symmetry, and only isospin scalars such as" <>
+    " q_d^2 can be requested. For other charge observables use a symtype with a charge quantum number, e.g. QS or QSZ";
+  orbhint = ". With these symmetries only sums over the three orbitals are scalars; the operators of a single orbital are not";
+  isospins = Which[
+    isISO[] || isISOSZ[] || isSU2[], {basisops},
+    (isDBLSU2[] || isDBLISOSZ[]) && ListQ[basisops1], {basisops1, basisops2}, (* not defined with READBASIS *)
+    True, {}
+  ];
+  Do[AppendTo[generators, {isohint, Total[isospinplus[#, phase[#]]& /@ ops], Total[isospinminus[#, phase[#]]& /@ ops]}], {ops, isospins}];
+  triplets = Which[
+    isQJ[], Append[qjImpurityTriplets, basopsch],
+    isQST[] && Sort[basisops] === Sort[{f[1], f[0], f[-1]}], {{f[1], f[0], f[-1]}},
+    True, {}
+  ];
+  (* L_+ = Sqrt[2] Sum_sigma (o[1]^dag o[0] + o[0]^dag o[-1]), and J_+ = L_+ + S_+ *)
+  ladder[h1_[i___], h2_[j___]] := Sum[nc[h1[CR, i, s], h2[AN, j, s]], {s, {UP, DO}}];
+  orbital = Sqrt[2] Total[(ladder[#1, #2] + ladder[#2, #3])& @@@ triplets];
+  If[isQJ[], orbital += Total[spinplus /@ basisops]];
+  If[triplets =!= {}, AppendTo[generators, {orbhint, orbital, conj[orbital]}]];
+  If[isQS[] || isSPSU2[] || isSPSU2LR[] || isISO[] || isQST[] || isQSTZ[],
+    AppendTo[generators, {"", Total[spinplus /@ basisops], Total[spinminus /@ basisops]}]
+  ];
+  generators
+];
+
+(* Magnitude of the largest coefficient in an expression of operators *)
+largestcoefficient[expr_] := Module[{terms = Expand[expr]},
+  terms = If[Head[terms] === Plus, List @@ terms, {terms}];
+  Max[0, Abs[N[terms /. params] /. {_nc -> 1, _ket -> 1, _bra -> 1, _?fermionQ[__] -> 1, _?bosonQ[__] -> 1}]]
+];
+
+(* The data file holds one number for each pair of multiplets. For an operator that does not commute with the generators
+   of the symmetry it would be the matrix element between the states of highest weight, not an average over the
+   multiplet. Operators with kets are not checked, because they may commute only with the sum of the generators for the
+   fermions and for the kets. Neither are operators of orbitals that a projection of the basis changes. *)
+checkoperatorscalar[opname_, op_] := Module[{orbitals, projected, size, change},
+  orbitals[expr_] := Union @ Cases[{expr}, h_?fermionQ[_, i___, _] :> h[i], Infinity];
+  projected = If[BASISRULE === "", {}, orbitals[If[StringQ[BASISRULE], ToExpression[BASISRULE], BASISRULE]]];
+  If[!FreeQ[{op}, ket | bra] || Intersection[orbitals[op], projected] =!= {}, Return[]];
+  size = largestcoefficient[op];
+  Do[
+    change = largestcoefficient[komutator[g, op]];
+    If[NumericQ[change] && NumericQ[size] && change > 10^-10 size,
+      MyError["Operator ", opname, " does not conserve the SU(2) quantum numbers for symtype=", SYMTYPE, First[group], "."];
+    ],
+    {group, su2generators[]}, {g, Rest[group]}
+  ];
+];
+
+(* A correlator or an expectation value of such an operator is zero, whatever the physics. *)
+warnoperatorempty[opname_, op_, prefix_] :=
+  If[!READOPS && (Expand[ReleaseHold[op]] =!= 0) && AllTrue[Flatten[Last /@ opdata], TrueQ[# == 0]&],
+    MyWarning["WARNING: all matrix elements of operator ", opname, " are zero for symtype=", SYMTYPE, ", and so are its correlators. ",
+      If[prefix === "t" && nrspincp == 0,
+        "Triplet operators are calculated only for symtype=QS, QSLR, SPSU2, QST and QSTZ." <>
+          If[isISO[] || isQJ[], "", " The z component is a singlet here: use SZd, or mtSingletOp with spinz."],
+        "It changes the quantum numbers, or the states on which it acts are not in the basis."]];
   ];
 
 prepareSeedHamiltonian[] := Module[{},

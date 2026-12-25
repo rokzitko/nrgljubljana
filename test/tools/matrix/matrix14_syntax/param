@@ -1,0 +1,11 @@
+[param]
+U=4
+symtype = QS
+project=
+ops=A_d n_d
+[extra]
+x=2*U
+a=25e-2
+b=.5
+c=1.024E3
+d=3

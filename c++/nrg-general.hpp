@@ -245,6 +245,9 @@ private:
       if (P.h5raw) stats.h5save_dmnrg(*output.h5raw); // saved in raw-dm.h5
     }
     oprecalc.sl.save();
+    output.close();
+    stats.td.close();
+    stats.td_fdm.close();
     fmt::print("\n** Iteration completed.\n\n");
     return diag;
   }
@@ -264,6 +267,7 @@ public:
     auto diag_seed = std::move(input.diag);
     auto coef_seed = std::move(input.coef);
 
+    validate_diagonalisation_routine<S>(P.diag);
     validate_cuda_diagonalisation_request(P.diag);
     validate_cuda_multiplication_request(P.mult);
     std::cout << "[Matrix multiply] Backend: " << std::string(P.mult) << std::endl;

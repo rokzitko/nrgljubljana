@@ -6,6 +6,7 @@ U=0.1
 tridiag_method=lanczos
 xmax=20
 adapt=false
+f_method=ode
 prec=200
 polarized=false
 

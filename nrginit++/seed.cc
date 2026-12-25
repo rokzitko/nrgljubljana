@@ -13,6 +13,7 @@
 #include <cmath>
 #include <fstream>
 #include <iomanip>
+#include <iostream>
 #include <limits>
 #include <map>
 #include <numeric>
@@ -887,6 +888,12 @@ std::optional<TensorCoupling> tensor_coupling(const TensorRank rank, const Secto
   return coupling;
 }
 
+bool spin_su2(const std::string_view symtype) {
+  const auto base = Tools::FlatSIAM::without_mirror(symtype);
+  return base == "QS" || base == "SPSU2" || base == "ISO" || base == "ISO2" || base == "QSTZ"
+      || Tools::FlatSIAM::has_orbital_angular_momentum(base);
+}
+
 char operator_tag(const TensorRank rank) {
   switch (rank) {
     case TensorRank::singlet: return 's';
@@ -898,13 +905,21 @@ char operator_tag(const TensorRank rank) {
   throw std::logic_error("Unknown tensor rank");
 }
 
+// A triplet in a spin-projection symmetry (no spin SU(2)): each component connects its own pairs of subspaces, and the
+// solver adds up their contributions to the correlation functions. With the weight 1/sqrt(n) for n nonzero components,
+// the sum is their average, which for a full spin triplet without field is the result with spin SU(2).
+template <scalar S>
+void normalize_projected_triplet(std::vector<Matrix_traits<S>> &components, const std::string_view symtype) {
+  if (components.size() != 3 || spin_su2(symtype)) return;
+  const auto nonzero = std::ranges::count_if(components, [](const auto &m) { return !m.isZero(0.0); });
+  if (nonzero > 1)
+    for (auto &component : components) component /= std::sqrt(static_cast<double>(nonzero));
+}
+
 template <typename Shell, scalar S>
 void write_tensor(std::ostream &out, const std::string_view header, const TensorRank rank, const std::span<const Matrix_traits<S>> components,
                   const Subspaces<S> &subspaces, const std::string_view symtype, const bool diagonalized, std::ostream *companion,
                   const std::optional<int> spin_transfer) {
-  const auto base = Tools::FlatSIAM::without_mirror(symtype);
-  const bool spin_su2 = base == "QS" || base == "SPSU2" || base == "ISO" || base == "ISO2" || base == "QSTZ"
-                     || Tools::FlatSIAM::has_orbital_angular_momentum(base);
   struct MatrixBlock {
     Sector bra;
     Sector ket;
@@ -929,7 +944,7 @@ void write_tensor(std::ostream &out, const std::string_view header, const Tensor
         const int iso_component = bra_iso - ket_iso;
         projected /= SU2Shell::clebsch_gordan(ket_iso, ket_iso, 1, iso_component, bra_iso, bra_iso);
       }
-      if (spin_su2 && rank != TensorRank::singlet && rank != TensorRank::orbital_triplet) {
+      if (spin_su2(symtype) && rank != TensorRank::singlet && rank != TensorRank::orbital_triplet) {
         const int bra_spin = spin_label(bra, symtype) - 1;
         const int ket_spin = spin_label(ket, symtype) - 1;
         const int component = bra_spin - ket_spin;
@@ -983,7 +998,62 @@ void write_operator(std::ostream &out, const std::string_view header, const Tens
         throw std::invalid_argument("Operator " + std::string(header) + " with imaginary coefficients requires options=COMPLEX");
     components.push_back(in_basis<S>(op, shell, layout));
   }
+  if (rank == TensorRank::triplet && !spin_transfer) normalize_projected_triplet<S>(components, symtype);
   write_tensor<Shell, S>(out, header, rank, components, subspaces, symtype, diagonalized, companion, spin_transfer);
+}
+
+// data holds only the blocks of a singlet that are diagonal in the subspaces.
+template <scalar S>
+void warn_if_dropped(const Matrix_traits<S> &matrix, const Subspaces<S> &subspaces, const std::string_view name, const std::string_view symtype) {
+  std::vector<std::size_t> subspace_of(static_cast<std::size_t>(matrix.rows()), 0); // 0: not retained in the seed
+  std::size_t index = 0;
+  for (const auto &space : subspaces | ranges::views::values) {
+    ++index;
+    for (const auto state : space.basis_states) subspace_of[static_cast<std::size_t>(state)] = index;
+  }
+  double kept = 0.0, dropped = 0.0;
+  for (const auto row : range0(matrix.rows()))
+    for (const auto col : range0(matrix.cols())) {
+      const auto bra = subspace_of[static_cast<std::size_t>(row)], ket = subspace_of[static_cast<std::size_t>(col)];
+      if (!bra || !ket) continue;
+      auto &largest = bra == ket ? kept : dropped;
+      largest = std::max(largest, static_cast<double>(std::abs(matrix(row, col))));
+    }
+  if (dropped <= symmetry_tolerance * std::max(kept, dropped)) return;
+  std::cerr << "nrginit++: WARNING: Operator " << name
+            << (kept <= symmetry_tolerance * dropped ? " only connects states with different quantum numbers of symtype="
+                                                     : " has a part that connects states with different quantum numbers of symtype=")
+            << symtype << (kept <= symmetry_tolerance * dropped ? ". All its blocks in data are zero" : ". This part is not written to data")
+            << ": <" << name << "> is correct, but dynamical susceptibilities (specs, specchit) lack its contribution. "
+               "Declare the part as a triplet or doublet operator, or use a lower symmetry.\n";
+}
+
+// Upper bound for a single matrix element of the terms. The sum of terms that cancel is a rounding error relative to it.
+double largest_term(const WL::Operator &op) {
+  double result = 0.0;
+  for (const auto &term : op) result = std::max(result, std::abs(term.coef));
+  return result;
+}
+
+double largest_term(const WL::TensorOperator &op) {
+  double result = 0.0;
+  for (const auto &term : op) {
+    auto size = largest_term(term.fermions);
+    for (const auto &factor : term.local)
+      if (factor.size() != 0) size *= factor.cwiseAbs().maxCoeff();
+    result = std::max(result, size);
+  }
+  return result;
+}
+
+// The reason why an operator that breaks an SU(2) symmetry cannot be a singlet, for the error message.
+std::string scalar_hint(const std::string_view symtype) {
+  if (Tools::FlatSIAM::has_isospin(symtype))
+    return ". Charge operators are components of the isospin: <n>=1 in every orbital by symmetry, and only isospin scalars such as"
+           " q_d^2 can be requested. For other charge observables use a symtype with a charge quantum number, e.g. QS or QSZ";
+  if (symtype == "QST" || symtype == "QJ")
+    return ". With these symmetries only sums over the three orbitals are scalars; the operators of a single orbital are not";
+  return {};
 }
 
 template <typename Shell, scalar S>
@@ -1054,14 +1124,14 @@ void write_observable(std::ostream &out, const Observable &observable, const She
   const auto tag = observable.global ? 'g' : operator_tag(observable.rank);
   const auto header = tag + observable.name;
   const auto subject = "Operator " + observable.name;
-  // Validate custom singlet declarations in the full multiplet space, before taking highest weights.
+  // Validate singlet declarations in the full multiplet space, before taking highest weights.
   const auto validate = [&](WL::Value value) {
     if constexpr (is_tensor_seed<Shell>) {
       auto op = WL::as_tensor_operator(value, {});
       extract_scalar(op, shell);
       const auto variation = centered(in_uncoupled_basis(op, shell, layout));
       const auto magnitude = variation.cwiseAbs().maxCoeff();
-      if (magnitude != 0.0) {
+      if (magnitude > symmetry_tolerance * largest_term(op)) {
         const Matrix_traits<Complex> normalized = variation.unaryExpr([magnitude](const Complex z) { return z / magnitude; });
         validate_tensor_generators(normalized, shell, spec, symtype, layout, subject);
       }
@@ -1070,26 +1140,36 @@ void write_observable(std::ostream &out, const Observable &observable, const She
       extract_scalar<Complex>(op);
       const auto variation = centered(in_basis<Complex>(op, shell, layout));
       const auto magnitude = variation.cwiseAbs().maxCoeff();
-      if (magnitude != 0.0) {
+      if (magnitude > symmetry_tolerance * largest_term(op)) {
         const Matrix_traits<Complex> normalized = variation.unaryExpr([magnitude](const Complex z) { return z / magnitude; });
         validate_symmetry(normalized, shell, symtype, layout, spec, subject, true);
       }
     }
   };
-  const bool validate_singlet = observable.declared_singlet && !spec.groups.empty();
+  const auto validate_scalar = [&](const WL::Value &value) {
+    try {
+      validate(value);
+    } catch (const std::invalid_argument &error) {
+      throw std::invalid_argument(error.what() + scalar_hint(symtype));
+    }
+  };
+  const bool validate_singlet = observable.rank == TensorRank::singlet && observable.source != Observable::Source::solver && !spec.groups.empty();
   if (const auto *ops = std::get_if<std::vector<WL::Operator>>(&observable.components)) {
     if (validate_singlet)
-      for (const auto &op : *ops) validate(op);
+      for (const auto &op : *ops) validate_scalar(op);
     write_operator(out, header, observable.rank, *ops, shell, subspaces, symtype, layout, companion == nullptr, companion, observable.spin_transfer);
+    if (observable.report_dropped) warn_if_dropped<S>(in_basis<S>(ops->front(), shell, layout), subspaces, observable.name, symtype);
     return;
   }
   if constexpr (is_tensor_seed<Shell>) {
     std::vector<Matrix_traits<S>> components;
     for (const auto &op : std::get<std::vector<WL::TensorOperator>>(observable.components)) {
-      if (validate_singlet) validate(op);
+      if (validate_singlet) validate_scalar(op);
       components.push_back(project_tensor_operator<S>(in_uncoupled_basis(op, shell, layout), shell, "Operator " + header));
     }
+    if (observable.rank == TensorRank::triplet && !observable.spin_transfer) normalize_projected_triplet<S>(components, symtype);
     write_tensor<Shell, S>(out, header, observable.rank, components, subspaces, symtype, companion == nullptr, companion, observable.spin_transfer);
+    if (observable.report_dropped) warn_if_dropped<S>(components.front(), subspaces, observable.name, symtype);
   } else {
     throw std::logic_error("Local tensor observables require a local tensor seed basis");
   }

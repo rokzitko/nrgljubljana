@@ -19,6 +19,8 @@ foreach(entry ${symmetry_entries})
     endif()
     configure_file(sym-instance.cc.in ${CMAKE_CURRENT_BINARY_DIR}/sym-${NRG_SYM_NAME}.cc @ONLY)
     list(APPEND sources ${CMAKE_CURRENT_BINARY_DIR}/sym-${NRG_SYM_NAME}.cc)
+    # Read by nrg_symmetry_compiled() in test/ChainBackendTests.cmake.
+    set_property(GLOBAL APPEND PROPERTY NRG_COMPILED_SYMMETRIES ${NRG_SYM_NAME})
   endif()
 endforeach()
 

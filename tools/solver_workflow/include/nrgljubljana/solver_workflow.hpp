@@ -19,7 +19,7 @@ struct DiscretizationOptions {
 };
 
 // Existing calculation directory required. Relative input paths are resolved there.
-// integral=true overrides f_method; false retains the parameter/CLI default.
+// integral=true overrides f_method; false retains f_method (default integral).
 void discretize(const DiscretizationOptions &);
 void discretize(const DiscretizationOptions &, const std::string &diagnostic_file);
 

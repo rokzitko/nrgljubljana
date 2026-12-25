@@ -1,17 +1,20 @@
 # Superconducting Baths
 
-A superconducting (BCS) bath adds on-site pairing to every site of the Wilson chain,
+A quantum dot or a magnetic impurity coupled to a superconductor has subgap (Yu-Shiba-Rusinov) states, and a
+dot between two superconductors carries a Josephson current. In both cases the BCS mean field of the bath adds
+onsite pairing to every site of the Wilson chain,
 
 $$
 H_{\text{pair}} = \sum_{n,\alpha} \left( \Delta_{n\alpha} f^\dagger_{n\alpha\uparrow} f^\dagger_{n\alpha\downarrow}
 +\Delta_{n\alpha}^* f_{n\alpha\downarrow} f_{n\alpha\uparrow} \right),
 $$
 
-where $n$ is the site and $\alpha$ the channel. Charge is no longer conserved, so the calculation needs one of the
-superconducting symmetry types; see [Conventions shared by all symmetry types](symmetry-framework.md#conventions-shared-by-all-symmetry-types)
-for the phase convention.
+where $n$ is the site and $\alpha$ the channel. The phase convention is described in
+[Conventions shared by all symmetry types](symmetry-framework.md#conventions-shared-by-all-symmetry-types).
 
 ## Symmetry Type
+
+The charge is not conserved. Choose the symmetry type from the other terms of the Hamiltonian:
 
 | Additional terms | Symmetry type |
 | --- | --- |
@@ -24,13 +27,8 @@ for the phase convention.
 
 ## Constant Gap
 
-For the standard flat-band models, `bcsgap` sets a constant pairing amplitude $\Delta$ on all sites, in units of the half-bandwidth.
-Different channels can have different gaps through a complete set `bcsgap1`, ..., `bcsgapK`, one for each
-**physical channel**. An onsite singlet pairs the two spins on the same site. Even with `polarized=true`, a
-one-channel bath takes just `bcsgap1` (or `bcsgap`); nonzero `bcsgap2` is an error. Both initializers reject
-mixed scalar and numbered gaps or an incomplete set, and take zero pairing if neither is given.
-The gap of a channel has the same sign on every site, site 0 included, in `nrginit++`, `nrginit`, and the solver
-(`test/pairing/check_pairing.py` compares untruncated NRG with exact diagonalization of the finite chain). Example: Anderson impurity
+`bcsgap` sets a constant pairing amplitude $\Delta$ on all sites, in units of the half-bandwidth.
+This example is an Anderson impurity
 in a superconductor with a field on the impurity, as in `test/c++sym_conventions/conv_spinresolved_sc_1ch_SPU1`:
 
 ```ini
@@ -54,8 +52,26 @@ fdm=true
 fdmexpv=true
 ```
 
+```sh
+nrginit++ && nrg
+```
+
+At $T=0.05$ `customfdm` contains $\langle n_d\rangle=0.8686$ and $\langle S_z\rangle=-0.0691$, and `spec_FDM_dens_A_d-A_d-u.dat` and
+`spec_FDM_dens_A_d-A_d-d.dat` contain the spectral functions of the two spins. `Nmax=2` tests the input;
+for a study of the subgap states increase `Nmax` until the last temperatures are far below $\Delta$.
+
 The spectral function shows the Yu-Shiba-Rusinov subgap states as $\delta$ peaks inside the gap $|\omega|<\Delta$,
-resolved by spin.
+resolved by spin. The logarithmic Gaussian broadening gives such a peak a width proportional to its energy, and it also smears the edge of
+the gap. The exact positions and weights are in the unbroadened bins (`savebins=true`). For bins of constant width inside the gap set
+`accumulation` to $\Delta$ **and** `linstep` to the required resolution, e.g. $\Delta/100$; `accumulation` alone
+[produces false peaks](parameter-reference.md#accumulation-and-linear-mesh).
+
+For different gaps in the channels set `bcsgap1`, ..., `bcsgapK`, one for each
+**physical channel**, in place of `bcsgap`. The pairing couples the two spins of a channel, so with `polarized=true` a
+one-channel bath also takes only `bcsgap1` (or `bcsgap`); nonzero `bcsgap2` is an error. Both initializers refuse
+`bcsgap` together with numbered gaps and an incomplete set. **Without these parameters the pairing is zero.**
+The gap of a channel has the same sign on every site, including site zero
+(`test/pairing/check_pairing.py` compares NRG without truncation with exact diagonalization of the finite chain).
 
 ## Complex Gap And Phase Differences
 
@@ -67,11 +83,11 @@ bcsgap1=!0.05
 bcsgap2=!0.05*Exp[I*Pi/2]
 ```
 
-A common phase rotation of all pairing amplitudes leaves gauge-invariant observables unchanged.
-Anomalous Green functions and the complex induced pair amplitude carry the gauge phase, so align the
-gauge before comparing their real and imaginary parts. The phase difference between channels is
-physical. Two channels with $\Delta_2 = \Delta_1 e^{i\varphi}$ describe a quantum dot in a Josephson
-junction with phase difference $\varphi$. A minimal model for this setup (`model=model.m`):
+A common phase of all pairing amplitudes does not change gauge-invariant observables.
+Anomalous Green functions and the induced pair amplitude contain this phase, so use the same
+gauge when comparing their real and imaginary parts. The phase difference between channels is
+physical: two channels with $\Delta_2 = \Delta_1 e^{i\varphi}$ describe a quantum dot in a Josephson
+junction with phase difference $\varphi$. A minimal model of the junction (`model=model.m`) is
 
 ```mathematica
 def2ch[1];
@@ -81,7 +97,7 @@ Hhyb = Hc = V (hop[f[0], d[]] + hop[f[1], d[]]);
 H = Expand[H0 + Himp + Hc];
 ```
 
-with `symtype=SPSU2` (or `SPU1`, `P` with a field). `test/c++sym_conventions/conv_pairing_2ch_*` checks complex,
+Use `symtype=SPSU2`, or `SPU1` or `P` with a field. `test/c++sym_conventions/conv_pairing_2ch_*` checks complex,
 channel-dependent gaps for `SPSU2`, `SPU1`, `SPZ4`, `P`, `NONE`, and `PP` against each other.
 
 ## SDS Junction In Even And Odd Channels
@@ -92,7 +108,7 @@ phases into the hybridizations, $V e^{\mp i\varphi/4}$, and the even and odd lea
 $\sqrt{2}V\cos(\varphi/4)$ and $-i\sqrt{2}V\sin(\varphi/4)$. Making the odd coupling real
 ($f_{\text{odd}}\to i f_{\text{odd}}$) reverses the odd channel's gap on every site. The model is therefore the
 junction only with opposite real gaps on every site, including site zero.
-For a short check of the setup, save this `param` in a new directory:
+For a short test of the input, save this `param` in a new directory:
 
 ```ini
 [extra]
@@ -113,15 +129,15 @@ keep=200
 ops=jc2
 ```
 
-Run `nrginit++` followed by `nrg` and inspect the `jc2` column of `custom`.
-Four steps are too few to reach temperatures well below this gap.
+Run `nrginit++` followed by `nrg`. In the last line of `custom`, at $T=0.26$, `jc2` is $8.8\times10^{-6}$. This temperature
+is far above the gap, so the current is still small; the [calculation below](#low-temperature-current) reaches $T\ll\Delta$.
 
 Both initializers refuse `variant=SDS` (and, in `nrginit`, `SDSMAGFIELD`) with a superconducting symmetry unless
 `bcsgap2=-bcsgap1`: with equal nonzero gaps the dot couples to one combination of the channels and $\varphi$ drops out.
 For the normal limit, set both gaps to zero. `variant=COMPLEXSDS` (`nrginit`) keeps the lead basis, with a common `bcsgap` and the phase in one
 hybridization; for equal couplings its spectrum equals that of `SDS` with opposite gaps.
-`ops=jc2` requests the operator $2\partial H/\partial\varphi$. With physical energy units restored, multiplying its
-expectation value by $e/\hbar$ gives the current.
+`jc2` is the operator $2\partial H/\partial\varphi$. Its
+expectation value in units of energy, multiplied by $e/\hbar$, is the current.
 
 For a local `model.m`, see the [tested model and operator definitions](https://github.com/rokzitko/nrgljubljana/tree/master/test/test_long/supercurrent_SDS_physical).
 The model calls `sdsgapcheck[]` after `def2ch[1]`.
@@ -131,7 +147,7 @@ for the transformation, gap signs, hopping and current, and
 
 ### Low-temperature current
 
-For the noninteracting benchmark use two new directories, one for each
+The current of a noninteracting level is known exactly. To compare with it, use two new directories, one for each
 phase. Copy the input above, set `phi=!0.3 Pi` or `phi=!0.5 Pi` in `[extra]`,
 and **replace** `Nmax=4` and `keep=200` in `[param]` with:
 
@@ -150,9 +166,9 @@ fixeps=1e-10
 diag=dsyevd
 ```
 
-Run these commands in each directory. With `ops=jc2`, the second column of
-`custom` is the current operator expectation. Divide the last value by the
-positive gap to obtain the current in units of $e\Delta/\hbar$:
+Run these commands in each directory. The second column of
+`custom` is the expectation value of `jc2`. Its last value divided by the
+positive gap is the current in units of $e\Delta/\hbar$:
 
 ```sh
 nrginit++ && nrg > nrg.log
@@ -165,11 +181,10 @@ awk 'END {print $2 / 0.0008877}' custom
 | $0.5\pi$ | 0.67023 | 0.65537 | 0.65555 |
 
 Compare NRG with the continuum at the same half-bandwidth $D=1$.
-At $\varphi=\pi/2$, reducing $\Lambda$ to 4 gives 0.65520. Check
-truncation separately by increasing the number of kept states.
+The difference is mainly the discretization error: at $\varphi=\pi/2$, $\Lambda=4$ gives 0.65520. Test
+the truncation separately by increasing the number of kept states.
 
-For this symmetric, noninteracting level at zero temperature, the
-continuum current follows by differentiating the ground-state energy
+The continuum values are the derivative of the ground-state energy at zero temperature
 after integrating out the leads. Use the **total** normal-state width
 $\Gamma=\Gamma_L+\Gamma_R=0.03847$ and $\Delta=0.0008877$. With imaginary
 frequency $i\Delta x$, define $s=\Delta\sqrt{1+x^2}$ and
@@ -186,28 +201,24 @@ so $a(x)=\Gamma/s$.
 
 ## Energy-Dependent Pairing
 
-For pairing that varies along the chain, set `band=manual` and
-`tri=manual_nambu_new` and omit `bcsgap` and its numbered variants.
-Choose the initializer before preparing the tables:
-
-| Initializer | Symmetries with explicit pairing tables |
-| --- | --- |
-| `nrginit++` | `SPSU2`, `SPU1` |
-| `nrginit` (Mathematica) | `SPSU2`, `SPU1`, `SPZ4` |
+If $\Delta$ depends on the energy, the pairing varies along the chain and the coefficients must be calculated
+with another program. Set `band=manual` and
+`tri=manual_nambu_new` and omit `bcsgap` and the numbered gaps. `nrginit++` accepts pairing tables with
+`SPSU2` and `SPU1`, `nrginit` also with `SPZ4`.
 
 Supply `theta.dat` (one nonnegative hybridization weight) and four tables in
-units of the half-bandwidth, one entry per index from zero through `Nmax`: `zeta.dat`
+the energy units of the calculation (they are not multiplied by `bandrescale`), one entry per index from zero through `Nmax`: `zeta.dat`
 and `scdelta.dat` for normal and pairing terms on site $n$, `xi.dat` and
 `sckappa.dat` for normal and anomalous hopping from $n$ to $n+1$.
 For several coefficient sets, number all five files starting at one,
 e.g. `scdelta1.dat`. See [manual scalar chains](nrginit-workflow.md#manual-scalar-chains)
 for spin ordering and complex values. If `theta.dat` already includes the
 hybridization strength, set `Gamma=-1` to avoid multiplying by `Gamma`
-again. For the native SIAM with `discretization=Z` and `bandrescale=1`,
+again. For `model=SIAM` in `nrginit++` with `discretization=Z` and `bandrescale=1`,
 this gives an impurity hopping of $\sqrt{\theta/\pi}$.
 
-Mathematica `tri=manual_nambu` sets the anomalous hopping to zero and
-uses [separate onsite pairing rules](initializer-parameters.md#discretization-and-wilson-chain).
+In `nrginit`, `tri=manual_nambu` sets the anomalous hopping to zero and
+uses [separate onsite pairing rules](initializer-parameters.md#imported-coefficient-tables).
 
 For a real coefficient $\kappa_{n\alpha}$ the link term on channel $\alpha$ is
 
@@ -219,7 +230,7 @@ $$
 $$
 
 The two creation terms have opposite signs and the coefficient multiplies
-their full difference, without a $1/\sqrt{2}$ factor. The solver accepts
+their full difference, without a factor $1/\sqrt{2}$. `nrg` accepts
 nonzero $\kappa$ with `SPSU2`, `SPU1`, `SPU1LR`, `SPZ4`, and `SPSU2LR`.
 
 ## Operators
@@ -234,8 +245,8 @@ Names for `ops` that are useful here, from the [complete list](native-observable
 
 **Check the Nambu convention before comparing anomalous spectra.** In the
 creation branch `Ac_d` represents $-d_\downarrow$ for a spin-up excitation
-and $+d_\uparrow$ for a spin-down excitation. The solver conjugates the
-first operator in each pair, so the order `Ac_d-A_d` or `A_d-Ac_d` sets
-which matrix element is conjugated. Translate this sign and operator order
-when comparing to a different Nambu basis.
-[Operator order and spectral sign](output-formats.md#operator-order-and-spectral-sign)
+and $+d_\uparrow$ for a spin-down excitation. `nrg` conjugates the
+first operator of a pair, so `Ac_d-A_d` and `A_d-Ac_d` differ in
+the matrix element that is conjugated. Convert this sign and the
+[operator order](output-formats.md#operator-order-and-spectral-sign)
+when comparing with another Nambu basis.

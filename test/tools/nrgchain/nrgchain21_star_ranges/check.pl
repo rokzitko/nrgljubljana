@@ -121,7 +121,8 @@ parameters(band => 'adapt', max_abs => 0.6, xmax => 10);
 my $positive = text('FSOL.dat');
 run('short-export', 'adapt', qr/max_abs before the requested extent/, '--integral', 'P');
 die 'Failed export clobbered FSOL' unless text('FSOL.dat') eq $positive;
-run('gap-ode', 'adapt', qr/integral/, 'P');
+parameters(band => 'adapt', f_method => 'ode');
+run('gap-ode', 'adapt', qr/supports only a fixed mesh and the integral method/, 'P');
 
 # Deep masses may underflow even though amplitudes are representable. No ODE
 # approximation enters this oracle: f is the exact flat Z prefactor for x>=2.

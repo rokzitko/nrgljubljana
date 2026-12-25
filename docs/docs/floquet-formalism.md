@@ -1,8 +1,19 @@
 # Floquet Formalism
 
-The current Floquet interface represents one periodic drive in a finite Fourier,
-or Sambe, space. This page fixes the notation used by the model-construction and
-truncation pages.
+Use Floquet NRG for an impurity with one periodic drive. The drive is
+represented in a finite Fourier, or Sambe, space, and `nrg` calculates the
+quasienergies and averages over one period. For the evolution after a sudden
+change, which needs no assumption about the occupation, use
+[time-dependent NRG](tdnrg.md).
+
+> **Warning.** Floquet NRG does not calculate the steady state of the driven impurity.
+> The averages in `td` and `custom` and the spectral functions use Boltzmann weights of the
+> quasienergies: they are properties of the calculated spectrum, not predictions for an experiment.
+> For expectation values use the file [`customfloquet`](#averages-over-one-period), which counts each
+> Floquet state once; its weights are also an assumption. See [what can be used](#what-can-be-used).
+
+Units are $\hbar=k_B=1$. On this page $T$ in formulas is the period of the drive and
+$\beta$ the inverse temperature.
 
 ## Periodic Hamiltonian
 
@@ -18,8 +29,8 @@ $$
 H(t)=\sum_k H_k e^{ik\Omega t}.
 $$
 
-The current initializer takes the positive angular frequency $\Omega$ from
-`[extra] Omega`.
+Set the positive angular frequency $\Omega$ as `Omega` in `[extra]`, in the
+[unit of energy](parameter-reference.md#energy-units).
 
 ## Floquet States
 
@@ -71,13 +82,13 @@ $$
 \epsilon_{\alpha,\ell}=\epsilon_\alpha+\ell\Omega.
 $$
 
-NRG Ljubljana retains the resulting extended-zone energies. The runtime uses a
-separate criterion to order states for truncation; it does not fold the stored
-energies into a selected quasienergy zone.
+`nrg` works with the energies of all replicas (*extended zone*) and does not
+fold them into one quasienergy zone. A [separate criterion](floquet-truncation.md)
+orders the states for truncation.
 
 ## Finite Mode Window
 
-The initializer restricts the Fourier index to
+The Fourier index is restricted to
 
 $$
 m=-N_{\mathrm{cut}},\ldots,N_{\mathrm{cut}},
@@ -94,18 +105,57 @@ $$
 
 Terms crossing either edge are absent. The two edges are not connected.
 
+## Notation In NRG Ljubljana
+
+| Symbol or name | Meaning |
+| --- | --- |
+| $m$ | Integer Fourier-mode label. |
+| $\hat M=\sum_m m\lvert m\rangle\langle m\rvert$ | Floquet number operator. |
+| `m` | Name of the singlet operator $\hat M$ in `data`, `custom` and `customfloquet`. |
+| `m^2` | Name of the optional observable $\hat M^2$. |
+| $\mu_{Ii}$ | Expectation value of $\hat M$ in the eigenstate $i$ of the subspace $I$ of a shell; $\mu_\alpha$ in a Floquet state $\alpha$. |
+| `Ncut` | Nonnegative mode cutoff $N_{\mathrm{cut}}$, set with `options=Ncut=...`. |
+
+The drive mixes the modes, so $\mu_{Ii}$ need not be an integer.
+
 ## Meaning Of The Averages
 
-> **Warning.** The averages in `td` and `custom` and the spectral functions of a
-> Floquet run are calculated with Boltzmann weights of the quasienergies. This is
-> not the steady state of the driven impurity. Use them as a property of the calculated spectrum,
-> not as a prediction for an experiment. The file `customfloquet` contains
-> [averages over one period](#averages-over-one-period), in which each Floquet
-> state is counted once. Their weights are also an assumption.
+The output describes two ensembles: `td`, `custom` and the spectral functions have
+[Boltzmann weights of the quasienergies](#boltzmann-weights-of-the-quasienergies), `customfloquet` has
+[Boltzmann weights of the period-averaged energies](#averages-over-one-period).
+
+### What can be used
+
+| Quantity | Interpretation |
+| --- | --- |
+| Quasienergies near the center of the window, differences of quasienergies modulo $\Omega$ | Properties of the driven system. Check them against `Ncut`, `keep` and `Lambda`. |
+| Period averages in a single state | As above. |
+| Level flow at $\omega_N\ll\Omega$ | Spectrum of the effective static Hamiltonian; the number of kept replicas must not change. |
+| `m` in `custom` | Shows which replicas have the largest weight. A value near `-Ncut` means that the edge of the window dominates and that the other averages are not meaningful. |
+| `m^2` in `custom` | Includes the spread between replicas and states, not only the harmonics of one state. |
+| Entropy, heat capacity, $F$ in `td` | Quantities of the first ensemble, including the count of replicas. Not thermodynamic functions of the driven system. |
+| `n_d` and other averages in `customfloquet` | Averages over one period with each Floquet state counted once and populated according to its period-averaged energy. |
+| `m` in `customfloquet` | Zero if both replicas with $\lvert\mu\rvert<1$ of all populated states are kept. |
+| `m^2` in `customfloquet` | Variance of $\hat M$ in a state plus $\mu(1-\mu)$ with the fractional part $\mu$, averaged over the states. |
+| `n_d` and other averages in `custom`, spectral functions | With $\Omega$ large compared with all other energies: approximately those of the effective static Hamiltonian in equilibrium. Otherwise no direct interpretation. |
+
+`custom` and the `FT` and `DMNRG` spectra are calculated with the kept states. As the energy scale
+$\omega_N$ decreases, the [truncation](floquet-truncation.md) discards the outer replicas, which include the states with the lowest
+quasienergies. The ensemble then starts at the lowest kept state, and the averages can change
+abruptly between two shells. The last change can occur long after $\omega_N$ has become smaller than
+$\Omega$: the replicas with $\mu\approx\pm\tfrac12$ have almost equal [costs](floquet-truncation.md), and the lower one is
+discarded only when the difference exceeds the cutoff. The solver lists the affected shells in a warning at the end of the first sweep:
+
+```text
+Warning: the states with the lowest quasienergies were discarded at N=2,3,4,8. custom and the FT and DMNRG spectra contain only the remaining replicas and can change abruptly at these shells.
+```
+
+The averages in `customfloquet` are affected only if one of the replicas with $\lvert\mu\rvert<1$ is missing. The `m` column then differs from zero.
 
 ### A single Floquet state
 
-Expectation values in one eigenstate of the Sambe matrix have a clear meaning.
+Expectation values in one eigenstate of the Sambe matrix do not depend on the
+assumption about the weights.
 
 - For an operator $O$ that does not act on the mode index, such as `n_d`,
   the expectation value is the average over one period,
@@ -127,7 +177,7 @@ $$
 
   $\bar E_\alpha$ is the same for all replicas, while
   $\mu_{\alpha,\ell}=\mu_\alpha+\ell$. The value of $\mu$ itself therefore depends on the
-  choice of the replica; only its fractional part is a property of the state. If the drive is described as a
+  choice of the replica; its fractional part is a property of the state. If the drive is described as a
   quantized field with a large mean number of quanta, $\mu$ is the
   change of this number.
 
@@ -147,20 +197,20 @@ $$
 
 This has three consequences.
 
-1. Without a cutoff the sum over $\ell$ diverges. With a cutoff the lowest replicas, with
+1. Without a mode cutoff the sum over $\ell$ diverges. With a cutoff the lowest replicas, with
    $\mu\approx-N_{\mathrm{cut}}$, have the largest weight. Their coupling to the mode
    $-N_{\mathrm{cut}}-1$ is missing, and this error does not decrease with $N_{\mathrm{cut}}$. For
    an isolated level with $H_{\pm1}=g\thinspace n$ the quasienergies in the
-   centre of the window do not depend on $g$, but the lowest one is shifted by about
+   center of the window do not depend on $g$, but the lowest one is shifted by about
    $-g^2/\Omega$ for every $N_{\mathrm{cut}}$. The occupation of a spinless level at the Fermi energy
    is then larger than the exact $1/2$.
-2. The [truncation criterion](floquet-truncation.md) favours states with
-   $\mu\approx0$. The replicas at the edge are discarded once $\Omega$ is large compared with the retained energy
+2. The [truncation criterion](floquet-truncation.md) favors states with
+   $\mu\approx0$. The replicas at the edge are discarded once $\Omega$ is large compared with the kept energy
    range, roughly at shells with $\omega_N\lesssim\Omega/\mathtt{keepenergy}$. The averages
    can change abruptly at this shell. Below it they belong to
    one replica of each state.
-3. Also then the weights remain an assumption. Quasienergies are defined only up to multiples of
-   $\Omega$, so the choice of the replica, here the one with the smallest
+3. Even with one replica of each state the weights remain an assumption. Quasienergies are defined
+   only up to multiples of $\Omega$, so the choice of the replica, here the one with the smallest
    $|\mu|$, decides the weights. The occupations in a steady state follow from the exchange of
    energy with the reservoirs, including the absorption of energy quanta $\Omega$. In general they are not a
    function of the quasienergy: see
@@ -188,7 +238,7 @@ static calculation agrees with the exact value within 0.002, and the wide-band f
 | $-0.2$ | $0.5$ | 1.945 | 1.890 | 1.941 | 1.941 | 1.941 |
 
 The values in the first row do not change up to `Ncut=5`, and `Ncut=8` gives 1.384. Agreement
-between a few values of `Ncut` is thus not a sign that the average is converged or physical.
+between a few values of `Ncut` therefore does not show that the average is converged or physical.
 
 ### Averages over one period
 
@@ -209,8 +259,8 @@ $$
 w_{\alpha,\ell}=\max(0,1-|\mu_{\alpha,\ell}|)\thinspace e^{-\beta(\epsilon_{\alpha,\ell}-\mu_{\alpha,\ell}\Omega)} .
 $$
 
-The exponential factor is the same for all replicas. The first factors are nonzero for the two replicas with
-$|\mu_{\alpha,\ell}|<1$ and add up to one. The result therefore does not depend on the number of replicas,
+The exponential factor is the same for all replicas. The first factor is nonzero for the two replicas with
+$|\mu_{\alpha,\ell}|<1$, and the two values add up to one. The result therefore does not depend on the number of replicas,
 on the choice of the replica, or on the states at the edge of the window. In contrast to the
 quasienergy, $\bar E_\alpha$ is unique and bounded from below, and it orders the Floquet states as
 the energy orders the states of a static system, see
@@ -229,18 +279,18 @@ one replica of each state ($\epsilon=-0.2$, $\Omega=0.5$, other parameters as ab
 | $0.068$ | 1.802 | 1.848, 1.848, 1.848 | 1.930, 1.935, 1.843 |
 | $0.017$ | 1.898 | 1.940, 1.940, 1.940 | 1.940, 1.940, 1.940 |
 
-At the lowest temperatures both files contain the same numbers if the truncation has retained one replica of each
+At the lowest temperatures both files contain the same numbers if the truncation has kept one replica of each
 state, with the smallest $|\mu|$. For $\epsilon=-0.05$ and $\Omega=0.1$ this gives 1.385, 1.381, 1.380 and 1.384 with
 `Ncut=8`, `10`, `12` and `16`, while the steady state has 1.211: here the drive is slow and strong ($2g>\Omega$), and
 the assumption about the weights fails although the result has converged.
 
 Conditions for the use of `customfloquet`:
 
-- The operator must not act on the mode index. For `m` and `m^2` see below.
+- The operator must not act on the mode index. For `m` and `m^2` see the [table](#what-can-be-used).
 - `Ncut` must be so large that the replicas with $|\mu|<1$ are not affected by the edge of the
   window, i.e. larger than the number of harmonics in a state by at least one or two. For $\Omega=0.1$ in the
-  example the results still change between `Ncut=4` and `Ncut=8`. Increase `Ncut` until the results are stable.
-- Both replicas with $|\mu|<1$ should be retained. The column `m` shows this:
+  example the results still change between `Ncut=4` and `Ncut=8`. Increase `Ncut` until they no longer change.
+- Both replicas with $|\mu|<1$ should be kept. The column `m` shows this:
   their contributions cancel, and `m` is zero. If the truncation has discarded one of them, the state
   is counted with the weight $1-|\mu|$ instead of 1, and `m` is not zero. If no
   state with $|\mu|<1$ is left, the shell is omitted from the file and the solver prints `Skipping customfloquet`.
@@ -251,53 +301,32 @@ Conditions for the use of `customfloquet`:
   $\mu$ and period averages are not those of single states. Change $\Omega$ or
   another parameter slightly.
 
-### What can be used
+### Spectral algorithms in Floquet mode
 
-| Quantity | Interpretation |
-| --- | --- |
-| Quasienergies near the centre of the window, differences of quasienergies modulo $\Omega$ | Properties of the driven system. Check them against `Ncut`, `keep` and `Lambda`. |
-| Period averages in a single state | As above. |
-| Level flow at $\omega_N\ll\Omega$ | Spectrum of the effective static Hamiltonian; the number of retained replicas must not change. |
-| `m` in `custom` | Shows which replicas have the largest weight. A value near `-Ncut` means that the edge of the window dominates and that the other averages are not meaningful. |
-| `m^2` in `custom` | Includes the spread between replicas and states, not only the harmonics of one state. |
-| Entropy, heat capacity, $F$ in `td` | Quantities of the ensemble above, including the count of replicas. Not thermodynamic functions of the driven system. |
-| `n_d` and other averages in `customfloquet` | Averages over one period with each Floquet state counted once and populated according to its period-averaged energy. |
-| `m` in `customfloquet` | Zero if both replicas with $\lvert\mu\rvert<1$ of all populated states are retained. |
-| `m^2` in `customfloquet` | Variance of $\hat M$ in a state plus $\mu(1-\mu)$ with the fractional part $\mu$, averaged over the states. |
-| `n_d` and other averages in `custom`, spectral functions | With $\Omega$ large compared with all other energies: approximately those of the effective static Hamiltonian in equilibrium. Otherwise no direct interpretation. |
+**`fdm`, `fdmmats`, `fdmgt`, `fdmls` and `fdmexpv` are not available in a Floquet run**: `nrg` stops with an error. The
+full density matrix includes the states discarded at all shells with the Boltzmann weights of their
+quasienergies. The outermost replicas have the lowest quasienergies and are discarded in the first iterations, so at low
+temperature they would carry nearly all the weight. The results would describe the replica
+$m=-N_{\rm cut}$ of a chain with a few sites, although the sum rule would be satisfied. A test with
+this check disabled shows the size of the error (superconducting bath, `SPU1`, $\Omega=1$, temperature 0.002). The
+drive amplitude is zero, so no result may depend on `Ncut`:
 
-`custom` and the `FT` and `DMNRG` spectra are calculated with the retained states. As the energy scale
-$\omega_N$ decreases, the [truncation](floquet-truncation.md) discards the outer replicas, which include the states with the lowest
-quasienergies. The ensemble then starts at the lowest retained state, and the averages can change
-abruptly between two shells. The last change can occur long after $\omega_N$ has become smaller than
-$\Omega$: the replicas with $\mu\approx\pm\tfrac12$ have almost equal costs, and the lower one is
-discarded only when the difference exceeds the cutoff. The solver lists the affected shells in a warning at the end of the first sweep:
+| `Ncut` | `q_d` in `custom` and `customfloquet` | `q_d` in `customfdm` | `m` in `customfdm` | Weight of `A_d-A_d-u` at $\omega>0$, CFS | Same, FDM |
+| --- | --- | --- | --- | --- | --- |
+| 0 | $-0.1614$ | $-0.1614$ | 0 | 0.5807 | 0.5807 |
+| 2 | $-0.1614$ | $-0.1287$ | $-2$ | 0.5807 | 0.5643 |
+| 3 | $-0.1614$ | $-0.0819$ | $-3$ | 0.5807 | 0.5409 |
 
-```text
-Warning: the states with the lowest quasienergies were discarded at N=2,3,4,8. custom and the FT and DMNRG spectra contain only the remaining replicas and can change abruptly at these shells.
-```
-
-The averages in `customfloquet` are affected only if one of the replicas with $\lvert\mu\rvert<1$ is missing. The `m` column then differs from zero.
-
-For the time evolution after a sudden change, which needs no assumption about
-the occupation, see [time-dependent NRG](tdnrg.md).
-
-## Notation In NRG Ljubljana
-
-| Symbol or name | Meaning |
-| --- | --- |
-| $m$ | Integer Fourier-mode label. |
-| $\hat M=\sum_m m\lvert m\rangle\langle m\rvert$ | Floquet number operator. |
-| `m` | Serialized singlet operator containing $\hat M$. |
-| `m^2` | Optional observable containing $\hat M^2$. |
-| $\mu_{Ii}$ | Expectation value of the recalculated $\hat M$ in runtime state $(I,i)$. |
-| `Ncut` | Non-negative mode cutoff supplied through `options=Ncut=...`. |
-
-After mode mixing, $\mu_{Ii}$ need not be an integer even though the spectrum
-of the seed operator $\hat M$ consists of integer mode labels.
+- For expectation values use `customfloquet`.
+- For spectra use `cfs` or `dmnrg`. Their density matrix contains only the replicas kept in the last shell,
+  with Boltzmann weights of the quasienergies.
+- `finite`, `specgt`, `speci1t`, `speci2t` and `specchit` also run, with the same kind of weights.
+- The solver does not calculate spectra averaged over one period.
+- Not available with `floquet=true`: `tdnrg`, `adaptive_broadening`, `impurity_entanglement`, the symplectic symmetry
+  types, and partial diagonalization with `diagratio<1`.
 
 ## Related Pages
 
-- [Floquet model construction with nrginit](floquet-nrginit.md)
+- [Floquet model construction with nrginit++](floquet-nrginit.md)
 - [Floquet truncation](floquet-truncation.md)
 - [Parameter reference](parameter-reference.md)

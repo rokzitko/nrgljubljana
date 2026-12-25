@@ -66,6 +66,13 @@ write_text('theta.dat', "2\n");
 isnt(run_init(), 0, 'a truncated manual Wilson chain is rejected');
 like(read_text('init.log'), qr/zeta.dat requires at least 5 coefficients/, 'reports the truncated coefficient table');
 ok(!-e 'data', 'a truncated manual chain leaves no data');
+write_text('zeta.dat', "0.2\n" x 5);
+write_text('xi.dat', join('', map { "$_ 0.5\n" } 0 .. 4));
+isnt(run_init(), 0, 'coefficients with an index column are rejected');
+like(read_text('init.log'), qr/xi\.dat requires one coefficient per line, without an index column: 0 0\.5/, 'reports the index column');
+write_text('xi.dat', "# hopping\n\n" . "0.5\n" x 5);
+is(run_init(), 0, 'comments and empty lines are skipped') or die read_text('init.log');
+unlink 'data';
 
 $params =~ s/^model=SIAM$/model=custom.m/m or die 'Unexpected fixture model';
 write_text('param', $params);
@@ -307,19 +314,33 @@ isnt(run_init(), 0, 'tabulated band needs both representative-energy files');
 like(read_text('init.log'), qr{solutions/FSOLNEG\.dat}, 'reports the missing input path');
 ok(!-e 'data', 'missing representative-energy file leaves no data');
 
-my $signed_params = $tabulated_params =~ s/^tri=old$/tri=cpp/mr;
-write_text('param', $signed_params);
-write_text('solutions/FSOL.dat', "1 0.75\n2 0.75\n3 -0.5\n");
+my $star_params = $tabulated_params =~ s/^tri=old$/tri=cpp/mr;
+write_text('param', $star_params);
+write_text('solutions/FSOL.dat', "1 0.75\n2 0.75\n3 0.5\n");
 write_text('solutions/FSOLNEG.dat', "1 0.75\n3 0.75\n");
 write_text('custom.m', "def1ch[1];\nH = H0 + H1 + Hc;\n");
-is(run_init(), 0, 'ungapped representative energies may cross zero') or die read_text('init.log');
-my $signed_data = read_text('data');
-like($signed_data, qr/^T\n3\n[0-9][^\n]*\n(?:-[^\n]+\n){3}3\n(?:[0-9][^\n]*\n){4}/m, 'star tables retain each branch and its sign');
-# At bandwidth 2 the signed first moment of this finite star is -7/32.
-my ($onsite) = $signed_data =~ /^z\n0\n[^\n]+\n0\n([^\n]+)\nT$/m;
-ok(defined($onsite) && abs($onsite + 7/32) < 1e-14, 'site-zero energy includes the signed representatives');
+is(run_init(), 0, 'the branches of an ungapped band can have different representative energies') or die read_text('init.log');
+my $star_data = read_text('data');
+like($star_data, qr/^T\n3\n(?:[0-9][^\n]*\n){4}3\n(?:[0-9][^\n]*\n){4}/m, 'star tables have positive energies on both branches');
+# At bandwidth 2 the first moment of this finite star is -7/160.
+my ($onsite) = $star_data =~ /^z\n0\n[^\n]+\n0\n([^\n]+)\nT$/m;
+ok(defined($onsite) && abs($onsite + 7/160) < 1e-14, 'site-zero energy is the first moment of the star');
 
-write_text('param', "${signed_params}hardgap=true\nboundary=0.25\n");
+# The ODE method of adapt can give such tables at large x.
+for my $case (['FSOL.dat', '-0.5'], ['FSOLNEG.dat', '-0.5'], ['FSOL.dat', '0']) {
+    my ($file, $value) = @$case;
+    write_text("solutions/$_", "1 0.75\n2 0.75\n3 0.75\n") for qw(FSOL.dat FSOLNEG.dat);
+    write_text("solutions/$file", "1 0.75\n2 0.75\n3 $value\n");
+    for my $tri (qw(old cpp)) {
+        write_text('param', $tabulated_params =~ s/^tri=old$/tri=$tri/mr);
+        isnt(run_init(), 0, "$file with f=$value is refused with tri=$tri");
+        like(read_text('init.log'), qr{must be positive and finite: solutions/$file gives E=\S+ at x=3\. Calculate the tables with adapt --integral\.}, 'names the file and the position');
+        ok(!-e 'data', "$file with f=$value leaves no data");
+    }
+}
+
+write_text('solutions/FSOL.dat', "1 0.75\n2 0.75\n3 -0.5\n");
+write_text('param', "${star_params}hardgap=true\nboundary=0.25\n");
 isnt(run_init(), 0, 'hard-gap tables require positive representatives on both branches');
 like(read_text('init.log'), qr/hard-gap table requires increasing abscissas and positive finite coefficients/, 'reports the invalid hard-gap input');
 ok(!-e 'data', 'invalid hard-gap input leaves no data');
@@ -588,8 +609,9 @@ subtest 'side-coupled dot dimer and local field' => sub {
     my ($ground) = $seed =~ /^e\n(\S+)$/m;
     ok(defined($ground) && abs($ground + 0.4) < 1e-12, 'both spins occupy the bonding orbital with t taken from [extra]');
 
-    if ($full_symmetries) {
+    if ($more_symmetries) {
         my $iso = $dimer =~ s/^symtype=QS$/symtype=ISO/mr;
+        $iso =~ s/^ops=.*$/ops=q_d^2/m; # an isospin scalar, unlike n_d
         write_text('param', $iso);
         is(run_init(), 0, 'the dimer hopping preserves isospin') or die read_text('init.log');
     }
@@ -600,9 +622,11 @@ subtest 'side-coupled dot dimer and local field' => sub {
     like(read_text('init.log'), qr/model=SIDE.*variant=MAGFIELD.*local field/, 'reports the symmetry requirement');
 
     my @field_symmetries = ('QSZ');
-    push @field_symmetries, qw(ISOSZ SPU1 SPU1LR SU2 U1 NONE P QSZ4 SPZ4) if $full_symmetries;
+    push @field_symmetries, qw(ISOSZ SPU1) if $more_symmetries;
+    push @field_symmetries, qw(SPU1LR SU2 U1 NONE P QSZ4 SPZ4) if $full_symmetries;
     for my $symmetry (@field_symmetries) {
         my $param = $field =~ s/^symtype=QS$/symtype=$symmetry/mr;
+        $param =~ s/^ops=.*$/ops=q_d^2/m if $symmetry =~ /ISO|^SU2$/;
         write_text('param', $param);
         is(run_init(), 0, "$symmetry accepts a uniform field on the dots") or die read_text('init.log');
         ($ground) = read_text('data') =~ /^e\n(\S+)$/m;
@@ -675,6 +699,7 @@ if ($full_symmetries) {
     };
 
     subtest 'ISO exchange composite fermion' => sub {
+        plan skip_all => 'ISO not compiled' unless $more_symmetries;
         my $kondo = $params =~ s/^model=custom\.m$/model=SIAM\nvariant=KONDO/mr;
         $kondo =~ s/^symtype=QS$/symtype=ISO/m;
         $kondo =~ s/^ops=.*$/ops=O_fxx/m;
@@ -914,6 +939,7 @@ MODEL
         ok(!-e 'data', 'invalid assignments leave no data');
 
         my $iso_params = $dbl_params =~ s/^delta=.*$/delta=0/mr;
+        $iso_params =~ s/^ops=.*$/ops=q_d^2/m;
         write_text('custom.m', $model);
         for my $symmetry (qw(DBLSU2 DBLISOSZ)) {
             write_text('param', $iso_params =~ s/^symtype=DBLQSZ$/symtype=$symmetry/mr);

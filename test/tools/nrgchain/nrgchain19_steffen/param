@@ -4,6 +4,7 @@ dos=Delta.dat
 density_interpolation=steffen
 Lambda=2
 adapt=false
+f_method=ode
 xmax=12
 outputstep=0.125
 xfine=5

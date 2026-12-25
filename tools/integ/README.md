@@ -1,15 +1,24 @@
 # `integ`
 
-`integ` integrates one selected quantity from a two-column tabulation. Let
-$s(x)$ be the selected GSL interpolant and let its tabulated support be
+`integ` integrates a tabulated function $s(x)$, for example a spectral function: the total
+integral, the integral over an interval, the first moment, or the integral with the Fermi
+function. The table is interpolated between its points, and the interpolant is integrated
+over its domain
 
 $$
 D=[x_{\min},x_{\max}].
 $$
 
-A successful calculation writes one unlabelled scalar to standard output using
-`std::numeric_limits<double>::max_digits10` significant digits. Diagnostics and
-errors are written to standard error.
+## Examples
+
+The weight of a spectral function, its occupied part at $T=0.01$, and the weight in the
+window $[-0.1,0.1]$:
+
+```sh
+integ spec.dat
+integ -f -t 0.01 spec.dat
+integ --lower-bound -0.1 --upper-bound 0.1 spec.dat
+```
 
 ## Usage
 
@@ -17,25 +26,23 @@ errors are written to standard error.
 integ [options] [input ...]
 ```
 
-With no input arguments, or with an input argument of `-`, `integ` reads
-standard input. `-` may appear at most once. If several files and/or standard
-input are specified, all records form one logical table and are sorted by `x`
-before interpolation.
+Without an input argument, or with the argument `-`, `integ` reads
+standard input. `-` may appear at most once. The rows of several inputs form one table.
 
-Input is line-oriented. Blank lines and full-line comments whose first
-non-whitespace character is `#` are skipped. Every other physical line must
-contain exactly two whitespace-separated finite representable numbers. Inline
-comments, partial or extra records, malformed fields, and values that overflow
-or underflow to zero are rejected with the source and line number.
+Each row contains two finite numbers, $x$ and $s$. Blank lines and lines that begin with `#`
+are skipped. Comments after the numbers, other numbers of columns, and values that overflow
+or underflow to zero are errors reported with the file name and line number. The rows
+are sorted by $x$; duplicate values of $x$ are rejected, and
+$x_{\max}-x_{\min}$ must be finite.
 
-After sorting, `x` values must be strictly increasing and the total support
-width must be finite. Duplicate `x` values are therefore rejected.
+The result is one number on standard output with 17 significant digits, in the unit of
+$s\thinspace x$, or $s\thinspace x^2$ for the first moment. Diagnostics and errors are
+written to standard error.
 
 ## Quantities
 
-Exactly one quantity may be selected. Conflicting or repeated selectors fail;
-the paired bounds together count as one selector. If none is given, the total
-integral is selected.
+Select at most one quantity; two selectors are an error. The default is the total
+integral.
 
 | Selector | Quantity |
 | --- | --- |
@@ -48,79 +55,61 @@ integral is selected.
 | `-e`, `--energy-moment` | $\displaystyle \int_D x\thinspace s(x)\thinspace dx$ |
 | `-f`, `--fermi` | $\displaystyle \int_D s(x)f_T(x)\thinspace dx$ |
 
-For $T>0$, the Fermi factor is
+The Fermi function is
 
 $$
-f_T(x)=\frac{1}{1+\exp(x/T)}.
+f_T(x)=\frac{1}{1+\exp(x/T)}
 $$
 
-Only the selected quantity is computed.
+for $T>0$, with the Fermi level at zero, and the step function at $T=0$.
 
 ## Options
 
 | Option | Meaning |
 | --- | --- |
 | `-h`, `--help` | Print help. |
-| `-v` | Print the resolved configuration and diagnostics to standard error. |
-| `-vv` | Also print interval-level QAG diagnostics when QAG is used. |
+| `-v` | Print the parameters in use and the error estimate of the quadrature to standard error. |
+| `-vv` | Also print the result and error estimate of each interval. |
 | `-V`, `--version` | Print the project version. |
-| `-i METHOD`, `--interpolation METHOD` | Select `linear`, `cspline`, `akima`, or `steffen`. Default: `akima`. |
-| `-t T`, `-T T` | Set the finite, nonnegative Fermi temperature. Default: `1e-99`. |
+| `-i METHOD`, `--interpolation METHOD` | Select `linear`, `cspline`, `akima`, or `steffen` ([described here](../README.md#interpolation)). Default: `akima`. |
+| `-t T`, `-T T` | Set the temperature $T\geq0$ of the Fermi function, in the unit of $x$. Default: `1e-99`. |
 | `--epsabs VALUE` | Set the absolute QAG tolerance. Default: `1e-12`. |
 | `--epsrel VALUE` | Set the relative QAG tolerance. Default: `1e-8`. |
-| `--workspace-limit N` | Set the QAG workspace subdivision limit. Default: `1000`. |
+| `--workspace-limit N` | Set the largest number of QAG subintervals. Default: `1000`. |
 | `--quadrature-rule RULE` | Select QAG rule `15`, `21`, `31`, `41`, `51`, or `61`. Default: `15`. |
-| `--gsl-error-policy POLICY` | Select `ignore`, `warn`, or `fail`. Default: `warn`. |
-| `-w` | Legacy alias for `--gsl-error-policy ignore`. |
+| `--gsl-error-policy POLICY` | If the quadrature misses its tolerance: `ignore`, `warn`, or `fail`. Default: `warn`. |
+| `-w` | Same as `--gsl-error-policy ignore`. |
 
-`-a` is a quantity selector, not an absolute-tolerance option. Use `--epsabs`
-for the QAG tolerance.
+`-a` selects a quantity; it does not set `--epsabs`.
 
-`linear` is piecewise linear and requires at least two points. `cspline` is a
-natural cubic spline and requires at least three points. `akima` is a local
-piecewise-cubic interpolant and requires at least five points. `steffen` is a
-monotonicity-preserving piecewise-cubic interpolant and requires at least three
-points. `cspline` and `akima` can overshoot between samples. `steffen` stays
-within each interval's endpoint range, but its second derivative can be
-discontinuous and its shape can be conservative near extrema.
+The default `akima` interpolation can overshoot between the points. With `linear` or
+`steffen` nonnegative data have a nonnegative interpolant.
 
-## Numerical Algorithm
+## Numerical algorithm
 
-The selected interpolant is materialized once as a shared polynomial of degree
-at most three on each input interval. Total, bounded, positive, negative,
-absolute, negative-absolute, energy-moment, and zero-temperature Fermi
-integration use analytic polynomial antiderivatives. Absolute integration
-finds the real roots in every interval and splits the interval at those roots,
-so the absolute value is applied after interpolation rather than to the input
-samples.
+The interpolant is a polynomial of degree at most three on each input interval. All
+quantities except the Fermi integral at $T>0$ are calculated from the antiderivative of
+the polynomials. They have no quadrature error; what remains is the interpolation error and
+roundoff. The absolute value is that of the interpolant: each interval is divided at the real roots
+of the polynomial.
 
-Here, "analytic" or "exact" means that these modes have no quadrature error.
-Interpolation error, root-finding error, and floating-point construction,
-evaluation, and summation can still introduce rounding error.
+For $T>0$ the Fermi integral is calculated with adaptive Gauss-Kronrod quadrature (GSL QAG),
+separately on every interval and with additional division points at multiples of
+$16\thinspace T$ on both sides of zero, up to $4096\thinspace T$. Contributions beyond
+$x=4096\thinspace T$ are zero in double precision. The default temperature, `1e-99`, is
+positive and therefore also uses quadrature; for $T=0$ the integral over $x<0$ is calculated
+analytically.
 
-For $T>0$, Fermi integration alone uses adaptive GSL QAG. It integrates every
-polynomial interval separately in a dimensionless local coordinate and adds
-temperature-scaled breakpoints around zero so narrow boundary layers and every
-representable positive-energy tail remain resolved. Polynomial amplitude,
-physical width, and the leading Fermi scale are applied outside the QAG
-callback to avoid premature overflow or underflow. At $T=0$, Fermi mode maps
-exactly to the analytic negative-domain integral and does not use QAG. The QAG
-tolerances, workspace limit, rule, and error policy affect only
-positive-temperature Fermi mode; they are still parsed and validated in other
-modes. The default temperature, `1e-99`, is positive and therefore takes the
-QAG path.
+The error estimates of all intervals are summed and compared with
+$\max(\mathtt{epsabs},\mathtt{epsrel}\thinspace\lvert I\rvert)$, where $I$ is the final
+result, so a cancellation between intervals cannot hide a missed tolerance.
+A miss is treated according to [`--gsl-error-policy`](../README.md#integration).
+The tolerances, the workspace limit, the rule and the policy affect only this integral, but
+invalid values are errors for all quantities.
 
-The QAG rule number is the number of Gauss-Kronrod points used on each adaptive
-subinterval. Local error estimates are rescaled and summed, then checked against
-the requested tolerance for the final result so cancellation between intervals
-cannot hide a missed global target. `ignore` suppresses that failure diagnostic,
-`warn` reports it and continues, and `fail` exits unsuccessfully. A nonfinite
-final result, input error, or setup error remains fatal under every policy.
+## Commands with linear interpolation
 
-## Legacy Front Ends
-
-The legacy commands are installed alongside `integ` and now invoke it with
-`--interpolation linear`:
+The following commands call `integ --interpolation linear`:
 
 | Command | Selected quantity |
 | --- | --- |
@@ -132,11 +121,11 @@ The legacy commands are installed alongside `integ` and now invoke it with
 | `integratenegabs` | negative-absolute |
 | `integrateeps` | energy moment $\int_D x\thinspace s(x)\thinspace dx$ |
 
-These front ends preserve the command names but intentionally correct several
-historical semantics:
+Results can differ from those of the scripts of the same names in older versions:
 
 - absolute values are taken after linear interpolation, including roots inside a segment;
-- bounded and sign-restricted domains clip segments that cross a boundary instead of dropping the crossing part;
-- `integrateeps` evaluates the first moment analytically from the interpolant, with no trapezoidal product approximation;
-- input uses the strict parser described above, and all supplied records form one sorted table;
-- results use `max_digits10` precision.
+- segments that cross a boundary of the domain are clipped; the scripts dropped the crossing part;
+- `integrateeps` integrates $x\thinspace s(x)$ exactly for the interpolant, without the
+  trapezoidal rule for the product;
+- the rules for the input above apply, and all rows form one sorted table;
+- results have 17 significant digits.

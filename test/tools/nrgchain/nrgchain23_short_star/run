@@ -1,0 +1,15 @@
+#!/bin/sh
+# The star has the energies Lambda^-m for m=0..mMAX. The energy scale of the last site is Lambda^(-Nmax/2).
+set -eu
+export PATH="$1:$PATH"
+cp param original
+nrgchain >/dev/null 2>error
+grep -q 'WARNING: mMAX=16 is small for Nmax=20: .* of the order of 3.9e-03. Use mMAX>=28' error
+tail -1 xi.dat >short
+sed 's/^mMAX=16$/mMAX=40/' original >param
+nrgchain >/dev/null 2>error
+if grep -q WARNING error; then exit 1; fi
+tail -1 xi.dat | paste - short | awk '{ d = $2/$1 - 1; if (d < 0) d = -d; if (d < 1e-3 || d > 1.5e-2) { print "relative error", d; exit 1 } }'
+sed 's/^mMAX=16$/mMAX=10/' original >param
+nrgchain >/dev/null 2>error
+grep -q 'WARNING: mMAX=10 is too small for Nmax=20: .* of the order of 2.5e-01. Use mMAX>=28' error

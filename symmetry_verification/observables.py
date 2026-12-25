@@ -149,7 +149,7 @@ REFERENCES = r"""### What the supplementary checks measure
   of a free three-site chain at five frequencies against its analytic resolvent.
 - **Static spin response:** [Curie and dimer](../test/unit/core/specchit.cpp) are unit tests of
   $T\chi$ with supplied operator matrices. They check free spins $1/2$ and $1$, local and global
-  scalar normalisations, and, for the dimer, a four-state Lehmann sum. [QSTZ](../test/scientific/validate_qstz_spin.py)
+  scalar normalizations, and, for the dimer, a four-state Lehmann sum. [QSTZ](../test/scientific/validate_qstz_spin.py)
   also checks the solver against Wick contractions: local $T\chi_d$ at two shell temperatures
   and the FDM spin correlator $C_{zz}$ at four bosonic frequencies including zero, with
   $\chi_d=-C_{zz}(0)$ at the same temperature.

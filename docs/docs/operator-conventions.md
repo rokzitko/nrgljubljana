@@ -1,19 +1,67 @@
 # Operator Conventions By Symmetry
 
 The normalization of a correlator depends on the tensor rank of its operators
-in the selected symmetry type. This page gives the conventions for the
-symplectic and orbital symmetry types. The [output format reference](output-formats.md#operator-order-and-spectral-sign)
-describes the operator order and the sign of the spectral weight, which are
-common to all symmetry types.
+in the selected symmetry type. This page gives the conventions for spin, orbital and symplectic
+operators. The [operator order and the sign of the spectral weight](output-formats.md#operator-order-and-spectral-sign)
+are common to all symmetry types.
+
+## Spin operators in QS, QSZ and U1
+
+The operator and the parameter for the same spin susceptibility depend on the symmetry type. For a Hamiltonian with spin rotation symmetry:
+
+| Symmetry types | Operator | Parameter | Result |
+| --- | --- | --- | --- |
+| QS, SPSU2, ISO | triplet `sigma_d` | `spect`, `specchit` | one Cartesian component, $\chi_{zz}$ |
+| QSZ, SPU1, U1, … | singlet `SZd` | `specs`, `specchit` | $\chi_{zz}$ |
+| QSZ, SPU1, QSZ4, SPZ4 | triplet `SPd` | `spect`, `specchit` | response of $S_+=S_x+iS_y$, **twice** $\chi_{zz}$ |
+| U1, NONE, P, SU2, DBLSU2 | singlet `SPd` | `specs`, `specchit` | the same |
+
+Example: `specchit` for an Anderson impurity at $T=0.35$ gives $T\chi=0.1538$ for `sigma_d-sigma_d` in `QS` and for `SZd-SZd` in `QSZ` and `U1`, and 0.3076 for
+`SPd-SPd`. The spectra of `spect` have the prefix `spin`, those of `specs` the prefix `corr`.
+
+## Multiplicity factors of the responses
+
+With total spin symmetry, `spect` and `specchit` of a triplet declared with `mtTripletOp` give the response of one Cartesian component, e.g. $\chi_{zz}$,
+not the sum over three directions. The solver sums over all states of the multiplets, as in the partition function;
+do not multiply the results by a further factor. The weight of each product of reduced matrix elements is
+
+| Response | Symmetry types | Weight |
+| --- | --- | --- |
+| Spin triplet | `QS`, `SPSU2`, `QSLR`, `SPSU2LR`, `QSTZ` | $(2S_{\rm bra}+1)/3$ |
+| Spin triplet | `QST` | $(2T+1)(2S_{\rm bra}+1)/3$ |
+| Spin triplet that is an isospin singlet | `ISO`, `ISO2`, `ISOLR`, `ISO2LR` | $(2I+1)(2S_{\rm bra}+1)/3$ |
+| Spin triplet that is an isospin singlet | `ISOSZ`, `ISOSZLR`, whose blocks resolve the spin projections | $2I+1$ |
+| Spin triplet | `QSZ`, `QSZLR`, `SPU1`, `SPU1LR`, `QSZ4`, `SPZ4`, `QSZTZ` | $1$ |
+| Orbital triplet | `QST` | $(2S+1)(2T_{\rm bra}+1)/3$ |
+
+Mirror parity carries no multiplicity.
+
+## QSZTZ transverse spin
+
+`data` contains a `t` block for each requested [ladder operator](nrginit-legacy.md#transverse-spin-operators).
+Within each block, bra and ket have equal `Q` and `Tz`. Their `2*Sz`
+difference is `+2` for the raising operator and `-2` for the lowering operator.
+
+`spin_FDM_dens_SpLoc-SpLoc.bin` uses the matrix elements of $S_+$ acting on
+the ket. This is the spectrum of the commutator $[S_-,S_+]$: the sum of its **signed bin
+weights** is $-2\langle S_z\rangle$ of the local spin (`SzLoc`) in the complete-basis limit. The sum for `SmLoc-SmLoc`
+is $+2\langle S_z\rangle$. In a spin-rotation-invariant ensemble each transverse
+spectrum is twice the longitudinal spectrum of one component.
+
+## QST Orbital Triplets
+
+The `orbspin` response is that of a single Cartesian orbital component if the
+operator is [declared](nrginit-legacy.md#qst-orbital-triplet-operators) with the usual spherical components of a vector in
+`mtOrbTripletOp`.
 
 ## SP2KSZ longitudinal response
 
 `corr_FT_dens_Sz_imp-Sz_imp.bin` and `corr_FT_dens_Qzz_imp-Qzz_imp.bin` contain
-the unbroadened, shell-patched **commutator** weights for the impurity spin and
-quadrupole $Q_{zz}=S_z^2-S(S+1)/3$. An equal-energy transition carries zero commutator weight. To
+the unbroadened **commutator** weights, patched from the shells, for the impurity spin and
+quadrupole $Q_{zz}=S_z^2-S(S+1)/3$. A transition between states of equal energy has no commutator weight. To
 check an equal-time sum rule on a complete shell, use its operator matrices:
 sum $p_i|\langle j|O|i\rangle|^2$ over **all** $i,j$, including equal-energy
-pairs, multiplying each reduced block by its bath irrep dimension. Here $p_i$
+pairs, multiplying each reduced block by the dimension of its irreducible representation (irrep) of the bath. Here $p_i$
 is the probability per physical state. At spin isotropy and zero field, write
 $c=S(S+1)$. The sums are $c/3$ for $S_z$ and $c(4c-3)/45$ for $Q_{zz}$,
 even for a decoupled spin whose dissipative response vanishes. For $S=1$
@@ -23,7 +71,7 @@ these weights are $2/3$ and $2/9$.
 With `fdmgt=true`, the bin sum of `corr_FDMgt_dens_<pair>.bin` includes
 elastic weight (zero frequency enters the lowest bin on the default log
 mesh). For either autocorrelator it gives the full equal-time weight when
-all states are retained and no bins are discarded. `fdmmats=true` writes
+all states are kept and no bins are discarded. `fdmmats=true` writes
 `corr_FDMmats_dens_<pair>.dat`; the zero-frequency value includes the
 equal-energy term.
 
@@ -53,12 +101,12 @@ each degenerate energy level when comparing different symmetry bases.
 vertex](howto-multichannel.md#single-particle-scattering) including $J_0/2$,
 where $J_0=A_\Lambda J$ is the [exchange in the discretized
 Hamiltonian](sp2k-impurities.md#couplings-to-the-bath-and-the-discretization).
-For each operator pair, `spec_FT_dens_<pair>.bin` holds binned weights per
-spin and channel; `spec_FTmats_dens_<pair>.dat` holds the corresponding
-fermionic Matsubara Green function. The first operator is adjointed.
+For each operator pair, `spec_FT_dens_<pair>.bin` contains the unbroadened weights per
+spin and channel, and `spec_FTmats_dens_<pair>.dat` the
+fermionic Matsubara Green function. The first operator is conjugated.
 For `T_imp-T_imp` the density is $A_F=-\operatorname{Im}\mathcal T^R/\pi$,
-in energy units. The `f0-f0` density has units of inverse energy.
-`gt_GT_dens_<pair>.dat` gives the corresponding kept-state integral against
+in the unit of energy. The `f0-f0` density is in the inverse unit of energy.
+`gt_GT_dens_<pair>.dat` gives the kept-state integral against
 the negative derivative of the Fermi function at each transport temperature.
 
 The reduced matrices under `d/f0` and `d/T_imp` in `raw.h5` multiply the
@@ -82,7 +130,7 @@ group and zeros elsewhere, padded to six coordinates. The trace factor
 is $d_{\rm bra}/(4k_g)$ for a group of $k_g$ channels. The vertex includes
 $A_\Lambda J_g/2$. For example, `gt_GT_dens_T_imp_B-T_imp_B.dat` gives the thermal
 integral for one spin and one channel of group B. `specd` uses the
-same filenames and units as for `SP2KSU2`, with the group suffix on
+same file names and units as for `SP2KSU2`, with the group suffix on
 each operator. `dump_f=true` prints one chain end per group in input
 order (`i=0`, `i=1`, …, `j=0`).
 
@@ -90,7 +138,7 @@ order (`i=0`, `i=1`, …, `j=0`).
 and its multiplicity is $\prod_g\dim R_g$. `Sz_imp` and `Qzz_imp` are
 scalars under the axial symmetry (`s`, `corr`). Each group fermion and
 chain end has $2\Delta S_z=+1$; `specd` and `specgt` give the spin-up
-electron or vertex per channel, with the same filenames as above.
+electron or vertex per channel, with the same file names as above.
 The component trace factor is $d_{\rm bra}/(2k_g)$. With $B=0$ the two spin
 responses agree by spin reversal.
 
@@ -135,11 +183,13 @@ dimensions $(k-1)(2k+1)$ and $k(2k+1)$, respectively. Their `spect`
 responses are per component, including the neutral channel difference
 or equivalently one normalized charged pair for `Channel_imp`.
 
+### Files of the boundary analysis
+
 The [boundary analysis](https://github.com/rokzitko/nrgljubljana/blob/master/test/scientific/sp2k_boundary.py)
 reads shells 1 through `Nmax` after the seed. It divides `absenergy_zero`
 by `stats/<N>/energyscale` and groups adjacent levels within $10^{-9}$
 in shell units inside each invariant. The selected energy window must
-lie within the retained subspace. Complex blocks include `matrix-imag`.
+lie within the kept states. Complex blocks include `matrix-imag`.
 The script writes four tab-separated files to `--out`:
 
 - `transitions.tsv`: shell, operator, bra and ket projectors, their
@@ -153,7 +203,7 @@ The script writes four tab-separated files to `--out`:
 - `mixing.tsv`: for each pair with matching labels and parity, the real
   and imaginary parts of the projected trace $G_{AB}$ per state,
   $G_{AB}/\sqrt{G_{AA}G_{BB}}$ and $G_{AB}/G_{AA}$. The first operator
-  is adjointed. Ratios with vanishing denominator are `nan`.
+  is conjugated. Ratios with vanishing denominator are `nan`.
 - `fits.tsv`: separate even and odd log-log fits to the rms and to the
   square roots of individual weights contributing over 1% of the total
   on every fitted shell. Columns include the exponent, amplitude at unit
@@ -163,23 +213,3 @@ The script writes four tab-separated files to `--out`:
 The projected trace includes elastic matrix elements. For a scalar with
 an identity contribution the rms can therefore approach a constant. Use
 inelastic transitions to study the fluctuating part in that case.
-
-## QSZTZ transverse spin
-
-The version-9 seed stores a `t` block for each requested physical ladder.
-Within each block, bra and ket have equal `Q` and `Tz`. Their `2*Sz`
-difference is `+2` for the raising operator and `-2` for the lowering operator.
-
-For the [physical spin ladders](nrginit-legacy.md#transverse-spin-operators),
-`spin_FDM_dens_SpLoc-SpLoc.bin` uses the matrix elements of `S+` acting on
-the ket. This is the `S-,S+` commutator spectrum: summing its **signed bin
-weights** gives `-2<SzLoc>` in the complete-basis limit. `SmLoc-SmLoc`
-gives `+2<SzLoc>`. In a spin-rotation-invariant ensemble each transverse
-spectrum is twice the one-component longitudinal spectrum, not equal to it.
-
-## QST Orbital Triplets
-
-The `orbspin` response is a single Cartesian orbital component when the
-operator is defined with the usual spherical components of a vector in
-`mtOrbTripletOp`. The trace includes the spectator spin multiplicity
-$2S+1$. [Generating orbital-triplet operators](nrginit-legacy.md#qst-orbital-triplet-operators)
