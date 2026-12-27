@@ -40,6 +40,15 @@ bcsGapKeys = Module[{physical, numbered, supplied},
     MyError["Specify bcsgap or channel-complete bcsgap1, bcsgap2, ... (one per physical channel)."]];
   If[paramexists["bcsgap"], {"bcsgap"}, supplied]
 ];
+(* Fields and gaps that the calculation would ignore. A literal zero is harmless. *)
+requireUsed[used_, key_, condition__] := If[!TrueQ[used] && paramexists[key] && !literalParamZeroQ[key],
+  MyError[key, " has no effect. It requires ", condition, "."]];
+Do[requireUsed[isSC[], key, "a symmetry type with pairing, such as SPSU2 or SPU1"],
+  {key, Select[listkeywords["param"], StringStartsQ[#, "bcsgap"] &]}];
+requireUsed[POLARIZED && (isQSZ[] || isQSZ4[] || isU1[]), "globalB", "polarized=true and symtype=QSZ, QSZ4 or U1"];
+requireUsed[POLARIZED && (isSPU1[] || isSPZ4[] || isP[] || isPP[] || isNONE[]), "globalh",
+  "polarized=true and symtype=SPU1, SPZ4, P, PP or NONE"];
+requireUsed[BAND == "flat_with_bulk_field", "bulkh", "band=flat_with_bulk_field"];
 (* Evaluate !expressions once: the checked values are the ones applied below. *)
 constantBCSGaps[] := constantBCSGaps[] = paramnum /@ bcsGapKeys;
 (* RKPW reconstructs real scalar chains. It is the default where it is supported. Matrix, Nambu and rung chains, clipped

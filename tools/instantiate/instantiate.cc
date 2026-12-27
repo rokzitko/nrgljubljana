@@ -1744,6 +1744,7 @@ void run_diag_seed_only(const Options &options) {
     SIAM::validate_template_scope(settings, *params);
   }
   if (flat_template) require_hybridization(sections, template_dir);
+  SIAM::refuse_unused_bath_settings(settings, *params);
   SIAM::require_gap(settings, params->symtype.value());
   if (flat_pairing) pairing_gaps = flat_pairing_gaps(settings, *params, channels);
   if (!params->substeps) scale_override = SIAM::seed_scale(*params); // nrg multiplies the seed energies by this scale
@@ -1835,6 +1836,7 @@ double run_full_instantiation(const Options &options, const std::optional<unsign
   if (options.generate_temporaries)
     write_staged_param_section_files(sections, options.param_filename, staging_dir, legacy_artifacts);
   auto params = make_instantiate_params(options.param_filename, staging_dir);
+  SIAM::refuse_unused_bath_settings(settings, *params);
   if (!supplied) SIAM::require_gap(settings, params->symtype.value());
   const auto *mixing = supplied ? supplied->mixing : nullptr;
   std::optional<double> scale_override;

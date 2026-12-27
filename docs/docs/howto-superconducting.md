@@ -69,7 +69,8 @@ the gap. The exact positions and weights are in the unbroadened bins (`savebins=
 For different gaps in the channels set `bcsgap1`, ..., `bcsgapK`, one for each
 **physical channel**, in place of `bcsgap`. The pairing couples the two spins of a channel, so with `polarized=true` a
 one-channel bath also takes only `bcsgap1` (or `bcsgap`); nonzero `bcsgap2` is an error. Both initializers refuse
-`bcsgap` together with numbered gaps and an incomplete set. **Without these parameters the pairing is zero.**
+`bcsgap` together with numbered gaps and an incomplete set. `SPSU2` and `SPU1` require these parameters, also if
+the gap is zero; in `SPZ4`, `NONE`, `P` and `PP` **the pairing is zero without them.**
 The gap of a channel has the same sign on every site, including site zero
 (`test/pairing/check_pairing.py` compares NRG without truncation with exact diagonalization of the finite chain).
 

@@ -112,6 +112,9 @@ of symmetry, bath, and model, the [model initialization guide](nrginit-workflow.
   Set `bcsgap=0` for this case. [Fields and gaps in the band](initializer-parameters.md#fields-and-gaps-in-the-band)
 - **Model.** The initializers stop if `model` is not set. Its default was `SIAM`, so a missing or misspelled line gave the Anderson model without a message.
   [Model and initialization](initializer-parameters.md#model-and-initialization)
+- **Fields and gaps without effect.** The initializers and `instantiate` stop if `bcsgap` is set for a symmetry type without pairing, `globalB` or `globalh` without
+  `polarized=true` or for a symmetry type that does not use it, and `bulkh` for a band other than `flat_with_bulk_field`. Earlier versions ignored these
+  settings without a message. The value 0 is allowed. [Fields and gaps in the band](initializer-parameters.md#fields-and-gaps-in-the-band)
 - **`Gamma` as a multiplier.** For `band=dmft` and `manual`, `Gamma` multiplies the given hybridization, and the previous default 0.1 reduced it tenfold.
   Set `Gamma=1` if the function or `theta.dat` is the physical hybridization.
   [Meaning of `Gamma`](initializer-parameters.md#meaning-of-gamma-for-each-band)

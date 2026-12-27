@@ -55,6 +55,14 @@ symtype=QSZ reject $'polarized=true\nband=flat_with_bulk_field' 'band=flat_with_
 # The gap of a superconducting bath has no default value
 symtype=SPSU2 reject $'Lambda=2\nmodel=SIAM\n[extra]\nU=1\nGamma=0.1\ndelta=0' 'symtype=SPSU2 requires bcsgap' "$@"
 symtype=SPU1 reject $'Lambda=2\nmodel=SIAM\n[extra]\nU=1\nGamma=0.1\ndelta=0' 'symtype=SPU1 requires bcsgap' "$@"
+# Fields and gaps that would have no effect
+reject 'bcsgap=0.1' 'bcsgap has no effect. It requires a symmetry type with pairing' "$@"
+reject 'bcsgap1=0.1' 'bcsgap1 has no effect. It requires a symmetry type with pairing' "$@"
+symtype=QSZ reject 'globalB=0.1' 'globalB has no effect. It requires polarized=true and symtype=QSZ, QSZ4 or U1' "$@"
+symtype=QSZ reject $'polarized=true\nglobalh=0.1' 'globalh has no effect. It requires polarized=true and symtype=SPU1' "$@"
+symtype=SPU1 reject $'bcsgap=0\nglobalh=0.1' 'globalh has no effect. It requires polarized=true and symtype=SPU1' "$@"
+symtype=SPU1 reject $'bcsgap=0\npolarized=true\nglobalB=0.1' 'globalB has no effect. It requires polarized=true and symtype=QSZ' "$@"
+symtype=QSZ reject $'polarized=true\nbulkh=0.1' 'bulkh has no effect. It requires band=flat_with_bulk_field' "$@"
 reject $'options=GENERATE_TEMPLATE\tTEMPLATE' 'process data.in with instantiate' "$@"
 reject 'options=MPVCSLOW' 'Omit MPVCSLOW' "$@"
 reject $'Lambda=2\nops=n_d nosuch\n[extra]\nU=0.1\nGamma=0.1\ndelta=0' 'param: unsupported observable nosuch' "$@"

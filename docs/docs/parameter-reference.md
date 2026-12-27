@@ -197,7 +197,6 @@ The run ends normally in the following cases:
 | A misspelled name in a list of spectra, an operator of the wrong type, or one that is not in `data` | No file is written for this pair. The solver prints `WARNING: specd: no operators in data match ...`. | Correct the name, or add the operator to `ops` and generate `data` again. Check that each requested file was [written in this run](output-formats.md#locations-and-lifecycle). |
 | A misspelled key, e.g. `delat=0.3` | The default is used. | Read the list `Unused settings` at the start of the output. It also contains valid initializer keys, so look for unknown names. |
 | `fdmexpv=true` with `fdmexpvn` outside $\mathtt{Ninit}\le\mathtt{fdmexpvn}<\mathtt{Nmax}$, e.g. `fdmexpvn=0` with `Ninit=1` | `customfdm` contains only the header. The solver prints a warning. | Omit `fdmexpvn`, or set it to `Ninit` or larger. |
-| `bcsgap` with a symmetry that conserves charge, `globalB` with `polarized=false`, or `globalh` in `QSZ` | The term is ignored. | See the [band parameters](initializer-parameters.md#fields-and-gaps-in-the-band). |
 
 ## Initializer Parameters
 

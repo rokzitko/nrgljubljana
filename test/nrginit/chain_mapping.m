@@ -70,7 +70,8 @@ Block[{POLARIZED = True, SYMTYPE, CHANNELS = 1, COEFCHANNELS = 2},
       check["zero globalh " <> symmetry, dispatch[{{"globalh", "0"}}] === "ready"]],
     {symmetry, {"SPU1", "P", "PP", "NONE"}}];
   SYMTYPE = "QSZ";
-  check["inactive globalh is not rejected", dispatch[{{"globalh", "0.125"}}] === "ready"];
+  expectError["globalh without pairing", dispatch[{{"globalh", "0.125"}}], "globalh has no effect"];
+  check["zero globalh without pairing", dispatch[{{"globalh", "0"}}] === "ready"];
   Do[
     Block[{Ninit = seed},
       loadWilson[{{"tri", "cpp"}, {"tridiag_method", method}, {"globalB", "0.5"}, {"bandrescale", "2"}}];
@@ -82,9 +83,10 @@ Block[{POLARIZED = True, SYMTYPE, CHANNELS = 1, COEFCHANNELS = 2},
     check["star-encoded bulkh is allowed", dispatch[{{"bulkh", "0.2"}}] === "ready"]];
 ];
 Block[{POLARIZED = False, SYMTYPE = "SPU1"},
+  expectError["unpolarized globalh", dispatch[{{"globalh", "0.125"}}], "globalh has no effect"];
   If[method == "rkpw",
-    expectError["inactive globalh retains SC guard", dispatch[{{"globalh", "0.125"}}], "pairing-table handoff"],
-    check["unpolarized globalh inactive", dispatch[{{"globalh", "0.125"}}] === "ready"]];
+    expectError["unpolarized zero globalh retains SC guard", dispatch[{{"globalh", "0"}}], "pairing-table handoff"],
+    check["unpolarized zero globalh", dispatch[{{"globalh", "0"}}] === "ready"]];
 ];
 loadWilson[{{"tri", fullTri}, {"tridiag_method", method}, {"gap", "0.125"}, {"bandrescale", "2"}}];
 check["full initializer retains all-site gap", close[Flatten[zetatable[1]], Table[-(-1)^n/4, {n, 0, 4}]]];

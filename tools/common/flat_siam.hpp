@@ -15,6 +15,7 @@
 #include <iterator>
 #include <numbers>
 #include <optional>
+#include <regex>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -70,6 +71,23 @@ inline void validate_gap_indices(const ParameterSection &settings, const std::si
 inline std::string_view without_mirror(std::string_view symtype) {
   if (symtype.ends_with("LR")) symtype.remove_suffix(2);
   return symtype;
+}
+
+// Fields and gaps that the calculation would ignore. A literal zero is harmless, but not an expression or a value that underflows.
+inline void refuse_unused_bath_settings(const ParameterSection &settings, const Params &params) {
+  const auto *traits = find_symmetry_traits(params.symtype.value());
+  if (!traits) return;
+  static const std::regex zero(R"([+-]?(0+(\.0*)?|\.0+)([eE][+-]?[0-9]+)?)");
+  const auto require = [&](const bool used, const std::string &key, const std::string_view condition) {
+    if (const auto found = settings.find(key); !used && found != settings.end() && !std::regex_match(found->second, zero))
+      throw std::invalid_argument("param: " + key + " has no effect. It requires " + std::string(condition) + ".");
+  };
+  for (const auto &[key, value] : settings)
+    if (key.starts_with("bcsgap")) require(traits->pairing, key, "a symmetry type with pairing, such as SPSU2 or SPU1");
+  const bool polarized = params.polarized && traits->polarized;
+  require(polarized && !traits->pairing, "globalB", "polarized=true and symtype=QSZ, QSZ4 or U1");
+  require(polarized && traits->pairing, "globalh", "polarized=true and symtype=SPU1, SPZ4, P, PP or NONE");
+  require(setting(settings, "band", "flat") == "flat_with_bulk_field", "bulkh", "band=flat_with_bulk_field");
 }
 
 // SPSU2 and SPU1 describe superconducting baths. Without the gap the bath would silently be a normal metal.
@@ -164,6 +182,7 @@ inline void validate_scope(const ParameterSection &settings, const Params &param
                   "band=cosine", "discretization=Yoshida or Z");
   require_setting(!boolean_setting(settings, "hardgap", false) || band == "asymode", "hardgap=true", "band=asymode");
   require_gap_edge(boolean_setting(settings, "hardgap", false), settings.contains("boundary"));
+  refuse_unused_bath_settings(settings, params);
   require_setting(setting(settings, "wilsonchain", "legacy") == "legacy", "wilsonchain", "legacy");
   if (params.matrix_chain_requested()) {
     require_setting(tri == "none", "chain_file", "tri=none");

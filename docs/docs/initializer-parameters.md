@@ -440,7 +440,7 @@ energies at higher precision or with `rkpw` on the same star.
 ### Fields and gaps in the band
 
 These parameters change the bath. Most of them act only for certain
-symmetry types or settings and are **ignored without a message** otherwise.
+symmetry types or settings. The initializers and `instantiate` stop if `bcsgap`, `globalB`, `globalh` or `bulkh` is not zero and the condition in the table is not satisfied.
 All except the local fields of the last row are in units of the half-bandwidth: the energy is the value
 multiplied by `bandrescale`.
 
