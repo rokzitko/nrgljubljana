@@ -17,6 +17,9 @@ Lambda=2
 # Enable adaptable grid approach
 adapt=false
 
+# The reference tables were calculated with the differential equation.
+f_method=ode
+
 # Range of mesh paramter x [1...xmax] [default=30]
 xmax=30
 
