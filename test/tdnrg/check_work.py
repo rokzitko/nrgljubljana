@@ -91,7 +91,9 @@ def check_small_splitting(tools, work, split_run):
     def prepare(directory):
         d = Path(directory)
         data, seed = d / "data", d / "seed.vec"
-        lines, vec = data.read_text().splitlines(), seed.read_text().splitlines()
+        lines = data.read_text().splitlines()
+        # nrg skips the comment lines of seed.vec. Drop them: the energies then follow the dimension of the subspace.
+        vec = [line for line in seed.read_text().splitlines() if not line.startswith("#")]
         for sector, k in {"-2 1": 0, "-1 2": 1, "0 1": 0, "0 3": 2, "1 2": 3, "2 1": 2}.items():
             idx = lines.index(sector)
             levels = [str(k * gap if d.name == split_run else 0.)] * int(lines[idx + 1])
