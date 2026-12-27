@@ -463,6 +463,13 @@ The calculations take from seconds to a few minutes on a laptop.
   standalone page of `nrgflow`, and drawing with matplotlib of a figure made by
   `test/headless.js` (skipped without matplotlib).
 
+`flowviewer_model`, `flowviewer_analysis` and `flowviewer_tdavg` need Node.js. They exist only
+if CMake finds `node` when the build is configured, and only then does `flowviewer_python`
+draw the figure. Select another Node.js with `-DNODE_EXECUTABLE=/path/to/node`. A host that
+runs the tests may lack the Node.js that CMake found, for example another node of a cluster
+that uses the same build directory. CTest then reports the three tests as skipped, and
+`flowviewer_python` does not draw the figure.
+
 `node test/headless.js DIR out.json [settings.json [ROOT]]` builds
 `figure.json` for a run without a browser, and `python3 python/flowfigure.py
 out.json` draws it. Paths in the settings (thermodynamics sources, compared

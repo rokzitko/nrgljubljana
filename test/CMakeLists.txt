@@ -96,14 +96,17 @@ add_test(NAME flowviewer_dumpflow COMMAND ${Python3_EXECUTABLE} ${flowviewer_tes
 set_tests_properties(flowviewer_dumpflow PROPERTIES TIMEOUT 300 LABELS flowviewer ENVIRONMENT "${TEST_BUILD_ENV}")
 find_program(NODE_EXECUTABLE node)
 if(NODE_EXECUTABLE)
-  add_test(NAME flowviewer_model COMMAND ${NODE_EXECUTABLE} ${flowviewer_test}/test_model.js)
-  set_tests_properties(flowviewer_model PROPERTIES TIMEOUT 120 LABELS flowviewer)
-  add_test(NAME flowviewer_tdavg COMMAND ${NODE_EXECUTABLE} ${flowviewer_test}/check_tdavg.js $<TARGET_FILE:tdavg>
+  # The host that runs the tests may lack the Node.js found here, as on a cluster whose nodes share the build
+  # directory. run_node.py then exits with 77 and flowviewer_python skips rendering.
+  set(flowviewer_node ${Python3_EXECUTABLE} ${flowviewer_test}/run_node.py ${NODE_EXECUTABLE})
+  add_test(NAME flowviewer_model COMMAND ${flowviewer_node} ${flowviewer_test}/test_model.js)
+  set_tests_properties(flowviewer_model PROPERTIES TIMEOUT 120 LABELS flowviewer SKIP_RETURN_CODE 77)
+  add_test(NAME flowviewer_tdavg COMMAND ${flowviewer_node} ${flowviewer_test}/check_tdavg.js $<TARGET_FILE:tdavg>
     ${CMAKE_CURRENT_SOURCE_DIR}/tools/tdavg/tdavg1 ${CMAKE_CURRENT_BINARY_DIR}/flowviewer_tdavg)
-  set_tests_properties(flowviewer_tdavg PROPERTIES TIMEOUT 120 LABELS flowviewer)
-  add_test(NAME flowviewer_analysis COMMAND ${NODE_EXECUTABLE} ${flowviewer_test}/check_analysis.js $<TARGET_FILE:nrginit++>
+  set_tests_properties(flowviewer_tdavg PROPERTIES TIMEOUT 120 LABELS flowviewer SKIP_RETURN_CODE 77)
+  add_test(NAME flowviewer_analysis COMMAND ${flowviewer_node} ${flowviewer_test}/check_analysis.js $<TARGET_FILE:nrginit++>
     $<TARGET_FILE:nrg> ${CMAKE_CURRENT_BINARY_DIR}/flowviewer_analysis)
-  set_tests_properties(flowviewer_analysis PROPERTIES TIMEOUT 600 LABELS flowviewer ENVIRONMENT "${TEST_BUILD_ENV}")
+  set_tests_properties(flowviewer_analysis PROPERTIES TIMEOUT 600 LABELS flowviewer SKIP_RETURN_CODE 77 ENVIRONMENT "${TEST_BUILD_ENV}")
   add_test(NAME flowviewer_python COMMAND ${Python3_EXECUTABLE} ${flowviewer_test}/test_python.py ${NODE_EXECUTABLE})
 else()
   message(STATUS "Node.js not found: flowviewer_model is not registered and flowviewer_python skips rendering")

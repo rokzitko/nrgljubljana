@@ -5,6 +5,8 @@
 
 With the Node.js executable NODE, the rendering test builds figure.json for the qs_siam fixture with test/headless.js
 (the viewer code) and renders it; without NODE, or when matplotlib is not installed, the rendering test is skipped.
+It is also skipped where NODE is absent: CMake stores the path when the build is configured, and another host may
+run the tests.
 """
 
 import json
@@ -21,7 +23,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "python"))
 import nrgflow  # noqa: E402
 
-NODE = sys.argv.pop(1) if len(sys.argv) > 1 else None
+NODE = shutil.which(sys.argv.pop(1)) if len(sys.argv) > 1 else None
 
 
 class NrgflowTest(unittest.TestCase):
@@ -101,7 +103,7 @@ class NrgflowTest(unittest.TestCase):
         self.assertEqual(html.count("<script>"), len(nrgflow.SCRIPTS))
 
 
-@unittest.skipIf(NODE is None, "Node.js not given")
+@unittest.skipIf(NODE is None, "Node.js not given, or absent on this host")
 class RenderTest(unittest.TestCase):
     def test_render(self):
         try:
