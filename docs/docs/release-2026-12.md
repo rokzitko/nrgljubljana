@@ -4,7 +4,8 @@ These notes describe the changes since version 2026.09. For the earlier
 releases of this year see
 [2026.09](https://github.com/rokzitko/nrgljubljana/blob/master/WHATS_NEW_2026.md).
 Read [changed conventions](#changed-conventions-and-corrected-results) before
-you repeat an older calculation with this version.
+you repeat an older calculation with this version. [`paramupdate`](tools.md#paramupdate-old-param-files)
+adapts old `param` files and lists the settings that need a decision.
 
 ## Model initialization without Mathematica
 
@@ -96,7 +97,7 @@ of symmetry, bath, and model, the [model initialization guide](nrginit-workflow.
 - **Model parameters only in `[extra]`, without default values.** `U`, `Gamma`, `delta` and `t` must be in `[extra]`, like all other parameters of the model. `nrginit`,
   `nrginit++` and `instantiate` stop if one of them is in `[param]`, or if the model contains it and it is not set. Earlier versions used
   `U=0.1`, `Gamma=0.1`, `delta=0` and `t=0` without a message; set these values to reproduce such a calculation. To adapt an existing `param`, move the four parameters to
-  `[extra]`. `nrg` does not read them, so calculations with existing `data` are not affected.
+  `[extra]`, or run [`paramupdate`](tools.md#paramupdate-old-param-files). `nrg` does not read them, so calculations with existing `data` are not affected.
   [Model parameters](initializer-parameters.md#model-and-initialization)
 - **Temperature.** `T` has no default value. `nrg` stops if it is not set and a method that depends on it is enabled: the methods for spectra,
   `fdmexpv`, and TDNRG with a thermal initial state. Earlier versions used `T=0.001` without a message, which can be close to the Kondo temperature: for $U=0.5$ and

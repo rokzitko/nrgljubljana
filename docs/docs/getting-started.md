@@ -259,7 +259,7 @@ Some features need additional programs:
 
 | Program | Needed for |
 | --- | --- |
-| Python 3 | `autotune`, `nrg-hook-build` and the flow viewer `nrgflow`; configuring the build with tests (the default) |
+| Python 3 | `autotune`, `paramupdate`, `nrg-hook-build` and the flow viewer `nrgflow`; configuring the build with tests (the default) |
 | NumPy | Some of the default tests, which are skipped without it; the [scientific tests](testing.md#scientific-validation) need Python 3.10 or newer and NumPy 1.26 or newer, below 3 |
 | Perl with `Test::More` and `JSON::PP` | Tests; the scripts in `scripts/` |
 | HDF5 command-line tools (`h5dump`) | Tests |
@@ -412,7 +412,7 @@ when sourced from bash or zsh.
 
 | Directory | Contents |
 | --- | --- |
-| `bin/` | `nrg`, `nrginit++`, the [tools](tools.md), `autotune`, `nrgflow`, `nrg-hook-build`, `nrg-selfenergy` |
+| `bin/` | `nrg`, `nrginit++`, the [tools](tools.md), `autotune`, `paramupdate`, `nrgflow`, `nrg-hook-build`, `nrg-selfenergy` |
 | `nrginit/` | Mathematica initializer `nrginit` |
 | `lib/` or `lib64/` | Libraries and [CMake packages](solver-workflow.md#which-library-to-use) |
 | `include/nrgljubljana/` | Header files |

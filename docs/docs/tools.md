@@ -23,6 +23,7 @@ directories, one for each twist $z$, run it in their parent directory.
 | `instantiate` | Evaluation of templates, symplectic seeds | [Templates](nrginit-workflow.md#reusable-templates), [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/instantiate/README.md) |
 | `matrix` | Numerical values of the expressions in a template | [below](#matrix) |
 | `autotune` | Convergence of an observable with the NRG parameters | [below](#autotune-observable-convergence), [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/autotune/README.md) |
+| `paramupdate` | Update of `param` files of earlier versions | [below](#paramupdate-old-param-files), [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/paramupdate/README.md) |
 | `broaden` | $z$ averaging and broadening of spectra | [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/broaden/README.md), [choice of `omega0`](parameter-reference.md#choosing-omega0) |
 | `bw` | Broadening with a self-consistent frequency-dependent width | [below](#bw), [guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/bw/README.md) |
 | `binavg` | $z$ averaging of unbroadened spectra | [below](#binavg) |
@@ -75,6 +76,19 @@ temperature `T` changes by at most 0.001 (absolute) in two consecutive refinemen
 Instead of an expectation value you can test the energy difference of two multiplets (`splitting`), the entropy on a temperature
 interval (`entropy`) or the spectral weight in a frequency window (`spectral-weight`). The runs and the report are stored in `.autotune/`. The
 [autotune guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/autotune/README.md) has examples and describes how the parameters are changed.
+
+## `paramupdate`: old `param` files
+
+```bash
+paramupdate -n
+paramupdate
+```
+
+The first command shows how `param` has to be changed for the present version, the second one changes it and keeps the original as `param.orig`. `U`, `Gamma`, `delta` and `t`
+move to `[extra]`, and settings that no longer exist are removed. The program then lists the missing required settings (`ERROR`), with
+the default values of earlier versions, and changed defaults that affect the results (`warning`). `--reproduce` writes the earlier defaults
+to the file, to repeat an old calculation. The
+[paramupdate guide](https://github.com/rokzitko/nrgljubljana/blob/master/tools/paramupdate/README.md) describes the changes, the messages and the limits.
 
 ## Input and chain preparation
 

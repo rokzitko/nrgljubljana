@@ -20,7 +20,7 @@ its input and options. This page describes the options that have the same meanin
 
 The C++ tools are `adapt`, `binavg`, `broaden`, `bw`, `diag`, `h5write`, `hilb`, `instantiate`, `intavg`, `integ`, `kk`,
 `matrix`, `mats`, `mixchain`, `nrgchain`, `resample`, `specmoments`, `tdavg` and `unitary`. The options `-v`, `-vv` and
-`-V` are not available in `nrg-selfenergy`, `autotune` and the scripts `integrate*`, which pass their arguments to
+`-V` are not available in `nrg-selfenergy`, `autotune`, `paramupdate` and the scripts `integrate*`, which pass their arguments to
 [`integ`](integ/README.md#commands-with-linear-interpolation).
 
 With `-v`, `auto -> VALUE` marks a value derived from the input, from another parameter or from the environment. `-v` does not

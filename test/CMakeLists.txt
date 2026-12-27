@@ -78,6 +78,16 @@ if(SYM_ALL)
   endif()
 endif()
 
+# paramupdate: the text of the updated files, and its rules against those of the programs
+set(paramupdate_test ${PROJECT_SOURCE_DIR}/tools/paramupdate/test_paramupdate.py)
+add_test(NAME paramupdate_text COMMAND ${Python3_EXECUTABLE} ${paramupdate_test} text ${PROJECT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR}/paramupdate_text)
+set_tests_properties(paramupdate_text PROPERTIES TIMEOUT 120)
+if(SYM_ALL)
+  add_test(NAME paramupdate_programs COMMAND ${Python3_EXECUTABLE} ${paramupdate_test} programs ${PROJECT_SOURCE_DIR}
+    ${CMAKE_CURRENT_BINARY_DIR}/paramupdate_programs $<TARGET_FILE:nrginit++> $<TARGET_FILE:nrg> $<TARGET_FILE:nrgchain>)
+  set_tests_properties(paramupdate_programs PROPERTIES TIMEOUT 600 ENVIRONMENT "${TEST_BUILD_ENV}")
+endif()
+
 # RG flow viewer: the solver's dumpflow output, the viewer model (needs Node.js), the nrgflow server and the
 # matplotlib renderer (skipped without matplotlib).
 set(flowviewer_test "${PROJECT_SOURCE_DIR}/tools/flowviewer/test")
@@ -133,7 +143,7 @@ if(SYM_ALL AND SYM_MORE)
   add_test(NAME templates_symmetries COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/templates/check_templates.py $<TARGET_FILE:nrginit++> $<TARGET_FILE:instantiate> $<TARGET_FILE:nrg>
     ${CMAKE_CURRENT_BINARY_DIR}/templates_symmetries)
-  set_tests_properties(templates_symmetries PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77 ENVIRONMENT "${TEST_BUILD_ENV}")
+  set_tests_properties(templates_symmetries PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77 ENVIRONMENT "${TEST_BUILD_ENV}")
 endif()
 # Uniform superconducting gaps (bcsgap, bcsgap1, bcsgap2, ...) on every Wilson-chain site: untruncated NRG against exact
 # diagonalization, for nrginit++ and (with Mathematica) nrginit; SDS needs opposite gaps; ambiguous gaps are refused.

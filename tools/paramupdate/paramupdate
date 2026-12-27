@@ -1,0 +1,476 @@
+#!/usr/bin/env python3
+"""Adapt param files of earlier versions of NRG Ljubljana to the present version."""
+
+import argparse
+from pathlib import Path
+import re
+import shutil
+import sys
+
+MODEL_PARAMETERS = ("U", "Gamma", "delta", "t")
+OLD_MODEL_DEFAULTS = {"U": "0.1", "Gamma": "0.1", "delta": "0", "t": "0"}
+
+# The parameters of the built-in models among U, Gamma, delta and t. The test compares this table with nrginit++.
+ANDERSON = ("U", "Gamma", "delta")
+MODELS = {
+    "SIAM": {"": ANDERSON, "EPS": ("U", "Gamma"), "MAGFIELD": ANDERSON, "MAGFIELDEPS": ("U", "Gamma"),
+             "MAGFIELDXYZ": ANDERSON, "MAJORANAUPDO": ANDERSON, "KONDO": ()},
+    "ONE": {"SIAM": ANDERSON, "SIAMFIELD": ANDERSON, "SDS": ANDERSON, "KONDO": (), "JKONDONEW": ()},
+    "SIDE": {"": MODEL_PARAMETERS, "MAGFIELD": MODEL_PARAMETERS},
+    "SU4": {"": ANDERSON},
+    "SL3": {"": ("Gamma",)},
+    "3CH1": {"KONDO": ()},
+    "KONDO": {"": (), "ANISONEW": (), "FIELDXYZ": ()},
+    "KONDO2CH": {"": (), "ANISONEW": ()},
+    "ONEKONDO2CH": {"FULL": (), "FULLBY": ()},
+    "TWOKONDO": {"": ()},
+    "TWOKONDO2CH": {"FULL": ()},
+    "CLEAN": {"": ()},
+    "ZERO": {"": (), "COUPLED": ("t",)},
+    "ZERO3CH": {"": ()},
+}
+
+# Properties of the symmetry types, see c++/symmetries.def. The test compares these lists with that file.
+PAIRING = {"SPSU2", "SPU1", "SPSU2LR", "SPU1LR", "SPZ4", "NONE", "P", "PP"}
+POLARIZED = {"QSZ", "SPU1", "QSZ4", "SPZ4", "U1", "NONE", "P", "PP"}
+SPIN_RESOLVED = {"QSZ", "ISOSZ", "SP2KGSZ", "SP2KSZ", "SPU1", "DBLQSZ", "DBLISOSZ", "ISOSZLR", "SPU1LR", "QSZTZ", "QSZLR",
+                 "QSZ4", "SPZ4"}
+
+FDM = ("fdm", "fdmgt", "fdmls", "fdmmats", "fdmexpv")
+SHELL_ALGORITHMS = ("finite", "finitemats", "dmnrg", "dmnrgmats", "cfs", "cfsgt", "cfsls")
+SPECTRA = ("specs", "specd", "spect", "specq", "specot")
+
+
+class ParamFile:
+    """The lines of the file and the position of each assignment. Only the edited lines change."""
+
+    def __init__(self, text):
+        self.lines = text.split("\n")
+        self.parse()
+
+    def text(self):
+        return "\n".join(self.lines)
+
+    def parse(self):
+        self.headers = {}
+        self.rows = {}  # section -> key -> line number
+        self.values = {}
+        section = None
+        for n, raw in enumerate(self.lines):
+            line = raw.strip()
+            if line.startswith("[") and line.endswith("]"):
+                section = line[1:-1].strip()
+                if section in self.headers:
+                    raise ValueError(f"line {n + 1}: the section [{section}] is given twice")
+                self.headers[section] = n
+                self.rows[section], self.values[section] = {}, {}
+            elif section is not None and line and line[0] != "#" and "=" in line:
+                key, value = (part.strip() for part in line.split("=", 1))
+                if key in self.rows[section]:
+                    raise ValueError(f"line {n + 1}: {key} is given twice in [{section}]")
+                self.rows[section][key], self.values[section][key] = n, value
+        if "param" not in self.headers:
+            raise ValueError("there is no section [param]")
+
+    def section(self, name):
+        return self.values.get(name, {})
+
+    def delete(self, rows):
+        for n in sorted(rows, reverse=True):
+            del self.lines[n]
+            # Keep one blank line where the deleted lines stood between two, and none directly after a header.
+            if 0 < n < len(self.lines) and not self.lines[n].strip():
+                above = self.lines[n - 1].strip()
+                if not above or above.startswith("["):
+                    del self.lines[n]
+        self.parse()
+
+    def append(self, section, new):
+        """Add lines after the last assignment of the section. A new section [extra] stands before [param]."""
+        if section not in self.headers:
+            at = self.headers["param"]
+            new = [f"[{section}]"] + new + [""]
+        else:
+            at = max(self.rows[section].values(), default=self.headers[section]) + 1
+        self.lines[at:at] = new
+        self.parse()
+
+    def set(self, section, key, value):
+        self.append(section, [f"{key}={value}"])
+
+    def comment_out(self, key):
+        n = self.rows["param"][key]
+        self.lines[n] = "#" + self.lines[n].lstrip()
+        self.parse()
+
+    def move_to_extra(self, keys):
+        """Move the assignments. A comment moves with the lines below it, up to the next comment or blank line, if all of them move."""
+        rows = {self.rows["param"][key] for key in keys}
+        groups, comment = [[]], False
+        for n in range(self.headers["param"] + 1, len(self.lines)):
+            line = self.lines[n].strip()
+            if line.startswith("["):
+                break
+            if not line or (line[0] == "#" and not comment):
+                groups.append([])
+            comment = line.startswith("#")
+            if line:
+                groups[-1].append(n)
+        moved = []
+        for group in groups:
+            entries = [n for n in group if not self.lines[n].lstrip().startswith("#")]
+            moved += group if entries and rows.issuperset(entries) else [n for n in entries if n in rows]
+        lines = [self.lines[n] for n in moved]
+        self.delete(moved)
+        self.append("extra", lines)
+
+
+def enabled(settings, key, default=False):
+    return settings[key].lower() in ("yes", "true", "1") if key in settings else default
+
+
+def number(settings, key, default=0.0):
+    """The value, or None if it is an expression or a variable of a parameter sweep."""
+    try:
+        return float(settings.get(key, default))
+    except ValueError:
+        return None
+
+
+def literal_zero(value):
+    return re.fullmatch(r"[+-]?(0+(\.0*)?|\.0+)([eE][+-]?[0-9]+)?", value) is not None
+
+
+def repair(param):
+    """Changes that do not affect the results. Returns their descriptions."""
+    done = []
+    if any(line.endswith("\r") for line in param.lines):
+        param.lines = [line.rstrip("\r") for line in param.lines]
+        done.append("replaced the Windows line endings")
+    for name, n in param.headers.items():
+        if param.lines[n] != f"[{name}]":
+            param.lines[n] = f"[{name}]"
+            done.append(f"removed blanks from the line [{name}]")
+    param.parse()
+
+    settings, extra = param.section("param"), param.section("extra")
+    moved = [key for key in MODEL_PARAMETERS if key in settings and key not in extra]
+    # The initializers read [extra] first, so the other value had no effect.
+    for key in MODEL_PARAMETERS:
+        if key in settings and key in extra:
+            done.append(f"removed {key}={settings[key]} from [param]: {key}={extra[key]} in [extra] was in use")
+            param.delete([param.rows["param"][key]])
+            settings = param.section("param")
+    if moved:
+        done.append("moved to [extra]: " + ", ".join(f"{key}={settings[key]}" for key in moved))
+        param.move_to_extra(moved)
+
+    for key in ("restart", "restartfactor", "noimag"):
+        if key in param.section("param"):
+            done.append(f"removed {key}, which is not used any more")
+            param.delete([param.rows["param"][key]])
+    options = param.section("param").get("options", "").split()
+    if "MPVCSLOW" in options:
+        n = param.rows["param"]["options"]
+        param.lines[n] = "options=" + " ".join(option for option in options if option != "MPVCSLOW")
+        param.parse()
+        done.append("removed options=MPVCSLOW, which is not used any more")
+    return done
+
+
+def used_in_model_file(path):
+    """The parameters among U, Gamma, delta and t that the model file seems to use, or None if it cannot be read."""
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    text = re.sub(r'\(\*.*?\*\)|"[^"]*"', " ", text, flags=re.DOTALL)
+
+    def used(name):
+        # A symbol whose first occurrence is its definition does not come from param, except in x = x + ...
+        first = re.search(rf"\b{name}\b\s*(:?=(?!=))?([^;]*)", text)
+        return first is not None and (not first[1] or re.search(rf"\b{name}\b", first[2]) is not None)
+
+    orbitals = any(used(name) for name in ("H1", "Ha", "Hb"))
+    symbols = {"U": orbitals or used("U"), "delta": orbitals or used("delta"), "t": used("t"),
+               "Gamma": used("Hc") or used(r"gammaPol\w*") or used("Gamma")}
+    return [key for key in MODEL_PARAMETERS if symbols[key]]
+
+
+class Report:
+    def __init__(self):
+        self.findings = []
+
+    def error(self, text, *edits):
+        self.findings.append(("ERROR", text, edits))
+
+    def warning(self, text, *edits):
+        self.findings.append(("warning", text, edits))
+
+
+def check_model(settings, extra, directory, report):
+    model, variant = settings.get("model", ""), settings.get("variant", "")
+    if not model:
+        report.error("model is not set. The initializers require it; earlier versions used SIAM. instantiate does not need it.",
+                     ("set", "param", "model", "SIAM"))
+        model = "SIAM"
+    if model == "ONE" and variant == "SDSCORRECT":
+        report.error("variant=SDSCORRECT has been removed. Use variant=SDS, or COMPLEXSDS with nrginit.")
+    if model == "ONE" and variant == "SDS" and not literal_zero(settings.get("bcsgap", "0")):
+        report.error("variant=SDS requires bcsgap1 and bcsgap2 with opposite signs instead of bcsgap. Earlier versions used the opposite sign only "
+                     "on the sites after the first one, and the results change.")
+
+    band = settings.get("band", "flat")
+    if model.endswith(".m"):
+        needed = used_in_model_file(directory / model)
+    else:
+        needed = MODELS.get(model, {}).get(variant)
+    certain = needed is not None and not model.endswith(".m")
+    names = needed
+    if needed is None:  # a variant that only nrginit has, or a model file that cannot be read
+        names = ANDERSON if model in MODELS and model not in ("SIDE", "ZERO") else MODEL_PARAMETERS
+    if model == "SL3" and band == "flat" and all(f"Gamma{i}" in extra for i in (1, 2, 3)):
+        names = ()
+    if band == "asymode" or settings.get("chain_file"):
+        names = [key for key in names if key != "Gamma"]  # the table or the chain contains the hybridization
+    missing = [key for key in names if key not in extra]
+    if missing and band in ("dmft", "manual") and "Gamma" in missing:
+        text = (f"Gamma is not set in [extra]. For band={band} it multiplies the given hybridization, and earlier versions used 0.1. "
+                "Set Gamma=1 if the given function is the physical hybridization.")
+        (report.error if certain else report.warning)(text, ("set", "extra", "Gamma", OLD_MODEL_DEFAULTS["Gamma"]))
+        missing.remove("Gamma")
+    if missing:
+        old = ", ".join(f"{key}={OLD_MODEL_DEFAULTS[key]}" for key in missing)
+        edits = [("set", "extra", key, OLD_MODEL_DEFAULTS[key]) for key in missing]
+        name = model + (f", variant={variant}" if variant else "")
+        if certain:
+            report.error(f"not set in [extra]: {', '.join(missing)}. model={name} requires them; earlier versions used {old}.", *edits)
+        else:
+            report.warning(f"not set in [extra]: {', '.join(missing)}. The initializers stop if model={name} uses them; "
+                           f"earlier versions used {old}.", *edits)
+    if settings.get("chain_file") and "Gamma" in extra:
+        report.error("chain_file does not allow Gamma in [extra]: the chain contains the hybridization. Remove Gamma.")
+
+
+def check_bath(settings, extra, initializer, report):
+    symtype, band = settings.get("symtype", ""), settings.get("band")
+    symplectic = symtype.startswith("SP2K")
+    flat = band in ("flat", "flat_with_bulk_field")
+    if band == "adapt" and initializer:  # nrgchain accepts it
+        report.error("band=adapt has been removed from the initializers. Use band=asymode with tables of adapt for adapt=false, or band=manual "
+                     "and tri=manual with a chain of nrgchain.")
+    if flat and "dos" in settings:
+        report.error(f"dos={settings['dos']} has no effect for band={band}. Remove it, or set band=asymode for the tabulated hybridization function.",
+                     ("comment", "dos"))
+    if band is None and not initializer:
+        if not {"channels", "dos_prefix"} & set(settings):  # mixchain does not use band
+            report.error("band is not set. nrgchain requires it; earlier versions used the tabulated hybridization function.",
+                         ("set", "param", "band", "asymode"))
+    elif band is None and "dos" in settings:
+        report.error("dos is set, but not band. Set band=asymode if the chain comes from the tabulated hybridization function. "
+                     "Earlier versions of the initializers used a flat band in this case, but nrgchain and instantiate used the table.")
+    elif band is None and "model" not in settings and not symplectic:
+        report.warning("band is not set. nrgchain, and instantiate with a template of nrginit, require it; earlier versions used the tabulated "
+                       "hybridization function. The initializers use a flat band.")
+    if enabled(settings, "hardgap") and "boundary" not in settings:
+        report.error("hardgap=true requires boundary, the edge of the gap in units of the half-bandwidth; earlier versions used 0.",
+                     ("set", "param", "boundary", "0"))
+    if band == "flat_with_bulk_field" and "bulkh" not in settings:
+        report.error("band=flat_with_bulk_field requires bulkh, the field in units of the half-bandwidth; earlier versions used 0.",
+                     ("set", "param", "bulkh", "0"))
+    tri = settings.get("tri", "")
+    if tri in ("orth", "nambu", "sc", "sc2"):
+        report.error(f"tri={tri} has been removed. Use tri=rkpw or old for a bath without pairing or with constant bcsgap.")
+    for key in ("dmftscdelta", "dg", "dgminus"):
+        if key in settings:
+            report.error(f"{key} has been removed. A pairing that depends on energy requires an external chain and tri=manual_nambu_new.")
+    if "shift0" in settings:
+        report.error("shift0 has been removed. Set the energy of site zero in a table for tri=manual or in a local model.")
+    if "nrxi" in settings:
+        report.error("nrxi has been removed. Set the length of the chain with Nmax or Tmin.")
+
+    gaps = [key for key in settings if key.startswith("bcsgap")]
+    if symtype and not symplectic:
+        if symtype in ("SPSU2", "SPU1", "SPSU2LR", "SPU1LR") and not gaps and not settings.get("chain_file") \
+                and not tri.startswith("manual_nambu"):
+            report.error(f"symtype={symtype} requires bcsgap, or bcsgap1, bcsgap2, ... for each channel; earlier versions used 0.",
+                         ("set", "param", "bcsgap", "0"))
+        polarized = enabled(settings, "polarized") and symtype in POLARIZED
+        conditions = [(key, symtype in PAIRING, "a symmetry type with pairing, such as SPSU2 or SPU1") for key in gaps]
+        conditions += [("globalB", polarized and symtype not in PAIRING, "polarized=true and symtype=QSZ, QSZ4 or U1"),
+                       ("globalh", polarized and symtype in PAIRING, "polarized=true and symtype=SPU1, SPZ4, P, PP or NONE"),
+                       ("bulkh", band == "flat_with_bulk_field", "band=flat_with_bulk_field")]
+        for key, used, condition in conditions:
+            if key in settings and not used and not literal_zero(settings[key]):
+                report.error(f"{key}={settings[key]} has no effect: it requires {condition}.", ("comment", key))
+
+    if number(settings, "bandrescale", 1.0) != 1.0:
+        if band == "manual" or tri.startswith("manual"):
+            report.warning("the imported tables xi, zeta, theta, scdelta and sckappa must contain bandrescale. Earlier versions of nrginit multiplied "
+                           "them by it.")
+        widths = [key for key in ("Gamma1", "Gamma2", "Gamma3") if key in extra]
+        if widths and band in (None, "flat"):
+            report.warning(f"{', '.join(widths)} are now in the same units as Gamma. Divide them by bandrescale to obtain the results of earlier versions.")
+    if settings.get("discretization", "Z").startswith("Y") and (settings.get("variant") in ("SW", "SWU") or "JkondoDM" in extra):
+        report.warning("the exchange constants now contain the correction of the Yoshida discretization, and the results change.")
+    if band == "asymode" and "f_method" not in settings and not (enabled(settings, "hardgap") and number(settings, "boundary") != 0.0):
+        report.warning("adapt uses the integral method by default. Earlier versions used f_method=ode without the option --integral.",
+                       ("set", "param", "f_method", "ode"))
+
+
+def check_chain_length(settings, report):
+    T, ratio = number(settings, "T"), number(settings, "Tmin_ratio")
+    if "Nmax" in settings and "Tmin" not in settings and "T" in settings and "Tmin_ratio" in settings and T != 0.0 and ratio != 0.0:
+        report.error(f"Nmax={settings['Nmax']} and Tmin_ratio exclude each other. Earlier versions ignored Nmax.", ("comment", "Nmax"))
+
+
+def check_solver(settings, extra, report):
+    symtype = settings.get("symtype", "")
+    algorithms = [key for key in FDM + SHELL_ALGORITHMS if enabled(settings, key)]
+    needs_T = [f"{key}=true" for key in algorithms]
+    needs_T += ["tdnrg=initial"] * (settings.get("tdnrg") == "initial")
+    needs_T += ["tdnrg_state=thermal"] * (settings.get("tdnrg") == "local" and settings.get("tdnrg_state") == "thermal")
+    if needs_T and "T" not in settings:
+        edits = [("set", "param", "T", "0.001")]
+        if "Nmax" in settings and "Tmin_ratio" in settings:
+            edits.insert(0, ("comment", "Tmin_ratio"))  # without T it had no effect
+        report.error(f"T is not set, and {needs_T[0]} requires it; earlier versions used 0.001.", *edits)
+
+    if "keep" not in settings and (number(settings, "keepenergy", -1.0) or 0.0) <= 0.0:
+        report.warning("keep and keepenergy are not set. The defaults are now keepenergy=10 and keep=10000; earlier versions kept 100 multiplets."
+                       if "keepenergy" not in settings else "keep is not set. Its default is now 10000 instead of 100.",
+                       ("set", "param", "keep", "100"))
+    elif "keep" not in settings:
+        report.warning(f"keep is not set. With keepenergy={settings['keepenergy']} it is the largest number of multiplets: now 10000, earlier 100.",
+                       ("set", "param", "keep", "100"))
+
+    spectra = [key for key in SPECTRA if settings.get(key)]
+    if spectra and not [key for key in algorithms if key != "fdmexpv"]:
+        report.error(f"{spectra[0]} requires an algorithm, for example fdm=true. Earlier versions wrote no spectra in this case.")
+    real_frequency = [key for key in algorithms if not key.endswith("mats") and key != "fdmexpv"]
+    if spectra and real_frequency and enabled(settings, "broaden", True):
+        if "broaden_min" not in settings and "broaden_min_ratio" not in settings:
+            report.warning("the broadened spectra extend to T/10 or lower. The mesh of earlier versions ended at three times the scale of the last shell.",
+                           ("set", "param", "broaden_min_ratio", "3"))
+        if number(settings, "bandrescale", 1.0) != 1.0 and "broaden_max" not in settings:
+            report.warning("the broadened spectra extend to 10*bandrescale; earlier versions used 10.", ("set", "param", "broaden_max", "10"))
+    if symtype in SPIN_RESOLVED:
+        for key in ("specd", "specgt", "speci1t", "speci2t"):
+            names = [name for name in settings.get(key, "").split() if not name.endswith(("-u", "-d"))]
+            if names:
+                report.error(f"{key}={settings[key]}: {symtype} requires the spin, for example {key}={names[0]}-u {names[0]}-d.")
+
+    accumulation, linstep = number(settings, "accumulation"), number(settings, "linstep")
+    if accumulation is not None and accumulation > 0.0 and linstep is not None and linstep <= 0.0:
+        report.error("accumulation requires linstep, the width of the bins between zero and accumulation. The peaks inside the gap in the spectra of "
+                     "earlier versions were wrong.")
+    if enabled(settings, "absolute") and enabled(settings, "data_has_rescaled_energies", True) and not symtype.startswith("SP2K"):
+        report.error("absolute=true requires data_has_rescaled_energies=false. Earlier results without it were wrong.")
+    fdm = [key for key in FDM if enabled(settings, key)]
+    if enabled(settings, "floquet") and fdm:
+        report.error(f"floquet=true does not support {', '.join(fdm)}. Use cfs or dmnrg, and customfloquet for averages.")
+    if symtype in ("SPSU2T", "QSC3", "SPSU2C3"):
+        report.error(f"symtype={symtype} has been removed. Use SPSU2 or SPU1 with pairing, otherwise QS, with three channels.")
+    if "TEMPLATE" in settings.get("options", "").split():
+        report.error("options=TEMPLATE has been removed. Use options=GENERATE_TEMPLATE and process data.in with instantiate.")
+
+
+def check(param, directory):
+    settings, extra = param.section("param"), param.section("extra")
+    report = Report()
+    symtype = settings.get("symtype", "")
+    initializer = "symtype" in settings or "model" in settings
+    if initializer and not symtype.startswith("SP2K"):
+        check_model(settings, extra, directory, report)
+    check_bath(settings, extra, initializer, report)
+    check_chain_length(settings, report)
+    if initializer:
+        check_solver(settings, extra, report)
+    return report.findings
+
+
+def apply_edits(param, edits):
+    texts = []
+    for edit in edits:
+        if edit[0] == "set":
+            _, section, key, value = edit
+            if key not in param.section(section):  # two findings can ask for the same setting
+                param.set(section, key, value)
+            texts.append(f"set {key}={value} in [{section}]")
+        else:
+            texts.append(f"commented out {edit[1]}={param.section('param')[edit[1]]}")
+            param.comment_out(edit[1])
+    return ", ".join(texts)
+
+
+def backup_name(path):
+    name = path.with_name(path.name + ".orig")
+    n = 0
+    while name.exists():
+        n += 1
+        name = path.with_name(f"{path.name}.orig{n}")
+    return name
+
+
+def update(path, dry_run, reproduce):
+    """Returns the changes and the findings that remain."""
+    with path.open(encoding="utf-8", errors="surrogateescape", newline="") as stream:
+        original = stream.read()
+    param = ParamFile(original)
+    changes = repair(param)
+    findings = check(param, path.parent)
+    if reproduce:
+        remaining = []
+        for level, text, edits in findings:
+            if edits:
+                changes.append(f"{apply_edits(param, edits)}: {text}")
+            else:
+                remaining.append((level, text, edits))
+        findings = remaining
+    backup = None
+    if param.text() != original and not dry_run:
+        backup = backup_name(path)
+        shutil.copy2(path, backup)
+        with path.open("w", encoding="utf-8", errors="surrogateescape", newline="") as stream:
+            stream.write(param.text())
+    return changes, findings, backup
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        prog="paramupdate", description=__doc__,
+        epilog="Exit status: 0 if nothing remains to be done, 1 if a message ERROR remains (with -n also if the file has to be changed), "
+               "2 if a file cannot be processed.")
+    parser.add_argument("files", nargs="*", type=Path, default=[Path("param")], metavar="FILE", help="param files (default: param)")
+    parser.add_argument("-n", "--dry-run", action="store_true", help="show the changes, but do not write them")
+    parser.add_argument("--reproduce", action="store_true",
+                        help="also write the default values of earlier versions and comment out settings that they ignored, to reproduce earlier results")
+    args = parser.parse_args()
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(errors="backslashreplace")
+
+    status = 0
+    for path in args.files:
+        try:
+            changes, findings, backup = update(path, args.dry_run, args.reproduce)
+        except (OSError, ValueError) as error:
+            print(f"paramupdate: {path}: {error}", file=sys.stderr)
+            status = 2
+            continue
+        if not changes and not findings:
+            print(f"{path}: nothing to change")
+            continue
+        print(f"{path}:" + (" (not changed, --dry-run)" if args.dry_run and changes else ""))
+        for text in changes:
+            print(f"  {text}")
+        for level, text, _ in findings:
+            print(f"  {level}: {text}")
+        if backup:
+            print(f"  The original file is {backup}.")
+        if any(level == "ERROR" for level, _, _ in findings) or (args.dry_run and changes):
+            status = max(status, 1)
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main())

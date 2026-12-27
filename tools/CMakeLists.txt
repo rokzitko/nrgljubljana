@@ -85,4 +85,7 @@ configure_file(autotune/autotune ${CMAKE_CURRENT_BINARY_DIR}/autotune COPYONLY)
 install(PROGRAMS autotune/autotune DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES autotune/examples/spinless/param DESTINATION ${CMAKE_INSTALL_DATADIR}/ljubljana/autotune/examples/spinless)
 
+configure_file(paramupdate/paramupdate ${CMAKE_CURRENT_BINARY_DIR}/paramupdate COPYONLY)
+install(PROGRAMS paramupdate/paramupdate DESTINATION ${CMAKE_INSTALL_BINDIR})
+
 include(${PROJECT_SOURCE_DIR}/CMake/flowviewer.cmake)

@@ -104,10 +104,10 @@ inline double custom_difference(const std::string &chain_file, const std::string
 // tdfdm of the chain_file route against that of a coefficient route, column by column. The coefficient route adds the
 // on-site term of site n > 0 as zeta_n (n_n - 1), chain_file as E_n n_n, so the absolute energies E_fdm and F_fdm of the
 // chain_file route exceed those of the coefficient route by onsite, the sum of the traces of E_n over n = 1..nmax; it
-// is subtracted before they are compared, to 1e-8. FDM forms S_fdm = beta (E_fdm - F_fdm) and C_fdm from the absolute
-// energies, which can be large against E_fdm - F_fdm at low T, so the rounding of the absolute energies, which the two
-// routes accumulate with different constants (1e-10 relative), is amplified in S_fdm and C_fdm. Both are held to
-// 1e-5; td, from energies relative to each shell, checks S and C to 1e-8.
+// is subtracted before they are compared, to 1e-8. S_fdm = beta (E_fdm - F_fdm) and C_fdm are held to 1e-5: they differ
+// mainly by the truncation error, which is not the same in the two routes. In routes.cc at z = 1 the relative difference
+// of C_fdm is 6e-6, 1e-6, 1e-7 and 2e-8 for keepenergy = 6, 8, 10 and 12, and that of S_fdm is 10 to 20 times smaller.
+// td, from energies relative to each shell, checks S and C to 1e-8.
 inline bool tdfdm_agrees(const std::string &chain_file, const std::string &reference, const double onsite,
                          const std::string &where) {
   const auto table = [&](const std::string &text) {

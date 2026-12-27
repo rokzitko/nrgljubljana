@@ -2,6 +2,7 @@
 
 This document records removals of deprecated or obsolete features, newest first.
 Dates use `YYYY-MM-DD` and identify when the feature was removed.
+[`paramupdate`](tools/paramupdate/README.md) adapts old `param` files and reports removed settings.
 
 ## 2026-12-26: Default Model
 

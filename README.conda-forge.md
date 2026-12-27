@@ -68,7 +68,7 @@ echo "$NRGLJUBLJANA_ROOT"
 
 The last command prints the directory of the active environment.
 
-`autotune`, `nrgflow` and `nrg-hook-build` need Python 3, which the package does not install:
+`autotune`, `paramupdate`, `nrgflow` and `nrg-hook-build` need Python 3, which the package does not install:
 
 ```bash
 conda install python
