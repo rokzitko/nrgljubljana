@@ -80,6 +80,9 @@ Get["initial.m", Path -> PACKAGEPATH];
 '''
 
     def initialize(case, symmetry, body=None, status=0):
+        # The wrapper script nrginit, which this test bypasses, deletes the previous seed.
+        for name in ("data", "seed.vec", "dhdz.in"):
+            (case / name).unlink(missing_ok=True)
         source = body if body is not None else 'makedata["data"]; Print["INITIALIZER COMPLETE"];'
         log = run([kernel, "-noinit", "-noprompt", "-batchinput", "-batchoutput"], case, status,
                   input=bootstrap + source + "\nExit[0];\n", env=dict(os.environ, NRG_INIT_DIR=str(package)))

@@ -1,14 +1,13 @@
 [extra]
 phi=!0.3 Pi
+U=0.0
+Gamma=0.03847
+delta=0
 
 [param]
 symtype=SPSU2
 model=ONE
 variant=SDS
-
-U=0.0
-Gamma=0.03847
-delta=0
 
 discretization=Z
 z=1

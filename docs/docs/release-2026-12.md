@@ -64,6 +64,66 @@ of symmetry, bath, and model, the [model initialization guide](nrginit-workflow.
   operators `ntotUP`, `ntotDO`, their squares and `SZtot` sum over all impurity
   orbitals, like `ntot`. Development versions included at most two orbitals.
   [Native observables](native-observables.md)
+- **Default truncation.** Without `keep` and `keepenergy` in `param`, `nrg` keeps the states up to `keepenergy=10`, at most
+  `keep=10000` multiplets. Earlier versions kept 100 multiplets, for $\Lambda=2$ and one channel
+  up to 3–5 $\omega_N$. This gave an entropy too small by about 20 % and broadened FT and DM-NRG spectra that lost half of the
+  spectral weight. If only `keep` is set, the number of kept multiplets is `keep`, as before. If only `keepenergy` is set, the limit
+  is now 10000 multiplets instead of 100. The solver prints a warning if `keep` limits the number of states below `keepenergy`.
+  [How the number of states is determined](parameter-reference.md#how-the-number-of-states-is-determined)
+- **Low frequencies in `broaden`.** The default is $\omega_0=T$, as in `nrg`, unless a second convolution is requested with `-x` or `-f`. With the
+  previous default $\omega_0=10^{-9}T$ the curve had narrow spurious peaks at $\lvert\omega\rvert\lesssim T$. Give the last argument `1e-9` to
+  reproduce earlier curves. `BroadeningOptions` of the C++ library has the same default. [Choosing `omega0`](parameter-reference.md#choosing-omega0)
+- **Range of the broadened spectra.** The default of `broaden_max` is `10*bandrescale` instead of 10. In `broaden` and `bw` the mesh extends to twice the
+  highest frequency of the spectrum if this is larger than 2, the previous default of `-M`. For a half-bandwidth larger than 1 the
+  curves lacked the weight at higher frequencies: with `bandrescale=50` a spectrum of `nrg` contained 39 % of the weight.
+  [Broadening parameters](parameter-reference.md#broadening-and-execution-control)
+- **Lowest frequency of the broadened spectra.** The mesh of the `.dat` files extends down to $T/10$ or lower. With the previous default, three
+  times the scale of the last shell, the spectra of chains that end at $T$ started at about $4\thinspace T$ and did not contain the thermal
+  region. The values at the other frequencies do not change. Set `broaden_min_ratio=3` to obtain the previous mesh.
+  The mesh of `broaden` starts at $T/10$ if this is lower than $10^{-7}$, the previous default of `-m`: for $T=10^{-9}$ the
+  curve contained 1 % of the weight of a peak of width $T$.
+  [Broadening parameters](parameter-reference.md#broadening-and-execution-control)
+- **Binning of high excitation energies.** Unless `emax` is given, the bins extend to the highest excitation energy. Earlier versions
+  put all weight above about $1000D$ in the last bin, so that for $U=10^4D$ the upper Hubbard peak was at $1000D$, with wrong
+  moments and a wrong real part of the Green function. Spectra without such energies do not change.
+  [Weight outside the bins](parameter-reference.md#accumulation-and-linear-mesh)
+- **`accumulation` without `linstep`.** `nrg` stops with an error. Earlier versions divided the weight of in-gap bound states between
+  zero frequency and the frequency `accumulation`, which gave two false peaks.
+  [Accumulation and linear mesh](parameter-reference.md#accumulation-and-linear-mesh)
+- **`Tmin_ratio` and the chain length.** `Nmax` together with positive `T` and `Tmin_ratio` is an error; earlier versions replaced `Nmax`
+  without a message. `nrg` prints a warning if the energy scale of the last shell differs from `T` by more than a factor of five and the
+  requested results depend on it. [Temperature and chain length](parameter-reference.md#temperature-and-chain-length)
+- **Model parameters only in `[extra]`, without default values.** `U`, `Gamma`, `delta` and `t` must be in `[extra]`, like all other parameters of the model. `nrginit`,
+  `nrginit++` and `instantiate` stop if one of them is in `[param]`, or if the model contains it and it is not set. Earlier versions used
+  `U=0.1`, `Gamma=0.1`, `delta=0` and `t=0` without a message; set these values to reproduce such a calculation. To adapt an existing `param`, move the four parameters to
+  `[extra]`. `nrg` does not read them, so calculations with existing `data` are not affected.
+  [Model parameters](initializer-parameters.md#model-and-initialization)
+- **Temperature.** `T` has no default value. `nrg` stops if it is not set and a method that depends on it is enabled: the methods for spectra,
+  `fdmexpv`, and TDNRG with a thermal initial state. Earlier versions used `T=0.001` without a message, which can be close to the Kondo temperature: for $U=0.5$ and
+  $\Gamma=0.05$ the Kondo peak was 12 % lower than at $T\ll T_K$. Set `T=0.001` to reproduce such a calculation. `td` and `custom` do not depend on `T`.
+  [Temperature](parameter-reference.md#chain-iteration-truncation-and-temperature)
+- **Flat and tabulated bands.** `nrgchain`, and `instantiate` with a template of legacy `nrginit`, stop if `band` is not set. Their default was the tabulated
+  hybridization function, whereas the initializers use a flat band. Add `band=asymode` to a `param` that relied on it. All these programs and the initializers also stop if `dos`
+  is set for a flat band: earlier versions of the initializers ignored the table without a message if `band=asymode` was missing.
+  [Values of `band`](initializer-parameters.md#values-of-band)
+- **Gap edge and bulk field.** `hardgap=true` requires `boundary`, and `band=flat_with_bulk_field` requires `bulkh`. The previous default 0 gave the results of an
+  ordinary band without a message. [Fields and gaps in the band](initializer-parameters.md#fields-and-gaps-in-the-band)
+- **Gap of a superconducting bath.** `SPSU2` and `SPU1` require `bcsgap`, or `bcsgap1`, `bcsgap2`, … Earlier versions used a bath without pairing if it was missing.
+  Set `bcsgap=0` for this case. [Fields and gaps in the band](initializer-parameters.md#fields-and-gaps-in-the-band)
+- **Model.** The initializers stop if `model` is not set. Its default was `SIAM`, so a missing or misspelled line gave the Anderson model without a message.
+  [Model and initialization](initializer-parameters.md#model-and-initialization)
+- **`Gamma` as a multiplier.** For `band=dmft` and `manual`, `Gamma` multiplies the given hybridization, and the previous default 0.1 reduced it tenfold.
+  Set `Gamma=1` if the function or `theta.dat` is the physical hybridization.
+  [Meaning of `Gamma`](initializer-parameters.md#meaning-of-gamma-for-each-band)
+- **Tridiagonalization.** The default of `tri` and `tridiag_method` is `rkpw` instead of `old` and `lanczos`, in the initializers, `nrg`, `nrgchain` and
+  `instantiate`. The method is stable in double precision, and the coefficients agree with those of the Lanczos method to about $10^{-15}$. It takes less
+  than 0.1 s, compared with one minute for `Nmax=300`. Legacy `nrginit` still uses `old` for pairing and other chains that are not scalar.
+  Symplectic symmetry types accept both values. [Tridiagonalization](initializer-parameters.md#tridiagonalization)
+- **`fdmexpvn`.** The default is the first calculated shell, `Ninit`, instead of 0, so that `customfdm` contains the
+  expectation values also for `Ninit>0`. [`customfdm`](output-formats.md#customfdm)
+- **Number of intervals of the star.** Without a hard gap the default of `mMAX` in `nrgchain`, `mixchain` and `instantiate` is `max(80, 2*Nmax)`, as in the
+  initializers, instead of `2*Nmax`. For $\Lambda=2$ and `Nmax=20` the last hopping coefficient changes by a relative amount of $10^{-10}$, for shorter chains by more.
+  [Number of intervals](initializer-parameters.md#number-of-intervals)
 - **Inconsistent settings.** `nrg` stops if spectra are requested without an
   algorithm, and if `absolute=true` is used with the default
   `data_has_rescaled_energies=true`. It prints a warning if a pair of

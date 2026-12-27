@@ -1,10 +1,11 @@
-[param]
-symtype=SPSU2
-model=SIAM
-
+[extra]
 U=0.02
 Gamma=0.06
 delta=0
+
+[param]
+symtype=SPSU2
+model=SIAM
 
 discretization=Z
 Lambda=2.0
@@ -30,6 +31,7 @@ dumpannotated=200
 dumpscaled=false
 
 goodE=2.1
+T=0.001
 dmnrg=true
 
 smooth=new
@@ -37,3 +39,4 @@ bins=200
 alpha=0.7
 
 broaden_ratio=1.01
+broaden_min_ratio=3

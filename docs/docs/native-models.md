@@ -21,10 +21,10 @@ Lambda=2
 Nmax=40
 keep=500
 ops=n_d n_d^2 Himp
-U=0.2
-Gamma=0.02
 
 [extra]
+U=0.2
+Gamma=0.02
 eps=-0.05
 ```
 
@@ -77,8 +77,8 @@ Orbital channel indices in `f` start at **zero**, coefficient sets and
 channel and one impurity orbital, but `H0`, `H1` and `Hc` are not defined. Write the declaration once and as the first statement: it assigns
 `H0`, `H1`, `Ha`, `Hb` and `Hc`, so assignments to them before the declaration are lost.
 
-**Defaults.** `U=0.1` and `Gamma=0.1` also apply to local models if they are not set, so `H1` and `Hc` are not zero. In the spinless types `SL` and `SL3` $(n-1)^2=1-n$, and
-`H1` is a level at $\epsilon=\delta-U/2$. Set `U=0` there and use `delta` as the level; otherwise it is at $-0.05$.
+**Values of `U`, `delta` and `Gamma`.** They have no default values: set those that the Hamiltonian contains in `[extra]`, `U` and `delta` for `H1`, `Ha` and `Hb`, and `Gamma`
+for `Hc`. In the spinless types `SL` and `SL3` $(n-1)^2=1-n$, and `H1` is a level at $\epsilon=\delta-U/2$. Set `U=0` there and use `delta` as the level.
 
 The program reads these variables after the evaluation of the file: `H` (required), `H1`, `Hc`, `Himp`, `Hhyb`, `Hpot`, `BASISRULE`, `impuritybasis`, `lrchain`, `lrextrarule`, `nnop`, `MAKESPINKET`,
 `MAKEORBKET`, `MAKEPHONON`, `MAKEPHONONTENSOR`, `nph`, `MAKEFLOQUET`, `selfopd`, `selfopcd`, `selfopa`, `selfopca`, `jc2`, `qstzImpurityCharges`, `qsztzImpurityCharges` and `qjImpurityTriplets`. Do not use these names for

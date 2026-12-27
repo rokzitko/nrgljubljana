@@ -1,10 +1,12 @@
 # SIAM coupled to the tabulated bath Delta.dat (written by run.sh); z is set per run.
-[param]
-symtype=QS
-model=SIAM
+[extra]
 U=0.2
 Gamma=-999
 delta=0
+
+[param]
+symtype=QS
+model=SIAM
 band=asymode
 dos=Delta.dat
 solpath=.

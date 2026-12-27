@@ -1,11 +1,14 @@
+[extra]
+U=1.0
+Gamma=0.06
+delta=0
+
 [dmft]
 gamma=Sqrt[1-eps^2]
 
 [param]
 symtype=QS
-
-U=1.0
-Gamma=0.06
+model=SIAM
 
 discretization=Yoshida
 Lambda=3.0

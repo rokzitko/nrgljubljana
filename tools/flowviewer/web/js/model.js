@@ -304,8 +304,9 @@ if (typeof module !== "undefined") module.exports = FV;
   FV.runParams = function (run) {
     const out = {};
     const sec = run.param || {};
-    for (const s of ["param", "extra"])
-      for (const [k, v] of Object.entries(sec[s] || {})) {
+    for (const s of Object.keys(sec).filter((s) => s === "param" || s === "extra"))
+      for (const [k, v] of Object.entries(sec[s])) {
+        if (s === "param" && k in out) continue; // [extra] takes precedence
         const x = Number(v);
         if (String(v).trim() !== "" && Number.isFinite(x) && /^[A-Za-z_]\w*$/.test(k)) out[k] = x;
       }

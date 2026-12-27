@@ -9,7 +9,9 @@
 #include <stdexcept>
 #include <string>
 
+#include "../common/bath_settings.hpp"
 #include "../common/lambda.hpp"
+#include "../common/star_length.hpp"
 #include "../common/representative_energy.hpp"
 #include "../common/tabulated_density.hpp"
 #include "branches.hpp"
@@ -43,6 +45,7 @@ inline void read_star_configuration(const Params &P, const NRG::Tools::CquadOpti
   star.bandrescale = configuration.gamma.bandrescale;
   star.adapt       = P.Pbool("adapt", false);
   star.hardgap     = P.Pbool("hardgap", false);
+  NRG::Tools::require_gap_edge(star.hardgap, P.contains("boundary"));
   star.boundary    = P.P("boundary", 0.0);
   star.mesh_weight = mesh_weight_from_string(P.Pstr("mesh_weight", "frobenius"));
   star.adapt_fixed_below = P.P("adapt_fixed_below", 0.0);
@@ -56,7 +59,7 @@ inline void read_star_configuration(const Params &P, const NRG::Tools::CquadOpti
   star.cquad             = cquad;
 
   // The star stage needs mMAX, the number of intervals. Nmax is the length of the Wilson chain, which only the chain
-  // stage uses; it serves here as the customary default for mMAX.
+  // stage uses; the default of mMAX follows from it.
   if (P.contains("mMAX")) {
     const auto mmax = P.Pint("mMAX", 0);
     if (mmax <= 0) throw std::invalid_argument("mMAX must be greater than 0.");
@@ -64,7 +67,7 @@ inline void read_star_configuration(const Params &P, const NRG::Tools::CquadOpti
   } else if (P.contains("Nmax")) {
     const auto nmax = P.Pint("Nmax", 0);
     if (nmax <= 0) throw std::invalid_argument("Nmax must be greater than 0.");
-    star.mMAX                  = static_cast<unsigned int>(2 * nmax);
+    star.mMAX                  = NRG::Tools::default_star_length(static_cast<unsigned int>(nmax), star.hardgap && star.boundary > 0.0);
     configuration.mmax_from_nmax = true;
   } else {
     throw std::invalid_argument("Either mMAX or Nmax must be given.");

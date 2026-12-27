@@ -150,7 +150,7 @@ TEST(MixChainDiscretize, table_errors) { // NOLINT
 TEST(MixChainDiscretize, configuration_from_entries) { // NOLINT
   const auto c = read_configuration(entries, true, true);
   EXPECT_EQ(c.gamma.channels, 2);
-  EXPECT_EQ(c.star.mMAX, 24u);
+  EXPECT_EQ(c.star.mMAX, 80u); // max(80, 2*Nmax)
   EXPECT_TRUE(c.mmax_from_nmax);
   EXPECT_EQ(c.chain.Nmax, 12u);
   EXPECT_EQ(c.chain.gauge, ChainGauge::polar);
@@ -158,6 +158,10 @@ TEST(MixChainDiscretize, configuration_from_entries) { // NOLINT
   EXPECT_FALSE(c.discretization_files);
 
   auto e = entries;
+  e["hardgap"]  = "true";
+  e["boundary"] = "0.1";
+  EXPECT_EQ(read_configuration(e, true, true).star.mMAX, 24u); // 2*Nmax with a hard gap
+  e = entries;
   e["mMAX"] = "30";
   EXPECT_EQ(read_configuration(e, true, false).star.mMAX, 30u);
   EXPECT_THROW(read_configuration({{"Lambda", "2"}}, true, false), std::invalid_argument);  // neither mMAX nor Nmax

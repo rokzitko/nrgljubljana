@@ -573,7 +573,10 @@ double real(const Value &value, const Location &location) {
     if (result == 0.0 && *exact != 0) location.fail("Exact number underflows machine arithmetic");
     return result;
   }
-  if (const auto *symbol = unresolved_symbol(value)) symbol->location.fail("Unresolved symbol " + symbol->name);
+  if (const auto *symbol = unresolved_symbol(value)) {
+    const bool anderson = symbol->name == "U" || symbol->name == "delta" || symbol->name == "Gamma";
+    symbol->location.fail("Unresolved symbol " + symbol->name + (anderson ? ". Set it in [extra], also if it is zero" : ""));
+  }
   location.fail("Expected a real number");
 }
 

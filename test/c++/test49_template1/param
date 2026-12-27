@@ -1,6 +1,8 @@
 [extra]
 U=1.0
 delta=0.1
+# The physical hybridization weight 2*0.1 is already in theta.dat.
+Gamma=-999
 
 [param]
 symtype=QS
@@ -8,8 +10,6 @@ model=SIAM
 
 options=GENERATE_TEMPLATE
 
-# The physical hybridization weight 2*0.1 is already in theta.dat.
-Gamma=-999
 T=0.01
 
 discretization=Z
@@ -29,6 +29,7 @@ dmnrg=true
 
 broaden_ratio=1.03
 broaden_max=10.0
+broaden_min_ratio=3
 bins=200
 alpha=0.3
 

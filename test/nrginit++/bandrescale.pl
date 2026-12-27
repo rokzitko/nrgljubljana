@@ -86,8 +86,9 @@ sub write_table { my ($name, $factor, @values) = @_; write_file($name, join('', 
 sub parameters {
     my ($case, $width) = @_;
     my $section = sub { my ($values) = @_; return join '', map { "$_=" . (scaled($width, $values->{$_}))[0] . "\n" } sort keys %$values; };
-    return "[param]\nLambda=2.5\nz=0.7\nNmax=$nmax\nbandrescale=$width\n$case->{settings}\n" . $section->($case->{energies} // {})
-        . "[extra]\n" . $section->($case->{extra} // {}) . ($case->{sections} // '');
+    my $model = $case->{settings} =~ /^model=/m ? '' : "model=SIAM\n";
+    return "[param]\n${model}Lambda=2.5\nz=0.7\nNmax=$nmax\nbandrescale=$width\n$case->{settings}\n"
+        . "[extra]\n" . $section->({%{$case->{energies} // {}}, %{$case->{extra} // {}}}) . ($case->{sections} // '');
 }
 
 my $siam = {U => 0.3, delta => -0.07, Gamma => 0.05};
@@ -174,16 +175,16 @@ for my $entry (@cases) {
 my @templates = $kernel ? (
     # The tables of the template route are normalized to the weight of the retained shells, 1 - O(Lambda^(-mMAX)).
     ['template with a tabulated density', {settings => "symtype=QS\nmodel=model.m\nmMAX=28\n$asymode", energies => {U => 0.3, delta => -0.07},
-        extra => {U => 0.3, delta => -0.07}, tolerance => 1e-10, files => sub {
+        tolerance => 1e-10, files => sub {
             $tabulated->($_[0]);
             write_file('model.m', "def1ch[1];\nH = H0 + H1 + gammaPolCh[1] hop[f[0], d[]];\n"); }}],
 ) : (
     ['template of a flat band', {settings => "symtype=QS\ndiscretization=Y\ntri=old\nops=A_d", energies => $siam}],
     ['template with Gamma1 and Gamma2', {settings => "symtype=QS\nmodel=model.m\ndiscretization=Y\ntri=old", energies => $siam,
-        extra => {U => 0.3, delta => -0.07, Gamma1 => 0.03, Gamma2 => 0.08}, files => sub { write_file('model.m',
+        extra => {Gamma1 => 0.03, Gamma2 => 0.08}, files => sub { write_file('model.m',
             "def2ch[1];\nH = H0 + H1 + gammaPolch1 hop[f[0], d[]] + gammaPolch2 hop[f[1], d[]];\n"); }}],
     ['template with Gamma1, Gamma2 and Gamma3', {settings => "symtype=QS\nmodel=model.m\ndiscretization=Y\ntri=old", energies => $siam,
-        extra => {U => 0.3, delta => -0.07, Gamma1 => 0.03, Gamma2 => 0.08, Gamma3 => 0.02}, files => sub { write_file('model.m',
+        extra => {Gamma1 => 0.03, Gamma2 => 0.08, Gamma3 => 0.02}, files => sub { write_file('model.m',
             "def3ch[1];\nH = H0 + H1 + gammaPolch1 hop[f[0], d[]] + gammaPolch2 hop[f[1], d[]] + gammaPolch3 hop[f[2], d[]];\n"); }}],
     ['template with a manual chain', {settings => "symtype=QS\nband=manual\ntri=manual\ndiscretization=Z", energies => $siam,
         files => sub { $wilson->($_[0], ''); }}],
@@ -232,7 +233,8 @@ for my $width (1, @widths) {
     my $direct = read_file('data');
     run_ok("nrgchain, D=$width", $nrgchain);
     # Gamma multiplies the imported weight. The tabulated density is the hybridization function itself.
-    $case = {settings => "symtype=QS\nops=A_d n_d\nGamma=1\nband=manual\ntri=manual\ndiscretization=Z", energies => {U => 0.3, delta => -0.07}};
+    $case = {settings => "symtype=QS\nops=A_d n_d\nband=manual\ntri=manual\ndiscretization=Z", energies => {U => 0.3, delta => -0.07},
+        sections => "Gamma=1\n"};
     write_file('param', parameters($case, $width));
     run_ok("import of the nrgchain tables, D=$width", @initializer);
     # nrgchain normalizes the chain to the weight of the retained shells, 1 - O(Lambda^(-mMAX)).

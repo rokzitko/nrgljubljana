@@ -60,7 +60,9 @@ A warning does not change the exit status; the run ends with status 0.
 | `WARNING: all matrix elements of the operator ... in data are zero` | The spectra and susceptibilities of this operator are zero. This is correct if the operator vanishes for these parameters, e.g. `self_d` for $U=0$. Otherwise it changes the conserved quantum numbers, e.g. `SX` in `QSZ`: use `SZ`, or [a symmetry type in which the operator is allowed](native-observables.md#localized-spins-oscillators-and-global-operators), or it acts on states that the seed does not contain. |
 | `WARNING: Values are not in ascending order. Bug in LAPACK dsyev* routines.` | Eigenvalues are in the wrong order by more than the rounding error. The LAPACK library is faulty. Use another routine, e.g. `diag=dsyev`, or another library. |
 | `WARNING: we are probably discarding too much weight!` | The [trimming of the bins](parameter-reference.md#spectral-binning-patching-and-formatting) removed a weight above $10^{-8}$. Reduce `discard_trim`. |
-| `WARNING: fdmexpvn=... is outside the calculated shells` | `customfdm` contains only the header. Set `fdmexpvn=Ninit` or larger. |
+| `WARNING: keep=... limited the number of states at N=...` | The listed shells were truncated below the energy `keepenergy`. Increase `keep`; see [how the number of states is determined](parameter-reference.md#how-the-number-of-states-is-determined). |
+| `WARNING: the chain is too short for T=...`, `... too long for the algorithms finite, dmnrg and cfs ...` | The energy scale of the last shell is far from `T`, and the spectra and `customfdm` are wrong. Generate `data` with the [length that corresponds to `T`](parameter-reference.md#temperature-and-chain-length). |
+| `WARNING: fdmexpvn=... is outside the calculated shells` | `customfdm` contains only the header. Omit `fdmexpvn`, or set it to `Ninit` or larger. |
 | `Warning: the states with the lowest quasienergies were discarded` | See [averages in Floquet calculations](floquet-formalism.md#what-can-be-used). |
 | `dsyevd failed to converge ... Retrying with dsyev` | The block is diagonalized again with another routine. The result is correct. |
 
@@ -79,6 +81,8 @@ launcher it is the status that the launcher returns, also nonzero.
 | `diag=... is not available for real matrix elements` or `... for complex matrix elements` | `diag` is misspelled, or a routine for real matrices is used with complex data or vice versa. | Remove `diag`, see [eigensolvers](parameter-reference.md#eigensolvers-and-backends). |
 | `Duplicate keyword: keep` | The parameter occurs twice in one block. | Remove one of the lines. |
 | `Block param not found in input file param.` | The line `[param]` is missing, or the file begins with a byte-order mark. | Save the file as UTF-8 without BOM. |
+| `... requires the temperature: set T in the [param] section` | The method named in the message calculates quantities at the temperature `T`, which has no default value. | Set `T`, and check that the [chain length](parameter-reference.md#temperature-and-chain-length) corresponds to it. |
+| `accumulation=... requires linstep>0` | Without linear bins below `accumulation` the weight of bound states would be assigned to wrong energies. | Set `linstep` to the [required resolution](parameter-reference.md#accumulation-and-linear-mesh). |
 | `floquet=true does not support fdm, ...` | The full density matrix has [no meaning in a Floquet calculation](floquet-formalism.md#spectral-algorithms-in-floquet-mode). | Use `cfs` or `dmnrg`, and `customfloquet` for averages. |
 | `The calculation has ... iterations, the maximum is 999.` | The chain is too long. With `substeps=true` the number of iterations is `Nmax` times the number of channels. | Shorten the chain. |
 

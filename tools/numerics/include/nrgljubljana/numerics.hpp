@@ -82,7 +82,7 @@ enum class BroadeningKernel { hybrid_output_frequency, hybrid_peak_frequency, ga
 struct BroadeningOptions {
   double alpha;
   double temperature;
-  double omega0_ratio = 1e-9;
+  std::optional<double> omega0_ratio = std::nullopt; // default as in the program broaden: 1, or 1e-9 with a final convolution
   BroadeningKernel kernel = BroadeningKernel::hybrid_output_frequency;
   double accumulation = 0;
   double filter_low = 0;
@@ -104,7 +104,7 @@ SpectrumBins load_spectrum_bins(const std::string &, SpectrumLayout = SpectrumLa
 // unsorted duplicate bins are supported. The explicit mesh must be nonempty,
 // finite and strictly increasing. At a zero destination frequency the hybrid
 // kernels use the Gaussian term with the selected crossover weight.
-// All options must be finite; alpha, temperature, omega0_ratio, optional gamma
+// All options must be finite; alpha, temperature, optional omega0_ratio and gamma
 // and their width products must be positive. Require 0<=filter_low<=filter_high
 // and jobs>=1. Filters include both boundaries and classify zero as nonnegative.
 // Final passes use sigma=gamma*temperature, Gaussian then derivative of Fermi,

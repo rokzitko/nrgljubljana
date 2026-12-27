@@ -146,7 +146,7 @@ def main():
     measure("projected", "QSZ", dict(Jkondo=0.5), variant="KONDO")
     if pairing:
         # Empty and doubly occupied impurity states share a spin-singlet sector. Both eigenvectors must be computed.
-        measure("grouped_singlets", "SPSU2", dict(eps=1e-4, U=1e-4, Gamma=0.), sites=2, keep=2, safeguard=0,
+        measure("grouped_singlets", "SPSU2", dict(eps=1e-4, U=1e-4, Gamma=0.), sites=2, keep=2, safeguard=0, bcsgap=0,
                 absolute="true", data_has_rescaled_energies="false", grouptol=4e-4, diag="dsyevr", diagratio=0.01)
         paired = dict(siam, eps=-0.03, U=0.18, Gamma=0.21)
         for sym in ("SPSU2", "SPU1"):
@@ -170,7 +170,7 @@ def main():
     data = path / "data"
     data.write_text(data.read_text().replace("\nsP0\n", "\nsother\n"))
     run(nrg, path, error="Missing impurity_entanglement operator P0")
-    run(init, case("multi", "QS", dict(siam, t=0.1), model="SIDE", variant=""), error="one spinful impurity")
+    run(init, case("multi", "QS", dict(siam, delta=0., t=0.1), model="SIDE", variant=""), error="one spinful impurity")
     run(init, case("unsupported", "U1", siam), error="impurity_entanglement requires QS")
     run(init, case("bad_tol", "QS", siam, grouptol=-1), error="non-negative grouptol")
 

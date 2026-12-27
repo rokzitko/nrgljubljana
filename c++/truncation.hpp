@@ -92,9 +92,10 @@ struct truncate_stats {
 };
 
 // Compute the number of states to keep in each subspace. With partial diagonalisation, the eigenpairs required by the
-// truncation have been computed (see required_states_for_truncation() in core.hpp).
+// truncation have been computed (see required_states_for_truncation() in core.hpp). Returns true if the number of states
+// was limited by keep before the energy cutoff was reached: the cutoff itself retains one state above keepenergy.
 template <scalar S, typename MF>
-void truncate_prepare(const Step &step, DiagInfo<S> &diag, MF mult, const Params &P, TruncationDecision *decision = nullptr) {
+bool truncate_prepare(const Step &step, DiagInfo<S> &diag, MF mult, const Params &P, TruncationDecision *decision = nullptr) {
   const auto Cmax = highest_retained(step, diag, P, decision);
   for (auto &[I, eig] : diag)
     diag[I].truncate_prepare(step.last() && P.keep_all_states_in_last_step()
@@ -105,6 +106,7 @@ void truncate_prepare(const Step &step, DiagInfo<S> &diag, MF mult, const Params
   ts.report();
   const double ratio = double(ts.nrkept) / ts.nrall;
   fmt::print(FMT_STRING("Kept: {} out of {}, ratio={:.3}\n"), ts.nrkept, ts.nrall, ratio);
+  return P.keepenergy > 0.0 && ts.nrkept < ts.nrall && Cmax <= P.keepenergy * step.unscale();
 }
 
 } // namespace

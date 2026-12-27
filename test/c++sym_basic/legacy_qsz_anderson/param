@@ -1,14 +1,13 @@
 [extra]
 B=0.00001
+U=1.0
+Gamma=0.05
+delta=0.3
 
 [param]
 model=SIAM
 variant=MAGFIELD
 symtype=QSZ
-
-U=1.0
-Gamma=0.05
-delta=0.3
 
 discretization=Campo
 Lambda=3.0

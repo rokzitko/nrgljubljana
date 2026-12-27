@@ -26,6 +26,7 @@ dumpannotated=100
 
 goodE=1.2
 
+T=0.001
 finite=true
 dmnrg=true
 cfs=true

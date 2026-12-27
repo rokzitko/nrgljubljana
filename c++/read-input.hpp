@@ -194,8 +194,8 @@ inline void validate_symplectic_options(const Params &P) {
   if (P.symtype == "SP2KGSZ" && !P.spect.value().empty())
     throw std::invalid_argument("Use specs for the longitudinal SP2KGSZ spin operators");
   if (P.Ninit.value() != 0 || P.substeps ||
-      (!P.matrix_chain_requested() && (P.tri != "old" || P.rungs || P.pol2x2 || P.polarized)))
-    throw std::invalid_argument("Symplectic symmetry requires the site-zero seed and an unpolarized, channel-symmetric chain (tri=old)");
+      (!P.matrix_chain_requested() && ((P.tri != "old" && P.tri != "rkpw") || P.rungs || P.pol2x2 || P.polarized)))
+    throw std::invalid_argument("Symplectic symmetry requires the site-zero seed and an unpolarized, channel-symmetric chain (tri=old or rkpw)");
   const bool axial = P.symtype == "SP2KSZ";
   const bool axial_fdm = axial && (P.fdm || P.fdmmats || P.fdmgt || P.fdmls);
   if ((P.dm && !axial_fdm) || P.need_rho() || P.fdmexpv || !P.tdnrg.value().empty() ||

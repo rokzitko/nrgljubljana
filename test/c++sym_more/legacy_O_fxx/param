@@ -23,6 +23,7 @@ specd=O_fxx-O_fxx
 goodE=2.0
 NN1=true
 
+T=0.001
 dmnrg=true
 smooth=new
 bins=300

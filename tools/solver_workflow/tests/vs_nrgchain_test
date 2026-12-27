@@ -32,9 +32,10 @@ make_case() {
   awk "$program" >"$name/Gamma_11-re.dat"
   cp "$name/Gamma_11-re.dat" "$name/Delta.dat"
   {
-    printf '[param]\ndos=Delta.dat\nLambda=%s\nNmax=%s\nmMAX=%s\nxmax=%s\n' "$lambda" "$nmax" $((2 * nmax)) $((2 * nmax + 5))
+    printf '[param]\nLambda=%s\nNmax=%s\nmMAX=%s\nxmax=%s\n' "$lambda" "$nmax" $((2 * nmax)) $((2 * nmax + 5))
     printf 'adapt=false\noutputstep=0.015625\nxfine=5\ndx_fine=1e-5\ndx_fast=1e-4\nallowed_error=1e-10\nmax_subdiv=20\n'
     if [ -n "$extra" ]; then printf '%s\n' "$extra"; fi
+    case "$extra" in *band=*) ;; *) echo 'band=asymode' ;; esac
   } >"$name/param"
 }
 

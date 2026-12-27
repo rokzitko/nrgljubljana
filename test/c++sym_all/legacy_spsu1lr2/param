@@ -1,12 +1,14 @@
+[extra]
+U=1.0
+Gamma=0.06
+delta=0
+
 [param]
 bcsgap=0
 
 symtype=SPU1LR
 model=ONE
 variant=SIAM
-
-U=1.0
-Gamma=0.06
 
 discretization=Yoshida
 Lambda=3.5
@@ -22,6 +24,7 @@ specs=n_d-n_d
 strategy=kept
 safeguard=0.001
 
+T=0.001
 finite=true
 
 smooth=new
@@ -29,3 +32,4 @@ bins=200
 alpha=0.6
 
 dumpannotated=200
+broaden_min_ratio=3

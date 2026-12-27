@@ -48,7 +48,7 @@ fi
 cp data original.data
 
 # Reuse the same matrices with new model parameters and a different Wilson scale.
-sed -e 's/^Nmax=.*/Tmin=0.17/' -e 's/^Lambda=.*/Lambda=2.5/' param > late.param
+sed -E -e 's/^Nmax=.*/Tmin=0.17/' -e 's/^Lambda=.*/Lambda=2.5/' -e '/^(\[extra\]$|(U|delta|Gamma)=)/d' param > late.param
 cat >> late.param <<'PARAMS'
 
 bandrescale=1.4

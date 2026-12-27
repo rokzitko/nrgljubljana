@@ -1,10 +1,11 @@
-[param]
-symtype=QS
-model=SIAM
-
+[extra]
 U=1.0
 Gamma=0.06
 delta=0.1
+
+[param]
+symtype=QS
+model=SIAM
 
 discretization=Yoshida
 Lambda=3.0
@@ -38,6 +39,7 @@ omega0=1e-99
 
 broaden_ratio=1.03
 broaden_max=10.0
+broaden_min_ratio=3
 
 T=1e-99
 

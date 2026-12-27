@@ -66,7 +66,8 @@ for my $count (1 .. 3) {
         my $operators = $references{$symtype};
         my @names = sort keys %$operators;
         my %alias = map { $names[$_] => "reference$_" } 0 .. $#names;
-        write_file('param', "[param]\nsymtype=$symtype\nmodel=model.m\nLambda=2\nNmax=2\nGamma=0.1\nops=" . join(' ', @names, values %alias) . "\n");
+        my $gap = $symtype eq 'SPSU2' ? "bcsgap=0\n" : '';
+        write_file('param', "[extra]\nGamma=0.1\n[param]\nsymtype=$symtype\n${gap}model=model.m\nLambda=2\nNmax=2\nops=" . join(' ', @names, values %alias) . "\n");
         write_file('model.m', $hamiltonian);
         write_file('modeloperators.m', join('', map { "$operators->{$_}[0]\[\"$alias{$_}\", $operators->{$_}[1]];\n" } @names));
         is(system("'$initializer' > log 2>&1"), 0, "$symtype seed with $count orbitals") or do { diag((split /\n/, read_file('log'))[-1]); next; };

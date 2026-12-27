@@ -1,10 +1,11 @@
-[param]
-symtype=SPSU2
-model=SIAM
-
+[extra]
 U=0.01
 Gamma=0.0005
 delta=0
+
+[param]
+symtype=SPSU2
+model=SIAM
 
 bcsgap=0
 

@@ -227,6 +227,9 @@ private:
     color_print(P.pretty_out, fmt::emphasis::bold | fg(fmt::color::red), FMT_STRING("\nTotal energy: {:.18}\n"), stats.total_energy);
     stats.GS_energy = stats.total_energy;
     if (step.nrg()) {
+      if (!stats.keep_limited.empty())
+        std::cout << fmt::format("WARNING: keep={} limited the number of states at N={}, below the energy cutoff keepenergy={}. Increase keep.\n",
+                                 P.keep.value(), fmt::join(stats.keep_limited, ","), P.keepenergy.value());
       if (!stats.floquet_lowest_discarded.empty())
         std::cerr << fmt::format("Warning: the states with the lowest quasienergies were discarded at N={}. custom and the FT and DMNRG spectra "
                                  "contain only the remaining replicas and can change abruptly at these shells.\n",

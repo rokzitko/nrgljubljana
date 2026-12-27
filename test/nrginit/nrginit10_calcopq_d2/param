@@ -2,6 +2,7 @@
 U1=0.2
 eps1=0.3
 Gamma1=0.4
+Gamma=0.1
 
 [param]
 tri=old

@@ -7,7 +7,7 @@ use List::Util qw(max);
 use Test::More;
 use FindBin qw($Bin);
 use lib $Bin;
-use NativeData qw(tables);
+use NativeData qw(join_sections tables);
 
 my ($initializer, $fixture) = map { File::Spec->rel2abs($_) } @ARGV[0, 1];
 my $full_symmetries = $ARGV[2] // 0;
@@ -20,6 +20,7 @@ sub read_text {
 }
 sub write_text {
     my ($path, $contents) = @_;
+    $contents = join_sections($contents) if $path eq 'param';
     open my $out, '>', $path or die "$path: $!";
     print {$out} $contents or die "$path: $!";
     close $out or die "$path: $!";
@@ -602,12 +603,12 @@ OPERATORS
 subtest 'side-coupled dot dimer and local field' => sub {
     my $side = $params =~ s/^model=custom\.m$/model=SIDE/mr;
     $side =~ s/^(U|Gamma|delta)=.*$/$1=0/mg;
-    my $dimer = "$side\nt=0.125\n[extra]\nt=0.2\n";
+    my $dimer = "$side\n[extra]\nt=0.2\n";
     write_text('param', $dimer);
     is(run_init(), 0, 'isolated side-coupled dimer succeeds') or die read_text('init.log');
     my $seed = read_text('data');
     my ($ground) = $seed =~ /^e\n(\S+)$/m;
-    ok(defined($ground) && abs($ground + 0.4) < 1e-12, 'both spins occupy the bonding orbital with t taken from [extra]');
+    ok(defined($ground) && abs($ground + 0.4) < 1e-12, 'both spins occupy the bonding orbital');
 
     if ($more_symmetries) {
         my $iso = $dimer =~ s/^symtype=QS$/symtype=ISO/mr;
@@ -616,7 +617,7 @@ subtest 'side-coupled dot dimer and local field' => sub {
         is(run_init(), 0, 'the dimer hopping preserves isospin') or die read_text('init.log');
     }
 
-    my $field = "$side\nvariant=MAGFIELD\n[extra]\nB=0.1\n";
+    my $field = "$side\nvariant=MAGFIELD\n[extra]\nt=0\nB=0.1\n";
     write_text('param', $field);
     isnt(run_init(), 0, 'SIDE/MAGFIELD breaks QS spin symmetry');
     like(read_text('init.log'), qr/model=SIDE.*variant=MAGFIELD.*local field/, 'reports the symmetry requirement');
@@ -627,6 +628,7 @@ subtest 'side-coupled dot dimer and local field' => sub {
     for my $symmetry (@field_symmetries) {
         my $param = $field =~ s/^symtype=QS$/symtype=$symmetry/mr;
         $param =~ s/^ops=.*$/ops=q_d^2/m if $symmetry =~ /ISO|^SU2$/;
+        $param =~ s/^(symtype=SPU1.*)$/$1\nbcsgap=0/m;
         write_text('param', $param);
         is(run_init(), 0, "$symmetry accepts a uniform field on the dots") or die read_text('init.log');
         ($ground) = read_text('data') =~ /^e\n(\S+)$/m;

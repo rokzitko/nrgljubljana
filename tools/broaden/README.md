@@ -7,10 +7,9 @@ frequencies and a Gaussian of width $\omega_0$ at low frequencies. A second
 convolution with a Gaussian or with the derivative of the Fermi function is
 optional.
 
-> **Warning.** The default $\omega_0$ is not that of `nrg`: `nrg` uses
-> $\omega_0=T$, `broaden` uses $\omega_0=10^{-9}T$. To obtain the curve of `nrg`,
-> give the last argument `omega0_ratio=1`. See
-> [choosing `omega0`](../../docs/docs/parameter-reference.md#choosing-omega0).
+The default is $\omega_0=T$, as in `nrg`. If a second convolution is requested with `-x` or `-f`,
+it is $\omega_0=10^{-9}T$, because the convolution then broadens the peaks at low frequencies. See
+[choosing `omega0`](../../docs/docs/parameter-reference.md#choosing-omega0).
 
 ## Examples
 
@@ -18,13 +17,13 @@ Broaden one file in the working directory with the kernel and the crossover
 scale of `nrg`, for $\alpha=0.3$ and $T=0.01$:
 
 ```sh
-broaden -o spec.bin 1 0.3 0.01 1
+broaden -o spec.bin 1 0.3 0.01
 ```
 
 The same with the kernel that conserves the weight of each peak:
 
 ```sh
-broaden -n -o spec.bin 1 0.3 0.01 1
+broaden -n -o spec.bin 1 0.3 0.01
 ```
 
 Average the eight files `1/spec.bin` through `8/spec.bin`, with
@@ -37,7 +36,7 @@ broaden -n spec.bin 8 0.2 0.01 0.5
 Calculate the spectrum on a custom mesh:
 
 ```sh
-broaden -n -L mesh.dat -o spec.bin 1 0.3 0.01 1
+broaden -n -L mesh.dat -o spec.bin 1 0.3 0.01
 ```
 
 ## Usage
@@ -54,7 +53,7 @@ The positional arguments are:
 | `Nz` | Number of spectra to average. Must be at least one. |
 | `alpha` | Positive width of the logarithmic broadening kernel. It is also the width of the primary Gaussian selected by `-g`. |
 | `T` | Positive temperature. It sets the crossover and optional final-convolution scales. |
-| `omega0_ratio` | Optional positive ratio $r=\omega_0/T$. Default: $10^{-9}$, intended for a second convolution with `-x` or `-f`. Use `1` otherwise. See [Crossover scale](#crossover-scale). |
+| `omega0_ratio` | Optional positive ratio $r=\omega_0/T$. Default: `1`, or $10^{-9}$ with `-x` or `-f`. See [Crossover scale](#crossover-scale). |
 
 Without `-o`, the input files are read as
 
@@ -114,8 +113,8 @@ difference from the sum of the weights $w_i$. After writing the files, it prints
 | `-vv` | Set verbosity level 2. |
 | `-V` or `--version` | Print the project version and exit. |
 | `-j N` or `--jobs N` | Calculate the output frequencies with `N` threads. `N` must be positive. Default: first value of `OMP_NUM_THREADS`, or 1 ([rules](../README.md#threads-and-elapsed-time)). The result does not depend on `N`. |
-| `-m min` | Set the smallest geometric mesh scale. Default: `1e-7`, independent of `T`. It must be well below `T`; otherwise the final convolution of `-x` or `-f` has no effect. |
-| `-M max` | Set the largest mesh frequency. Default: `2.0`. **Weight above it is lost without a message**; compare `Estimated weight` with `Total weight` (`-v` or `-s`). |
+| `-m min` | Set the smallest geometric mesh scale. Default: `1e-7`, or `T/10` if this is lower. An explicit value must be well below `T`; otherwise the curve lacks the thermal region, and the final convolution of `-x` or `-f` has no effect. |
+| `-M max` | Set the largest mesh frequency. Default: `2.0`, or twice the highest frequency of the spectrum if this is larger. Bins at the upper end that together contain less than $10^{-6}$ of $\sum_j\lvert w_j\rvert$ do not count. **Weight above an explicit `max` is lost without a message**; compare `Estimated weight` with `Total weight` (`-v` or `-s`). |
 | `-r ratio` | Set the ratio between geometric mesh scales. Must exceed one. The fixed-width default is `1.01`. Adaptive broadening uses a finer ratio when needed to resolve the narrowest kernel, which can give [very many points](../../docs/docs/adaptive-broadening.md#conditions-for-broaden). |
 | `-o` | For `Nz=1`, read `name` directly instead of `1/name`. |
 | `-2` | Broaden real weights. For `.bin` inputs, read records of three numbers and use the second. |
@@ -265,21 +264,21 @@ a final convolution can still change the [estimated weight](#numerical-normaliza
 
 ## Crossover scale
 
-With the argument `omega0_ratio` equal to $r$, $\omega_0=rT$. Without it,
+With the argument `omega0_ratio` equal to $r$, $\omega_0=rT$. Without it, $\omega_0=T$, or, if `-x` or `-f` is given,
 
 $$
-\omega_0=10^{-9}T,
+\omega_0=10^{-9}T.
 $$
 
-which removes the Gaussian from the kernel at $\lvert\omega\rvert\geq10^{-9}T$ (default)
+This removes the Gaussian from the kernel at $\lvert\omega\rvert\geq10^{-9}T$ (default)
 or for peaks at $\lvert\epsilon\rvert\geq10^{-9}T$ (`-n`). Both
-hybrid modes then reduce to the modified log-Gaussian, and discrete peaks remain
-visible at $\lvert\omega\rvert<T$ unless `-x` or `-f` is given.
+hybrid modes then reduce to the modified log-Gaussian, and the discrete peaks
+at $\lvert\omega\rvert<T$ are broadened by the final convolution. Without it they would remain
+visible in the curve.
 
 `nrg` uses its parameter `omega0`, or `omega0_ratio*T` if `omega0` is negative; its
 default is $\omega_0=T$
-([parameters](../../docs/docs/parameter-reference.md#choosing-omega0)). To
-reproduce it, give `1` as the last argument.
+([parameters](../../docs/docs/parameter-reference.md#choosing-omega0)).
 
 ## Area of a peak in the default mode
 

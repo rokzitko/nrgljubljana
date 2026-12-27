@@ -1,10 +1,12 @@
+[extra]
+U=0.5
+Gamma=0.05
+delta=0.05
+
 [param]
 symtype=QSZ
 model=SIAM
 
-U=0.5
-Gamma=0.05
-delta=0.05
 band=flat
 
 T=1e-6

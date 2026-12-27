@@ -1,11 +1,12 @@
-[param]
-symtype=QS
-model=SIAM
-
+[extra]
 # cf. Yoshida et al. arxiv:0906.4063
 U=3.0
 Gamma=0.1
 delta=1.0
+
+[param]
+symtype=QS
+model=SIAM
 
 discretization=Z
 Lambda=2.0

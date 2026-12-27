@@ -1,5 +1,8 @@
 [extra]
 B=1e-2
+U=1.0
+Gamma=0.06
+delta=0
 
 [param]
 symtype=QSZ
@@ -7,9 +10,6 @@ model=SIAM
 variant=MAGFIELD
 
 polarized=true
-
-U=1.0
-Gamma=0.06
 
 discretization=Yoshida
 Lambda=8.0
@@ -25,6 +25,7 @@ specd=A_d-A_d-d A_f-A_f-d A_d-A_f-d A_d-A_d-u A_f-A_f-u A_d-A_f-u
 strategy=kept
 safeguard=0.001
 
+T=0.001
 dmnrg=true
 cfs=true
 finite=true
@@ -33,3 +34,4 @@ dumpannotated=10
 statereport=true
 
 broaden_max=2.
+broaden_min_ratio=3

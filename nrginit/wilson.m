@@ -3,7 +3,10 @@ MyPrint["Wilson chain"];
 ClearAll[thetaCh]; (* Bug honey-pot *)
 
 HARDGAP = paramdefaultbool["hardgap", False];
-HARDGAPBOUNDARY = If[HARDGAP, paramdefaultnum["boundary", 0], 0];
+If[HARDGAP && !paramexists["boundary"],
+  MyError["hardgap=true requires boundary, the edge of the gap in units of the half-bandwidth."];
+];
+HARDGAPBOUNDARY = If[HARDGAP, paramnum["boundary"], 0];
 If[HARDGAP && !TrueQ[Quiet[0 <= HARDGAPBOUNDARY < 1]],
   MyError["boundary must be a finite real in [0,1) when hardgap=true."];
 ];
@@ -20,17 +23,40 @@ manual - load the discretization tables from a file
 manual_nambu, manual_nambu_new - as above, for the superconducting case
 *)
 
-TRI = paramdefault["tri", "old"];
+literalParamZeroQ[key_] := StringMatchQ[StringTrim[data["param"][key]],
+  RegularExpression["[+-]?(0+(\\.0*)?|\\.0+)([eE][+-]?[0-9]+)?"]];
+(* Numbered constants name physical channels, not spin-resolved slots.
+   Check unused suffixes even with a scalar gap; never evaluate padding. *)
+bcsGapKeys = Module[{physical, numbered, supplied},
+  physical = Table["bcsgap" <> ToString[a], {a, CHANNELS}];
+  numbered = Select[listkeywords["param"], StringMatchQ[#, RegularExpression["bcsgap[0-9]+"]] &];
+  Do[If[!literalParamZeroQ[key],
+    MyError[key, " is not a physical channel for CHANNELS=", CHANNELS, "; omit it or supply a literal numeric zero."]],
+    {key, Complement[numbered, physical]}];
+  supplied = Select[physical, paramexists];
+  If[paramexists["bcsgap"] && supplied =!= {},
+    MyError["Specify either bcsgap or bcsgap1, bcsgap2, ..., not both."]];
+  If[supplied =!= {} && supplied =!= physical,
+    MyError["Specify bcsgap or channel-complete bcsgap1, bcsgap2, ... (one per physical channel)."]];
+  If[paramexists["bcsgap"], {"bcsgap"}, supplied]
+];
+(* Evaluate !expressions once: the checked values are the ones applied below. *)
+constantBCSGaps[] := constantBCSGaps[] = paramnum /@ bcsGapKeys;
+(* RKPW reconstructs real scalar chains. It is the default where it is supported. Matrix, Nambu and rung chains, clipped
+   output, and pairing other than explicit constant gaps of a flat band need the recursion in high precision. *)
+scalarChainQ = !POL2x2 && !RUNGS && BAND != "nambu" && paramdefault["wilsonchain", "legacy"] == "legacy" &&
+  !option["CHOP"] && !option["EPSCLIP"];
+constantPairingQ[] := BAND == "flat" && MemberQ[{"SPSU2", "SPU1", "SPU1LR", "SPZ4", "P", "PP", "NONE"}, SYMTYPE] &&
+  MatchQ[Quiet[N[constantBCSGaps[]]], {_Real..}];
+TRI = paramdefault["tri", If[scalarChainQ && (!isSC[] || constantPairingQ[]), "rkpw", "old"]];
 If[!MemberQ[{"old", "rkpw", "cpp", "none",
     "manual", "manual_nambu", "manual_nambu_new"}, TRI],
   MyError["Unknown tri backend: ", TRI];
 ];
-TRIDIAGMETHOD = paramdefault["tridiag_method", "lanczos"];
+TRIDIAGMETHOD = paramdefault["tridiag_method", If[scalarChainQ && !isSC[], "rkpw", "lanczos"]];
 If[!MemberQ[{"lanczos", "rkpw"}, TRIDIAGMETHOD],
   MyError["Unknown tridiag_method backend: ", TRIDIAGMETHOD, "; expected lanczos or rkpw."];
 ];
-literalParamZeroQ[key_] := StringMatchQ[StringTrim[data["param"][key]],
-  RegularExpression["[+-]?(0+(\\.0*)?|\\.0+)([eE][+-]?[0-9]+)?"]];
 If[TRI == "cpp",
   (* The star handoff cannot encode corrections applied to every chain site.
      Require literal zero without floating conversion, also in the C++ reader. *)
@@ -61,23 +87,6 @@ as encoded in defaultchaintype[] *)
 (* matrix = enforce matrix interface *)
 defaultchaintype[_] := "legacy";
 WILSONCHAIN = paramdefault["wilsonchain", defaultchaintype[SYMTYPE]];
-(* Numbered constants name physical channels, not spin-resolved slots.
-   Check unused suffixes even with a scalar gap; never evaluate padding. *)
-bcsGapKeys = Module[{physical, numbered, supplied},
-  physical = Table["bcsgap" <> ToString[a], {a, CHANNELS}];
-  numbered = Select[listkeywords["param"], StringMatchQ[#, RegularExpression["bcsgap[0-9]+"]] &];
-  Do[If[!literalParamZeroQ[key],
-    MyError[key, " is not a physical channel for CHANNELS=", CHANNELS, "; omit it or supply a literal numeric zero."]],
-    {key, Complement[numbered, physical]}];
-  supplied = Select[physical, paramexists];
-  If[paramexists["bcsgap"] && supplied =!= {},
-    MyError["Specify either bcsgap or bcsgap1, bcsgap2, ..., not both."]];
-  If[supplied =!= {} && supplied =!= physical,
-    MyError["Specify bcsgap or channel-complete bcsgap1, bcsgap2, ... (one per physical channel)."]];
-  If[paramexists["bcsgap"], {"bcsgap"}, supplied]
-];
-(* Evaluate !expressions once: the checked values are the ones applied below. *)
-constantBCSGaps[] := constantBCSGaps[] = paramnum /@ bcsGapKeys;
 If[TrueQ[requireSDSGaps],
   (* cpp writes only the seed prefix here. Do not mix it with an external
      pairing source that need not use the same signs on subsequent sites. *)
@@ -99,9 +108,7 @@ If[RKPW && (POL2x2 || RUNGS || BAND == "nambu" || WILSONCHAIN != "legacy"),
 If[RKPW && isSC[],
   (* Only reconstruct the normal scalar chain; prescribed constant pairing
      tables are added below. Runtime star handoff does not carry those tables. *)
-  If[TRI != "rkpw" || BAND != "flat" ||
-      !MemberQ[{"SPSU2", "SPU1", "SPU1LR", "SPZ4", "P", "PP", "NONE"}, SYMTYPE] ||
-      !MatchQ[Quiet[N[constantBCSGaps[]]], {_Real..}],
+  If[TRI != "rkpw" || !constantPairingQ[],
     MyError["rkpw superconducting-symmetry support requires full tri=rkpw, an audited scalar flat-band symmetry, ",
       "and explicit finite constant bcsgap or channel-complete bcsgap1, bcsgap2, ...; cpp/none pairing-table handoff is unsupported."];
   ];
@@ -148,6 +155,7 @@ If[paramexists["Tmin"],
       If[!positiveFiniteRealNumberQ[Tmin],
         MyError["Derived Tmin must be finite and greater than 0."];
       ];
+      If[paramexists["Nmax"], MyError["Specify either Nmax or Tmin_ratio, not both!"]; ];
       MyPrint["Tmin_ratio ==> Tmin=", Tmin];
     ];
   ];
@@ -372,6 +380,19 @@ bandWeight[a_] := If[MemberQ[{"asymode", "manual", "manual_V"}, BAND], thetaCh[a
 
 (* This is called from maketable[]. *)
 inittheta0ch[] := Module[{},
+  (* Without Gamma, theta0Ch is an error where it is used, in the Hamiltonian or in an operator. *)
+  If[missingGamma === True, Return[]]; (* makedata[] can be called repeatedly *)
+  If[DownValues[theta0Ch] === {} && !paramexists["Gamma", "extra"],
+    missingGamma = True;
+    theta0Ch[a_] := MyError["band=", BAND, " requires Gamma in [extra]. It ",
+      If[MemberQ[{"dmft", "manual", "manual_V"}, BAND],
+        "multiplies the integrated weight of the band; set Gamma=1 if this is the physical hybridization.",
+        "is the strength of the hybridization."]];
+    MyPrintForm["thetaCh=``", cstr10 /@ Array[thetaCh, COEFCHANNELS] ];
+    theta0 := theta0Ch[1];
+    Return[];
+  ];
+
   (* Here we take into account the overall hybridization strength. *)
   If[DownValues[theta0Ch] === {} && realGamma >= 0,
     theta0Ch[a_] := bandWeight[a] realGamma; (* YYY *)
@@ -986,7 +1007,9 @@ If[DZ,
     de0[a_, m_] = (eps0[a, m] - eps0[a, m+1]) / Log[eps0[a, m]/eps0[a, m+1]];
     deminus0 = de0; (* p-h symmetric *)
 
-    bulkh = paramdefaultnum["bulkh", 0]; (* Bulk magnetic field in units of W. *)
+    If[!paramexists["bulkh"],
+      MyError["band=flat_with_bulk_field requires bulkh, the field in units of the half-bandwidth."]];
+    bulkh = paramnum["bulkh"]; (* Bulk magnetic field in units of W. *)
     MyPrint["bulkh=", bulkh];
     bulkh = setpr @ bulkh; (* Important! *)
 
@@ -1077,13 +1100,18 @@ Module[{custom, gaps},
   custom = gapdefined || pairingDefinedQ[scdelta] || pairingDefinedQ[sckappa];
   If[(TrueQ[requireSDSGaps] || (RKPW && isSC[])) && (custom || pairingDefinedQ[coefdelta] || pairingDefinedQ[coefkappa]),
     MyError[If[TrueQ[requireSDSGaps], MODEL <> "/" <> VARIANT, "rkpw"],
-      " does not support hook-defined pairing tables; use explicit constant bcsgap parameters."]];
+      " does not support hook-defined pairing tables; use explicit constant bcsgap parameters",
+      If[TrueQ[requireSDSGaps], ".", " or tri=old."]]];
   If[bcsGapKeys =!= {} && (custom || StringStartsQ[TRI, "manual_nambu"]),
     MyError["The bcsgap parameters conflict with the pairing tables of ",
       If[StringStartsQ[TRI, "manual_nambu"], "tri=" <> TRI, "hook_bcs"], "."]];
   If[!gapdefined,
     gaps = constantBCSGaps[];
-    If[gaps === {} && isSC[] && !custom, gaps = {0}];
+    If[gaps === {} && isSC[] && !custom,
+      (* Without the gap the bath would silently be a normal metal. *)
+      If[MemberQ[{"SPSU2", "SPSU2LR", "SPU1", "SPU1LR"}, SYMTYPE] && !StringStartsQ[TRI, "manual_nambu"] && !option["GENERATE_TEMPLATE"],
+        MyError["symtype=", SYMTYPE, " requires bcsgap, or bcsgap1, bcsgap2, ... for each channel. Set bcsgap=0 for a bath without pairing."]];
+      gaps = {0}];
     If[gaps =!= {},
       If[Length[gaps] == 1, scdelta[_][_] = First[gaps],
         Do[scdelta[a][_] = gaps[[1 + Mod[a - 1, CHANNELS]]], {a, COEFCHANNELS}]];
@@ -1137,7 +1165,7 @@ Module[{a, precxi, preczeta, raw, scaled},
   For[a = 1, a <= COEFCHANNELS, a++,
       MyPrintForm["Discretization (channel ``)", a];
 
-      If[RKPW,
+      If[RKPW && !option["GENERATE_TEMPLATE"], (* a template contains no chain *)
         (* Validate the physical onsite terms as well as the reconstructed
            chain. Exact binary products give one checked machine rounding,
            including subnormals, without evaluator overflow fallback. *)

@@ -9,15 +9,17 @@
 # coefV = sqrt(theta) from a file, theta being the integral of its input. Matching the two gives Gamma = pi theta / 2,
 # which the run script substitutes from the same rho0 and delta as the mixchain side.
 
+[extra]
+U=0.1
+delta=0
+Gamma=__GAMMA__
+
 [param]
 tri=old
 tridiag_method=lanczos
 symtype=SPSU2
 model=SIAM
 
-U=0.1
-delta=0
-Gamma=__GAMMA__
 bcsgap=0.01
 
 discretization=Z

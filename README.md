@@ -93,13 +93,15 @@ and the impurity occupation requested with `ops` to `custom`.
 
 ```sh
 cat > param <<'EOF'
+[extra]
+U=1.0
+Gamma=0.1
+delta=0.1
+
 [param]
 symtype=QS
 model=SIAM
 band=flat
-U=1.0
-Gamma=0.1
-delta=0.1
 Lambda=2.0
 discretization=Z
 Nmax=4

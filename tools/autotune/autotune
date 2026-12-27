@@ -465,8 +465,8 @@ def chain_sections(sections, lam, z, length):
     if z != finite(params.get("z", "1")):
         params["z"] = z
     params["Nmax"] = length
-    # This trial's length already includes the input Tmin constraint. An
-    # explicit Tmin would conflict with Nmax, and T*Tmin_ratio overrides it.
+    # This trial's length already includes the input Tmin constraint.
+    # Tmin and Tmin_ratio cannot be combined with an explicit Nmax.
     params.pop("Tmin", None)
     params.pop("Tmin_ratio", None)
     return {**sections, "param": params}
@@ -537,8 +537,7 @@ class Study:
         flow = json.loads((path / "flow.json").read_text())
         steps = flow["channels"] if flow["substeps"] else 1
         params = {**inputs["param"], **settings}
-        keep = int(params.get("keep", "100"))
-        energy = finite(params.get("keepenergy", "-1"))
+        keep, energy = truncation_rule(params)
         counts, truncated, capped, last, prior = truncation_info(path, keep, energy, steps)
         nmax, remainder = divmod(flow["Nmax"], steps)
         omega = finite(last["omega"])
@@ -552,7 +551,7 @@ class Study:
         if energy > 0:
             step["keepenergy"] = energy
         if args.target == "expectation":
-            step["value"] = measurement(path, args.operator, finite(params.get("T", "0.001")))
+            step["value"] = measurement(path, args.operator, finite(params["T"]))
         elif args.target == "entropy":
             step["value"] = entropy_curve(path, args.temperature_range)
             if args.bath:
@@ -917,12 +916,22 @@ def check_static(p):
         raise ValueError("this driver requires a static calculation with self-contained data and no checkpoints")
 
 
+def truncation_rule(params):
+    """keep and keepenergy as nrg reads them: keep alone selects a fixed number of multiplets."""
+    return int(params.get("keep", "10000")), finite(params.get("keepenergy", "-1" if "keep" in params else "10"))
+
+
 def tune(args, sections, cache, directory, budget, report):
     p = sections["param"]
-    temperature = finite(p.get("T", "0.001"))
-    energy = finite(p.get("keepenergy", "-1"))
-    keep = int(p.get("keep", "100"))
-    if temperature <= 0 or keep <= 1:
+    if args.target in ("expectation", "spectral-weight") and "T" not in p:
+        raise ValueError(f"the target {args.target} requires T in [param]")
+    temperature = finite(p["T"]) if "T" in p else None
+    keep, energy = truncation_rule(p)
+    if "keep" not in p:
+        # Write the defaults explicitly: a sweep that sets only keep would disable the energy cutoff.
+        p["keep"] = str(keep)
+        p.setdefault("keepenergy", f"{energy:g}")
+    if (temperature is not None and temperature <= 0) or keep <= 1:
         raise ValueError("expected T > 0 and keep > 1")
     check_static(p)
     truncation = args.vary in ("keep", "keepenergy")

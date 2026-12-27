@@ -21,3 +21,4 @@ ops=SZ SZ2 SX2 SY2 SX
 spect=SX-SX
 fdm=true
 fdmexpv=true
+broaden_min_ratio=3

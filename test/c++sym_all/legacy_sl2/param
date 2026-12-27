@@ -16,6 +16,7 @@ specd=A_f-A_f
 strategy=kept
 safeguard=0.001
 
+T=0.001
 dmnrg=true
 cfs=true
 finite=true
@@ -25,4 +26,5 @@ bins=200
 alpha=0.6
 
 dumpannotated=200
+broaden_min_ratio=3
 

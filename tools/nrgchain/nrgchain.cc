@@ -27,6 +27,7 @@
 #include <star-to-chain.hpp>
 #include <lanczos.hpp>
 
+#include "../common/bath_settings.hpp"
 #include "../common/tabulated_density.hpp"
 
 #ifndef NRGCHAIN_NO_MAIN
@@ -59,7 +60,7 @@ double bandrescale = 1.0;   // band rescaling factor
 bool rescalexi     = false; // rescale coefficients xi
 
 unsigned int preccpp; // precision for GMP
-string tridiag_method = "lanczos";
+string tridiag_method = "rkpw";
 
 Vec vecrho_pos, vecrho_neg; // rho, for positive and negative energies
 NRG::Tools::TabulatedDensity rho_pos, rho_neg;
@@ -211,6 +212,7 @@ void set_parameters() {
 
   adapt = Pbool("adapt", false); // Enable adaptable g(x)? Default is false!!
   hardgap = Pbool("hardgap", false);
+  NRG::Tools::require_gap_edge(hardgap, params.contains("boundary"));
   boundary = P("boundary", 0.0);
   if (hardgap && !(boundary >= 0.0 && boundary < 1.0))
     throw invalid_argument("boundary must be in [0,1) when hardgap=true.");
@@ -238,11 +240,12 @@ void set_parameters() {
 
   if (Nmax > static_cast<unsigned int>(std::numeric_limits<int>::max() / 2))
     throw std::invalid_argument("Nmax is too large to derive mMAX.");
-  const auto mmax_value = Pint("mMAX", static_cast<int>(2 * Nmax)); // Maximal index of coefficients (e,f)
+  // Maximal index of coefficients (e,f). Nmax=0 without mMAX is an error.
+  const auto mmax_value = Pint("mMAX", Nmax == 0 ? 0 : static_cast<int>(NRG::Tools::default_star_length(Nmax, finite_gap())));
   if (mmax_value <= 0) throw std::invalid_argument("mMAX must be greater than 0.");
   mMAX = static_cast<unsigned int>(mmax_value);
 
-  tridiag_method = Pstr("tridiag_method", "lanczos");
+  tridiag_method = Pstr("tridiag_method", "rkpw");
   if (tridiag_method != "lanczos" && tridiag_method != "rkpw")
     throw std::invalid_argument("Unknown tridiag_method: " + tridiag_method + "; expected lanczos or rkpw.");
   const auto precision_value = params.contains("preccpp") ? Pint("preccpp", 0)
@@ -252,7 +255,7 @@ void set_parameters() {
     throw std::invalid_argument("preccpp must be greater than 10 for tridiag_method=lanczos.");
   preccpp = static_cast<unsigned int>(precision_value);
 
-  band = Pstr("band", "adapt"); // Default: load FSOL*.dat
+  band = Pstr("band", ""); // Required for the calculation of the tables, see run_calculation()
 
   nrgchain_tables_save = Pbool("nrgchain_tables_save", false);
   nrgchain_tables_load = Pbool("nrgchain_tables_load", false);
@@ -267,7 +270,7 @@ void set_parameters() {
   cout << "# xmax=" << xmax;
   cout << " mMAX=" << mMAX;
   cout << " Nmax=" << Nmax << endl;
-  cout << "# band=" << band << endl;
+  if (!band.empty()) cout << "# band=" << band << endl;
 }
 
 void add_zero_point (Vec &vecrho)
@@ -797,7 +800,7 @@ void reset_calculation_state() {
   bandrescale = 1.0;
   rescalexi = false;
   preccpp = 0;
-  tridiag_method = "lanczos";
+  tridiag_method = "rkpw";
   vecrho_pos.clear();
   vecrho_neg.clear();
   rho_pos = NRG::Tools::TabulatedDensity();
@@ -867,8 +870,9 @@ void report_configuration(const TableMode mode) {
   if (params.contains("mMAX"))
     report.value("mMAX", mMAX);
   else
-    report.resolved("mMAX", mMAX, "2*Nmax");
-  report.value("band", band);
+    report.resolved("mMAX", mMAX, NRG::Tools::default_star_length_rule(finite_gap()));
+  if (nrgchain_tables_load) report.resolved("band", "inactive", "tables_load=true");
+  else report.value("band", band);
   report.value("bandrescale", bandrescale);
   report.value("adapt", adapt);
   report.value("hardgap", hardgap);
@@ -971,6 +975,12 @@ WilsonData run_calculation(const TableMode mode, const filesystem::path &output_
   apply_mode(mode);
   if (nrgchain_tables_load && nrgchain_tables_save)
     throw invalid_argument("nrgchain_tables_load and nrgchain_tables_save cannot both be true.");
+  if (!nrgchain_tables_load) {
+    NRG::Tools::require_band(params);
+    NRG::Tools::refuse_dos_with_flat_band(params);
+    if (band != "flat" && band != "adapt" && band != "asymode" && band != "manual")
+      throw invalid_argument("band=" + band + " is not available in nrgchain. Set band=flat, or band=asymode for a tabulated hybridization function.");
+  }
   if (!nrgchain_tables_load && adapt && (finite_gap() || band == "flat"))
     throw invalid_argument("Scalar hard-gap and analytic flat-band generation require adapt=false.");
   if (flat_band != FlatBandDiscretization::Z && (band != "flat" || finite_gap() || nrgchain_tables_load))

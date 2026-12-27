@@ -1,3 +1,8 @@
+[extra]
+U=0.5
+Gamma=0.2
+delta=0
+
 [dmft]
 gamma=1+0.7 eps
 
@@ -8,9 +13,7 @@ preccpp=1200
 prec=50
 
 symtype=QS
-
-U=0.5
-Gamma=0.2
+model=SIAM
 
 discretization=Yoshida
 Lambda=3.0
@@ -26,6 +29,7 @@ specd=A_d-A_d
 
 safeguard=0.001
 
+T=0.001
 cfs=true
 
 dumpannotated=100

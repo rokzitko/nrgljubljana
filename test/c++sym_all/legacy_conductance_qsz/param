@@ -2,6 +2,9 @@
 majdeltaup=0
 majdeltado=0
 anodelta=0
+U=0.2
+delta=0.0
+Gamma=0.01
 
 [param]
 symtype=QSZ
@@ -11,10 +14,6 @@ variant=MAJORANAUPDO
 ops=q_d^2 A_d
 specd=A_d-A_d-u A_d-A_d-d
 specgt=A_d-A_d-u A_d-A_d-d
-
-U=0.2
-delta=0.0
-Gamma=0.01
 
 bcsgap=0
 
@@ -35,6 +34,7 @@ dumpannotated=100
 
 ###
 
+T=0.001
 finite=true
 
 prec_xy=12

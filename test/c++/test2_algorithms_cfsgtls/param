@@ -1,10 +1,12 @@
+[extra]
+U=1.0
+Gamma=0.1
+delta=0.1
+
 [param]
 symtype=QS
 model=SIAM
 
-U=1.0
-Gamma=0.1
-delta=0.1
 T=0.1
 band=flat
 
@@ -25,6 +27,7 @@ cfsls=true
 
 broaden_ratio=1.03
 broaden_max=10.0
+broaden_min_ratio=3
 bins=200
 alpha=0.3
 

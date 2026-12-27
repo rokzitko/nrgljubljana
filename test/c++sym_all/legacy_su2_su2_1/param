@@ -1,9 +1,11 @@
+[extra]
+U=1.0
+Gamma=0.06
+delta=0
+
 [param]
 symtype=SU2
 model=SIAM
-
-U=1.0
-Gamma=0.06
 
 discretization=Yoshida
 Lambda=3.0
@@ -24,6 +26,7 @@ dumpannotated=100
 
 goodE=1.2
 
+T=0.001
 finite=true
 dmnrg=true
 cfs=true
@@ -35,3 +38,4 @@ alpha=0.3
 
 broaden_ratio=1.03
 broaden_max=10.0
+broaden_min_ratio=3

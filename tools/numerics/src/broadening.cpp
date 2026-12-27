@@ -78,8 +78,10 @@ Table broaden(const std::vector<SpectrumBins> &spectra, const std::vector<double
   if (spectra.empty()) throw std::invalid_argument("At least one spectrum contribution is required.");
   positive_width(options.alpha);
   positive_width(options.temperature);
-  positive_width(options.omega0_ratio);
-  const auto omega0 = options.omega0_ratio * options.temperature;
+  // The final convolution broadens low energies: omega0 is then effectively zero.
+  const auto omega0_ratio = options.omega0_ratio.value_or(options.final_gaussian_gamma || options.final_derfd_gamma ? 1e-9 : 1.0);
+  positive_width(omega0_ratio);
+  const auto omega0 = omega0_ratio * options.temperature;
   positive_width(omega0);
   for (const auto gamma : {options.final_gaussian_gamma, options.final_derfd_gamma}) {
     if (gamma) {

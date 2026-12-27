@@ -106,12 +106,14 @@ sub flat_band_block {
     return {V => sqrt(2 * $gamma), E => [@zeta[0 .. $nmax]], T => [@xi[0 .. $nmax - 1]]};
 }
 
-# The settings of a case, then the common ones it does not set.
+# The settings of a case, then the common ones it does not set. The model parameters are in [extra].
 sub common_param {
     my ($settings) = @_;
     my %given = map { (split /=/, $_, 2)[0] => 1 } split /\n/, $settings;
     my @defaults = ("discretization=Z", "Lambda=$lambda", "z=1", "Nmax=$nmax", "keep=200", "keepenergy=8", "T=1e-3");
-    return join "\n", "[param]", $settings, (grep { !$given{(split /=/, $_, 2)[0]} } @defaults), '';
+    my @extra = grep { /^(?:U|delta|Gamma)=/ } split /\n/, $settings;
+    my @param = grep { !/^(?:U|delta|Gamma)=/ } split /\n/, $settings;
+    return join "\n", '[extra]', @extra, '', '[param]', @param, (grep { !$given{(split /=/, $_, 2)[0]} } @defaults), '';
 }
 
 sub run_in {
@@ -192,7 +194,7 @@ pair('QS', settings => "symtype=QS\n$siam", modes => [$up]);
 pair('QS with bandrescale', settings => "symtype=QS\n$siam", modes => [$up], bandrescale => 2);
 pair('QSZ polarized', settings => "symtype=QSZ\npolarized=true\n$siam", modes => [$up, $down]);
 # Isospin symmetry requires the flat band.
-pair('ISO', settings => "symtype=ISO\nmodel=SIAM\nU=0.5", reference => 'flat', gamma => 0.05);
+pair('ISO', settings => "symtype=ISO\nmodel=SIAM\nU=0.5\ndelta=0", reference => 'flat', gamma => 0.05);
 my $pairing = {delta => [map { 0.03 * (1 + 0.2 * cos($_)) * $lambda**(-$_ / 2) } 0 .. $nmax],
                kappa => [map { 0.01 * sin($_ + 1) * $lambda**(-$_ / 2) } 0 .. $nmax - 1]};
 pair('SPSU2', settings => "symtype=SPSU2\n$siam", modes => [$up], pairing => $pairing);
@@ -212,8 +214,8 @@ my $qs = "symtype=QS\nmodel=SIAM\nU=0.5\ndelta=0.1\ntri=none\nchain_file=chain.d
 my $qsz = "symtype=QSZ\nmodel=SIAM\nU=0.5\ndelta=0.1\ntri=none\nchain_file=chain.dat";
 my @refused = (
     ['tri other than none', "symtype=QS\nmodel=SIAM\ntri=old\nchain_file=chain.dat", chain_file([$up]), qr/chain_file requires tri=none/],
-    ['a band setting', "$qs\nband=flat", chain_file([$up]), qr/chain_file requires no band or Gamma/],
-    ['a Gamma setting', "$qs\nGamma=0.1", chain_file([$up]), qr/chain_file requires no band or Gamma/],
+    ['a band setting', "$qs\nband=flat", chain_file([$up]), qr/chain_file requires no band setting/],
+    ['a Gamma setting', "$qs\nGamma=0.1", chain_file([$up]), qr/chain_file requires no Gamma in \[extra\]/],
     ['Ninit other than zero', "$qs\nNinit=1", chain_file([$up]), qr/chain_file requires Ninit=0/],
     ['a bcsgap setting', "symtype=SPSU2\nmodel=SIAM\ntri=none\nchain_file=chain.dat\nbcsgap=0.1",
      paired_chain_file($up, $pairing, 1), qr/chain_file requires no bcsgap/],

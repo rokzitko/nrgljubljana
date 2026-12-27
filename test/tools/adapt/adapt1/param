@@ -53,6 +53,9 @@ secant_factor=1e-7
 # Parameters for the 'nrgchain' code
 # **********************************
 
+# Tabulated density of states
+band=asymode
+
 # Number of discretization intervals
 mMAX=50
 

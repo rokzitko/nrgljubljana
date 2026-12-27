@@ -1,10 +1,11 @@
-[param]
-symtype=SPU1LR
-model=SIAM
-
+[extra]
 U=1.0
 Gamma=0.06
 delta=0.1
+
+[param]
+symtype=SPU1LR
+model=SIAM
 
 discretization=Yoshida
 Lambda=3.0

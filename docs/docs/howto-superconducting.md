@@ -33,15 +33,15 @@ in a superconductor with a field on the impurity, as in `test/c++sym_conventions
 
 ```ini
 [extra]
+U=0.5
+delta=0.1
+Gamma=0.1
 B=0.03
 
 [param]
 symtype=SPU1
 model=SIAM
 variant=MAGFIELD
-U=0.5
-delta=0.1
-Gamma=0.1
 bcsgap=0.1
 Lambda=3.0
 Nmax=2
@@ -63,8 +63,8 @@ for a study of the subgap states increase `Nmax` until the last temperatures are
 The spectral function shows the Yu-Shiba-Rusinov subgap states as $\delta$ peaks inside the gap $|\omega|<\Delta$,
 resolved by spin. The logarithmic Gaussian broadening gives such a peak a width proportional to its energy, and it also smears the edge of
 the gap. The exact positions and weights are in the unbroadened bins (`savebins=true`). For bins of constant width inside the gap set
-`accumulation` to $\Delta$ **and** `linstep` to the required resolution, e.g. $\Delta/100$; `accumulation` alone
-[produces false peaks](parameter-reference.md#accumulation-and-linear-mesh).
+`accumulation` to $\Delta$ and `linstep` to the required resolution, e.g. $\Delta/100$, see
+[accumulation and linear mesh](parameter-reference.md#accumulation-and-linear-mesh).
 
 For different gaps in the channels set `bcsgap1`, ..., `bcsgapK`, one for each
 **physical channel**, in place of `bcsgap`. The pairing couples the two spins of a channel, so with `polarized=true` a
@@ -112,6 +112,9 @@ For a short test of the input, save this `param` in a new directory:
 
 ```ini
 [extra]
+U=0
+delta=0
+Gamma=0.03847
 phi=!0.5 Pi
 
 [param]
@@ -119,9 +122,6 @@ symtype=SPSU2
 model=ONE
 variant=SDS
 band=flat
-U=0
-delta=0
-Gamma=0.03847
 bcsgap1=0.0008877
 bcsgap2=-0.0008877
 Nmax=4

@@ -79,7 +79,7 @@ def main():
     for i in range(1, 5):
         d = work / f"flat{i}"
         d.mkdir()
-        (d / "param").write_text("[param]\nsymtype=QS\nmodel=SIAM\nU=0.2\nGamma=0.01\ndelta=0\nLambda=4\nNmax=30\n"
+        (d / "param").write_text("[extra]\nU=0.2\nGamma=0.01\ndelta=0\n\n[param]\nsymtype=QS\nmodel=SIAM\nLambda=4\nNmax=30\n"
                                  f"discretization=Z\nz={i / 4}\nkeep=100\n")
         sh([init], d)
         dirs.append(d)
@@ -95,7 +95,7 @@ def main():
     g = 0.05 * (1 + 0.6 * e) + 0.05 * 0.005 ** 2 / ((e - 0.02) ** 2 + 0.005 ** 2)
     np.savetxt(work / "Delta.dat", np.c_[e, g])
     np.savetxt(work / "Delta_distorted.dat", np.c_[e, g * (1 + 0.05 * np.tanh(e / 1e-3))])
-    param = ("[param]\nsymtype=QS\nmodel=SIAM\nU=0.2\nGamma=-999\ndelta=0\nband=asymode\ndos=Delta.dat\nsolpath=.\n"
+    param = ("[extra]\nU=0.2\nGamma=-999\ndelta=0\n\n[param]\nsymtype=QS\nmodel=SIAM\nband=asymode\ndos=Delta.dat\nsolpath=.\n"
              "discretization=Z\nLambda=2\nNmax=30\nkeep=100\nT=1e-8\ntri=cpp\ntridiag_method=lanczos\nmMAX=80\n"
              "dumpflow=10\n")
     (work / "param").write_text(param)

@@ -10,6 +10,11 @@ mkdir "$work/case"
 cd "$work/case"
 
 cat > param <<'EOF'
+[extra]
+U=0.1
+Gamma=0.1
+delta=0
+
 [param]
 model=some-local.m
 symtype=QS

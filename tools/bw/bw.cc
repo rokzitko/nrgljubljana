@@ -35,6 +35,7 @@
 #include <common/version.hpp>
 
 #include "../common/diagnostics.hpp"
+#include "../common/mesh_range.hpp"
 #include "spectrum_file.hpp"
 
 using namespace std;
@@ -43,6 +44,7 @@ bool verbose            = false; // output verbosity level
 bool veryverbose        = false; // horribly detailed output
 double broaden_min      = 1e-7;  // parameters defining the frequency mesh
 double broaden_max      = 2.0;
+bool max_given          = false;
 double broaden_ratio    = 1.01;
 int nr_iter             = 10;    // number of iterations to perform
 double trim             = -999;  // the lowest (abs) frequency for output
@@ -84,7 +86,8 @@ void usage(ostream &F = cout) {
   F << "  -v              print resolved configuration and enable verbose diagnostics\n";
   F << "  -vv             enable very verbose diagnostics\n";
   F << "  -V, --version   print version and exit\n";
-  F << "  -m min, -M max  limits of the frequency mesh (default: 1e-7, 2)\n";
+  F << "  -m min, -M max  limits of the frequency mesh (default: 1e-7, 2;\n";
+  F << "                  the upper limit is higher if the spectrum extends beyond 1)\n";
   F << "  -r ratio        ratio of consecutive mesh frequencies (default: 1.01)\n";
   F << "  -n nr_iter      number of self-consistency iterations (default: 10)\n";
   F << "  -t trim         smallest |omega| in the output (default: 10*min)\n";
@@ -120,6 +123,7 @@ void cmd_line(int argc, char *argv[]) {
 
       case 'M':
         broaden_max = atof(optarg);
+        max_given = true;
         break;
 
       case 'r':
@@ -711,7 +715,11 @@ void report_configuration() {
   report.value("regularization_q", q);
   report.value("iterations", nr_iter);
   report.value("broaden_min", broaden_min);
-  report.value("broaden_max", broaden_max);
+  if (max_given) {
+    report.value("broaden_max", broaden_max);
+  } else {
+    report.resolved("broaden_max", broaden_max, "2, extended to twice the highest frequency of the spectrum");
+  }
   report.value("broaden_ratio", broaden_ratio);
   report.value("mesh_mode", dyn_mesh > 0.0 ? "dynamic" : "fixed");
   if (dyn_mesh <= 0.0) {
@@ -752,6 +760,7 @@ int main(int argc, char *argv[]) {
     read_files();
     merge();
 
+    if (!max_given) broaden_max = NRG::Tools::extended_mesh_limit(broaden_max, broaden_ratio, vfreq, vspec);
     make_mesh(mesh);
     if (verbose) report_configuration();
     initial_b(b);

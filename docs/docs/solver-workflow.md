@@ -14,10 +14,13 @@ $U=0.4$ in a flat band, $\Gamma(\omega)=0.05$ on $[-1,1]$, at $T=10^{-3}$.
 Save the parameters as `param` in an empty directory:
 
 ```ini
+[extra]
+U=0.4
+delta=0
+
 [param]
 symtype=QS
 model=SIAM
-U=0.4
 Lambda=2
 z=1
 Tmin=1e-4
@@ -214,7 +217,7 @@ $\Gamma(\omega)$ and tridiagonalizes it as [`mixchain`](https://github.com/rokzi
 - `HybridizationFunction` holds the $N\times N$ matrix at each frequency, row-major, real or
   complex. The frequencies increase strictly and cover both signs.
 - The entries of `[param]` have the names and defaults of `mixchain`. `channels`, `dos_prefix` and `z` are ignored,
-  `Nmax` is replaced by the argument `nmax` (one length for all twists), `mMAX` defaults to `2*nmax`, and
+  `Nmax` is replaced by the argument `nmax` (one length for all twists), `mMAX` defaults to `max(80, 2*nmax)` (`2*nmax` with a hard gap), and
   `discretization` must be `Z`.
 - $\Gamma$ must be positive semidefinite at every frequency. An eigenvalue above $-10^{-8}$ of the largest one is set to
   zero; a more negative one is an error. Clip or project such a $\Gamma$ before the call.
@@ -348,8 +351,8 @@ must be real and unpolarized, without `pol2x2`, `substeps`, Floquet mode, `tri=c
 or `nrgchain_tridiag=false`.
 
 - **You must supply `nmax`**, the fourth member of `InitializerOptions`, between 1 and 998. Its default, zero, is an error. The value replaces
-  `Nmax` of the parameter file, which is not changed. An explicit `mMAX` is kept. Otherwise `mMAX` is `2*nmax`, with `band=flat` or a
-  template of `nrginit++` `max(80, 2*nmax)`.
+  `Nmax` of the parameter file, which is not changed. An explicit `mMAX` is kept. Otherwise `mMAX` is `max(80, 2*nmax)`, or
+  `2*nmax` for a tabulated band with a hard gap.
 - `InitializerResult.data_file` is the absolute path of `data`, `ground_energy` the lowest eigenvalue of the seed Hamiltonian
   in the units of the block `e` of `data`.
 - Matrix files of the template are searched first in the template directory, then in the calculation directory.
@@ -443,9 +446,8 @@ calculations. `collect_fdm_correlators` averages the spectra over the given twis
 [symmetric mesh](#real-frequencies-and-poles) and calculates the retarded correlators. `collect_fdm` also calculates the matrix self-energy with the symmetric improved estimator. It
 does not enforce causality: check $-\mathrm{Im}\thinspace\Sigma$ before you use the result in a lattice calculation.
 
-**Set the broadening explicitly.** `BroadeningOptions` has the default `omega0_ratio=1e-9`, with which the spectrum at $\lvert\omega\rvert \lt T$ consists of narrow artificial
-peaks and vanishes for $\omega\to0$. In a test (SIAM, $U=0.4$, $\Gamma=0.05$, $T=0.01$) $A(0)$ came out as 0 instead of 2.19. Start from the options for the self-energy, which
-have suitable defaults except for `alpha` and `temperature`:
+**Broadening.** `BroadeningOptions` has the default $\omega_0=T$, as the program `broaden`, but its kernel `hybrid_output_frequency` does not conserve the
+weight of the peaks. Start from the options for the self-energy, which have suitable defaults except for `alpha` and `temperature`:
 
 ```cpp
 auto broadening = NRG::Workflow::SelfEnergyOptions{}.broadening;  // omega0_ratio = 1, hybrid_peak_frequency
@@ -504,6 +506,7 @@ settings in each twist's `[param]`:
 ```ini
 ops=n_d SigmaHartree
 specd=A_d-A_d A_d-self_d self_d-A_d self_d-self_d
+T=0.001
 fdm=true
 fdmexpv=true
 prec_custom=17

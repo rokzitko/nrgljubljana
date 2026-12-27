@@ -1,12 +1,13 @@
+[extra]
+U=!0.5+0.5
+Gamma=0.06
+delta=!0.2/2
+
 [param]
 tri=old
 tridiag_method=lanczos
 symtype=QS
 model=SIAM
-
-U=!0.5+0.5
-Gamma=0.06
-delta=!0.2/2
 
 discretization=Yoshida
 Lambda=3

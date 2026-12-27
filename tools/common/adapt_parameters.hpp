@@ -8,6 +8,7 @@
 #include <string>
 
 #include <parse_bool.hpp>
+#include "bath_settings.hpp"
 #include "parser.hpp"
 #include "tabulated_density.hpp"
 
@@ -42,6 +43,7 @@ inline AdaptParameters resolve_adapt_parameters(const std::map<std::string, std:
   if (!(result.Lambda > 1.0)) throw std::invalid_argument("Lambda must be greater than 1.");
   result.adapt = boolean("adapt", false);
   result.hardgap = boolean("hardgap", false);
+  require_gap_edge(result.hardgap, parameters.contains("boundary"));
   result.boundary = number("boundary", 0.0);
   if (result.hardgap && !(result.boundary >= 0.0 && result.boundary < 1.0))
     throw std::invalid_argument("boundary must be in [0,1) when hardgap=true.");

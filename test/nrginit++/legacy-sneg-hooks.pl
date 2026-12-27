@@ -77,8 +77,8 @@ sub operator_block {
 my $base = "[param]\nNmax=4\nLambda=2\nz=0.37\ntri=old\nmodel=model.m\n";
 
 subtest 'mixed QS Kondo-lattice seed and template' => sub {
-    my $parameters = $base . "symtype=QS\nGamma=0\nops=SdSk A_d self_d SigmaHd O_d\n";
-    my $extra = "[extra]\nspin=1/2\nJK=1\nU1=0\n";
+    my $parameters = $base . "symtype=QS\nops=SdSk A_d self_d SigmaHd O_d\n";
+    my $extra = "[extra]\nGamma=0\nspin=1/2\nJK=1\nU1=0\n";
     write_file('model.m', <<'MODEL');
 def1ch[1];
 spin = ToExpression @ param["spin", "extra"];
@@ -190,6 +190,7 @@ subtest 'stock single-oscillator observables' => sub {
     my @tags = qw(sacr saan snph snph^2 sph0 sph2 sph9 sdispl sdispl^2 sdisplq sdisplhop0 dM_d dN_d);
     my @names = map { substr($_, 1) } @tags;
     my $operators = join ' ', @names, map { "ref$_" } @names;
+    my $anderson = "[extra]\nU=0.1\nGamma=0.1\ndelta=0\n";
     write_file('model.m', <<'MODEL');
 def1ch[1];
 MAKEPHONON = 1;
@@ -211,7 +212,7 @@ mtSingletOp["refdisplhop0", nc[xref, hop[d[], f[0]]]];
 mtDoubletOp["refM_d", (nc[xref, d[#1, #2]])&];
 mtDoubletOp["refN_d", (nc[xref, f[#1, 0, #2]])&];
 OPERATORS
-    write_file('param', $base . "symtype=QS\nops=$operators neven n_d\n");
+    write_file('param', $base . "symtype=QS\nops=$operators neven n_d\n$anderson");
     my $data = initialize('stock oscillator operators use the resolved cutoff');
     for my $tag (@tags) {
         my $name = substr($tag, 1);
@@ -224,9 +225,9 @@ OPERATORS
     subtest 'SPSU2 template carries the oscillator operators' => sub {
         plan skip_all => 'requires SYM_MORE' unless $pairing;
         my $param = $base . "symtype=SPSU2\nband=flat\nbcsgap=0.08\nops=@names\n";
-        write_file('param', $param);
+        write_file('param', $param . $anderson);
         write_file('phonon-direct.data', initialize('direct SPSU2 oscillator seed'));
-        write_file('param', $param . "options=GENERATE_TEMPLATE Nph=2\n");
+        write_file('param', $param . "options=GENERATE_TEMPLATE Nph=2\n$anderson");
         is(run($initializer), 0, 'write the SPSU2 oscillator template') or BAIL_OUT(read_file('run.log'));
         is(run($instantiate, '--template-dir', '.'), 0, 'instantiate the oscillator template') or BAIL_OUT(read_file('run.log'));
         is(system($^X, "$Bin/../nrginit/compare-degenerate-data.pl", '--sector-fields', '1', 'phonon-direct.data', 'data'),
@@ -341,7 +342,7 @@ subtest 'spectator spin and finite charge ladder hooks' => sub {
 
 subtest 'parity-matched oscillator basis' => sub {
     plan skip_all => 'requires SYM_MORE' unless $pairing;
-    my $parameters = $base . "symtype=SPSU2\n";
+    my $parameters = $base . "symtype=SPSU2\nbcsgap=0\n";
     write_file('param', $parameters);
     write_file('model.m', 'def1ch[1]; H = hop[f[0], d[]];');
     write_file('direct.data', initialize('fermionic reference'));

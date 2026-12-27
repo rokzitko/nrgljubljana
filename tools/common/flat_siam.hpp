@@ -1,6 +1,7 @@
 #ifndef NRGLJUBLJANA_TOOLS_FLAT_SIAM_HPP
 #define NRGLJUBLJANA_TOOLS_FLAT_SIAM_HPP
 
+#include "bath_settings.hpp"
 #include "parser.hpp"
 #include "star_length.hpp"
 #include "../nrgchain/nrgchain.hpp"
@@ -13,6 +14,7 @@
 #include <complex>
 #include <iterator>
 #include <numbers>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -68,6 +70,15 @@ inline void validate_gap_indices(const ParameterSection &settings, const std::si
 inline std::string_view without_mirror(std::string_view symtype) {
   if (symtype.ends_with("LR")) symtype.remove_suffix(2);
   return symtype;
+}
+
+// SPSU2 and SPU1 describe superconducting baths. Without the gap the bath would silently be a normal metal.
+inline void require_gap(const ParameterSection &settings, const std::string_view symtype) {
+  const auto base = without_mirror(symtype);
+  if (base != "SPSU2" && base != "SPU1") return;
+  if (std::ranges::none_of(settings, [](const auto &entry) { return entry.first.starts_with("bcsgap"); }))
+    throw std::invalid_argument("param: symtype=" + std::string(symtype) + " requires bcsgap, or bcsgap1, bcsgap2, ... for each channel. "
+                                "Set bcsgap=0 for a bath without pairing.");
 }
 
 inline bool has_isospin(const std::string_view symtype) {
@@ -128,6 +139,7 @@ inline void validate_scope(const ParameterSection &settings, const Params &param
   const bool density_expression = band == "dmft" || band == "cosine";
   require_setting(band == "flat" || band == "flat_with_bulk_field" || band == "asymode" || density_expression || manual,
                   "band", "flat, flat_with_bulk_field, asymode, dmft, cosine, or manual");
+  refuse_dos_with_flat_band(settings);
   if (manual_nambu)
     require_setting(symtype == "SPU1" || symtype == "SPSU2", "tri=manual_nambu_new", "symtype=SPU1 or SPSU2");
   else if (manual || flat_manual)
@@ -142,6 +154,8 @@ inline void validate_scope(const ParameterSection &settings, const Params &param
   if (!traits->substeps) require_setting(!params.substeps, "symtype=" + symtype, "substeps=false");
   require_setting(band != "flat_with_bulk_field" || (params.polarized && params.discretization.value() == "Z"),
                   "band=flat_with_bulk_field", "polarized=true and discretization=Z");
+  if (band == "flat_with_bulk_field" && !settings.contains("bulkh"))
+    throw std::invalid_argument("param: band=flat_with_bulk_field requires bulkh, the field in units of the half-bandwidth.");
   require_setting(band != "asymode" || (!params.polarized && params.discretization.value() == "Z"),
                   "band=asymode", "polarized=false and discretization=Z");
   require_setting(band != "dmft" || params.discretization.value() == "Y" || params.discretization.value() == "C",
@@ -149,11 +163,11 @@ inline void validate_scope(const ParameterSection &settings, const Params &param
   require_setting(band != "cosine" || params.discretization.value() == "Y" || params.discretization.value() == "Z",
                   "band=cosine", "discretization=Yoshida or Z");
   require_setting(!boolean_setting(settings, "hardgap", false) || band == "asymode", "hardgap=true", "band=asymode");
+  require_gap_edge(boolean_setting(settings, "hardgap", false), settings.contains("boundary"));
   require_setting(setting(settings, "wilsonchain", "legacy") == "legacy", "wilsonchain", "legacy");
   if (params.matrix_chain_requested()) {
     require_setting(tri == "none", "chain_file", "tri=none");
-    require_setting(!settings.contains("band") && !settings.contains("Gamma"), "chain_file",
-                    "no band or Gamma setting (the coupling and the bath come from the chain)");
+    require_setting(!settings.contains("band"), "chain_file", "no band setting (the coupling and the bath come from the chain)");
     require_setting(params.Ninit.value() == 0, "chain_file", "Ninit=0");
     require_setting(std::ranges::none_of(settings, [](const auto &entry) { return entry.first.starts_with("bcsgap"); }),
                     "chain_file", "no bcsgap (the pairing comes from the chain)");
@@ -169,7 +183,7 @@ inline void validate_scope(const ParameterSection &settings, const Params &param
     require_setting(!boolean_setting(settings, key, false), key, "false");
   for (const auto *key : {"nrgchain_tridiag", "nrgchains_tridiag"})
     require_setting(boolean_setting(settings, key, true), key, "true");
-  const auto model = setting(settings, "model", "SIAM");
+  const auto model = setting(settings, "model"); // empty for a template: instantiate reads the Hamiltonian from data.in
   const auto variant = setting(settings, "variant");
   const bool local_field = traits->field || symtype == "U1" || symtype == "NONE" || symtype == "P" || symtype == "SU2" || symtype == "DBLSU2";
   if (model == "ONE") {
@@ -196,7 +210,7 @@ inline void validate_scope(const ParameterSection &settings, const Params &param
     require_setting(variant.empty(), "model=TWOKONDO", "an omitted variant");
   } else if (model == "TWOKONDO2CH") {
     require_setting(variant == "FULL" && !mirror, "model=TWOKONDO2CH", "variant=FULL and a symmetry without channel reflection");
-  } else if (!model.ends_with(".m")) {
+  } else if (!model.empty() && !model.ends_with(".m")) {
     require_setting(variant.empty() || ((variant == "MAGFIELD" || variant == "MAGFIELDEPS") && model == "SIAM" && symtype != "PP" && !spinless)
                     || (variant == "EPS" && model == "SIAM" && symtype != "PP" && !spinless)
                     || ((variant == "MAGFIELDXYZ" || variant == "MAJORANAUPDO") && model == "SIAM" && !spinless)
@@ -219,7 +233,7 @@ inline void validate_scope(const ParameterSection &settings, const Params &param
 inline void validate_template_scope(const ParameterSection &settings, const Params &params) {
   require_setting(setting(settings, "hook_basis").empty(), "hook_basis", "direct seed generation");
   const auto &symtype = params.symtype.value();
-  const auto model = setting(settings, "model", "SIAM");
+  const auto model = setting(settings, "model");
   std::istringstream input(setting(settings, "options"));
   std::vector<std::string> tokens(std::istream_iterator<std::string>{input}, {});
   require_setting(std::ranges::count(tokens, std::string("GENERATE_TEMPLATE")) <= 1, "options", "GENERATE_TEMPLATE once");
@@ -268,15 +282,42 @@ inline void validate_template_scope(const ParameterSection &settings, const Para
   validate_scope(settings, params);
 }
 
+// Parameters of the Anderson model in [extra]. They have no default values: one that is missing is an error if the model uses it.
 struct ModelParameters {
-  double U, delta, Gamma;
+  std::optional<double> U, delta, Gamma;
 };
 
-inline ModelParameters model_parameters(const ParameterSection &settings, const ParameterSection &extra, const auto &parse_number) {
-  const auto number = [&](const std::string &key, const std::string &fallback) {
-    return parse_number(setting(extra, key, setting(settings, key, fallback)), key);
+inline void require_model(const ParameterSection &settings) {
+  if (setting(settings, "model").empty())
+    throw std::invalid_argument("param: model is not set. Set model in the [param] section, for example model=SIAM. There is no default value.");
+}
+
+inline void refuse_misplaced_parameters(const ParameterSection &settings) {
+  std::string misplaced;
+  for (const std::string name : {"U", "delta", "Gamma", "t"})
+    if (settings.contains(name)) misplaced += (misplaced.empty() ? "" : ", ") + name;
+  if (!misplaced.empty()) throw std::invalid_argument("param: model parameters must be in [extra], not in [param]: " + misplaced);
+}
+
+// All bands except asymode, whose table contains the strength of the hybridization.
+inline bool missing_hybridization(const ParameterSection &settings, const ParameterSection &extra) {
+  return setting(settings, "band", "flat") != "asymode" && !extra.contains("Gamma");
+}
+
+inline std::string missing_hybridization_message(const ParameterSection &settings) {
+  const auto band = setting(settings, "band", "flat");
+  const auto required = "band=" + band + " requires Gamma in [extra]. It ";
+  if (band == "dmft" || band == "manual")
+    return required + "multiplies the integrated weight of the band; set Gamma=1 if this is the physical hybridization.";
+  return required + "is the strength of the hybridization.";
+}
+
+inline ModelParameters model_parameters(const ParameterSection &extra, const auto &parse_number) {
+  const auto number = [&](const std::string &key) -> std::optional<double> {
+    if (const auto found = extra.find(key); found != extra.end()) return parse_number(found->second, key);
+    return std::nullopt;
   };
-  return {number("U", "0.1"), number("delta", "0.0"), number("Gamma", "0.1")};
+  return {number("U"), number("delta"), number("Gamma")};
 }
 
 inline NrgChain::FlatBandDiscretization discretization(const Params &params) {

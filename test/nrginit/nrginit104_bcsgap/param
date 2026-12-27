@@ -1,3 +1,8 @@
+[extra]
+U=1.0
+Gamma=0.1
+delta=0.1
+
 [param]
 tri=old
 tridiag_method=lanczos
@@ -6,9 +11,6 @@ model=SIAM
 
 bcsgap=0.1
 
-U=1.0
-Gamma=0.1
-delta=0.1
 band=flat
 
 discretization=Z

@@ -36,6 +36,7 @@ preccpp=2000
 bandrescale=1
 keep=1000
 keepenergy=8
+broaden_min_ratio=3
 T=1e-3
 ops=n_d n_d^2 hop0 A_d
 specd=A_d-A_d
@@ -43,11 +44,13 @@ fdm=true
 fdmexpv=true
 data_has_rescaled_energies=false'
 
-chain_param='[param]
-symtype=QS
-model=model.m
+chain_param='[extra]
 U=0.1
 delta=-0.05
+
+[param]
+symtype=QS
+model=model.m
 tri=none
 chain_file=chain.dat
 discretization=Z
@@ -57,6 +60,7 @@ polarized=false
 bandrescale=1
 keep=1000
 keepenergy=8
+broaden_min_ratio=3
 T=1e-3
 ops=n_d n_d^2 hop0 A_d
 specd=A_d-A_d

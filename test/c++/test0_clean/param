@@ -24,3 +24,4 @@ mats=10
 T=0.1
 
 logall=true
+broaden_min_ratio=3

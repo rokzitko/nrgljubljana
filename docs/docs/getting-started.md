@@ -36,13 +36,14 @@ directory, and optional files left by an older calculation are not removed.
 run_dir="$(mktemp -d "$HOME/nrg-siam.XXXXXX")"
 cd "$run_dir"
 cat > param <<'EOF'
-[param]
-symtype=QS
-model=SIAM
-
+[extra]
 U=1.0
 Gamma=0.1
 delta=0.1
+
+[param]
+symtype=QS
+model=SIAM
 band=flat
 
 discretization=Z
@@ -83,8 +84,8 @@ The results are:
 - `DONE`: an empty completion marker created at the end of a successful
   run when `done=true` (the default)
 
-`nrg` lists initializer-only keys such as `model`, `U`,
-`Gamma`, `band`, and `Nmax` under `Unused settings`. Review the list, because a
+`nrg` lists initializer-only keys such as `model`,
+`band`, and `Nmax` under `Unused settings`. Review the list, because a
 misspelled runtime key appears in the same place. The
 [parameter reference](parameter-reference.md) gives the syntax of `param` and
 the program that reads each parameter.
@@ -189,13 +190,15 @@ energy scale to one tenth of the physical temperature `T`.
     i=$((i+1))
     mkdir "$i"
     cat > "$i/param" <<EOF
+[extra]
+U=1
+Gamma=0.1
+delta=0.1
+
 [param]
 model=SIAM
 symtype=QS
 band=flat
-U=1
-Gamma=0.1
-delta=0.1
 Lambda=2
 discretization=Z
 z=$z
@@ -210,18 +213,17 @@ broaden=false
 EOF
     (cd "$i" && nrginit++ && nrg > nrg.log)
   done
-  broaden -v spec_FDM_dens_A_d-A_d.bin 4 0.25 0.001 1
+  broaden -v spec_FDM_dens_A_d-A_d.bin 4 0.25 0.001
 )
 ```
 
 `broaden` reads the named spectrum from `1/` through `4/`, averages the
-weights and broadens them with logarithmic width $\alpha=0.25$. The last two
-arguments are the temperature $T=0.001$ and the ratio $\omega_0/T=1$: peaks
+weights and broadens them with logarithmic width $\alpha=0.25$. The last
+argument is the temperature $T=0.001$. Peaks
 at $\lvert\omega\rvert\lesssim\omega_0$ are broadened with the constant width
-$\omega_0$. Do not omit the ratio. The default of `broaden` is
-$\omega_0=10^{-9}T$, and the curve then has narrow spurious peaks at
-$\lvert\omega\rvert<T$: in this example their height is 19, while the correct curve does not exceed 2.9.
-See [choosing `omega0`](parameter-reference.md#choosing-omega0).
+$\omega_0=T$; a further argument sets another ratio $\omega_0/T$.
+If $\omega_0$ is much smaller than $T$, the curve has narrow spurious peaks at
+$\lvert\omega\rvert<T$. See [choosing `omega0`](parameter-reference.md#choosing-omega0).
 
 Check that `Total weight` before broadening is close to one: the fermion
 anticommutator gives unit weight **per spin**. The columns of `spec.dat`

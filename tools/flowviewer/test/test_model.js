@@ -384,7 +384,7 @@ test("analysis: quasiparticle fit and panels on a QS SIAM run", () => {
 function variant(path, params) {
   const r = flowRun();
   r.path = path;
-  r.param = { param: Object.assign({}, r.param.param, params) };
+  for (const [k, v] of Object.entries(params)) r.param[k in r.param.extra ? "extra" : "param"][k] = v;
   return r;
 }
 

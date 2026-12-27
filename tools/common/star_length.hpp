@@ -9,6 +9,14 @@
 
 namespace NRG::Tools {
 
+// Default index of the last interval of the star. The minimum of 80 is that of the initializers. With a hard gap the
+// tables of representative energies must cover all intervals, and an interval must be wider than the rounding error.
+inline constexpr unsigned default_star_length(const unsigned Nmax, const bool finite_gap) {
+  return finite_gap ? 2 * Nmax : std::max(80U, 2 * Nmax);
+}
+
+inline constexpr const char *default_star_length_rule(const bool finite_gap) { return finite_gap ? "2*Nmax" : "max(80,2*Nmax)"; }
+
 // Relative error of the last hopping coefficient of a Wilson chain with Nmax sites after the first one, tridiagonalized
 // from a star with the intervals 0..mMAX on each side of the Fermi level. The energies omitted from the star are of the
 // order of Lambda^-mMAX, the last hopping of the order of Lambda^(-Nmax/2). The estimate agrees within a factor of five with

@@ -1,3 +1,8 @@
+[extra]
+U=0.5
+delta=0.1
+Gamma=0.1
+
 [dmft]
 gamma=1+0.5 eps
 
@@ -7,9 +12,6 @@ prec=50
 symtype=SPU1
 model=ONE
 variant=SIAM
-U=0.5
-delta=0.1
-Gamma=0.1
 bcsgap=0.1
 discretization=Yoshida
 z=1

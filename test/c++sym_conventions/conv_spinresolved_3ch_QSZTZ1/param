@@ -17,3 +17,4 @@ ops=A_d n_d SZdz
 specd=A_d-A_d-u A_d-A_d-d
 fdm=true
 fdmexpv=true
+broaden_min_ratio=3

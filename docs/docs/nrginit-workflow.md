@@ -71,7 +71,7 @@ Take the memory into account when several values of `z` are initialized at the s
 
 The program accepts only `--help` and `--version`; the input is always `param` in the current directory. The output on the screen contains
 
-- `Unused settings` and `Extra params`. The first list also contains settings that `nrginit++` uses (`Nmax`, `band`, `U`, `model`), and the second all entries of `[extra]`, used or not;
+- `Unused settings` and `Extra params`. The first list also contains settings that `nrginit++` uses (`Nmax`, `band`, `model`), and the second all entries of `[extra]`, used or not;
 - warnings about [entries of `[extra]` that nothing reads](native-models.md#parameters-of-the-model), about [operators](native-observables.md#declaring-operators) that lose a part or replace a built-in one, and about a small
   [`mMAX`](initializer-parameters.md#number-of-intervals). The warnings go to standard error;
 - `int_pos1`, `int_neg1`, `theta1` (only for `band=flat` and `asymode`): the weight of the hybridization at positive and negative energies and their sum. For a tabulated band `theta1` is $\int\Gamma(\omega)\thinspace d\omega$ in the energy units of the
@@ -116,6 +116,10 @@ awk 'BEGIN { n = 2000
   for (i = -n; i <= n; i++) if (i != 0) {
     w = i / n; print w, 0.1 * sqrt(1 - w * w) } }' > Delta.dat
 cat > param <<EOF
+[extra]
+U=1
+delta=0.1
+
 [param]
 symtype=QS
 model=SIAM
@@ -126,8 +130,6 @@ Lambda=2
 discretization=Z
 Nmax=30
 keep=300
-U=1
-delta=0.1
 ops=n_d A_d
 EOF
 adapt P
@@ -148,8 +150,8 @@ For `QS` and `QSZ`, `band=manual` with `tri=manual` imports the
 Wilson coefficients from the files `xi.dat` (hoppings), `zeta.dat` (onsite energies) and
 `theta.dat` (integral of the hybridization function) in the calculation directory. The
 [format, units and numbering of the files](initializer-parameters.md#imported-coefficient-tables)
-are described with the parameters. `theta` is multiplied by `Gamma`
-(default 0.1), so set `Gamma=1` if `theta` is the physical weight. The onsite energy
+are described with the parameters. `theta` is multiplied by `Gamma`,
+which must be given; set `Gamma=1` if `theta` is the physical weight. The onsite energy
 of site zero enters the seed Hamiltonian.
 
 For example, a calculation with a chain computed by `nrgchain` from a
@@ -197,8 +199,14 @@ SIAM different hybridization functions.
 [dmft]
 gamma=If[ch==1, 1+0.7 eps, 1-0.5 eps]
 
+[extra]
+U=0.5
+delta=0
+Gamma=0.1
+
 [param]
 symtype=QSZ
+model=SIAM
 polarized=true
 band=dmft
 discretization=Yoshida
@@ -225,7 +233,7 @@ leading `!` are not allowed. Each interval must be integrable to a relative accu
   [`hardgap=true`](initializer-parameters.md#bands-with-a-hard-gap) with `band=asymode`;
 - for $\Lambda\le1.3$ increase `mMAX` if `DMFT discretization checksum failed` appears.
 
-For example, the pseudogap Anderson model with $\Gamma(\epsilon)=0.1\sqrt{\lvert\epsilon\rvert}$ for `Lambda=2`, `z=1` and the default `mMAX=80` has `Gamma=1` in `[param]` and
+For example, the pseudogap Anderson model with $\Gamma(\epsilon)=0.1\sqrt{\lvert\epsilon\rvert}$ for `Lambda=2`, `z=1` and the default `mMAX=80` has `Gamma=1` in `[extra]` and
 
 ```ini
 [dmft]
@@ -235,7 +243,7 @@ gamma=0.1 If[Abs[eps] <= 2^-81, 0, Abs[eps]^0.5]
 The hopping between the impurity and the band is
 $\sqrt{A_\Lambda\thinspace\mathrm{bandrescale}\thinspace\Gamma\thinspace\theta_{\rm ch}/\pi}$,
 where $\theta_{\rm ch}$ is the integral of `gamma` over $[-1,1]$.
-`Gamma` is thus a [multiplier](initializer-parameters.md#meaning-of-gamma-for-each-band) with the default 0.1; a negative value acts as one.
+`Gamma` is thus a [multiplier](initializer-parameters.md#meaning-of-gamma-for-each-band); a negative value acts as one.
 The integration uses double precision.
 
 `band=cosine` with `discretization=Yoshida` or `Z` selects the
@@ -278,9 +286,8 @@ length in `param` and rerun `instantiate`. Generate a new bundle after a change 
 #### Model parameters
 
 `instantiate` reads the values of the model parameters
-(`U`, `delta`, `eps`, `B`, `t`, `Jkondo`, `omega`, `g`, ...) from `[extra]`;
-a parameter of the template missing there is an error. `U`, `delta` and `Gamma` are exceptions: they may also be in `[param]`, and if they are missing, the
-defaults `U=0.1`, `delta=0` and `Gamma=0.1` are used **without a message**. Unlike `nrginit++`, `instantiate` ignores unknown names, e.g. `Delta=0.02`, without a message.
+(`U`, `delta`, `Gamma`, `eps`, `B`, `t`, `Jkondo`, `omega`, `g`, ...) from `[extra]`;
+a parameter of the template missing there is an error. Unlike `nrginit++`, `instantiate` ignores unknown names, e.g. `Delta=0.02`, without a message.
 For symmetry types that admit pairing (`SPSU2`, `SPU1`, `NONE`, `P`, `SPZ4`, `PP`, and
 `SPSU2LR` and `SPU1LR` with mirror symmetry) it also reads the constant bath gap `bcsgap` (zero if
 omitted).

@@ -29,9 +29,9 @@ std::map<std::string, std::map<std::string, std::string>> read_parameter_section
 // Nmax and explicit Tmin are mutually exclusive, even when inactive/invalid.
 // Explicit Tmin supersedes T and Tmin_ratio WITHOUT parsing either ignored value.
 // Otherwise both T and Tmin_ratio, if present, must be finite scalars; a positive
-// pair supplies a finite positive product which overrides Nmax. An unpaired value
-// is ignored. Nmax syntax is checked even when overridden: -?[0-9]+, without '+'.
-// Only the effective Nmax is range-checked, and must lie in [1,998]. Nonpositive
+// pair supplies a finite positive product and excludes Nmax. An unpaired value
+// is ignored. Nmax syntax is checked first: -?[0-9]+, without '+'.
+// Nmax must lie in [1,998]. Nonpositive
 // explicit Tmin is an error, not permission to fall back to the ratio cutoff.
 //
 // Positive cutoffs use Lambda=2, z=1, bandrescale=1, discretization=Z by default.
@@ -57,7 +57,7 @@ unsigned resolve_chain_length(const std::map<std::string, std::string> &param_se
 // secant_factor, secant_max_iter, adapt, hardgap, boundary, density_interpolation,
 // Nmax, mMAX, preccpp, tridiag_method, rescalexi, nrgchain_tables_save,
 // nrgchain_tables_load, nrgchain_tridiag (legacy nrgchains_tridiag fallback), tri.
-// band selects the native flat-band/adapt compatibility check; dos is not opened.
+// band is required, and for a flat band dos is rejected; dos is not opened.
 // loadg's boolean syntax is checked only when adapt=true. f_method is ignored
 // because integral=true overrides it; CLI-only integration options are not keys.
 // Reject rescalexi=true, disabled chain tridiagonalization, table loading and

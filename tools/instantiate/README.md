@@ -63,7 +63,7 @@ Without `--diag-seed-only` and `--wilson-only`, `instantiate` first deletes `dat
 `instantiate` calculates the chain as [`nrgchain`](../nrgchain/README.md) does, with the same parameters. This includes the
 [bounded hard gaps](../nrgchain/README.md#bounded-hard-gaps), where `hardgap=true` and `boundary=b` give a gap of magnitude `bandrescale*b`, and the
 [small shell amplitudes](../nrgchain/README.md#small-shell-amplitudes). For a template of `nrginit++` the method of tridiagonalization follows from
-`tri` (`old` is the Lanczos method); otherwise `tridiag_method` selects it, with the default `lanczos`.
+`tri` (`old` is the Lanczos method); otherwise `tridiag_method` selects it, with the default `rkpw`.
 With `nrgchain_tables_load=true` a saved star is read. The tabulated $\Gamma(\omega)$, the `FSOL` and `GSOL` tables and `adapt` then
 have no effect, but the star is still normalized and checked against the gap.
 
@@ -119,7 +119,7 @@ diagonalized with the LAPACK routine `zheev`.
 ## Templates of nrginit
 
 In a template of `nrginit` the coupling to the bath has the form `gammaPolCh[1]`. With `band=flat` it is
-calculated from `Gamma` (in `[extra]` or `[param]`; required), and the chain and the coupling follow `discretization`, as in
+calculated from `Gamma` (in `[extra]`; required), and the chain and the coupling follow `discretization`, as in
 direct generation. For a tabulated $\Gamma(\omega)$ the table contains the strength: `Gamma` is not used, and a warning is
 printed if it is given. `--wilson-only` always calculates the chain like `nrgchain`, i.e. for
 `band=flat` with `discretization=Z` and $\theta=1$.
@@ -134,7 +134,7 @@ Supported templates of `nrginit` have one channel, no spin polarization and `Nma
 
 The recipes `ham_*` are text files with matrices of expressions and can be edited. Allowed are
 
-- numbers, `+ - * /`, parentheses, `Pi`, `I`, and the parameters in `[extra]` and `[param]` that the template uses;
+- numbers, `+ - * /`, parentheses, `Pi`, `I`, and the parameters in `[extra]` that the template uses;
 - `Sqrt`, `Exp`, `log`, `Cos`, `Sin`, `Power[a,b]`, `Re`, `Im`, `Conjugate`, `Complex[re,im]`;
 - `gammaPolCh[ch]`, `coefxi[ch,n]`, `coefzeta[ch,n]`, `bathCoupling[i,j]`, `coefrung[1,n]`, and with a gap `coefdelta[ch,n]` and `coefkappa[ch,n]`.
 

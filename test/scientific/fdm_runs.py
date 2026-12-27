@@ -73,7 +73,7 @@ def prepare(build, path, case, sqrt):
                   discard_trim=0, discard_immediately=0, prec_xy=17, prec_custom=17,
                   width_custom=25, ops="n_d", specd="A_d-A_d", done="true")
     if bcs:
-        params.update(band="flat", bcsgap=GAP, Gamma=.08, model="SIAM", U=0, delta=case.eps, ops="n_d A_d")
+        params.update(band="flat", bcsgap=GAP, model="SIAM", ops="n_d A_d")
     else:
         params.update(band="asymode", adapt="false", polarized="false", dos="Delta.dat",
                       density_interpolation="steffen", xmax=30)
@@ -87,7 +87,7 @@ def prepare(build, path, case, sqrt):
             x = np.array([-1., -.5, .5, 1.])
             gamma = np.full_like(x, .08)
         np.savetxt(path/"Delta.dat", np.c_[x, gamma])
-    extra = "" if bcs else f"[extra]\neps1={case.eps}\nU1=0\n"
+    extra = f"[extra]\nU=0\ndelta={case.eps}\nGamma=0.08\n" if bcs else f"[extra]\neps1={case.eps}\nU1=0\n"
     (path/"param").write_text(extra+"[param]\n" +
                               "".join(f"{key}={value}\n" for key,value in params.items()))
     if bcs:

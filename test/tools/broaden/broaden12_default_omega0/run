@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+# Constant density: bins at +-2^(-k/4) with weights proportional to the energy; T is within the range of the bins.
+perl -e 'for my $k (0..80) { my $e = 2**(-$k/4); print pack("d*", $e, $e, -$e, $e) }' >spec.bin
+
+"$1/broaden" -v -o spec.bin 1 0.3 1e-3 >stdout.txt 2>default.txt
+grep -q '^  omega0_ratio=auto -> 1 (omitted positional argument)$' default.txt
+mv spec.dat default.dat
+"$1/broaden" -o spec.bin 1 0.3 1e-3 1 >stdout.txt
+cmp default.dat spec.dat
+
+for final in x f; do
+  "$1/broaden" -v -$final 0.5 -o spec.bin 1 0.3 1e-3 >stdout.txt 2>default.txt
+  grep -q '^  omega0_ratio=auto -> .* (default with -x or -f)$' default.txt
+  mv spec.dat default.dat
+  "$1/broaden" -$final 0.5 -o spec.bin 1 0.3 1e-3 1e-9 >stdout.txt
+  cmp default.dat spec.dat
+done

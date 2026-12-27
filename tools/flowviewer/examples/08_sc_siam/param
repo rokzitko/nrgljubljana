@@ -1,10 +1,12 @@
 # SIAM in a BCS superconductor, Delta >> T_K: doublet (unscreened) ground state, subgap YSR singlet.
-[param]
-symtype=SPSU2
-model=SIAM
+[extra]
 U=0.01
 Gamma=0.0008
 delta=0
+
+[param]
+symtype=SPSU2
+model=SIAM
 bcsgap=0.001
 Lambda=2.0
 Nmax=50

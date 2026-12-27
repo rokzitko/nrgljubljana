@@ -10,7 +10,9 @@ cd "$work"
 reject() {
   local setting=$1 guidance=$2
   shift 2
-  printf '[param]\nsymtype=QS\nNmax=1\n%s\n' "$setting" > param
+  printf '[param]\nsymtype=%s\nNmax=1\n' "${symtype:-QS}" > param
+  [[ $setting == *model=* ]] || printf 'model=SIAM\n' >> param
+  printf '%s\n' "$setting" >> param
   local file
   for file in data seed.vec dhdz.in data.in; do printf 'previous %s\n' "$file" > "$file"; done
   if "$initializer" "$@" > init.log 2>&1; then
@@ -35,7 +37,32 @@ reject() {
 
 reject 'shift0=0' 'site-zero onsite energy in manual zeta tables' "$@"
 reject 'nrxi=-1' 'Wilson-chain length with Nmax or Tmin' "$@"
+reject $'T=0.01\nTmin_ratio=1' 'Specify either Nmax or Tmin_ratio, not both!' "$@"
 reject 'band=adapt' 'Use band=asymode' "$@"
+# A flat band, also as the default, would silently replace the tabulated hybridization
+reject 'dos=Delta.dat' 'dos has no effect for a flat band, the default of band. Set band=asymode' "$@"
+reject $'band=flat\ndos=Delta.dat' 'dos has no effect for a flat band. Set band=asymode' "$@"
+# The Hamiltonian has no default
+reject $'Lambda=2\nmodel=\n[extra]\nU=1\nGamma=0.1\ndelta=0' 'model is not set' "$@"
+sed '/^model=/d' param > without_model
+mv without_model param
+if "$initializer" "$@" > init.log 2>&1; then exit 1; fi
+grep -F 'model is not set' init.log
+test ! -e data
+# Without the edge of the gap or the field the calculation would silently be the one for an ordinary band
+reject $'band=asymode\nhardgap=true' 'hardgap=true requires boundary' "$@"
+symtype=QSZ reject $'polarized=true\nband=flat_with_bulk_field' 'band=flat_with_bulk_field requires bulkh' "$@"
+# The gap of a superconducting bath has no default value
+symtype=SPSU2 reject $'Lambda=2\nmodel=SIAM\n[extra]\nU=1\nGamma=0.1\ndelta=0' 'symtype=SPSU2 requires bcsgap' "$@"
+symtype=SPU1 reject $'Lambda=2\nmodel=SIAM\n[extra]\nU=1\nGamma=0.1\ndelta=0' 'symtype=SPU1 requires bcsgap' "$@"
 reject $'options=GENERATE_TEMPLATE\tTEMPLATE' 'process data.in with instantiate' "$@"
 reject 'options=MPVCSLOW' 'Omit MPVCSLOW' "$@"
-reject $'Lambda=2\nops=n_d nosuch' 'param: unsupported observable nosuch' "$@"
+reject $'Lambda=2\nops=n_d nosuch\n[extra]\nU=0.1\nGamma=0.1\ndelta=0' 'param: unsupported observable nosuch' "$@"
+reject $'Lambda=2\nmodel=SIAM\nband=dmft\ndiscretization=Yoshida\n[dmft]\ngamma=0.5\n[extra]\nU=1\ndelta=0' 'band=dmft requires Gamma in [extra]' "$@"
+# U, delta, Gamma and t have no default values, and they are not read from [param]
+reject $'Lambda=2\n[extra]\nU=1\ndelta=0' 'band=flat requires Gamma in [extra]' "$@"
+reject $'Lambda=2\n[extra]\nGamma=0.1\ndelta=0' 'U. Set it in [extra], also if it is zero' "$@"
+reject $'Lambda=2\n[extra]\nU=1\nGamma=0.1' 'delta. Set it in [extra], also if it is zero' "$@"
+reject $'Lambda=2\nmodel=SIDE\n[extra]\nU=1\nGamma=0.1\ndelta=0' 'requires t. Set it in [extra], also if it is zero' "$@"
+reject $'Lambda=2\nU=1\n[extra]\nGamma=0.1\ndelta=0' 'arameters must be in [extra], not in [param]: U' "$@"
+reject $'Lambda=2\nGamma=0.2\n[extra]\nU=1\nGamma=0.1\ndelta=0' 'arameters must be in [extra], not in [param]: Gamma' "$@"

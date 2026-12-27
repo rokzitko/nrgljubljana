@@ -39,7 +39,7 @@ with tempfile.TemporaryDirectory() as tmp:
         work.mkdir()
         param = (source/"hooks/operator/param").read_text().replace("ops=n_d", "ops=A_d").replace("Nmax=8", "Nmax=4")
         (work/"param").write_text(param + "keepenergy=0\nstrategy=kept\nresume=true\n"
-                                  + ("options=COMPLEX\ndiag=zheevr\nfdm=true\n" if complex_run else "diag=dsyevr\ndiagratio=0.5\n"))
+                                  + ("options=COMPLEX\ndiag=zheevr\nfdm=true\nT=0.001\n" if complex_run else "diag=dsyevr\ndiagratio=0.5\n"))
         run(["nrginit++"], work)
         cmd = [*(mpi if complex_run else []), "nrg", "--hook", module, "--checkpoint-dir", work/"checkpoint"]
         for replay in (False, True):

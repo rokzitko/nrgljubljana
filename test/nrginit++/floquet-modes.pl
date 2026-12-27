@@ -33,6 +33,7 @@ Omega=0.7
 [param]
 tri=$tri
 symtype=SPU1
+bcsgap=0
 model=model.m
 floquet=true
 options=$options

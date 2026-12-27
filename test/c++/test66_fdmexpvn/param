@@ -1,10 +1,12 @@
+[extra]
+U=1.0
+Gamma=0.1
+delta=0.1
+
 [param]
 symtype=QS
 model=SIAM
 
-U=1.0
-Gamma=0.1
-delta=0.1
 T=0.1
 band=flat
 
@@ -24,3 +26,4 @@ dumpannotated=10
 fdm=true
 fdmexpv=true
 fdmexpvn=1
+broaden_min_ratio=3

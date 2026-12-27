@@ -2,14 +2,13 @@
 B=0.001
 Borb=0.002
 phi=1
+U=1
+Gamma=0.06
+delta=0.
 
 [param]
 symtype=QSZ
 model=SU4
-
-U=1
-Gamma=0.06
-delta=0.
 
 discretization=Campo
 Lambda=8.
@@ -32,6 +31,7 @@ specs=n_d-n_d
 dumpannotated=200
 
 # continuous fock space
+T=0.001
 cfs=true
 dmnrg=true
 
@@ -40,3 +40,4 @@ bins=200
 alpha=0.8
 
 broaden_max=1.0
+broaden_min_ratio=3

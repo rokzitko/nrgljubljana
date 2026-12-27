@@ -172,7 +172,7 @@ Tests that calculate a scalar Wilson chain exist once for each tridiagonalizatio
 example `nrginit0_minimal_rkpw` and `test46_adapt_prepare_rkpw`. The word `legacy_` at the beginning of a name
 does not select the method. The two tests of a pair run in separate directories, share the input files and
 reference results, and do not use each other's output. The options do not change the defaults of the programs,
-`tri=old` and `tridiag_method=lanczos`.
+`tri=rkpw` and `tridiag_method=rkpw`.
 
 To test only the RKPW method, configure with `-DTEST_CHAIN_LEGACY=OFF -DTEST_CHAIN_RKPW=ON`.
 

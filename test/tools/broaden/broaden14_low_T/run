@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+# A Lorentzian of width T=1e-9: almost all weight is below 1e-7.
+perl -e 'my $T = 1e-9; my $h = log(10)/50; my $pi = atan2(0, -1);
+         for my $k (-650..0) { my $e = 10**($k/50); my $w = $h*$e*$T/$pi/($e*$e + $T*$T); print pack("d*", $e, $w, -$e, $w) }' >spec.bin
+
+"$1/broaden" -v -s -n -r 1.05 -o spec.bin 1 0.3 1e-9 >default.txt 2>report.txt
+grep -q '^  broaden_min=auto -> .*e-10 (min(1e-7,T/10))$' report.txt
+perl -ne '$t = $1 if /^Total weight=(.*)/; $e = $1 if /^Estimated weight.*=(.*)/;
+          END { die "total $t estimated $e\n" unless $t > 0.99 && abs($e/$t - 1) < 0.01 }' default.txt
+mv spec.dat default.dat
+
+# An explicit -m has precedence. The points above it are the same.
+"$1/broaden" -v -n -r 1.05 -m 1e-7 -o spec.bin 1 0.3 1e-9 >stdout.txt 2>report.txt
+grep -q '^  broaden_min=.*e-0[78]$' report.txt
+perl -e 'open F, "default.dat"; my @a = grep { abs((split)[0]) > 1e-7 } <F>; open G, "spec.dat"; my @b = <G>;
+         die scalar(@a), " ", scalar(@b), " points\n" unless @b > 100 && "@a" eq "@b"'
+
+# At higher temperatures the limit is 1e-7.
+"$1/broaden" -v -n -r 1.05 -o spec.bin 1 0.3 1e-3 >stdout.txt 2>report.txt
+grep -q '^  broaden_min=auto -> .*e-0[78] (min(1e-7,T/10))$' report.txt

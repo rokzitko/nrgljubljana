@@ -48,7 +48,7 @@ def array(path, dataset, dtype=np.float64):
 
 def write_parameters(directory, parameters):
     (directory / "param").write_text("[param]\n" + "".join(f"{k}={v}\n" for k, v in parameters.items()) +
-                                     "[extra]\neps=-0.058\nU=0.15\nGamma=0.048\nB=0.018\n")
+                                     "[extra]\neps=-0.058\nU=0.15\nGamma=0.048\ndelta=0\nB=0.018\n")
 
 
 def parameters(z):

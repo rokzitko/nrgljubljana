@@ -65,7 +65,8 @@ TEST(params, Defaults) {
   EXPECT_EQ(P.z, 1.0);
   EXPECT_EQ(P.bandrescale, 1.0);
   EXPECT_EQ(P.diag, "default"s);
-  EXPECT_EQ(P.keepenergy, -1.0);
+  EXPECT_EQ(P.keep, 10000ul);
+  EXPECT_EQ(P.keepenergy, 10.0);
   EXPECT_EQ(P.keepmin, 0ul);
   EXPECT_EQ(P.fixeps, 1e-15);
   EXPECT_EQ(P.dm, false);
@@ -179,6 +180,7 @@ TEST(params, fdm_sqrt) {
   EXPECT_FALSE(P.fdm_sqrt);
   P.fdm_sqrt = true;
   EXPECT_THROW(P.validate(), std::invalid_argument);
+  P.T = 1e-3;
   P.fdm = true;
   P.validate();
   EXPECT_EQ(P.discard_trim, 0.);
@@ -190,18 +192,76 @@ TEST(params, fdm_sqrt) {
   EXPECT_EQ(P.discard_immediately, 2.e-15);
 }
 
+TEST(params, keep_alone_disables_the_energy_cutoff) {
+  Params defaults;
+  defaults.validate();
+  EXPECT_EQ(defaults.keep, 10000ul);
+  EXPECT_EQ(defaults.keepenergy, 10.0);
+  Params number;
+  number.keep.set_str("100");
+  number.validate();
+  EXPECT_EQ(number.keep, 100ul);
+  EXPECT_EQ(number.keepenergy, -1.0);
+  EXPECT_FALSE(number.keepenergy.supplied());
+  Params energy;
+  energy.keepenergy.set_str("8");
+  energy.validate();
+  EXPECT_EQ(energy.keep, 10000ul);
+  EXPECT_EQ(energy.keepenergy, 8.0);
+  Params both;
+  both.keep.set_str("100");
+  both.keepenergy.set_str("8");
+  both.validate();
+  EXPECT_EQ(both.keep, 100ul);
+  EXPECT_EQ(both.keepenergy, 8.0);
+}
+
+TEST(params, methods_at_finite_temperature_require_T) {
+  for (const auto method : {&Params::finite, &Params::finitemats, &Params::dmnrg, &Params::dmnrgmats, &Params::cfs, &Params::cfsgt,
+                            &Params::cfsls, &Params::fdm, &Params::fdmgt, &Params::fdmls, &Params::fdmmats, &Params::fdmexpv}) {
+    Params P;
+    EXPECT_NO_THROW(P.validate()); // td and custom do not depend on T
+    P.*method = true;
+    EXPECT_THROW(P.validate(), std::invalid_argument);
+    P.T.set_str("1e-5");
+    EXPECT_NO_THROW(P.validate());
+    EXPECT_EQ(P.T, 1e-5);
+  }
+  for (const auto value : {"0", "-1", "nan", "inf"}) { // refused also if T is not used
+    Params P;
+    P.T.set_str(value);
+    EXPECT_THROW(P.validate(), std::invalid_argument);
+  }
+  Params initial;
+  initial.tdnrg = "initial";
+  EXPECT_THROW(initial.validate(), std::invalid_argument);
+  initial.T = 1e-3;
+  EXPECT_NO_THROW(initial.validate());
+  Params local;
+  local.tdnrg = "local";
+  local.tdnrg_apply.set_str("A");
+  local.tdnrg_state.set_str("ground");
+  EXPECT_NO_THROW(local.validate());
+  local.tdnrg_state.set_str("thermal");
+  EXPECT_THROW(local.validate(), std::invalid_argument);
+  local.T = 1e-3;
+  EXPECT_NO_THROW(local.validate());
+}
+
 TEST(params, spectra_require_algorithm) {
   for (const auto spectra : {&Params::specs, &Params::specd, &Params::spect, &Params::specq, &Params::specot}) {
     Params P;
     P.validate();
     P.*spectra = "A-B";
     EXPECT_THROW(P.validate(), std::invalid_argument);
+    P.T = 1e-3;
     P.fdmexpv = true; // calculates no spectra
     EXPECT_THROW(P.validate(), std::invalid_argument);
   }
   for (const auto algorithm : {&Params::finite, &Params::finitemats, &Params::dmnrg, &Params::dmnrgmats, &Params::cfs, &Params::cfsgt,
                                &Params::cfsls, &Params::fdm, &Params::fdmgt, &Params::fdmls, &Params::fdmmats}) {
     Params P;
+    P.T = 1e-3;
     P.specd = "A-B";
     P.*algorithm = true;
     EXPECT_NO_THROW(P.validate());
@@ -215,6 +275,7 @@ TEST(params, broadening_is_checked_before_the_calculation) {
   const auto invalid = std::numeric_limits<double>::quiet_NaN();
   const auto request_spectra = [](Params &P) {
     P.Nmax = 10;
+    P.T = 1e-3;
     P.specd = "A-A";
     P.fdm = true;
   };
@@ -247,6 +308,18 @@ TEST(params, broadening_is_checked_before_the_calculation) {
   P.omega0_ratio = 0.0; // has no effect if omega0 is given
   EXPECT_NO_THROW(P.validate());
 
+  // The default upper limit follows from the half-bandwidth.
+  Params wide;
+  request_spectra(wide);
+  wide.bandrescale = 50.0;
+  wide.validate();
+  wide.validate(); // idempotent
+  EXPECT_DOUBLE_EQ(wide.broaden_max, 500.0);
+  EXPECT_FALSE(wide.broaden_max.supplied());
+  wide.broaden_max.set_str("20");
+  wide.validate();
+  EXPECT_EQ(wide.broaden_max, 20.0);
+
   // The default lower limit of the mesh follows from the last scale of the chain.
   EXPECT_NO_THROW(P.validate_after_data_file());
   P.broaden_min = 0.1;
@@ -254,6 +327,78 @@ TEST(params, broadening_is_checked_before_the_calculation) {
   EXPECT_THROW(P.validate_after_data_file(), std::invalid_argument);
   P.broaden = false;
   EXPECT_NO_THROW(P.validate_after_data_file());
+}
+
+TEST(params, broaden_min_covers_thermal_region) {
+  Params P;
+  P.Lambda = 2.0;
+  P.Nmax = 10;
+  const auto lowest = 3.0 * P.last_step_scale();
+  P.T = 100.0 * lowest;
+  EXPECT_DOUBLE_EQ(P.get_broaden_min(), lowest); // the chain extends far below T
+  P.T = lowest / 3.0;
+  EXPECT_DOUBLE_EQ(P.get_broaden_min(), P.T / 10.0);
+  P.broaden_min_ratio.set_str("3");
+  EXPECT_DOUBLE_EQ(P.get_broaden_min(), lowest);
+  P.broaden_min = 0.25 * lowest;
+  EXPECT_DOUBLE_EQ(P.get_broaden_min(), 0.25 * lowest);
+}
+
+TEST(params, accumulation_requires_linear_bins) {
+  Params P;
+  P.accumulation = 0.001;
+  EXPECT_THROW(P.validate(), std::invalid_argument);
+  P.linstep = -1e-5;
+  EXPECT_THROW(P.validate(), std::invalid_argument);
+  P.linstep = 1e-5;
+  EXPECT_NO_THROW(P.validate());
+  P.accumulation = 0.0; // linstep alone has no effect
+  EXPECT_NO_THROW(P.validate());
+}
+
+TEST(params, warns_if_the_chain_does_not_end_at_the_temperature) {
+  const auto output = [](const size_t Nmax, param<bool> Params::*algorithm, const bool spectra = true) {
+    Params P;
+    P.T = 1e-3;
+    P.Nmax = Nmax;
+    P.*algorithm = true;
+    if (spectra) P.specd = "A-B";
+    testing::internal::CaptureStdout();
+    P.validate_after_data_file();
+    return testing::internal::GetCapturedStdout();
+  };
+  // The scale of the last shell is 2.0 T for Nmax=18, 23 T for Nmax=11, and 0.12 T for Nmax=26.
+  for (const auto algorithm : {&Params::finite, &Params::dmnrg, &Params::cfs, &Params::fdm}) {
+    EXPECT_EQ(output(18, algorithm), "");
+    EXPECT_NE(output(11, algorithm).find("too short"), std::string::npos);
+    EXPECT_EQ(output(11, algorithm, false), "");
+    EXPECT_EQ(output(26, algorithm).find("too long") != std::string::npos, algorithm != &Params::fdm);
+  }
+  EXPECT_NE(output(11, &Params::fdmexpv, false).find("too short"), std::string::npos);
+}
+
+TEST(params, rkpw_is_the_default_tridiagonalization) {
+  const Params P;
+  EXPECT_EQ(P.tri.value(), "rkpw");
+  EXPECT_EQ(P.tridiag_method.value(), "rkpw");
+}
+
+TEST(params, fdmexpvn_defaults_to_the_first_shell) {
+  Params P;
+  P.T = 1e-3;
+  P.fdmexpv = true;
+  P.Nmax = 10;
+  P.validate_after_data_file();
+  EXPECT_EQ(P.fdmexpvn, 0ul);
+  P.Ninit = 2;
+  P.validate(); // before the parameters are reported
+  EXPECT_EQ(P.fdmexpvn, 2ul);
+  P.validate_after_data_file();
+  EXPECT_EQ(P.fdmexpvn, 2ul);
+  P.fdmexpvn.set_str("5");
+  P.validate();
+  P.validate_after_data_file();
+  EXPECT_EQ(P.fdmexpvn, 5ul);
 }
 
 TEST(params, absolute_requires_unscaled_seed) {
@@ -313,6 +458,7 @@ TEST(params, local_quench) {
   EXPECT_TRUE(P.do_recalc_all(RUNTYPE::DMNRG));
   EXPECT_FALSE(P.need_rhoFDM());
   P.tdnrg_state = "thermal";
+  P.T = 1e-3;
   P.validate();
   EXPECT_TRUE(P.need_rhoFDM());
   P.tdnrg_initial = "ckpt";
@@ -383,6 +529,7 @@ TEST(params, validate_rejects_invalid_nmax) {
 
 TEST(params, validate_requires_finite_positive_temperature) {
   Params P;
+  P.fdm = true;
   for (const double invalid : {0.0, -1.0, std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
     P.T = invalid;
     EXPECT_THROW(P.validate(), std::invalid_argument);
@@ -500,6 +647,7 @@ TEST(params, floquet_keeps_existing_algorithm_paths_enabled) {
   Params P;
   P.floquet = true;
   P.extra_params["Omega"] = "0.5";
+  P.T = 1e-3;
   P.dm = true;
   P.finite = true;
   P.finitemats = true;
@@ -520,6 +668,7 @@ TEST(params, floquet_keeps_existing_algorithm_paths_enabled) {
 // The full density matrix weights eigenstates by exp(-E/T). In a Floquet calculation E contains the energy of the photons.
 TEST(params, validate_rejects_fdm_for_floquet) {
   Params P;
+  P.T = 1e-3;
   P.extra_params["Omega"] = "0.5";
   for (const auto &flag : {std::ref(P.fdm), std::ref(P.fdmgt), std::ref(P.fdmls), std::ref(P.fdmmats), std::ref(P.fdmexpv)}) {
     SCOPED_TRACE(flag.get().getkeyword());

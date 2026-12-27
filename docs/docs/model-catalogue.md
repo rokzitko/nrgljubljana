@@ -1,8 +1,7 @@
 # Model Catalogue
 
-`model` and `variant` in `param` select a built-in model. Set the parameters of
-the model in the block `[extra]`; `U`, `delta`, `Gamma` and `t` can also be
-in `[param]`. For example, a spin-1/2 Kondo impurity in a magnetic field:
+`model` and `variant` in `param` select a built-in model; `model` has no default value. Set the parameters of
+the model in the block `[extra]`. For example, a spin-1/2 Kondo impurity in a magnetic field:
 
 ```ini
 [param]
@@ -58,9 +57,8 @@ $$
   see [Choosing a symmetry type](choosing-symmetry.md).
 
 In the tables, the variant `—` means that `variant` is omitted, and $H_{\rm band}$ is not repeated. The column
-`[extra]` lists the parameters. The defaults are 0.1 for `U`, 0 for `delta`, 0.1 for `Gamma`, and the
-value of `Gamma` for `Gamma1`…`Gamma3`. All other parameters without a given default must be set, also those that are zero. If one is missing, `nrginit++` stops with
-`Unresolved symbol` or `requires ... in [extra]`.
+`[extra]` lists the parameters. The default of `Gamma1`…`Gamma3` is the value of `Gamma`. All parameters without a given default must be set, also those that are zero. If one is
+missing, `nrginit++` stops with `Unresolved symbol` or `requires ... in [extra]`.
 
 > **Warning.** Parameters that the selected variant does not use have no effect. `B=0.1` in `[extra]` does nothing with `model=SIAM` unless `variant=MAGFIELD` is set, and `eps`
 > requires `variant=EPS`. `nrginit++` prints a [warning](native-models.md#parameters-of-the-model) for each of them; `nrginit` does not.
@@ -80,7 +78,7 @@ value of `Gamma` for `Gamma1`…`Gamma3`. All other parameters without a given d
 | `ONE` | `SIAM` | 2, 1 | $h(d)+h_{\rm c}(f_0,d)+h_{\rm c}(f_1,d)$. `Gamma` is the hybridization with **each** channel; the total is $2\Gamma$ | `U`, `delta`, `Gamma` | `QS`, `QSLR` |
 | | `SIAMFIELD` | | `SIAM` $+\thinspace BS^z_d$ | `B` | `QSZ`, `QSZLR` |
 | | `SDS` | | $h(d)+\cos\frac{\phi}{4}h_{\rm c}(f_0,d)+\sin\frac{\phi}{4}h_{\rm c}(f_1,d)$: two superconductors with gaps $\Delta$ and phase difference $\phi$ in the basis of even and odd combinations. `Gamma` is the **total** hybridization. Set `bcsgap1` $=\Delta$, `bcsgap2` $=-\Delta$ in `[param]` | `phi` (radians) | `SPSU2` |
-| `SIDE` | — | 1, 2 | $h(d)+h(a)+h_{\rm c}(f_0,d)+t\sum_\sigma(d^\dagger_\sigma a_\sigma+{\rm h.c.})$: orbital $a$ is coupled only to $d$; `U` and `delta` are common | `t` (default 0) | `QS`, `ISO` |
+| `SIDE` | — | 1, 2 | $h(d)+h(a)+h_{\rm c}(f_0,d)+t\sum_\sigma(d^\dagger_\sigma a_\sigma+{\rm h.c.})$: orbital $a$ is coupled only to $d$; `U` and `delta` are common | `U`, `delta`, `Gamma`, `t` | `QS`, `ISO` |
 | | `MAGFIELD` | | `—` $+\thinspace B(S^z_d+S^z_a)$ | `t`, `B` | `QSZ` |
 | `SU4` | — | 2, 2 | $h_{\rm c}(f_0,d)+h_{\rm c}(f_1,a)+(\delta-B_{\rm orb})n_d+(\delta+B_{\rm orb})n_a+B(S^z_d+S^z_a)+\frac{U}{2}(n_d+n_a-\phi)^2$ | `B`, `Borb`, `phi` (offset of the charge) | `QS`; `QSZ` in a field; `DBLQSZ` |
 | `SL3` | — | 3, 3, no spin | $\epsilon_1n_d+\epsilon_2n_a+\epsilon_3n_b+V(n_dn_a+n_dn_b+n_an_b)+\sum_k V_k(\dots)$ with one channel per orbital | `eps1`…`eps3`, `Gamma1`…`Gamma3`, `V` | `SL3` |

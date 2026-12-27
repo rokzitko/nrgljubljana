@@ -13,7 +13,7 @@ chdir $workdir or die "$workdir: $!";
 sub generate {
     my ($selection) = @_;
     open my $out, '>', 'param' or die "param: $!";
-    print {$out} "[param]\nsymtype=QS\nNinit=1\nNmax=3\n$selection";
+    print {$out} "[extra]\nU=0.1\nGamma=0.1\ndelta=0\n[param]\nsymtype=QS\nmodel=SIAM\nNinit=1\nNmax=3\n$selection";
     close $out or die "param: $!";
     is(system($initializer), 0, "generate with [$selection]") or BAIL_OUT('Initialization failed');
     open my $in, '<', 'data' or die "data: $!";
@@ -24,8 +24,8 @@ sub generate {
 my ($full, $method, $other) = $backend eq 'legacy' ? ('old', 'lanczos', 'rkpw') : ('rkpw', 'rkpw', 'lanczos');
 my $chain = generate("tri=$full\ntridiag_method=$other\n");
 is(generate("tri=$full\ntridiag_method=$method\n"), $chain, 'full-chain selection takes precedence over runtime method');
-if ($backend eq 'legacy') {
-    is(generate(''), $chain, 'omitted selectors use the legacy full chain');
+if ($backend eq 'rkpw') {
+    is(generate(''), $chain, 'omitted selectors use the RKPW full chain');
 }
 my ($head, $coefficients) = split /^z\n/m, $chain;
 like($coefficients, qr/\A3\n/, 'full-chain tables end at Nmax');

@@ -89,7 +89,7 @@ for my $model (sort keys %models) {
 unlink 'modeloperators.m';
 
 # The tables of representative energies belong to one value of Lambda.
-my $asymode = "[param]\nsymtype=QS\nmodel=SIAM\nLambda=2\nNmax=2\nband=asymode\nsolpath=.\nops=n_d\n[extra]\nU=1\nGamma=1\n";
+my $asymode = "[param]\nsymtype=QS\nmodel=SIAM\nLambda=2\nNmax=2\nband=asymode\nsolpath=.\nops=n_d\n[extra]\nU=1\ndelta=0\nGamma=1\n";
 write_file('Delta.dat', "-1 0.1\n-0.5 0.1\n0.5 0.1\n1 0.1\n");
 my $table = "1 1\n" . join('', map { "$_ 0.7213475204444817\n" } 2 .. 30);
 for my $header ('', "# Lambda=2 bandrescale=1 adapt=false boundary=0\n") {
@@ -109,11 +109,14 @@ for my $file (qw(FSOL.dat FSOLNEG.dat)) {
 }
 
 # Tables of coefficients have one number per line.
-my $manual = "[param]\nsymtype=QS\nmodel=SIAM\nLambda=2\nNmax=2\nband=manual\ntri=manual\nops=n_d\n[extra]\nU=1\nGamma=1\n";
+my $manual = "[param]\nsymtype=QS\nmodel=SIAM\nLambda=2\nNmax=2\nband=manual\ntri=manual\nops=n_d\n[extra]\nU=1\ndelta=0\nGamma=1\n";
 write_file('theta.dat', "0.1\n");
 write_file('zeta.dat', "0\n0\n0\n");
 write_file('xi.dat', "0.5\n0.4\n0.3\n");
 run('coefficients', $manual);
+run('coefficients without Gamma', $manual =~ s/^Gamma=1\n//mr, qr/band=manual requires Gamma/);
+write_file('model.m', "def1ch[1];\nH = H0 + H1 + hop[f[0], d[]]/5;\n");
+run('own coupling without Gamma', $manual =~ s/^Gamma=1\n//mr =~ s/^model=SIAM$/model=model.m/mr);
 write_file('xi.dat', "0 0.5\n1 0.4\n2 0.3\n");
 run('coefficients with an index', $manual, qr/xi\.dat has two numbers per line/);
 

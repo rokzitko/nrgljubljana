@@ -1,4 +1,5 @@
 [param]
+band=asymode
 dos=Delta.dat
 xmax=20
 Lambda=2

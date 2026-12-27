@@ -39,11 +39,13 @@ cp "$test_dir/param-mixchain" seed/
 (cd seed && RHO0=$(perl -e 'printf "%.17g", 3.14159265358979323846 * 0.1') sh "$shared_dir/mixchain_spsu2/make_input.sh" \
    && mixchain param-mixchain > mixchain.log 2>&1) || { echo "seed: mixchain failed"; exit 1; }
 cat > seed/param <<'PARAM'
+[extra]
+U=0.1
+delta=0
+
 [param]
 symtype=SPSU2
 model=SIAM
-U=0.1
-delta=0
 tri=none
 chain_file=chain.dat
 discretization=Z

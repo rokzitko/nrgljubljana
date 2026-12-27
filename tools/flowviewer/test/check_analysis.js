@@ -30,7 +30,7 @@ const ok = (cond, msg) => { assert.ok(cond, msg); checks++; };
 
 // U = 0, spinless resonant level: eps_d = delta, Gamma
 {
-  const { run } = calc("rl", "[param]\nsymtype=SL\nmodel=SIAM\nU=0\nGamma=0.002\ndelta=0.003\nNmax=30\n" + common.replace("keepenergy=9", "keepenergy=100").replace("keep=1500", "keep=1000"));
+  const { run } = calc("rl", "[extra]\nU=0\nGamma=0.002\ndelta=0.003\n[param]\nsymtype=SL\nmodel=SIAM\nNmax=30\n" + common.replace("keepenergy=9", "keepenergy=100").replace("keep=1500", "keep=1000"));
   const rows = FV.qpFit(run).rows.filter((r) => r.valid);
   const Nx = exactN(run);
   ok(rows.length >= 25 && rows.filter((r) => r.N <= Nx).length >= 6, "resonant level: valid records " + rows.length + ", exact up to N=" + Nx);
@@ -48,7 +48,7 @@ const ok = (cond, msg) => { assert.ok(cond, msg); checks++; };
 
 // U = 0 with spin (QS): eps_d = delta - U/2, Gamma, U~ = 0
 {
-  const { run } = calc("u0", "[param]\nsymtype=QS\nmodel=SIAM\nU=0\nGamma=0.002\ndelta=-0.001\nNmax=25\n" + common.replace("keepenergy=9", "keepenergy=100").replace("keep=1500", "keep=2000"));
+  const { run } = calc("u0", "[extra]\nU=0\nGamma=0.002\ndelta=-0.001\n[param]\nsymtype=QS\nmodel=SIAM\nNmax=25\n" + common.replace("keepenergy=9", "keepenergy=100").replace("keep=1500", "keep=2000"));
   const rows = FV.qpFit(run).rows.filter((r) => r.valid && Number.isFinite(r.U));
   const Nx = exactN(run);
   ok(rows.filter((r) => r.N <= Nx).length >= 4, "U=0: exact records up to N=" + Nx);
@@ -66,7 +66,7 @@ const ok = (cond, msg) => { assert.ok(cond, msg); checks++; };
 
 // particle-hole symmetric SIAM, U/(pi Gamma) = 3.2
 {
-  const { run } = calc("ph", "[param]\nsymtype=QS\nmodel=SIAM\nU=0.01\nGamma=0.001\ndelta=0\nNmax=50\n" + common);
+  const { run } = calc("ph", "[extra]\nU=0.01\nGamma=0.001\ndelta=0\n[param]\nsymtype=QS\nmodel=SIAM\nNmax=50\n" + common);
   const S = FV.qpSummary(run);
   const v = S.values;
   ok(Math.abs(v.delta.value - 0.5) < 1e-9 && Math.abs(v.eps.value) < 1e-9 * v.Delta.value, "p-h: delta/pi " + v.delta.value + ", eps~ " + v.eps.value);
@@ -89,7 +89,7 @@ const ok = (cond, msg) => { assert.ok(cond, msg); checks++; };
 
 // asymmetric SIAM: Friedel sum rule
 {
-  const { run, rd } = calc("asym", "[param]\nsymtype=QS\nmodel=SIAM\nU=0.01\nGamma=0.001\ndelta=0.003\nNmax=50\nops=n_d\n" + common);
+  const { run, rd } = calc("asym", "[extra]\nU=0.01\nGamma=0.001\ndelta=0.003\n[param]\nsymtype=QS\nmodel=SIAM\nNmax=50\nops=n_d\n" + common);
   const S = FV.qpSummary(run);
   const custom = FV.parseTable(rd("custom"));
   const k = custom.columns.indexOf("n_d");

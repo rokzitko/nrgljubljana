@@ -1,10 +1,11 @@
-[param]
-symtype=NONE
-model=model.m
-
+[extra]
 U=1.0
 Gamma=0.06
 delta=0
+
+[param]
+symtype=NONE
+model=model.m
 
 discretization=Z
 Lambda=2.0
@@ -38,3 +39,4 @@ alpha=0.3
 
 broaden_ratio=1.03
 broaden_max=10.0
+broaden_min_ratio=3

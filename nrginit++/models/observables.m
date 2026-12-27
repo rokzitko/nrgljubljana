@@ -23,7 +23,7 @@ If[ValueQ[PHONONCUTOFF],
 ];
 If[ValueQ[params],
   If[!ValueQ[Himp], Himp = H1];
-  If[!ValueQ[Hhyb], Hhyb = Hc];
+  If[!ValueQ[Hhyb], Hhyb := Hc];
   If[!ValueQ[Hpot], Hpot = 0];
   mtSingletOp["Himp", Himp /. params];
   mtSingletOp["Hhyb", Hhyb /. params];

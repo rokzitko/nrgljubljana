@@ -53,7 +53,7 @@ struct WilsonChain {
 // The Wilson chain of Gamma for each z in twists, without files: mixchain's star and chain stages, the z-independent
 // part shared. param_section holds the [param] entries, read with mixchain's names and defaults, except that
 // channels and dos_prefix are ignored (Gamma gives N), z is ignored (twists give it), Nmax is replaced by nmax and an
-// explicit mMAX is kept (otherwise 2*nmax). discretization, if given, must be Z, the only scheme of mixchain.
+// explicit mMAX is kept (otherwise max(80,2*nmax), or 2*nmax with a hard gap). discretization, if given, must be Z, the only scheme of mixchain.
 // Complex arithmetic exactly when gamma.imaginary is given. Gamma must be positive semidefinite: an eigenvalue
 // negative within psd_tolerance of the largest at a node is rounding and set to zero, anything more negative is an
 // error. Under the workflow guard; a nonempty diagnostic_file receives mixchain's log, resolved against the

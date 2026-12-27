@@ -43,11 +43,13 @@ Use the same `Lambda`, `z` and `Nmax` for the Anderson impurity:
 
 ```sh
 cat > param <<'PARAM'
+[extra]
+U=0.5
+delta=-0.1
+
 [param]
 symtype=QS
 model=SIAM
-U=0.5
-delta=-0.1
 discretization=Z
 Lambda=2
 z=1
@@ -69,7 +71,7 @@ After a change of the hybridization generate both `chain.dat` and `data` again.
 
 - `nrginit++` requires `tri=none`.
 - `z`, `Lambda`, and `bandrescale` in the header of the file must match `param`.
-- `band`, `Gamma`, `bcsgap`, `globalB` and `globalh` in `[param]` are errors, because the chain holds the bath. So are `Ninit>0` and
+- `Gamma` in `[extra]` and `band`, `bcsgap`, `globalB` and `globalh` in `[param]` are errors, because the chain holds the bath. So are `Ninit>0` and
   `adaptive_broadening=true`: `nrginit++` does not write `dhdz.in` from a chain.
 - A complex `V 0`, `E 0` or `D 0` requires `options=COMPLEX`.
 - Keep `discretization=Z`. The hopping `V 0` is used as it is, without the factor $\sqrt{A_\Lambda}$ of the

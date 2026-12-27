@@ -56,6 +56,7 @@ unsigned resolve_length(const std::map<std::string, std::string> &param_section,
       tmin = temperature * ratio;
       if (!std::isfinite(tmin) || tmin <= 0)
         throw std::runtime_error("T*Tmin_ratio must be a finite representable number");
+      if (has_nmax) throw std::runtime_error("Specify either Nmax or Tmin_ratio, not both!");
     }
   }
 
@@ -88,8 +89,6 @@ unsigned resolve_length(const std::map<std::string, std::string> &param_section,
 
   if (!has_nmax && !has_tmin && fallback) return *fallback;
   if (!has_nmax) throw std::runtime_error("Specify Nmax, a positive Tmin, or positive T and Tmin_ratio");
-  // Range-check only the effective Nmax; a positive ratio cutoff can override
-  // even an arbitrarily long integer, but cannot override malformed syntax.
   const auto first = nmax.find_first_not_of('0');
   nmax.erase(0, first == std::string::npos ? nmax.size() - 1 : first);
   if (nmax.size() > 3 || nmax.front() == '-' || (!allow_zero && nmax == "0") || nmax == "999") {

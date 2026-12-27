@@ -6,10 +6,10 @@ observable changes by more than a given tolerance. Run it in a calculation direc
 
 | Target | Observable |
 | --- | --- |
-| `expectation NAME` | Expectation value of a scalar operator from `customfdm`, at the physical temperature `T` (the real part for complex data) |
+| `expectation NAME` | Expectation value of a scalar operator from `customfdm`, at the physical temperature `T`, which must be set in `[param]` (the real part for complex data) |
 | `splitting` | Signed energy difference between two symmetry multiplets |
 | `entropy` | Shell entropy as a function of temperature on an interval |
-| `spectral-weight FILE.bin` | Sum of the signed unbroadened weights in a frequency window |
+| `spectral-weight FILE.bin` | Sum of the signed unbroadened weights in a frequency window; `T` must be set in `[param]` |
 
 Refine one parameter with `--vary` (`keep`, `keepenergy`, `Lambda`, `Nmax` or `Nz`), or use
 `--vary auto` to test truncation, twist averaging, discretization, and chain
@@ -237,12 +237,14 @@ weight instead tests the anticommutator sum rule $\langle\lbrace d,d^\dagger\rbr
 Use the following `param` in a separate calculation directory:
 
 ```ini
-[param]
-symtype=SPSU2
-model=SIAM
+[extra]
 U=0.3
 delta=0
 Gamma=0.02
+
+[param]
+symtype=SPSU2
+model=SIAM
 bcsgap=0.1
 Lambda=2
 Nmax=4
@@ -288,11 +290,11 @@ truncation, $\Lambda$, and twist averaging remain untested.
 | `--prepared` | Use the existing `param` and `data`, which must be self-contained. Only for `--vary keep` and `keepenergy`. |
 | `--nrg PROGRAM` | Solver. Default: `nrg` on `PATH`. |
 
-- `--vary keep` requires truncation at a fixed number of multiplets (`keepenergy` not
-  positive). It doubles `keep`, with a final step to `--keep-max` if necessary. `safeguard`
+- `--vary keep` requires truncation at a fixed number of multiplets: only `keep` in `param`, or
+  `keepenergy` not positive. It doubles `keep`, with a final step to `--keep-max` if necessary. `safeguard`
   still adds states at the truncation.
-- `--vary keepenergy` requires a positive input `keepenergy` and increases it by 2 in each
-  step. If `keep` limits the number of states before this energy is reached, the affected
+- `--vary keepenergy` requires a positive input `keepenergy` (`10` if `param` contains neither
+  `keep` nor `keepenergy`) and increases it by 2 in each step. If `keep` limits the number of states before this energy is reached, the affected
   shells are listed, and the run is repeated with a larger `keep` up to `--keep-max`; without
   `--keep-max` the study stops. A positive `keepenergy` requires `diagratio=1`.
 - `--vary Nmax` starts at the chain length of the first run and adds two Wilson sites in each

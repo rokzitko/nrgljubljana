@@ -2,6 +2,8 @@
 phi=!Pi/3
 Gamma1=0.07
 Gamma2=0.16
+U=0.36
+delta=0.11
 
 [param]
 symtype=SPSU2
@@ -9,8 +11,6 @@ model=ONE
 variant=COMPLEXSDS
 band=flat
 discretization=Z
-U=0.36
-delta=0.11
 bcsgap1=0.17
 bcsgap2=0.29
 gap=0.23

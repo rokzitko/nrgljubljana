@@ -3,6 +3,24 @@
 This document records removals of deprecated or obsolete features, newest first.
 Dates use `YYYY-MM-DD` and identify when the feature was removed.
 
+## 2026-12-26: Default Model
+
+- Removed the default `model=SIAM` of `nrginit++` and `nrginit`. Add `model=SIAM` to a `param` that relied on it. `instantiate` needs no `model`.
+
+## 2026-12-26: Default Band Of `nrgchain`
+
+- Removed the default `band=adapt` of `nrgchain` and, for templates of `nrginit`, of `instantiate`. Set `band=asymode` for a tabulated hybridization function or `band=flat`. A saved star (`nrgchain l`) needs no `band`.
+
+## 2026-12-26: Default Temperature
+
+- Removed the default value `T=0.001` of `nrg`. The solver stops if `finite`, `dmnrg`, `cfs`, `fdm`, one of their variants, `fdmexpv`, `tdnrg=initial` or `tdnrg_state=thermal` is set without `T`. Set `T=0.001` to reproduce a calculation that relied on the default.
+
+## 2026-12-26: Model Parameters In `[param]` And Their Default Values
+
+- `U`, `Gamma`, `delta` and `t` are read only from `[extra]`. `nrginit`, `nrginit++` and `instantiate` stop if one of them is in `[param]`. Move them to `[extra]`; if the file has none, add this section before `[param]`.
+- Removed the default values `U=0.1`, `Gamma=0.1`, `delta=0` and `t=0`. The programs stop if the model contains a parameter that is not set. Set these values to reproduce a calculation that relied on them.
+- The solver does not read these parameters. Existing `data` remain valid, and `nrg` accepts an old `param`.
+
 ## 2026-12-08: SDS Junction Gap Convention and ONE/SDSCORRECT
 
 - `ONE/SDS` no longer reproduces the archived convention of equal gaps at site zero and opposite gaps only on later sites. Both initializers require opposite real gaps for the superconducting junction in the even/odd basis. Replace nonzero `bcsgap` with, for example, `bcsgap1=0.05` and `bcsgap2=-0.05`. Do not flip any entries in the generated `data` file.

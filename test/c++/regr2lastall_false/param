@@ -10,9 +10,11 @@ model=model.m
 ops=A_f
 specd=A_f-A_f
 
+T=0.001
 dmnrg=true
 
 log=GAt
 
 # Fails with lastall=false!!
 lastall=false
+broaden_min_ratio=3

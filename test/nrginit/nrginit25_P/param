@@ -1,5 +1,8 @@
 [extra]
 B=0.1
+U=0.66
+delta=0.17
+Gamma=0.1
 
 [param]
 tri=old
@@ -8,8 +11,6 @@ symtype=P
 model=SIAM
 variant=MAGFIELD
 
-U=0.66
-delta=0.17
 bcsgap=0.13
 
 Nmax=2

@@ -15,13 +15,14 @@ cat > param <<EOF
 Lambda=2
 z=1
 Nmax=30
+band=asymode
 dos=Delta.dat
 EOF
 adapt P && adapt N && nrgchain
 ```
 
 `xi.dat` begins with 0.48774, 0.43402, and `theta.dat` contains 0.15708, i.e. $\int\Gamma(\omega)\thinspace d\omega=0.05\pi$.
-For a flat band `adapt` is not needed: set `band=flat` instead of `dos`. The section on
+For a flat band `adapt` is not needed: set `band=flat` and omit `dos`. The section on
 [manual scalar chains](../../docs/docs/nrginit-workflow.md#manual-scalar-chains) uses the results in a calculation.
 
 ## Input
@@ -91,15 +92,15 @@ nonnegative, and the sum of the squared amplitudes must be 1 within $10^{-10}$. 
 | `discretization` | | Ignored: `nrgchain` always uses the discretization `Z`. [Set `Z` also in the initializer](../../docs/docs/initializer-parameters.md#imported-coefficient-tables). |
 | `z` | `1` | Twist parameter, $0<z\le1$. |
 | `bandrescale` | `1` | Half-bandwidth $D$ in the energy units of the calculation. |
-| `band` | `adapt` | `flat` needs no tables. Any other value reads `dos` and `FSOL*.dat` in the working directory. |
+| `band` | required | `flat` needs no tables, and `dos` is then an error. `asymode` reads `dos` and `FSOL*.dat` in the working directory; `adapt` and `manual` have the same meaning. Not used if a saved star is read. |
 | `dos` | `Delta.dat` | Table of $\Gamma(\omega)$. |
 | `Nmax` | `0` | Index of the last site. The files have `Nmax+1` entries. `Tmin` is not used: set `Nmax` explicitly, otherwise the program stops with `mMAX must be greater than 0.` |
-| `mMAX` | `2*Nmax` | Index of the last interval of the star. Too small a value [gives a warning](../../docs/docs/initializer-parameters.md#number-of-intervals). For a band without a gap the `FSOL` tables may be shorter: their last value is used. If the calculation stops with "Representative energies must be positive and finite", the tables contain negative values, which `f_method=ode` of `adapt` produces at large $x$: [use `adapt --integral`](../adapt/README.md#which-method-to-use). |
+| `mMAX` | `max(80, 2*Nmax)`, with a hard gap `2*Nmax` | Index of the last interval of the star. Too small a value [gives a warning](../../docs/docs/initializer-parameters.md#number-of-intervals). For a band without a gap the `FSOL` tables may be shorter: their last value is used. If the calculation stops with "Representative energies must be positive and finite", the tables contain negative values, which `f_method=ode` of `adapt` produces at large $x$: [use `adapt --integral`](../adapt/README.md#which-method-to-use). |
 | `xmax` | `30` | No effect: the extent of the tables is that of the files. |
 | `adapt` | `false` | Adaptive mesh; reads `GSOL*.dat`. Must be `false` for `band=flat` and for a nonzero hard gap. |
 | `density_interpolation` | `linear` | `linear` or `steffen`, [as in `adapt`](../adapt/README.md#density-interpolation). Use the same value in both programs, and run `adapt` again after a change. No effect for a flat band. |
-| `hardgap`, `boundary` | `false`, `0` | Required for a gapped band, otherwise `Lanczos breakdown`. See [bounded hard gaps](#bounded-hard-gaps). |
-| `tridiag_method` | `lanczos` | `lanczos` or `rkpw`; see [tridiagonalization](#tridiagonalization). |
+| `hardgap`, `boundary` | `false`; required with `hardgap=true` | Required for a gapped band, otherwise `Lanczos breakdown`. See [bounded hard gaps](#bounded-hard-gaps). |
+| `tridiag_method` | `rkpw` | `lanczos` or `rkpw`; see [tridiagonalization](#tridiagonalization). |
 | `preccpp` | from `Nmax` and `Lambda` | Precision of the Lanczos method in bits. |
 | `rescalexi` | `false` | Divide $\xi_n$ by the scale of the shell, $\Lambda^{1-z-n/2}(1-\Lambda^{-1})/\ln\Lambda$. The onsite energies are never divided. The solver and the initializers expect `false`. |
 | `nrgchain_tables_save`, `nrgchain_tables_load`, `nrgchain_tridiag` | `false`, `false`, `true` | See [usage](#usage). `instantiate` requires `nrgchain_tridiag=true`. The old misspelling `nrgchains_tridiag` is read if `nrgchain_tridiag` is absent. |
@@ -114,11 +115,11 @@ Before the tridiagonalization the program stops if a value of $\Gamma$ is negati
 `tridiag_method` selects how the star is transformed to the chain. `instantiate` uses the same setting for its Wilson
 chains, and `nrg` uses it with `tri=cpp`. Names are case-sensitive, and other values are errors also with `s`.
 
-- `lanczos`, the default, uses GMP arithmetic with at least 4096 bits and [more for large `Nmax` and `Lambda`](../../docs/docs/initializer-parameters.md#precision-of-the-lanczos-method);
+- `lanczos` uses GMP arithmetic with at least 4096 bits and [more for large `Nmax` and `Lambda`](../../docs/docs/initializer-parameters.md#precision-of-the-lanczos-method);
   `nrgchain -v` prints the precision as `gmp_precision`. `preccpp` replaces this value. It is a number of **bits** and must exceed `10`.
   If the method loses orthogonality or finds an invalid coefficient, check that enough intervals of the star have weight, and check
   `mMAX`; then increase `preccpp` or compare with `rkpw` before using the chain.
-- `rkpw` uses the plane rotations of Rutishauser, Kahan, Pal and Walker, which are stable in double precision. `preccpp` has no effect, but must be a nonnegative integer.
+- `rkpw`, the default, uses the plane rotations of Rutishauser, Kahan, Pal and Walker, which are stable in double precision. `preccpp` has no effect, but must be a nonnegative integer.
 
 To compare the methods on the same star, run `nrgchain s`, and then `nrgchain l` for both values of `tridiag_method`.
 

@@ -34,6 +34,7 @@ class Stats {
    double Zchit{}; // grand-canonical partition function for computing chi(T)
    double thermal_min{}; // minimum selected kept energy in physical units
    std::vector<int> floquet_lowest_discarded; // Floquet: shells whose states with the lowest quasienergies were discarded
+   std::vector<int> keep_limited; // shells truncated by keep below the energy cutoff keepenergy
    std::set<Invar> excluded; // zero population in this shell's thermal trace; still valid intermediate states
    double boltzmann(const Invar &I, double energy, double temperature) const {
      return excluded.contains(I) ? 0. : std::exp(-(energy - thermal_min) / temperature);

@@ -2,6 +2,7 @@
 # A template of nrginit contains the coupling to the bath as gammaPolCh[1]. With band=flat, instantiate must give the seed
 # energies and the chain of direct generation: the coupling from Gamma, the chain and the correction of the discretization
 # scheme, and the current energy scale. Without Gamma it stops. For a tabulated band the table contains the strength.
+# For band=manual Gamma multiplies the imported weight and must be given if the model contains the coupling to the bath.
 set -euo pipefail
 source_root=$1
 initializer=$2
@@ -16,7 +17,7 @@ mkdir direct
 
 # The template is eps1 n_d + U1 n_d,up n_d,down. The built-in model has the additional constant U/2, and delta = eps1 + U/2.
 U=0.8
-common=$'[param]\nsymtype=QS\nLambda=2.5\nNmax=6\nops=A_d\n'
+common=$'[param]\nsymtype=QS\nmodel=SIAM\nLambda=2.5\nNmax=6\nops=A_d\n'
 impurity=$'\n[extra]\nU=0.8\ndelta=-0.13\nU1=0.8\neps1=-0.53\n'
 
 # SCALE, energies, ground-state energy and chain
@@ -56,7 +57,13 @@ done
 # There is no default strength
 printf '%sband=flat\n%s' "$common" "$impurity" > param
 if "$instantiate" --template-dir "$template" > instantiate.log 2> error.log; then exit 1; fi
-grep -Fq 'This template requires Gamma in [extra]' error.log
+grep -Fq 'band=flat requires Gamma in [extra]' error.log
+test ! -e data
+
+# For a template of nrginit there is no default band either
+printf '%s%sGamma=0.1\n' "$common" "$impurity" > param
+if "$instantiate" --template-dir "$template" > instantiate.log 2> error.log; then exit 1; fi
+grep -Fq 'band is not set' error.log
 test ! -e data
 
 # Tabulated hybridization function. Gamma has no effect: a warning.
@@ -74,3 +81,31 @@ printf 'Gamma=0.23\n' >> param
 "$instantiate" --template-dir "$template" > instantiate.log 2> warnings.log
 grep -Fq 'WARNING: Gamma is not used.' warnings.log
 cmp reference data
+
+# Imported coefficients
+mkdir manual manual/template
+cd manual
+printf '0.1\n' > theta.dat
+printf '0\n0\n0\n' > zeta.dat
+printf '0.5\n0.4\n0.3\n' > xi.dat
+cp theta.dat zeta.dat xi.dat template/
+manual=$'[param]\nsymtype=QS\nmodel=SIAM\nLambda=2\nNmax=2\nband=manual\ntri=manual\nops=n_f\n'
+printf '%soptions=GENERATE_TEMPLATE\n' "$manual" > template/param
+(cd template && "$initializer" > init.log)
+reject() {
+  if "$@" > log 2>&1; then printf 'Unexpectedly accepted: %s\n' "$*" >&2; exit 1; fi
+  grep -Fq 'band=manual requires Gamma in [extra]' log || { cat log >&2; exit 1; }
+  test ! -e data
+}
+printf '%s' "$manual" > param
+reject "$initializer"
+reject "$instantiate" --template-dir template
+printf '%s[extra]\nU=0.1\ndelta=0\nGamma=1\n' "$manual" > param
+"$initializer" > init.log
+rm data
+"$instantiate" --template-dir template > instantiate.log
+rm data
+# A model with its own coupling to the bath does not use Gamma
+printf 'def1ch[1];\nH = H0 + H1 + 0.2 hop[f[0], d[]];\n' > model.m
+printf '%s[extra]\nU=0.1\ndelta=0\n' "${manual/model=SIAM/model=model.m}" > param
+"$initializer" > init.log

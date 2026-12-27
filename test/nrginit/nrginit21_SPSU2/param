@@ -1,3 +1,8 @@
+[extra]
+U=0.1
+Gamma=0.1
+delta=0
+
 [param]
 tri=old
 tridiag_method=lanczos

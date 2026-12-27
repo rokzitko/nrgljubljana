@@ -1,0 +1,24 @@
+#!/bin/sh
+set -eu
+# Half-bandwidth 50: constant density up to the band edge. The bins at 1000 have negligible weight.
+perl -e 'print pack("d*", 1000, 1e-9, -1000, 0); for my $k (0..80) { my $e = 50*2**(-$k/4); print pack("d*", $e, $e, -$e, $e) }' >spec.bin
+
+"$1/broaden" -v -s -r 1.05 -o spec.bin 1 0.3 1e-3 >default.txt 2>report.txt
+grep -q '^  broaden_max=auto -> 1[0-9][0-9]\.' report.txt
+perl -ne '$t = $1 if /^Total weight=(.*)/; $e = $1 if /^Estimated weight.*=(.*)/;
+          END { die "total $t estimated $e\n" unless $t > 0 && abs($e/$t - 1) < 0.01 }' default.txt
+mv spec.dat default.dat
+
+# The points of the mesh up to 2 are the same as with -M 2, and an explicit limit is not extended.
+"$1/broaden" -v -r 1.05 -M 2 -o spec.bin 1 0.3 1e-3 >stdout.txt 2>report.txt
+grep -q '^  broaden_max=2$' report.txt
+perl -e 'open F, "default.dat"; my @a = map { [split] } <F>; open G, "spec.dat"; my @b = map { [split] } <G>;
+         @a = grep { abs($_->[0]) < 2*(1+1e-9) } @a;
+         die scalar(@a), " ", scalar(@b), " points\n" unless @a == @b && @b > 100;
+         for my $i (0..$#b) { for my $c (0, 1) {
+           die "@{$a[$i]} : @{$b[$i]}\n" if abs($a[$i][$c] - $b[$i][$c]) > 1e-9*abs($b[$i][$c]) + 1e-100 } }'
+
+# A spectrum within the default range keeps the limit 2.
+perl -e 'for my $k (0..80) { my $e = 2**(-$k/4); print pack("d*", $e, $e, -$e, $e) }' >spec.bin
+"$1/broaden" -v -r 1.05 -o spec.bin 1 0.3 1e-3 >stdout.txt 2>report.txt
+grep -q '^  broaden_max=auto -> 2 ' report.txt

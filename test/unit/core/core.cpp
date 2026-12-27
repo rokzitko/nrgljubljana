@@ -68,6 +68,29 @@ TEST(Core, HighestRetainedUsesSafeguardWithoutFullSort) { // NOLINT
   EXPECT_DOUBLE_EQ(highest_retained(step, diag, P), 1.05);
 }
 
+TEST(Core, TruncationReportsStatesLimitedByKeep) { // NOLINT
+  const auto limited = [](const size_t keep, const double keepenergy, const std::vector<double> &energies, const size_t nrkept) {
+    Params P;
+    P.keep = keep;
+    P.keepenergy = keepenergy;
+    P.safeguard = 0.0;
+    Step step(P);
+    DiagInfo<double> diag;
+    auto scaled = energies;
+    for (auto &e : scaled) e *= step.unscale();
+    diag[Invar()] = NRG::Eigen<double>(scaled, 1.0);
+    const auto result = truncate_prepare(step, diag, [](const Invar &) { return 1; }, P);
+    EXPECT_EQ(diag[Invar()].getnrkept(), nrkept);
+    return result;
+  };
+  const std::vector<double> energies{0.0, 1.0, 2.0, 3.0, 4.0};
+  EXPECT_FALSE(limited(4, 2.5, energies, 4)); // one state above the cutoff is retained
+  EXPECT_TRUE(limited(3, 2.5, energies, 3));  // all states below the cutoff, but not the additional one
+  EXPECT_TRUE(limited(2, 2.5, energies, 2));
+  EXPECT_FALSE(limited(5, 10.0, energies, 5)); // nothing is discarded
+  EXPECT_FALSE(limited(2, -1.0, energies, 2)); // fixed number of states
+}
+
 TEST(Core, KeepallTrimsEachIterationNumber) { // NOLINT
   Params P;
   P.keepall = "0 ,\t2, 12 ";

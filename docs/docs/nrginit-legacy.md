@@ -212,6 +212,7 @@ Generate `data` again after adding the operators. For raw real-frequency spectra
 ops=SpLoc SmLoc SzLoc
 spect=SpLoc-SpLoc SmLoc-SmLoc
 specs=SzLoc-SzLoc
+T=0.001
 fdm=true
 savebins=true
 broaden=false
@@ -266,23 +267,24 @@ coefficients to check symmetry identities symbolically.
 
 ## Legacy Wilson-Chain Reconstruction
 
-By default `nrginit` calculates the Wilson chain with the Lanczos recursion in high precision (`tri=old`). For
-chains without pairing and spin mixing, the Rutishauser/Gragg-Harrod method (RKPW) in double precision is
-selected in the block `[param]`:
+By default `nrginit` calculates the Wilson chain with the Rutishauser/Gragg-Harrod method (RKPW) in double
+precision (`tri=rkpw`). The Lanczos recursion in high precision, `tri=old`, is the default for the chains that RKPW does not support:
 
-```ini
-tri=rkpw
-```
+- with pairing, other than [constant pairing given explicitly](#constant-pairing-in-superconducting-symmetries) with a flat band;
+- with `pol2x2=true`, `rungs=true`, `wilsonchain=matrix` or `band=nambu`;
+- with the options `CHOP` or `EPSCLIP`.
+
+RKPW tridiagonalizes a real band with one level of the conduction electrons per energy. For a superconducting band each energy has a
+matrix in Nambu space, and for spin mixing a matrix in spin space. An explicit value of `tri` is never replaced: `tri=rkpw` stops in these cases.
 
 `nrg` can also calculate the chain from the discretized band in `data`:
 
 ```ini
 tri=cpp
-tridiag_method=rkpw
 ```
 
 `nrginit` then calculates only the coefficients of the initial cluster, through `Ninit`, with the same
-`tridiag_method`; the default `lanczos` uses high precision. With `tri=none` it does the same and writes neither the chain nor the band.
+`tridiag_method`: `rkpw` by default, or `lanczos` in high precision, which is the default of `nrginit` for symmetry types with pairing. With `tri=none` it does the same and writes neither the chain nor the band.
 `tridiag_method` has no effect on the seed for `tri=old` or `rkpw`, but
 an unknown value is always an error. The page on parameters
 [compares the methods](initializer-parameters.md#tridiagonalization).
@@ -337,7 +339,7 @@ also stops for `tri=cpp` and `none` with `tridiag_method=rkpw`, because the band
 With RKPW `bandrescale` must be a finite positive number in double precision. The
 coefficients multiplied by `bandrescale`, including the onsite energies from `gap` and bulk fields, must be finite, and
 none that is nonzero may become zero. A very small
-bandwidth can therefore cause an error although the chain in units of the half-bandwidth was calculated.
+bandwidth can therefore cause an error although the chain in units of the half-bandwidth was calculated; use `tri=old`.
 This also applies to the seed for `tri=cpp` and `none`. `tri=old` is not checked.
 
 RKPW refuses the options `CHOP` and `EPSCLIP`, which would replace small physical coefficients of the seed, the chain or the band by zero.

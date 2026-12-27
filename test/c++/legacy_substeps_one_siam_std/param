@@ -1,11 +1,12 @@
+[extra]
+U=1.0
+Gamma=0.06
+delta=0.2
+
 [param]
 symtype=QS
 model=ONE
 variant=SIAM
-
-U=1.0
-Gamma=0.06
-delta=0.2
 
 discretization=Z
 Lambda=3
@@ -20,6 +21,7 @@ specs=n_d-n_d
 
 calc0=true
 
+T=0.001
 dmnrg=true
 fdm=true
 cfs=true
@@ -29,3 +31,4 @@ smooth=new
 bins=200
 
 dumpannotated=2000
+broaden_min_ratio=3

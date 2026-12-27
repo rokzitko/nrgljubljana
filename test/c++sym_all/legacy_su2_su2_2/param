@@ -1,10 +1,12 @@
+[extra]
+U=1.0
+Gamma=0.06
+delta=0
+
 [param]
 symtype=SU2
 model=ONE
 variant=SIAM
-
-U=1.0
-Gamma=0.06
 
 discretization=Z
 Lambda=8

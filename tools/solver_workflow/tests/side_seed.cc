@@ -31,9 +31,9 @@ using Complex = std::complex<double>;
 
 constexpr unsigned nmax = 4;
 
-const std::string extra = "[extra]\nt=0.07\n";
+const std::string extra = "[extra]\nU=0.3\ndelta=-0.12\nt=0.07\n";
 
-const std::string common = "symtype=QS\nU=0.3\ndelta=-0.12\nLambda=2\nz=1\nNmax=4\nbandrescale=1\nkeep=1500\nkeepenergy=8\n"
+const std::string common = "symtype=QS\nLambda=2\nz=1\nNmax=4\nbandrescale=1\nkeep=1500\nkeepenergy=8\n"
                            "T=0.05\ntri=none\nchain_file=chain.dat\ndiscretization=Z\n"
                            "fdm=true\nfdmexpv=true\nsavebins=true\nbroaden=false\nbins=1000\n"
                            "ops=n_1 n_2 A_1 A_2\nspecd=A_1-A_1 A_2-A_2\n";

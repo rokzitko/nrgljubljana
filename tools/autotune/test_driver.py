@@ -50,7 +50,7 @@ def runner(directory, driver, init, nrg):
 def spinless_param(nmax=16, keep=12):
     # Keep the reference Hamiltonian and mesh independent of interactive
     # changes to the worked example's param.
-    return (f"[param]\nsymtype=SL\nmodel=SIAM\nU=0\ndelta=0.03\nGamma=0.02\n"
+    return (f"[extra]\nU=0\ndelta=0.03\nGamma=0.02\n\n[param]\nsymtype=SL\nmodel=SIAM\n"
             f"Lambda=2\ndiscretization=Z\nz=1\nNmax={nmax}\nkeep={keep}\n"
             "T=0.03\nops=n_d\nfdm=true\nfdmexpv=true\n")
 
@@ -102,17 +102,28 @@ def spinless(directory, invoke):
     from_data = invoke(short, "stable", prepared=True)["last_tested"]
     assert abs(from_data["value"] - result["value"]) < 1e-12
 
+    # nrg truncates at keepenergy=10 if neither parameter is set, and keep alone disables the cutoff.
+    rule = runpy.run_path(str(Path(__file__).with_name("autotune")))["truncation_rule"]
+    assert rule({}) == (10000, 10) and rule({"keep": "100"}) == (100, -1)
+    assert rule({"keepenergy": "8"}) == (10000, 8) and rule({"keep": "100", "keepenergy": "8"}) == (100, 8)
+    small = param.read_text()
+    param.write_text(source.replace("Nmax=16", "Nmax=4").replace("keep=12\n", ""))
+    default = invoke("--vary keepenergy --values keepenergy=10,20 --tol 0.01 --max-runs 2", "unconfirmed")
+    assert [(s["keep"], s["keepenergy"]) for s in default["trials"]] == [(10000, 10), (10000, 20)]
+    assert not any(s["cap_limited_shells"] for s in default["trials"])
+    param.write_text(small)
+
     (directory / "data").write_text("invalid seed\n")
     failed = invoke(short, "failed", prepared=True)
     assert failed["solver_launches"] == 1 and not failed["trials"]
     expired = invoke(f"{short} --max-walltime 1e-12", "budget_exhausted", prepared=True)
     assert expired["solver_launches"] == 0
 
-    # An odd baseline, a nonstandard twist, and an active ratio overriding
-    # explicit Nmax. At Lambda=1.6 matching omega alone needs Nmax=7;
+    # An odd baseline, a nonstandard twist, and a length derived from
+    # the temperature. At Lambda=1.6 matching omega alone needs Nmax=7;
     # the user's Tmin requires Nmax=9 at the same parity.
     case = source.replace("z=1", "z=0.6").replace("keep=12", "keep=1024")
-    param.write_text(case + "keepenergy=100\nTmin_ratio=6.04\nbetabar=0.7\n")
+    param.write_text(case.replace("Nmax=16\n", "") + "keepenergy=100\nTmin_ratio=6.04\nbetabar=0.7\n")
     sweep = "--vary Lambda --values Lambda=2,1.8,1.6 --tol 0.1"
     partial = invoke(f"{sweep} --max-runs 2", "budget_exhausted")
     assert partial["consecutive_passes"] == 1
@@ -184,9 +195,9 @@ def spinless(directory, invoke):
     invalid = invoke("--vary Nmax --values Nmax=4,5 --tol 1 --max-runs 1", "failed")
     assert invalid["solver_launches"] == 0
 
-    # T*Tmin_ratio overrides the nominal Nmax. Nmax sweeps start at the
-    # resolved length; for Nz an active cutoff can require two extra sites.
-    param.write_text(case.replace("z=0.6", "z=1") + "Tmin_ratio=11\n")
+    # With T*Tmin_ratio Nmax sweeps start at the resolved length;
+    # for Nz an active cutoff can require two extra sites.
+    param.write_text(case.replace("z=0.6", "z=1").replace("Nmax=4\n", "") + "Tmin_ratio=11\n")
     lengths = invoke("--vary Nmax --tol 0.1 --max-runs 3", "stable")["trials"]
     assert [s["Nmax"] for s in lengths] == [3, 5, 7]
     assert all(abs(s["value"] - exact_occupation(Path(s["run"]))) < 1e-11 for s in lengths[:2])
@@ -271,7 +282,7 @@ def automatic(directory, invoke):
 
     # Energy truncation with a cutoff-derived length: verify every joint
     # average against exact diagonal elements on the actual finite chains.
-    param.write_text(source + "Tmin_ratio=18\nkeepenergy=100\n")
+    param.write_text(source.replace("Nmax=16\n", "") + "Tmin_ratio=18\nkeepenergy=100\n")
     options = "--vary auto --tol 0.2 --values Lambda=2,1.98,1.96 --values Nmax=1,3,5 --jobs 2"
     capped = invoke(f"{options} --keep-max 384 --max-runs 70", "blocked")
     assert capped["cap_limited_trials"] and max(s["keep"] for s in capped["cap_limited_trials"]) == 384
@@ -291,7 +302,7 @@ def automatic(directory, invoke):
 
 def superconducting(directory, invoke):
     param = directory / "param"
-    case = "[param]\nsymtype=SPSU2\nmodel=SIAM\nU=0.3\ndelta=0\nGamma=0.02\nbcsgap=0.1\nLambda=2\nNmax=4\nkeep=96\n"
+    case = "[extra]\nU=0.3\ndelta=0\nGamma=0.02\n\n[param]\nsymtype=SPSU2\nmodel=SIAM\nbcsgap=0.1\nLambda=2\nNmax=4\nkeep=96\n"
     param.write_text(case)
     target = "splitting --from 1:0 --to 2:0"
     report = invoke("--vary Nmax --values Nmax=4,6,8 --tol 0.015 --max-runs 3", "unconfirmed", target=target)

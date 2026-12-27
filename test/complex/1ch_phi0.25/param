@@ -1,15 +1,14 @@
 [extra]
 Gamma1=0.01
 phi=!Pi/4
+U=0.27
+delta=0
 
 [param]
 model=siamphase.m
 symtype=SPSU2
 
 bcsgap1=1e-2
-
-U=0.27
-delta=0
 
 Lambda=4
 
@@ -29,6 +28,7 @@ grouptol=1e-8
 fixeps=1e-10
 safeguard=1e-4
 
+T=0.001
 cfs=true
 
 prec_xy=12

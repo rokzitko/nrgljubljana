@@ -71,10 +71,11 @@ sub agree {
 }
 
 # Triplets. Without field, the correlators do not depend on how much of the spin symmetry is used.
-my $siam = "Lambda=3\nNmax=3\nkeep=2000\nT=0.05\nfdm=true\nfdmmats=true\nmats=3\n[extra]\nU=0.6\nGamma=0.05\ndelta=0.1\n";
+my $siam = "model=SIAM\nLambda=3\nNmax=3\nkeep=2000\nT=0.05\nfdm=true\nfdmmats=true\nmats=3\n[extra]\nU=0.6\nGamma=0.05\ndelta=0.1\n";
 my @triplet;
 for my $symtype ('QS', 'QSZ', $more_symmetries ? qw(SPSU2 SPU1) : ()) {
-    initialize("triplet in $symtype", "[param]\nsymtype=$symtype\nops=Sloc\nspect=Sloc-Sloc\n$siam", 'modeloperators.m' => "mtTripletOp[\"Sloc\", d[]];\n");
+    my $gap = $symtype =~ /^SP/ ? "bcsgap=0\n" : '';
+    initialize("triplet in $symtype", "[param]\nsymtype=$symtype\n${gap}ops=Sloc\nspect=Sloc-Sloc\n$siam", 'modeloperators.m' => "mtTripletOp[\"Sloc\", d[]];\n");
     is((run($nrg))[0], 0, "triplet in $symtype: calculation") or next;
     my @spectrum = column('spin_FDMmats_dens_Sloc-Sloc.dat', 1);
     @triplet = @spectrum if $symtype eq 'QS';
@@ -85,7 +86,7 @@ is((run($nrg))[0], 0, 'built-in triplet: calculation');
 agree('the built-in sigma_d has the same normalization', 1e-9, [column('spin_FDMmats_dens_sigma_d-sigma_d.dat', 1)], \@triplet);
 
 # Parts of a singlet that connect different subspaces are not written to data.
-my $qsz = "[param]\nsymtype=QSZ\nLambda=2\nNmax=2\nops=X1\n[extra]\nU=0.5\nGamma=0.1\n";
+my $qsz = "[param]\nsymtype=QSZ\nmodel=SIAM\nLambda=2\nNmax=2\nops=X1\n[extra]\nU=0.5\nGamma=0.1\ndelta=0\n";
 my ($log) = initialize('diagonal singlet', $qsz, 'modeloperators.m' => "mtSingletOp[\"X1\", number[d[]] + spinz[d[]]];\n");
 unlike($log, qr/WARNING/, 'diagonal singlet: no warning');
 ($log) = initialize('singlet with a transverse part', $qsz, 'modeloperators.m' => "mtSingletOp[\"X1\", spinz[d[]] + spinx[d[]]];\n");
@@ -103,7 +104,7 @@ refuse('two definitions', $qsz, qr/Operator X1 is defined twice in modeloperator
 
 # Charge operators are not isospin scalars.
 if ($more_symmetries) {
-    my $iso = "[param]\nsymtype=ISO\nLambda=2\nNmax=2\nops=OPS\n[extra]\nU=0.5\nGamma=0.1\n";
+    my $iso = "[param]\nsymtype=ISO\nmodel=SIAM\nLambda=2\nNmax=2\nops=OPS\n[extra]\nU=0.5\nGamma=0.1\ndelta=0\n";
     for my $name (qw(n_d q_d n_f n_d^2)) {
         refuse("$name in ISO", $iso =~ s/OPS/$name/r, qr/Operator \Q$name\E does not conserve .* symtype=ISO\. Charge operators are components of the isospin/);
     }
@@ -193,12 +194,12 @@ if ($all_symmetries) {
 }
 
 # Settings of [extra]
-my $base = "[param]\nsymtype=QSZ\nmodel=MODEL\nLambda=2\nNmax=2\nops=n_d\n[extra]\nU=0.5\nGamma=0.1\n";
+my $base = "[param]\nsymtype=QSZ\nmodel=MODEL\nLambda=2\nNmax=2\nops=n_d\n[extra]\nU=0.5\nGamma=0.1\ndelta=0\n";
 ($log) = initialize('misspelled delta', ($base =~ s/MODEL/SIAM/r) . "Delta=0.2\n");
 like($log, qr/WARNING: \[extra\] Delta is read neither by the model nor by the operators in ops; it has no effect on data\./, 'reports the unused setting');
 ($log) = initialize('field without MAGFIELD', ($base =~ s/MODEL/SIAM/r) . "B=0.2\n");
 like($log, qr/WARNING: \[extra\] B is read neither/, 'reports the ignored field');
-($log) = initialize('used settings', ($base =~ s/MODEL/SIAM\nvariant=MAGFIELD/r) . "B=0.2\ndelta=0.1\n");
+($log) = initialize('used settings', ($base =~ s/MODEL/SIAM\nvariant=MAGFIELD/r) . "B=0.2\n");
 unlike($log, qr/WARNING/, 'used settings: no warning');
 ($log) = initialize('settings of a local model', ($base =~ s/MODEL/model.m/r) . "eps=0.1\nW=0.3\n",
     'model.m' => "def1ch[1];\nH = H0 + H1 + Hc + eps number[d[]];\n", 'modeloperators.m' => "mtSingletOp[\"unused\", W number[d[]]];\n");

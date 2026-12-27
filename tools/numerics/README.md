@@ -18,7 +18,7 @@ function, and from a self-energy to the lattice Green function and the occupatio
 namespace num = NRG::Numerics;
 
 // Spectral function A(w) at the frequencies "mesh", averaged over the runs
-const num::BroadeningOptions options{.alpha = 0.3, .temperature = T, .omega0_ratio = 1};
+const num::BroadeningOptions options{.alpha = 0.3, .temperature = T};
 const num::Table a = num::broaden_files({"1/spec.bin", "2/spec.bin"}, mesh, options);
 
 // Im G = -pi A; Re G from the Kramers-Kronig transform, with 8 threads
@@ -203,7 +203,7 @@ enum class BroadeningKernel {
 struct BroadeningOptions {
   double alpha;
   double temperature;
-  double omega0_ratio = 1e-9;
+  std::optional<double> omega0_ratio = std::nullopt;
   BroadeningKernel kernel = BroadeningKernel::hybrid_output_frequency;
   double accumulation = 0;
   double filter_low = 0;
@@ -219,7 +219,7 @@ struct BroadeningOptions {
 | Field | Meaning | Argument of `broaden` |
 | --- | --- | --- |
 | `alpha`, `temperature` | Logarithmic width $\alpha$ and temperature $T$ | `alpha`, `T` |
-| `omega0_ratio` | Ratio $\omega_0/T$. With the default `1e-9` even the bins at $\lvert\omega\rvert<T$ have a width proportional to their frequency, which leaves narrow artificial peaks there. **For a spectrum at finite temperature set it to 1**, the default of `nrg` and of `SelfEnergyOptions` in the workflow library, or add a final convolution. See [choosing `omega0`](../../docs/docs/parameter-reference.md#choosing-omega0). | `omega0_ratio` |
+| `omega0_ratio` | Ratio $\omega_0/T$. Without a value it is 1, as in `nrg`, or $10^{-9}$ if a final convolution is set. With $\omega_0\ll T$ even the bins at $\lvert\omega\rvert<T$ have a width proportional to their frequency, which leaves narrow artificial peaks there unless a final convolution follows. See [choosing `omega0`](../../docs/docs/parameter-reference.md#choosing-omega0). | `omega0_ratio` |
 | `kernel` | `hybrid_output_frequency`: crossover at the output frequency, as in `nrg`. `hybrid_peak_frequency`: crossover at the frequency of the bin, which conserves its weight. `gaussian`: Gaussian of width `alpha` (standard deviation `alpha/sqrt(2)`) without a shift by `accumulation`. | default, `-n`, `-g` |
 | `accumulation` | [Accumulation point](../broaden/README.md#accumulation-point) $a$ of the logarithmic term | `-a` |
 | `filter_low`, `filter_high` | Bins with $\lvert\omega\rvert$ below or above these limits are omitted; bins at the limits are kept. | `-l`, `-h` |
@@ -240,7 +240,7 @@ second. The integral is a sum over the interior mesh points $j$ with the weight
 endpoints and at $\lvert\omega\rvert\geq100\thinspace\sigma$, with $\sigma$ equal to
 `gamma*temperature`, are not changed.
 
-For example, the command `broaden -x gamma -L mesh NAME Nz alpha T 1e-9` corresponds to
+For example, the command `broaden -x gamma -L mesh NAME Nz alpha T` corresponds to
 
 ```cpp
 NRG::Numerics::BroadeningOptions options{.alpha = alpha, .temperature = T};

@@ -8,6 +8,7 @@ tridiag_method=lanczos
 # *******************************
 
 # Input file with tabulated density of states [default=Delta.dat]
+band=asymode
 dos=Delta.dat
 
 # NRG discretization parameter Lambda [default=2]

@@ -1,3 +1,8 @@
+[extra]
+U=5
+Gamma=0.03
+delta=0
+
 [param]
 bcsgap=1e-6
 
@@ -6,9 +11,6 @@ model=ONE
 variant=SIAM
 
 fixeps=1e-10
-
-U=5
-Gamma=0.03
 
 discretization=Z
 Lambda=4.0
@@ -25,6 +27,7 @@ specs=Qdiff-Qdiff Qdiff-Q1 Qdiff-Q2 Q1-Q1 Q2-Q2 Q1-Q2
 calc0=true
 mmadebug=3
 
+T=0.001
 cfs=true
 
 dumpannotated=100

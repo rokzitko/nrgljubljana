@@ -2,6 +2,8 @@
 Gamma1=0.01
 Gamma2=0.005
 phi=!0.001
+U=0.27
+delta=0
 
 [param]
 model=siamphase.m
@@ -9,9 +11,6 @@ symtype=SPSU2
 
 bcsgap1=1e-2
 bcsgap2=1e-2
-
-U=0.27
-delta=0
 
 Lambda=4
 
@@ -29,6 +28,7 @@ dumpannotated=10
 dumpscaled=0
 grouptol=1e-8
 
+T=0.001
 cfs=true
 dmnrg=true
 

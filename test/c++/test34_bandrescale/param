@@ -1,12 +1,14 @@
+[extra]
+U=1.0
+Gamma=-999
+delta=0.1
+
 [param]
 symtype=QS
 model=SIAM
 
 bandrescale=5
 
-U=1.0
-Gamma=-999
-delta=0.1
 T=0.1
 band=asymode
 dos=Delta.dat
@@ -30,6 +32,7 @@ dmnrg=true
 
 broaden_ratio=1.03
 broaden_max=10.0
+broaden_min_ratio=3
 bins=200
 alpha=0.3
 

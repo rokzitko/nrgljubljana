@@ -1,3 +1,6 @@
+[extra]
+Gamma=0.2
+
 [dmft]
 gamma=If[ch<=2, 1+0.7 eps, 1-0.5 eps]
 
@@ -8,8 +11,6 @@ prec=50
 symtype=P
 polarized=true
 model=ZERO
-
-Gamma=0.2
 
 discretization=Yoshida
 z=1

@@ -32,6 +32,7 @@ keep=100
 ops=S1S2 O_fS1_u O_fS1_d
 specd=O_fS1_u-O_fS1_u O_fS1_d-O_fS1_d
 
+T=0.001
 finite=true
 
 strategy=kept

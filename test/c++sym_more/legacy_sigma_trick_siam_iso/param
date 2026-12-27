@@ -1,9 +1,11 @@
+[extra]
+U=1.0
+Gamma=0.06
+delta=0
+
 [param]
 symtype=ISO
 model=SIAM
-
-U=1.0
-Gamma=0.06
 
 discretization=Z
 Lambda=2.0
@@ -21,6 +23,7 @@ safeguard=0.001
 
 dumpannotated=10
 
+T=0.001
 cfs=true
 fdm=true
 

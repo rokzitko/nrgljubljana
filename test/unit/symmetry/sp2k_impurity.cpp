@@ -1,5 +1,6 @@
 #include "sp2k-impurity.hpp"
 #include "params.hpp"
+#include "read-input.hpp"
 
 #include <gtest/gtest.h>
 #include <sstream>
@@ -79,6 +80,20 @@ std::vector<double> levels(const SP2KImpurity &model, const std::string &name, c
   EXPECT_TRUE(data.good());
   std::sort(values.begin(),values.end());
   return values;
+}
+
+TEST(SP2KImpurity, ChainCalculatedByTheInitializer) {
+  NRG::Params P;
+  P.symtype = "SP2KSU2";
+  EXPECT_NO_THROW(NRG::validate_symplectic_options(P));
+  for (const auto tri : {"old", "rkpw"}) {
+    P.tri = tri;
+    EXPECT_NO_THROW(NRG::validate_symplectic_options(P));
+  }
+  for (const auto tri : {"cpp", "manual", "none"}) {
+    P.tri = tri;
+    EXPECT_THROW(NRG::validate_symplectic_options(P), std::invalid_argument);
+  }
 }
 
 TEST(SP2KImpurity, MixedCopiesAndSharedProjections) {

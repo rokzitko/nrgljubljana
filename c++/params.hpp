@@ -235,8 +235,8 @@ class Params {
 
   // If tri=cpp, we do the tridiagonalisation in the C++ part of the
   // code. In other cases, we make use of external tools or Mathematica.
-  param<std::string> tri{"tri", "Tridiagonalisation approach", "old", all};               // N
-  param<std::string> tridiag_method{"tridiag_method", "C++ scalar chain backend (lanczos|rkpw)", "lanczos", all}; // N
+  param<std::string> tri{"tri", "Tridiagonalisation approach", "rkpw", all};              // N
+  param<std::string> tridiag_method{"tridiag_method", "C++ scalar chain backend (lanczos|rkpw)", "rkpw", all}; // N
   param<size_t> preccpp{"preccpp", "GMP Lanczos bits (automatic minimum 4096; unused by rkpw)", "4096", all}; // N
 
   // ************************
@@ -259,9 +259,10 @@ class Params {
   // energy truncation scheme will be used. Parameter 'keep' is then
   // used to cap the maximum number of states. If 'keepmin' is set to
   // a positive value, it will ensure that a chosen minimal number of
-  // states is always kept.
-  param<size_t> keep{"keep", "Maximum number of states to keep at each step", "100", all};     // S
-  param<double> keepenergy{"keepenergy", "Cut-off energy for truncation", "-1.0", all};        // S
+  // states is always kept. If only 'keep' is supplied, the energy cutoff
+  // is disabled and 'keep' is the number of states, see validate().
+  param<size_t> keep{"keep", "Maximum number of states to keep at each step", "10000", all};   // S
+  param<double> keepenergy{"keepenergy", "Cut-off energy for truncation", "10.0", all};        // S
   param<size_t> keepmin{"keepmin", "Minimum number of states to keep at each step", "0", all}; // S
   param<std::string> keepall{"keepall", "Keep all states at certain iterations", "", all};
 
@@ -282,8 +283,8 @@ class Params {
   param<bool> floquet{"floquet", "Energies are actually Floquet quasi-energies", "false", all};
 
   // ******************************************************
-  // Physical temperature for finite-temperature quantities
-  param<double> T{"T", "Temperature k_B T, in the energy units of the model parameters", "0.001", all}; // S
+  // Physical temperature for finite-temperature quantities. There is no default temperature: zero means that T is not set.
+  param<double> T{"T", "Temperature k_B T, in the energy units of the model parameters", "0", all}; // S
 
   // \bar{\beta}, defines the effective temperature for computing the
   // thermodynamic quantities at iteration N. See Krishna-Murthy,
@@ -356,6 +357,7 @@ class Params {
 
   // Calculate the expectation value <O>(T) using the FDM algorithm.
   param<bool> fdmexpv{"fdmexpv", "Calculate expectation values using FDM", "false", all}; // S
+  // If fdmexpvn is not supplied, it is the first calculated shell, see validate() and validate_after_data_file().
   param<size_t> fdmexpvn{"fdmexpvn", "Iteration where we evaluate expv", "0", all};       // N
 
   // Dynamical quantity calculations on the Mastubara axis
@@ -408,6 +410,7 @@ class Params {
 
   // **************
   // Frequency mesh
+  // If broaden_max is not supplied, the default is multiplied by bandrescale, see validate().
   param<double> broaden_max{"broaden_max", "Broadening mesh maximum frequency", "10", all};             // N
   param<double> broaden_min{"broaden_min", "Broadening mesh minimum frequency", "-99.", all};           // N
   param<double> broaden_min_ratio{"broaden_min_ratio", "Auto-tune broaden_min parameter", "3.0", all};  // N
@@ -732,6 +735,14 @@ class Params {
   bool dmnrg_flags() const noexcept { return dmnrg || dmnrgmats; }
   bool cfs_or_fdm_flags() const noexcept { return cfs_flags() || fdm_flags(); }
   bool dm_flags() const noexcept { return cfs_flags() || fdm_flags() || dmnrg_flags(); }
+  // The first setting that requests a quantity at the temperature T, or an empty string
+  [[nodiscard]] std::string setting_that_requires_T() const {
+    for (const auto *flag : {&finite, &finitemats, &dmnrg, &dmnrgmats, &cfs, &cfsgt, &cfsls, &fdm, &fdmgt, &fdmls, &fdmmats, &fdmexpv})
+      if (*flag) return flag->getkeyword() + "=true";
+    if (tdnrg_initial_run()) return "tdnrg=initial";
+    if (tdnrg_local_thermal()) return "tdnrg_state=thermal";
+    return "";
+  }
   bool keep_all_states_in_last_step() const noexcept { return lastall || ((cfs_or_fdm_flags() || !tdnrg.value().empty()) && !lastalloverride); }
   bool need_rho() const noexcept { return cfs_flags() || dmnrg_flags(); }
   bool need_rhoFDM() const noexcept { return fdm_flags() || tdnrg_initial_run() || tdnrg_local_thermal(); }
@@ -897,8 +908,11 @@ class Params {
       if (!std::isfinite(value) || value <= 0.0)
         throw std::invalid_argument(fmt::format("{} must be finite and greater than 0.", name));
     };
-    require_positive(T, "T");
+    if (T.supplied() || T != 0.0) require_positive(T, "T");
+    if (const auto setting = setting_that_requires_T(); T == 0.0 && !setting.empty())
+      throw std::invalid_argument(fmt::format("{} requires the temperature: set T in the [param] section. There is no default value.", setting));
     require_positive(betabar, "betabar");
+    if (!broaden_max.supplied() && bandrescale != 1.0) broaden_max = 10.0 * bandrescale;
     if (broadened_spectra_requested()) validate_broadening();
     if (transport_requested()) require_positive(gtp, "gtp");
     if (chitp_ratio > 0.0) chitp = chitp_ratio / betabar;
@@ -917,8 +931,14 @@ class Params {
       if (!discard_immediately.supplied()) discard_immediately = 0.0;
       if (!discard_trim.supplied()) discard_trim = 0.0;
     }
+    // Without the linear bins there are no bins between zero and accumulation, and the weight of bound states is misplaced.
+    if (accumulation > 0.0 && !(linstep > 0.0))
+      throw std::invalid_argument(fmt::format("accumulation={} requires linstep>0, the width of the linear bins between zero and accumulation.",
+                                              accumulation.value()));
     if (!std::isfinite(clip_tol_imag.value()) || clip_tol_imag < 0.0)
       throw std::invalid_argument("clip_tol_imag must be finite and non-negative.");
+    if (keep.supplied() && !keepenergy.supplied()) keepenergy = -1.0;
+    if (!fdmexpvn.supplied()) fdmexpvn = Ninit.value();
     if (keep <= 1) throw std::invalid_argument(fmt::format("keep={} is too small; keep must be at least 2.", keep.value()));
     if (keepenergy > 0.0 && keepmin > keep)
       throw std::invalid_argument(fmt::format("keepmin={} must not exceed keep={} if keepenergy is used.", keepmin.value(), keep.value()));
@@ -1021,9 +1041,24 @@ class Params {
     // the matrix chains converts between the two.
     if (substeps && channels > 1 && Ninit.value() > 0 && !matrix_chain_requested())
       throw std::invalid_argument("substeps=true with several channels requires Ninit=0 for scalar Wilson chains. Generate data with Ninit=0.");
+    if (!fdmexpvn.supplied()) fdmexpvn = first_iteration(); // for substeps it depends on the number of channels in data
     if (fdmexpv && (fdmexpvn < first_iteration() || fdmexpvn >= Nmax))
       std::cout << "WARNING: fdmexpvn=" << fdmexpvn << " is outside the calculated shells " << first_iteration() << " to " << Nmax - 1
                 << "; customfdm will contain no values." << std::endl;
+    warn_chain_length();
+  }
+
+  // The states with excitation energies of the order of T must be present in the last shell for the algorithms that use
+  // a single shell, and in any of the shells for the full density matrix.
+  void warn_chain_length() const {
+    if (!(spectra_requested() && spectral_algorithm_selected()) && !fdmexpv) return;
+    const double ratio = last_step_scale() / T;
+    if (ratio > 5.0)
+      std::cout << fmt::format("WARNING: the chain is too short for T={}: the scale of the last shell is {:.3g} T. "
+                               "Generate data with a larger Nmax, or with Tmin_ratio instead of Nmax.\n", T.value(), ratio);
+    if (ratio < 0.2 && (finite || finitemats || need_rho()))
+      std::cout << fmt::format("WARNING: the chain is too long for the algorithms finite, dmnrg and cfs at T={}: the scale of the last shell is {:.3g} T. "
+                               "Generate data with a smaller Nmax, or with Tmin_ratio=1 instead of Nmax.\n", T.value(), ratio);
   }
 
   // Call f(keyword, value, supplied) for every user-configurable parameter, in keyword order.
@@ -1158,8 +1193,13 @@ class Params {
   }
 
   // Here we set the lowest frequency at which we will evaluate the spectral density. If the value is not predefined
-  // in the parameters file, use the smallest scale from the calculation multiplied by P.broaden_min_ratio.
-  double get_broaden_min() const noexcept { return broaden_min <= 0.0 ? broaden_min_ratio * last_step_scale() : broaden_min; }
+  // in the parameters file, use the smallest scale from the calculation multiplied by P.broaden_min_ratio, but at most
+  // T/10, so that the mesh covers the thermal region, unless broaden_min_ratio is supplied.
+  double get_broaden_min() const noexcept {
+    if (broaden_min > 0.0) return broaden_min;
+    const auto lowest = broaden_min_ratio * last_step_scale();
+    return broaden_min_ratio.supplied() ? lowest : std::min(lowest, T / 10.0);
+  }
 
   // Crossover scale of the broadening kernel
   double get_omega0() const noexcept { return omega0 < 0.0 ? omega0_ratio * T : omega0; }

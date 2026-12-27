@@ -1,5 +1,6 @@
 [param]
 symtype=QS
+model=SIAM
 Lambda=2.0
 T=0.1
 keep=100

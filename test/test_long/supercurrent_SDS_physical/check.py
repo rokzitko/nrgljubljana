@@ -119,7 +119,7 @@ def run_case(initializer, solver, model, phase_pi, gaps=None, reject=False, mode
             return
         if result.returncode or not data.is_file():
             raise RuntimeError(f"initializer failed (exit {result.returncode}):\n{result.stdout}")
-        gap, gamma, phi = p.getfloat("bcsgap1", fallback=0), p.getfloat("Gamma"), phase_pi * math.pi
+        gap, gamma, phi = p.getfloat("bcsgap1", fallback=0), param.getfloat("extra", "Gamma"), phase_pi * math.pi
         check_seed(data.read_text(), gap, gamma, phi)
         result = subprocess.run([solver], cwd=work, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         if result.returncode or not (work / "DONE").is_file():

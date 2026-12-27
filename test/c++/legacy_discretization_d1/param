@@ -1,8 +1,11 @@
-[param]
-symtype=QS
-
+[extra]
 U=1.0
 Gamma=0.06
+delta=0
+
+[param]
+symtype=QS
+model=SIAM
 
 discretization=Yoshida
 Lambda=3.0

@@ -1371,7 +1371,7 @@ enum class Purpose { seed, template_hamiltonian, description };
 std::variant<Model, ModelDescription> evaluate(const ParameterSection &settings, const ParameterSection &extra, const Params &params,
                                                const PrepareChain &chain_for, const bool complex_data,
                                                const std::optional<int> floquet_cutoff, const Purpose purpose) {
-  const auto model = SIAM::setting(settings, "model", "SIAM");
+  const auto model = SIAM::setting(settings, "model");
   const auto variant = SIAM::setting(settings, "variant");
   const auto band = SIAM::setting(settings, "band", "flat");
   const auto &symtype = params.symtype.value();
@@ -1428,11 +1428,11 @@ std::variant<Model, ModelDescription> evaluate(const ParameterSection &settings,
   double gamma = 0.0;
   const bool local_qs_template = purpose == Purpose::template_hamiltonian && symtype == "QS" && model.ends_with(".m") && SIAM::setting(settings, "options").find("GENERATE_TEMPLATE_ALL") != std::string::npos;
   if (local_qs_template || chain_for) {
-    const auto numbers = SIAM::model_parameters(settings, extra, real_model_parameter);
-    gamma = numbers.Gamma;
-    evaluator.bind("U", numbers.U);
-    evaluator.bind("delta", numbers.delta);
-    evaluator.bind("Gamma", numbers.Gamma);
+    const auto numbers = SIAM::model_parameters(extra, real_model_parameter);
+    gamma = numbers.Gamma.value_or(0.0); // gammaPolCh stops if Gamma is missing
+    if (numbers.U) evaluator.bind("U", *numbers.U);
+    if (numbers.delta) evaluator.bind("delta", *numbers.delta);
+    if (numbers.Gamma) evaluator.bind("Gamma", *numbers.Gamma);
     const bool builtin_model = !model.ends_with(".m");
     if (builtin_model && (variant == "EPS" || variant == "MAGFIELDEPS")) {
       const auto level = extra.find("eps");
@@ -1448,8 +1448,9 @@ std::variant<Model, ModelDescription> evaluate(const ParameterSection &settings,
       evaluator.bind("B", value);
     }
     if (variant == "COUPLED" || model == "SIDE") {
-      const auto hopping = SIAM::setting(extra, "t", SIAM::setting(settings, "t", "0"));
-      evaluator.bind("t", real_model_parameter(hopping, "t"));
+      const auto hopping = extra.find("t");
+      if (hopping == extra.end()) throw std::invalid_argument("param: " + (model == "SIDE" ? "model=" + model : "variant=" + variant) + " requires t. Set it in [extra], also if it is zero");
+      evaluator.bind("t", real_model_parameter(hopping->second, "t"));
     }
     if (model == "SL3") {
       SIAM::require_setting(Tools::parse_parameter_double(SIAM::setting(extra, "tpp", "0"), "tpp") == 0.0, "model=SL3", "tpp=0");
@@ -1591,6 +1592,7 @@ std::variant<Model, ModelDescription> evaluate(const ParameterSection &settings,
       }
       return;
     }
+    SIAM::require_gap(settings, symtype);
     SIAM::validate_gap_indices(settings, layout.channels);
     channel_gaps = pairing_coefficients(settings, layout.channels, complex_data);
     auto scaled = channel_gaps;
@@ -1654,6 +1656,7 @@ std::variant<Model, ModelDescription> evaluate(const ParameterSection &settings,
     }
     const auto weight = integrated_weight ? chain_for(layout.channels).coefficients.at(channel).theta : 2.0;
     if (band == "asymode") return SIAM::asymode_hybridization(weight);
+    if (SIAM::missing_hybridization(settings, extra)) throw std::invalid_argument(SIAM::missing_hybridization_message(settings));
     // theta.dat holds the integral over the band in energy units; the other weights refer to the band [-1,1].
     return SIAM::hybridization(gamma, band == "manual" ? 1.0 : params.bandrescale.value(), correction, weight);
   });

@@ -347,8 +347,8 @@ respectively. They can underflow or overflow without affecting `w[N]`.
 `customfdm` is written with `fdmexpv=true`. It has the format and the operators of `custom` and one row, at the
 temperature `T`. The row is written at the shell
 `fdmexpvn`. This requires $\mathtt{Ninit}\le\mathtt{fdmexpvn}<\mathtt{Nmax}$; otherwise the file
-contains only the header lines and `nrg` prints a warning. The default `fdmexpvn=0` is thus
-unsuitable for `Ninit>0`.
+contains only the header lines and `nrg` prints a warning. The default is the first shell, `Ninit`
+(for matrix chains with `substeps=true`, `Ninit` times the number of channels).
 
 For a local observable every choice of `fdmexpvn` in this range
 gives the same thermal trace up to roundoff. In particular, $\langle I\rangle=1$

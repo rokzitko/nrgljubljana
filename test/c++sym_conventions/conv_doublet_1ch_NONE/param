@@ -1,9 +1,11 @@
-[param]
-symtype=NONE
-model=SIAM
+[extra]
 U=0.5
 delta=0.1
 Gamma=0.1
+
+[param]
+symtype=NONE
+model=SIAM
 bcsgap=0
 
 discretization=Z
@@ -16,3 +18,4 @@ ops=A_d_1 n_d
 specd=A_d_1-A_d_1
 fdm=true
 fdmexpv=true
+broaden_min_ratio=3

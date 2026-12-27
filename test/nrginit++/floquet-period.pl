@@ -50,6 +50,7 @@ Omega=$Omega
 $extra
 [param]
 symtype=SPU1
+bcsgap=0
 model=model.m
 floquet=true
 options=Ncut=$cutoff

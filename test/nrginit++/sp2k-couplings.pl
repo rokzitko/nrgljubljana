@@ -39,7 +39,7 @@ for my $scheme ('Y', 'Z') {
          "model=KONDO\n[extra]\nspin=1/2\nB=0\nJkondo=$exchange\n",
          ['--sp2k-kondo'], "[extra]\nchannels=1\nspin=1/2\njz=$exchange\n"],
         ['resonant level', -2 * sqrt(2 * 0.7 * $gamma * $correction{$scheme} / $pi),
-         "U=0\ndelta=0\nGamma=$gamma\n",
+         "model=SIAM\n[extra]\nU=0\ndelta=0\nGamma=$gamma\n",
          ['--sp2k-anderson-hund'], "[extra]\nchannels=1\nJH=0\nV=" . sqrt(2 * 0.7 * $gamma / $pi) . "\n"],
     ) {
         my ($name, $exact, $native, $options, $symplectic) = @$case;

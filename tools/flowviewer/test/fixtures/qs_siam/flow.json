@@ -161,5 +161,5 @@
     "width_td": {"value": "16", "supplied": false},
     "z": {"value": "1", "supplied": false}
   },
-  "param_file": "[param]\nsymtype=QS\nmodel=SIAM\n\nU=1.0\nGamma=0.1\ndelta=0.1\nT=0.1\nband=flat\n\ndiscretization=Z\nLambda=2.0\n\nNmax=4\nkeep=100\n\nops=n_d A_d sigma_d\nspecs=n_d-n_d\nspecd=A_d-A_d\nspect=sigma_d-sigma_d\n\ndumpannotated=10\n\nfdm=true\nfdmmats=true\n\nfinite=true\nfinitemats=true\n\ndmnrg=true\ndmnrgmats=true\n\nmats=30\ndumpflow=10\n"
+  "param_file": "[extra]\nU=1.0\nGamma=0.1\ndelta=0.1\n\n[param]\nsymtype=QS\nmodel=SIAM\n\nT=0.1\nband=flat\n\ndiscretization=Z\nLambda=2.0\n\nNmax=4\nkeep=100\n\nops=n_d A_d sigma_d\nspecs=n_d-n_d\nspecd=A_d-A_d\nspect=sigma_d-sigma_d\n\ndumpannotated=10\n\nfdm=true\nfdmmats=true\n\nfinite=true\nfinitemats=true\n\ndmnrg=true\ndmnrgmats=true\n\nmats=30\ndumpflow=10\n"
 }

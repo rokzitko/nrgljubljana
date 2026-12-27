@@ -1,13 +1,14 @@
+[extra]
+U=0.08
+Gamma=1.5e-3
+delta=0
+
 [param]
 tri=old
 tridiag_method=lanczos
 preccpp=4096
 symtype=ISO
 model=SIAM
-
-U=0.08
-Gamma=1.5e-3
-delta=0
 
 discretization=Y
 Lambda=12

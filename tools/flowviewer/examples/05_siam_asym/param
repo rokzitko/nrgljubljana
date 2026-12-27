@@ -1,10 +1,12 @@
 # SIAM away from particle-hole symmetry: eps_d = delta - U/2 = -0.002, U=0.01 D.
-[param]
-symtype=QS
-model=SIAM
+[extra]
 U=0.01
 Gamma=0.0008
 delta=0.003
+
+[param]
+symtype=QS
+model=SIAM
 Lambda=2.0
 Nmax=60
 discretization=Z

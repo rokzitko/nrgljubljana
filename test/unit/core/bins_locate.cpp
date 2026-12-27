@@ -1,9 +1,11 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <complex>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <vector>
 
 #include <core.hpp>
@@ -82,6 +84,126 @@ TEST(Bins, SlotSharedBetweenBinnings) {
     EXPECT_EQ(a.total_weight(), c.total_weight());
     EXPECT_EQ(b.total_weight(), d.total_weight());
   }
+}
+
+double first_moment(const Spikes<double> &bins) {
+  double sum = 0.0;
+  for (const auto &[e, w] : bins) sum += e * std::real(w);
+  return sum;
+}
+
+// Without emax the grid is extended to the peak, and the bins below the initial end do not change.
+void check_extension(const double accumulation) {
+  Params P;
+  P.emin = 1e-3;
+  P.bins = 100;
+  P.accumulation = accumulation;
+  P.linstep = accumulation / 10;
+  const Bins<double> initial(P);
+  const auto last = initial.bins.back().first;
+  ASSERT_GT(last, 1.0);
+  for (const double e : {0.5 * last, last, 1.0001 * last, 3.7 * last, 1e3 * last}) {
+    SCOPED_TRACE(e);
+    Bins<double> b(P);
+    b.add(0.5, 0.25);
+    b.add(e, 0.75);
+    EXPECT_NEAR(std::real(b.total_weight()), 1.0, 1e-14);
+    // Exact for division in proportion to the energy, quadratic in the bin width for the logarithmic grid.
+    EXPECT_NEAR(first_moment(b.bins) - 0.25 * 0.5, 0.75 * e, 1e-4 * e);
+    EXPECT_GE(b.bins.back().first, e);
+    EXPECT_LT(b.bins.back().first, 11.0 * std::max(e, last));
+    EXPECT_EQ(b.bins.size() == initial.bins.size(), e <= last);
+    for (size_t i = 0; i < initial.bins.size(); i++) EXPECT_EQ(b.bins[i].first, initial.bins[i].first);
+    for (size_t i = 0; i + 1 < b.bins.size(); i++) EXPECT_LT(b.bins[i].first, b.bins[i + 1].first);
+
+    // Bins with different numbers of points can be merged in both orders.
+    Bins<double> below(P), sum(P);
+    below.add(0.5, 1.0);
+    sum.merge(below);
+    sum.merge(b);
+    b.merge(below);
+    expect_same(sum.bins, b.bins);
+    EXPECT_NEAR(std::real(sum.total_weight()), 2.0, 1e-14);
+  }
+}
+
+TEST(Bins, GridExtendsToHighestPeak) {
+  check_extension(0.0);
+  check_extension(0.3);
+}
+
+TEST(Bins, GridDoesNotExtendWithoutNeed) {
+  Params P;
+  P.emin = 1e-3;
+  P.bins = 100;
+  const Bins<double> initial(P);
+  const auto last = initial.bins.back().first;
+  Bins<double> negligible(P);
+  negligible.add(1e10 * last, 1e-20); // below discard_immediately
+  EXPECT_EQ(negligible.bins.size(), initial.bins.size());
+  Bins<double> infinite(P);
+  infinite.add(std::numeric_limits<double>::infinity(), 0.0);
+  EXPECT_EQ(infinite.bins.size(), initial.bins.size());
+  // With emax the weight above the grid goes to the last bin.
+  P.emax = 10.0;
+  Bins<double> fixed(P);
+  const auto size = fixed.bins.size();
+  fixed.add(100.0, 1.0);
+  EXPECT_EQ(fixed.bins.size(), size);
+  EXPECT_EQ(fixed.bins.back().second, 1.0);
+}
+
+// A slot above the initial grid is valid for extended and for initial grids, and for each sign of the energy.
+TEST(Bins, SlotAboveGridIsShared) {
+  Params P;
+  P.emin = 1e-3;
+  P.bins = 100;
+  P.discard_immediately = 0.0;
+  const auto e = 20.0 * Bins<double>(P).bins.back().first;
+  for (const double energy : {e, -e}) {
+    ChainBinning<double> a(P), b(P);
+    a.add(10.0 * energy, 1.0); // extends only a
+    const auto slot = a.locate(energy);
+    a.add(slot, 0.7, 2.0);
+    b.add(slot, 0.7, 2.0);
+    EXPECT_NEAR(std::real(a.total_weight()), 2.4, 1e-14);
+    EXPECT_NEAR(std::real(b.total_weight()), 1.4, 1e-14);
+    SpectrumRealFreq<double> spectrum("A-B", "FDM", "unused", P);
+    EXPECT_NO_THROW(spectrum.mergeCFS(b));
+    EXPECT_NO_THROW(spectrum.mergeCFS(a));
+    EXPECT_NO_THROW(spectrum.mergeCFS(b));
+  }
+}
+
+// The sensitivity bins above the initial grid have the energies and weights of the ordinary bins.
+TEST(Bins, SensitivityAboveGrid) {
+  Params P;
+  P.emin = 1e-3;
+  P.bins = 100;
+  P.adaptive_broadening = true;
+  P.savebins = true;
+  P.broaden = false;
+  P.discard_trim = 0.0;
+  const Workdir dir{std::filesystem::temp_directory_path().string()};
+  const auto file = std::filesystem::path(dir.get()) / "spectrum";
+  const auto e = 20.0 * Bins<double>(P).bins.back().first;
+  ChainBinning<double> peaks(P, true);
+  peaks.add(peaks.locate(e, 0.5 * e), 0.6, 1.0);
+  peaks.add(peaks.locate(-e, 0.5 * e), 0.4, 1.0);
+  SpectrumRealFreq<double> spectrum("A-B", "FDM", file.string(), P, true);
+  spectrum.mergeCFS(peaks);
+  spectrum.save();
+  const auto saved = SpectrumFile::read(file.string() + ".h5", true);
+  double weight = 0.0, moment = 0.0;
+  for (size_t i = 0; i < saved.sensitivities.bins.size(); i += 3) {
+    weight += saved.sensitivities.bins[i + 2];
+    moment += saved.sensitivities.bins[i] * saved.sensitivities.bins[i + 2];
+  }
+  EXPECT_NEAR(weight, 1.0, 1e-14);
+  EXPECT_NEAR(moment, 0.2 * e, 1e-4 * e);
+  double ordinary = 0.0;
+  for (size_t i = 0; i < saved.bins.size(); i += 2) ordinary += saved.bins[i] * saved.bins[i + 1];
+  EXPECT_NEAR(ordinary, moment, 1e-12 * e);
 }
 
 template<scalar S>

@@ -73,7 +73,10 @@ loadmodule["floquet.m"];
 readdir = {paramdefault["readdir", "."], ".."}; (* default = current directory; parent directory as fallback *)
 writedir = paramdefault["writedir", ""]; (* default = current directory *)
 
-MODEL          = paramdefault["model", "SIAM"];
+MODEL          = paramdefault["model", ""];
+If[MODEL === "",
+  MyError["model is not set. Set model in the [param] section, for example model=SIAM. There is no default value."];
+];
 VARIANT        = paramdefault["variant", ""];
 OPTIONS        = paramdefault["options", ""];
 PERTURB        = paramdefault["perturb", ""];
@@ -101,6 +104,12 @@ If[paramexists["nrxi"],
 If[BAND == "adapt",
   MyError["Initializer band=adapt has been removed. Use band=asymode with fixed-mesh FSOL tables, ",
     "or generate an adaptive chain with adapt and nrgchain and import it with band=manual and tri=manual."];
+];
+
+(* A flat band would silently replace the tabulated hybridization function. *)
+If[MemberQ[{"flat", "flat_with_bulk_field"}, BAND] && paramexists["dos"],
+  MyError["dos has no effect for a flat band", If[paramexists["band"], "", ", the default of band"],
+    ". Set band=asymode for a tabulated hybridization function, or remove dos."];
 ];
 
 DEBUG          = paramdefaultnum["mmadebug", 1];
@@ -141,22 +150,25 @@ that is still retained in the initial Hamiltonian. *)
 
 Ninit = paramdefaultnum["Ninit", 0];
 
-(* Commonly used model parameters. These four are special,
-since they can be defined in either [extra] or [param] blocks,
-and they have default values if not defined anywhere. *)
+(* Commonly used model parameters. Like all model parameters they are defined
+in the [extra] block. They have no default values: a parameter that is missing
+is an error if the model uses it. *)
 
-getmodelparam[key_, default_] := Module[{},
-  If[paramexists[key, "extra"], Return[paramnum[key, "extra"]]];
-  If[paramexists[key, "param"], Return[paramnum[key, "param"]]];
-  Return[default];
+Module[{misplaced = Select[{"U", "delta", "Gamma", "t"}, paramexists]},
+  If[misplaced =!= {},
+    MyError["Model parameters must be in [extra], not in [param]: ", StringRiffle[misplaced, ", "]]
+  ];
 ];
+
+getmodelparam[key_] := If[paramexists[key, "extra"], paramnum[key, "extra"],
+  MyError["The model requires ", key, ". Set it in [extra], also if it is zero."]];
 
 Unprotect[Gamma]; (* Avoid Mathematica warnings *)
 
-realU     = getmodelparam["U", 0.1];
-realGamma = getmodelparam["Gamma", 0.1];
-realdelta = getmodelparam["delta", 0.];
-realt     = getmodelparam["t", 0.];
+realU     := realU     = getmodelparam["U"];
+realGamma := realGamma = getmodelparam["Gamma"];
+realdelta := realdelta = getmodelparam["delta"];
+realt     := realt     = getmodelparam["t"];
 
 parsevalue[str_String] /;  klicaj[str] := ToExpression[StringDrop[str, 1]];
 parsevalue[str_String] /; !klicaj[str] := importnum[str];
@@ -329,7 +341,7 @@ Conjugate[coefkappa[i__]] ^= coefkappa[i];
 discretization is set up. *)
 
 params = { 
-    gammaPol        -> Sqrt[(1/Pi) theta0       gammaA], (* GP *)
+    gammaPol        :> Sqrt[(1/Pi) theta0       gammaA], (* GP *)
     gammaPolCh[ch_] :> Sqrt[(1/Pi) theta0Ch[ch] gammaA],
     hybV[i_,j_]     :> Sqrt[1/Pi] V[i,j],    
     coefzeta[ch_, j__] :> N[ bandrescale zeta[ch][j] ], (* channel index = 1,2,3 *)
@@ -337,9 +349,9 @@ params = {
     coefrung[ch_, j__]  :> N[ bandrescale zetaR[ch][j] ],
     coefdelta[ch_, j__] :> N[ bandrescale scdelta[ch][j] ],
     coefkappa[ch_, j__] :> N[ bandrescale sckappa[ch][j] ], (* YYY *)
-    U              -> realU,
-    delta          -> realdelta,
-    t              -> realt
+    U              :> realU,
+    delta          :> realdelta,
+    t              :> realt
 };
 
 (* See M. Sindel, PhD dissertation, Appendix A.1 *)

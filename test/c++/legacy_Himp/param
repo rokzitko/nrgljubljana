@@ -1,12 +1,13 @@
+[extra]
+U=2
+Gamma=0.1
+delta=0
+
 [param]
 model=SIAM
 symtype=QS
 
 discretization=Y
-
-U=2
-Gamma=0.1
-delta=0
 
 ops=n_d Himp Hhyb n_d^2 I hop0
 

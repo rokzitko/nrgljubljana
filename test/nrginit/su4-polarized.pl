@@ -36,9 +36,9 @@ for my $i (1 .. @tables) {
     write_file("zeta$i.dat", "0\n0\n");
 }
 write_file('param', "[param]\nsymtype=QSZ\nmodel=SU4\nband=manual\ntri=manual\ndiscretization=Z\n"
-    . "Ninit=0\nNmax=1\ndata_has_rescaled_energies=false\nU=0\nGamma=$gamma\ndelta=$delta\n"
+    . "Ninit=0\nNmax=1\ndata_has_rescaled_energies=false\n"
     . 'polarized=' . ($polarized ? 'true' : 'false') . "\n" . ($mixing ? "variant=MIXING\n" : '')
-    . "[extra]\nB=0\nBorb=$borb\nphi=1\n" . ($mixing ? "beta=!Pi/4\n" : ''));
+    . "[extra]\nU=0\nGamma=$gamma\ndelta=$delta\nB=0\nBorb=$borb\nphi=1\n" . ($mixing ? "beta=!Pi/4\n" : ''));
 is(system({ $command[0] } @command), 0, "initialize SU4 $case") or BAIL_OUT('Initializer failed');
 
 open my $in, '<', 'data' or die "data: $!";

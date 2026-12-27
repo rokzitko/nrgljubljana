@@ -1,10 +1,11 @@
-[param]
-symtype=QSZ
-model=SIAM
-
+[extra]
 U=1.0
 Gamma=0.0706
 delta=0.
+
+[param]
+symtype=QSZ
+model=SIAM
 
 T=1e-10
 

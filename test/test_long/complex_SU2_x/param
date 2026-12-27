@@ -2,14 +2,14 @@
 Bx=1e-2
 By=0
 Bz=0
+U=1.0
+Gamma=0.06
+delta=0
 
 [param]
 symtype=SU2
 model=SIAM
 variant=MAGFIELDXYZ
-
-U=1.0
-Gamma=0.06
 
 discretization=Z
 Lambda=6
@@ -24,6 +24,7 @@ specd=A_d_u-A_d_u A_d_d-A_d_d
 strategy=kept
 safeguard=1e-5
 
+T=0.001
 fdm=true
 
 dumpannotated=100

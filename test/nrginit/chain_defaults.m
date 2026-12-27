@@ -13,6 +13,20 @@ Do[
   check["no coefficient tables generated", !ValueQ[xitable[1]] && !ValueQ[zetatable[1]]],
   {pairs, {{}, {{"tri", "cpp"}}, {{"tri", "none"}}}}];
 
+selection[pairs_] := Take[Catch[loadWilson[pairs], "dispatch-only"], 2];
+check["default is rkpw", selection[{}] === {"rkpw", "rkpw"}];
+Do[Block[{option}, option[name_] := name == clipping;
+  check[clipping <> " selects old", selection[{}] === {"old", "lanczos"}]], {clipping, {"CHOP", "EPSCLIP"}}];
+Block[{RUNGS = True}, check["rungs select old", selection[{}] === {"old", "lanczos"}]];
+Block[{POL2x2 = True}, check["pol2x2 selects old", selection[{}] === {"old", "lanczos"}]];
+check["matrix chain selects old", selection[{{"wilsonchain", "matrix"}}] === {"old", "lanczos"}];
+Block[{isSC, SYMTYPE = "SPSU2"},
+  isSC[] := True;
+  check["unset gap selects old", selection[{}] === {"old", "lanczos"}];
+  check["constant real gap selects rkpw", selection[{{"bcsgap", "0.1"}}] === {"rkpw", "lanczos"}];
+  check["complex gap selects old", selection[{{"bcsgap", "!I/8"}}] === {"old", "lanczos"}];
+  check["cpp with pairing uses lanczos", selection[{{"tri", "cpp"}, {"bcsgap", "0.1"}}] === {"cpp", "lanczos"}]];
+
 Do[
   method = {"lanczos", "rkpw"}[[methodIndex]];
   pairs = {{"tri", spec[[1]]}, {"tridiag_method", method}};

@@ -1,10 +1,11 @@
-[param]
-symtype=QS
-model=SIAM
-
+[extra]
 U=0.0
 Gamma=0.1
 delta=0.0
+
+[param]
+symtype=QS
+model=SIAM
 
 discretization=Campo
 Lambda=3.0

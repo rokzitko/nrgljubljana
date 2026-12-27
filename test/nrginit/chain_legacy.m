@@ -30,9 +30,14 @@ Block[{isSC, SYMTYPE = "SPU1", POLARIZED = True, CHANNELS = 2, COEFCHANNELS = 4}
     expectError["no gap alongside pairing hook", loadWilson[{{"tri", "old"}, {"bcsgap", "0"}}], "hook_bcs"];
   ];
   CHANNELS = COEFCHANNELS = 1; POLARIZED = False;
-  loadWilson[{{"tri", "old"}}];
-  check["ordinary unset gap is normal", Flatten[scdeltatable[1]] == ConstantArray[0, 5]];
-  Block[{ImportTable},
+  expectError["an unset gap is not a normal bath", loadWilson[{{"tri", "old"}}], "requires bcsgap"];
+  loadWilson[{{"tri", "old"}, {"bcsgap", "0"}}];
+  check["zero gap is normal", Flatten[scdeltatable[1]] == ConstantArray[0, 5]];
+  Block[{SYMTYPE = "P"},
+    loadWilson[{{"tri", "old"}}];
+    check["ordinary unset gap is normal if pairing is optional", Flatten[scdeltatable[1]] == ConstantArray[0, 5]]];
+  Block[{ImportTable, option},
+    option[name_] := name == "COMPLEX";
     ImportTable["xi.dat"] = ImportTable["zeta.dat"] = ConstantArray[1, 5];
     ImportTable["scdelta.dat"] = I Range[5]; ImportTable["sckappa.dat"] = Range[0, 4];
     loadWilson[{{"tri", "manual_nambu_new"}}];

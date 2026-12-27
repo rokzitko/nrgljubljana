@@ -44,6 +44,7 @@
 
 #include "../common/diagnostics.hpp"
 #include "../common/gsl_config.hpp"
+#include "../common/mesh_range.hpp"
 #include "../common/output_file.hpp"
 #include "../common/parallel.hpp"
 
@@ -171,6 +172,8 @@ class Broaden {
    bool cumulative      = false; // output of integrated spectral function
    double broaden_min   = 1e-7;  // parameters defining the frequency mesh
    double broaden_max   = 2.0;
+   bool min_given       = false;
+   bool max_given       = false;
    double broaden_ratio = 1.01;
    double alpha;          // broadening parameter alpha
     double ggamma = 0.0, dgamma = 0.0; // broadening parameter gamma (final Gaussian, derFD)
@@ -219,8 +222,8 @@ class Broaden {
      F << "Usage: broaden <name> <Nz> <alpha> <T> [omega0_ratio]" << std::endl;
      F << std::endl;
      F << "Weights at |omega| > omega0 = omega0_ratio*T are broadened by a log-Gaussian of width alpha, below omega0 by a" << std::endl;
-     F << "Gaussian of width omega0. If omega0_ratio is omitted, omega0 = 1e-9*T: this leaves out the low-energy Gaussian," << std::endl;
-     F << "and discrete peaks remain visible at |omega| < T unless -x or -f is given. Use omega0_ratio=1 for the kernel of nrg." << std::endl;
+     F << "Gaussian of width omega0. If omega0_ratio is omitted, omega0 = T, as in nrg. With -x or -f it is 1e-9*T: this leaves" << std::endl;
+     F << "out the low-energy Gaussian, because the final convolution broadens the peaks at |omega| < T." << std::endl;
      F << std::endl;
      F << "Optional parameters:" << std::endl;
      F << " -h, --help -- show help (when used as sole cmd line switch)" << std::endl;
@@ -228,8 +231,8 @@ class Broaden {
       F << " -vv -- enable very verbose diagnostics" << std::endl;
       F << " -V, --version -- show version and exit" << std::endl;
       F << " -j <n>, --jobs <n> -- worker count (default: first OMP_NUM_THREADS value, or 1)" << std::endl;
-     F << " -m <min> -- minimal mesh frequency" << std::endl;
-     F << " -M <max> -- maximal mesh frequency" << std::endl;
+     F << " -m <min> -- minimal mesh frequency (default: 1e-7, or T/10 if this is lower)" << std::endl;
+     F << " -M <max> -- maximal mesh frequency (default: 2, or higher if the spectrum extends beyond 1)" << std::endl;
      F << " -r <ratio> -- ratio between two consecutive frequency points" << std::endl;
      F << " -o -- for Nz=1, read <name> directly instead of 1/<name>" << std::endl;
      F << " -2 -- use the 2nd column for weight values (complex spectra)" << std::endl;
@@ -288,9 +291,11 @@ class Broaden {
        case 256: fixed_width = true; break;
         case 'm':
           broaden_min = atof(optarg);
+          min_given = true;
           break;
         case 'M':
           broaden_max = atof(optarg);
+          max_given = true;
           break;
         case 'r':
           broaden_ratio = atof(optarg);
@@ -353,7 +358,7 @@ class Broaden {
        omega0 = omega0_ratio * T;
      }
       if (remaining == 4) {
-        omega0_ratio = 1e-9; // Effectively zero
+        omega0_ratio = finalgaussian || finalderfd ? 1e-9 : 1.0; // 1e-9 is effectively zero: the final pass broadens low energies
         omega0       = omega0_ratio * T;
         omega0_ratio_defaulted = true;
      }
@@ -372,6 +377,8 @@ class Broaden {
       if (mesh_filename != "") {
         mesh = load_mesh(mesh_filename, verbose);
       } else {
+        if (!min_given) broaden_min = std::min(broaden_min, T / 10.0); // the mesh covers the thermal region
+        if (!max_given) broaden_max = NRG::Tools::extended_mesh_limit(broaden_max, broaden_ratio, vfreq, vspec);
         mesh = make_mesh(broaden_min, broaden_max, broaden_ratio, accumulation, meshpositive, meshnegative);
         if (adaptive && meshpositive && meshnegative)
           mesh.insert(std::lower_bound(mesh.begin(), mesh.end(), 0.0), 0.0);
@@ -391,7 +398,7 @@ class Broaden {
       report.value("alpha", alpha);
       report.value("temperature", T);
       if (omega0_ratio_defaulted) {
-        report.resolved("omega0_ratio", omega0_ratio, "omitted positional argument");
+        report.resolved("omega0_ratio", omega0_ratio, finalgaussian || finalderfd ? "default with -x or -f" : "omitted positional argument");
       } else {
         report.value("omega0_ratio", omega0_ratio);
       }
@@ -422,8 +429,14 @@ class Broaden {
       }
       report.value("mesh_source", mesh_filename.empty() ? "generated" : "loaded");
       if (mesh_filename.empty()) {
-        report.value("broaden_min", broaden_min);
-        report.value("broaden_max", broaden_max);
+        if (min_given)
+          report.value("broaden_min", broaden_min);
+        else
+          report.resolved("broaden_min", broaden_min, "min(1e-7,T/10)");
+        if (max_given)
+          report.value("broaden_max", broaden_max);
+        else
+          report.resolved("broaden_max", broaden_max, "2, extended to twice the highest frequency of the spectrum");
         report.value("broaden_ratio", broaden_ratio);
         report.value("mesh_positive", meshpositive);
         report.value("mesh_negative", meshnegative);

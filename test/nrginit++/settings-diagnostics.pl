@@ -5,6 +5,9 @@ use strict;
 use warnings;
 use File::Spec;
 use File::Temp qw(tempdir);
+use FindBin qw($Bin);
+use lib $Bin;
+use NativeData qw(join_sections);
 use Test::More;
 
 my ($initializer, $nrg) = map { File::Spec->rel2abs($_) } @ARGV[0, 1];
@@ -14,6 +17,7 @@ chdir $workdir or die "$workdir: $!";
 
 sub write_file {
     my ($name, $text) = @_;
+    $text = join_sections($text) if $name eq 'param';
     open my $out, '>', $name or die "$name: $!";
     print {$out} $text;
     close $out or die "$name: $!";
@@ -27,7 +31,9 @@ sub run {
     return ($status, $log);
 }
 
-my $common = "[param]\nLambda=3\nNmax=2\nkeep=1000\nT=0.05\nops=A_d n_d\n";
+my $anderson = "[extra]\nU=0.1\nGamma=0.1\ndelta=0\n\n";
+my $without_T = "$anderson\[param]\nmodel=SIAM\nLambda=3\nNmax=2\nkeep=1000\nops=A_d n_d\n";
+our $common = "${without_T}T=0.05\n";
 
 # nrg. The first element of each case is added to param after data has been generated.
 sub solver {
@@ -44,6 +50,12 @@ is((run($initializer))[0], 0, 'QS seed');
 solver('valid spectrum', "symtype=QS\nspecd=A_d-A_d\nspecs=n_d-n_d\nfdm=true\nfdmexpv=true\n", 0);
 solver('spectrum without algorithm', "symtype=QS\nspecd=A_d-A_d\n", 1, qr/require an algorithm: set fdm=true/);
 solver('fdmexpv is not an algorithm for spectra', "symtype=QS\nspecd=A_d-A_d\nfdmexpv=true\n", 1, qr/require an algorithm/);
+{
+    local $common = $without_T;
+    solver('no method that uses T', "symtype=QS\n", 0);
+    solver('spectrum without T', "symtype=QS\nspecd=A_d-A_d\nfdm=true\n", 1, qr/fdm=true requires the temperature: set T in the \[param\] section/);
+    solver('expectation values without T', "symtype=QS\nfdmexpv=true\n", 1, qr/fdmexpv=true requires the temperature/);
+}
 solver('conductance needs no algorithm', "symtype=QS\nspecgt=A_d-A_d\n", 0);
 solver('rescaled seed with absolute=true', "symtype=QS\nabsolute=true\n", 1, qr/absolute=true requires data_has_rescaled_energies=false/);
 solver('unknown operator', "symtype=QS\nspecd=A_d-A_d self_d-A_d\nfinite=true\n", 0, qr/WARNING: specd: no operators in data match self_d-A_d;/);
@@ -55,11 +67,13 @@ solver('operator of another type', "symtype=QS\nspect=n_d-n_d\nfdm=true\n", 0, q
 solver('fdmexpvn beyond the chain', "symtype=QS\nfdmexpv=true\nfdmexpvn=2\n", 0, qr/WARNING: fdmexpvn=2 is outside the calculated shells 0 to 1;/);
 write_file('param', "${common}symtype=QS\nNinit=1\n");
 is((run($initializer))[0], 0, 'QS seed with two Wilson orbitals');
-solver('fdmexpvn before the first shell', "symtype=QS\nNinit=1\nfdmexpv=true\n", 0, qr/WARNING: fdmexpvn=0 is outside the calculated shells 1 to 1;/);
-solver('fdmexpvn=Ninit', "symtype=QS\nNinit=1\nfdmexpv=true\nfdmexpvn=1\n", 0);
-{
+solver('fdmexpvn before the first shell', "symtype=QS\nNinit=1\nfdmexpv=true\nfdmexpvn=0\n", 0, qr/WARNING: fdmexpvn=0 is outside the calculated shells 1 to 1;/);
+for (['fdmexpvn=Ninit', "fdmexpvn=1\n"], ['default fdmexpvn', '']) {
+    my ($title, $setting) = @$_;
+    unlink 'customfdm';
+    solver($title, "symtype=QS\nNinit=1\nfdmexpv=true\n$setting", 0);
     open my $in, '<', 'customfdm' or die "customfdm: $!";
-    is(scalar(grep { !/^#/ } <$in>), 1, 'customfdm with one row');
+    is(scalar(grep { !/^#/ } <$in>), 1, "$title: customfdm with one row");
 }
 
 # Values that cannot be parsed
@@ -93,7 +107,7 @@ rmdir 'td' or die "td: $!";
 # nrginit++
 {
     # The number of energy intervals mMAX has to exceed Nmax/2, the length of the chain in units of Lambda.
-    my $chain = "[param]\nsymtype=QS\nLambda=2\nNmax=20\nops=n_d\n";
+    my $chain = "$anderson\[param]\nsymtype=QS\nmodel=SIAM\nLambda=2\nNmax=20\nops=n_d\n";
     my $small = qr/mMAX=\d+ is (?:too )?small for Nmax/;
     for my $case (['default', '', undef], ['sufficient', "mMAX=30\n", undef],
                   ['small', "mMAX=16\n", qr/WARNING: mMAX=16 is small for Nmax=20: .* of the order of 3\.9e-03\. Use mMAX>=28 for an error of 1e-6\./],
@@ -141,13 +155,13 @@ is((run($initializer))[0], 0, 'If[extraeps > 0]');
 if ($more_symmetries) {
     for my $symtype (qw(P NONE)) {
         for my $name (qw(A_d A_f)) {
-            initializer_refuses("$name in $symtype", "[param]\nsymtype=$symtype\nLambda=2\nNmax=2\nops=$name\n", '',
+            initializer_refuses("$name in $symtype", "$anderson\[param]\nsymtype=$symtype\nmodel=SIAM\nLambda=2\nNmax=2\nops=$name\n", '',
                 qr/unsupported observable $name; for symtype=$symtype request ${name}_u and ${name}_d/);
         }
-        write_file('param', "[param]\nsymtype=$symtype\nLambda=2\nNmax=2\nops=A_d_u A_d_d A_f_u A_f_d\n");
+        write_file('param', "$anderson\[param]\nsymtype=$symtype\nmodel=SIAM\nLambda=2\nNmax=2\nops=A_d_u A_d_d A_f_u A_f_d\n");
         is((run($initializer))[0], 0, "$symtype operators for one spin");
     }
 }
-initializer_refuses('unknown operator', "[param]\nsymtype=QS\nLambda=2\nNmax=2\nops=n_d nosuch\n", '', qr/unsupported observable nosuch$/m);
+initializer_refuses('unknown operator', "$anderson\[param]\nsymtype=QS\nmodel=SIAM\nLambda=2\nNmax=2\nops=n_d nosuch\n", '', qr/unsupported observable nosuch$/m);
 chdir File::Spec->rootdir();
 done_testing();

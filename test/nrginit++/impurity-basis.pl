@@ -36,6 +36,11 @@ sub run_init {
 my $workdir = tempdir(CLEANUP => 1);
 chdir $workdir or die "$workdir: $!";
 write_text('param', <<'PARAM');
+[extra]
+U=0.5
+delta=0.1
+Gamma=0.1
+
 [param]
 symtype=QS
 model=two.m
@@ -46,9 +51,6 @@ discretization=Z
 Lambda=2.0
 Nmax=4
 keep=100
-U=0.5
-delta=0.1
-Gamma=0.1
 ops=n_1 n_2 n_1n_2 A_1 A_2
 PARAM
 

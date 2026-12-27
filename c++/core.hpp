@@ -269,7 +269,7 @@ auto do_diag(const Step &step, Operators<S> &operators, const Coef<S> &coef, Sta
   fix_diag_splittings(diag, P);
   if (P.floquet)
     prepare_floquet_for_truncation(step, operators, stats, diag, substruct, oprecalc, P);
-  truncate_prepare(step, diag, Sym.multfnc(), P, decision);
+  if (truncate_prepare(step, diag, Sym.multfnc(), P, decision)) stats.keep_limited.push_back(step.get_trueN());
   return diag;
 }
 

@@ -280,7 +280,8 @@ defNormalBand[channels_Integer, dots_Integer] := (
       + Sum[genhop[coefxiR[rungChannel[ch, spin], i-1], f[ch-1, i-1], f[2-ch, i], spin], {ch, 2}, {i, 1, Ninit}, {spin, 0, 1}]
   ];
   H1 = If[NRDOTS > 0, andersonDot[d[]], 0];
-  If[SEEDMATRIX, Hc := seedHybridization, Hc = If[NRDOTS > 0, Sum[hybridizationTerm[ch], {ch, CHANNELS}], 0]];
+  (* Hc is evaluated when it is used: a model with its own coupling to the bath does not need Gamma. *)
+  If[SEEDMATRIX, Hc := seedHybridization, Hc := If[NRDOTS > 0, Sum[hybridizationTerm[ch], {ch, CHANNELS}], 0]];
   If[NRDOTS >= 2, Ha = andersonDot[a[]]];
   If[NRDOTS == 3, Hb = andersonDot[b[]]];
 );

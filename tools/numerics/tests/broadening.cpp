@@ -83,7 +83,7 @@ double kernel(const double output, const double peak, const BroadeningOptions &o
     const auto d = std::log(x / y) / o.alpha - o.alpha / 4.0;
     logarithmic = std::exp(-d * d) / (o.alpha * std::abs(x) * std::sqrt(pi));
   }
-  const auto omega0 = o.omega0_ratio * o.temperature;
+  const auto omega0 = o.omega0_ratio.value() * o.temperature;
   const auto frequency = std::abs(o.kernel == BroadeningKernel::hybrid_peak_frequency ? peak : output);
   auto h = 0.0;
   if (frequency != 0.0) h = frequency > omega0 ? 1.0 : std::exp(-std::pow(std::log(frequency / omega0) / o.alpha, 2));
@@ -108,6 +108,15 @@ void kernels() {
   }
   const BroadeningOptions gaussian{.alpha = 0.3, .temperature = 0.2, .kernel = BroadeningKernel::gaussian};
   near(broaden({{{0.0, -2.0}}}, {0.0}, gaussian).y[0], -2.0 / (0.3 * std::sqrt(pi)));
+  // Default crossover scale: T, or practically zero if a final convolution broadens low energies.
+  const auto density = [](const std::optional<double> ratio, const std::optional<double> gaussian_gamma, const std::optional<double> derfd_gamma) {
+    return broaden(spectra, mesh, {.alpha = 0.4, .temperature = 0.2, .omega0_ratio = ratio,
+                                   .final_gaussian_gamma = gaussian_gamma, .final_derfd_gamma = derfd_gamma}).y;
+  };
+  check(density({}, {}, {}) == density(1.0, {}, {}), "The default omega0_ratio is not 1.");
+  check(density({}, {}, {}) != density(1e-9, {}, {}), "omega0_ratio has no effect.");
+  check(density({}, 0.5, {}) == density(1e-9, 0.5, {}), "The default omega0_ratio with a Gaussian convolution is not 1e-9.");
+  check(density({}, {}, 0.5) == density(1e-9, {}, 0.5), "The default omega0_ratio with a thermal convolution is not 1e-9.");
   BroadeningOptions output{.alpha = 0.4, .temperature = 0.2, .omega0_ratio = 1};
   auto peak = output;
   peak.kernel = BroadeningKernel::hybrid_peak_frequency;
@@ -261,14 +270,14 @@ void validation() {
     rejects<std::invalid_argument>([&] { broaden({{{value, 1}}}, mesh, valid); });
     rejects<std::invalid_argument>([&] { broaden({{{0.1, value}}}, mesh, valid); });
   }
-  for (const auto member : {&BroadeningOptions::alpha, &BroadeningOptions::temperature, &BroadeningOptions::omega0_ratio}) {
+  for (const auto member : {&BroadeningOptions::alpha, &BroadeningOptions::temperature}) {
     for (const auto value : {0.0, -1.0, nan, infinity}) {
       auto o = valid;
       o.*member = value;
       rejects<std::invalid_argument>([&] { broaden(spectra, mesh, o); });
     }
   }
-  for (const auto member : {&BroadeningOptions::final_gaussian_gamma, &BroadeningOptions::final_derfd_gamma}) {
+  for (const auto member : {&BroadeningOptions::omega0_ratio, &BroadeningOptions::final_gaussian_gamma, &BroadeningOptions::final_derfd_gamma}) {
     for (const auto value : {0.0, -1.0, nan, infinity}) {
       auto o = valid;
       o.*member = value;
@@ -283,7 +292,8 @@ void validation() {
   }
   for (const auto value : {1e-300, 1e300}) {
     auto o = valid;
-    o.temperature = o.omega0_ratio = value;
+    o.temperature = value;
+    o.omega0_ratio = value;
     rejects<std::invalid_argument>([&] { broaden(spectra, mesh, o); });
   }
   for (const auto member : {&BroadeningOptions::accumulation, &BroadeningOptions::filter_low, &BroadeningOptions::filter_high}) {
@@ -377,7 +387,7 @@ void cli_fixtures(const fs::path &root) {
     auto layout = SpectrumLayout::real_pairs;
     std::ofstream arguments(directory / "arguments.txt");
     arguments.exceptions(std::ios::failbit | std::ios::badbit);
-    if (scenario == 0) { o.final_derfd_gamma = 0.3; arguments << "-x\n0.3\n"; }
+    if (scenario == 0) { o.omega0_ratio = 1e-9; o.final_derfd_gamma = 0.3; arguments << "-x\n0.3\n"; }
     if (scenario >= 1) o.omega0_ratio = 1.0;
     if (scenario == 1 || scenario == 7) { o.kernel = BroadeningKernel::hybrid_peak_frequency; arguments << "-n\n"; }
     if (scenario == 2 || scenario == 8) { o.kernel = BroadeningKernel::gaussian; arguments << "-g\n"; }
@@ -391,7 +401,7 @@ void cli_fixtures(const fs::path &root) {
       o.final_derfd_gamma = 0.3;
       arguments << "-x\n0.3\n-f\n0.2\n"; // CLI option order must not change pass order.
     }
-    arguments << "-L\nmesh.dat\nspec.bin\n3\n0.4\n0.2\n" << std::setprecision(17) << o.omega0_ratio << '\n';
+    arguments << "-L\nmesh.dat\nspec.bin\n3\n0.4\n0.2\n" << std::setprecision(17) << o.omega0_ratio.value() << '\n';
     arguments.close();
     std::vector<std::string> files;
     for (std::size_t z = 0; z < spectra.size(); ++z) {

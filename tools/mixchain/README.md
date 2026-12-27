@@ -225,12 +225,12 @@ is the same.
 | `dos_prefix` | `Gamma` | star | Prefix of the input files. |
 | `Lambda` | `2` | star | Discretization parameter $\Lambda$. |
 | `z` | `1` | star | Twist parameter. |
-| `mMAX` | `2*Nmax` | star | Largest interval index; the star has `2*channels*(mMAX+1)` levels. |
+| `mMAX` | `max(80, 2*Nmax)`, with a hard gap `2*Nmax` | star | Largest interval index; the star has `2*channels*(mMAX+1)` levels. |
 | `bandrescale` | `1` | star | Half-bandwidth $D$. |
 | `adapt` | `false` | star | Adaptive mesh, see [mesh](#mesh). |
 | `adapt_fixed_below` | `0` | star | In adaptive mode, use constant mesh weights below this fraction of the band edge. Range `[0, 1)`. |
 | `mesh_weight` | `frobenius` | star | Weight function of the adaptive mesh: `frobenius` or `trace`. |
-| `hardgap`, `boundary` | `false`, `0` | star | Accumulation point of the mesh, as a fraction of the band edge: for a gap $\Delta$ in the units of the input, `boundary`$=\Delta/D$. |
+| `hardgap`, `boundary` | `false`; required with `hardgap=true` | star | Accumulation point of the mesh, as a fraction of the band edge: for a gap $\Delta$ in the units of the input, `boundary`$=\Delta/D$. |
 | `density_interpolation` | `linear` | star | `linear` or `steffen`, as for [`adapt`](../adapt/README.md#density-interpolation). |
 | `branch_ordering` | `tracked` | star | `tracked` or `sorted`; see [branches](#branches). |
 | `split_blocks` | `true` | star | Discretize the [blocks](#blocks) of $\Gamma$ independently, each on a mesh of its own. |
@@ -505,7 +505,7 @@ $$
 $$
 
 For $\Lambda=2$, `mMAX=80` and $n<20$, `mixchain` reproduces $\xi_n$ to machine precision; $\Gamma=\rho\thinspace\mathbb{1}$
-gives $T_n=\xi_n\mathbb{1}$. With the default `mMAX=2*Nmax`, the truncation of the star shows at the end of the chain:
+gives $T_n=\xi_n\mathbb{1}$. With `mMAX=2*Nmax`, the truncation of the star shows at the end of the chain:
 for `Nmax=20` the deviation starts at $2\times10^{-13}$ and doubles every two sites, reaching $1.7\times10^{-10}$ at
 the last site. The unit tests are in `test/unit/mixchain`.
 

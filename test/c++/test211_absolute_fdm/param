@@ -1,10 +1,12 @@
+[extra]
+U=1.0
+Gamma=0.1
+delta=0.1
+
 [param]
 symtype=QS
 model=SIAM
 
-U=1.0
-Gamma=0.1
-delta=0.1
 band=flat
 
 discretization=Z
@@ -17,6 +19,7 @@ keepenergy=3.0
 ops=n_d
 specs=n_d-n_d
 
+T=0.001
 fdm=true
 fdmmats=true
 mats=20
@@ -33,3 +36,4 @@ data_has_rescaled_energies=false
 mmadebug=3
 
 absolute=true
+broaden_min_ratio=3

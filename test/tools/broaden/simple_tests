@@ -9,3 +9,6 @@ broaden8_invalid_width
 broaden9_empty_mesh
 broaden10_normalization
 broaden11_parallel
+broaden12_default_omega0
+broaden13_range
+broaden14_low_T

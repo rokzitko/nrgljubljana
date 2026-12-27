@@ -56,7 +56,8 @@ def run(nrg, init, work, name, overrides, expect_ok=True):
     d.mkdir(parents=True)
     p = dict(BASE)
     p.update(overrides)
-    (d / "param").write_text("[param]\n" + "".join(f"{k}={v}\n" for k, v in p.items() if v is not None))
+    lines = {k: f"{k}={v}\n" for k, v in p.items() if v is not None}
+    (d / "param").write_text("[extra]\n" + "".join(lines.pop(k) for k in ("U", "Gamma", "delta")) + "\n[param]\n" + "".join(lines.values()))
     r = subprocess.run([init], cwd=d, capture_output=True, text=True)
     if r.returncode and not expect_ok:  # nrginit++ validates the shared solver parameters too
         return None, r.stdout + r.stderr

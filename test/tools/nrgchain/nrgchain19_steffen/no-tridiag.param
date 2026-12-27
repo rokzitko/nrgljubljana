@@ -1,4 +1,5 @@
 [param]
+band=asymode
 tridiag_method=lanczos
 Lambda=2
 mMAX=24

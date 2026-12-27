@@ -84,7 +84,8 @@ void chain_fixtures() {
     resolves("Tmin=1e-7\nLambda=2\nz=" + std::string(z) + "\nbandrescale=10\ndiscretization=Z\n", expected);
   resolves("Tmin=0.15625\n" + y_scale, 3);
   resolves("Tmin=0.34756349141427556\nLambda=1.1\nz=0.1\nbandrescale=1\ndiscretization=Y\n", 24);
-  resolves("Nmax=999\n" + ratio_cutoff, 3);
+  resolves(ratio_cutoff, 3);
+  rejects_chain("Nmax=3\n" + ratio_cutoff, "Specify either Nmax or Tmin_ratio, not both!");
   resolves("T=1\nTmin_ratio=1\nTmin=0.15625\n" + y_scale, 3);
   resolves("Nmax=7\nT=1\nTmin_ratio=0\n", 7);
   rejects_chain("Nmax=7\nTmin=1e-3\n", "Specify either Nmax or Tmin, not both!");
@@ -99,10 +100,10 @@ void chain_fixtures() {
 
 void chain_precedence() {
   // Contract: mutual exclusion first, then Nmax syntax, then explicit Tmin OR
-  // the paired ratio inputs. An overridden integer needs no representable range.
+  // the paired ratio inputs, which also exclude Nmax.
   for (const auto *nmax : {"0", "-0", "-7", "999", "1000", "999999999999999999999999999999999999999",
                            "-999999999999999999999999999999999999999"})
-    resolves("Nmax=" + std::string(nmax) + '\n' + ratio_cutoff, 3);
+    rejects_chain("Nmax=" + std::string(nmax) + '\n' + ratio_cutoff, "Specify either Nmax or Tmin_ratio, not both!");
   for (const auto *tmin : {"0", "-0", "-1"}) {
     rejects_chain("Tmin=" + std::string(tmin) + '\n' + ratio_cutoff, missing);
     rejects_chain("Tmin=" + std::string(tmin) + '\n', missing);
@@ -283,6 +284,7 @@ void mixchain_preparation() {
   mixchain_parameters("Nmax=10\nmMAX=0", "mMAX must be greater than 0");
   mixchain_parameters("Nmax=10\nallowed_error=0", "allowed_error must be");
   mixchain_parameters("Nmax=10\nhardgap=true\nboundary=1", "boundary must be in [0,1)");
+  mixchain_parameters("Nmax=10\nhardgap=true", "hardgap=true requires boundary");
   mixchain_parameters("Nmax=10\nsplit_blocks=perhaps", "split_blocks: Invalid boolean value [perhaps]");
   mixchain_parameters("Nmax=10\ndensity_interpolation=cubic", "density_interpolation must be");
 }
@@ -291,8 +293,11 @@ void combined_preparation() {
   // Combined discretize(integral=true) + full-instantiate static contract, not
   // the chain-only contract (which still permits xmax=1 and rescalexi=true).
   // These checks use the actual initializer resolver and adapt's shared parser.
-  const std::string base = "Nmax=7\n";
+  const std::string band = "band=asymode\n";
+  const std::string base = "Nmax=7\n" + band, flat = "Nmax=7\nband=flat\n";
   preparation_parameters(base);
+  preparation_parameters("Nmax=7\n", "band is not set");
+  preparation_parameters(flat + "dos=Delta.dat\n", "dos has no effect for a flat band");
   preparation_parameters(base + "xmax=1\n", "xmax must be greater than 1");
   preparation_parameters(base + "xmax=" + number(std::nextafter(1.0, 2.0)) + '\n');
   preparation_parameters(base + "xfine=1\n", "xfine must be greater than 1");
@@ -303,15 +308,15 @@ void combined_preparation() {
 
   // Effective Nmax is authoritative here, unlike resolve_chain_length's input
   // map. A rendered twist must not be resolved again against stale cutoff keys.
-  preparation_parameters("Nmax=1\n");
-  preparation_parameters("Nmax=998\n");
+  preparation_parameters("Nmax=1\n" + band);
+  preparation_parameters("Nmax=998\n" + band);
   preparation_parameters(base + "Tmin=invalid\nT=invalid\nTmin_ratio=invalid\n");
-  preparation_parameters("Nmax=999\n" + ratio_cutoff, "resolved value in [1,998]");
-  preparation_parameters("Nmax=0\nmMAX=1\n", "resolved value in [1,998]");
+  preparation_parameters("Nmax=999\n" + band + ratio_cutoff, "resolved value in [1,998]");
+  preparation_parameters("Nmax=0\nmMAX=1\n" + band, "resolved value in [1,998]");
   preparation_parameters("Nmax=-1\n", "Nmax must be nonnegative");
   preparation_parameters("Nmax=7.0\n", "Nmax must be an integer");
-  preparation_parameters("Tmin=0.15625\nT=invalid\nTmin_ratio=invalid\n" + y_scale);
-  preparation_parameters(ratio_cutoff);
+  preparation_parameters("Tmin=0.15625\nT=invalid\nTmin_ratio=invalid\n" + band + y_scale);
+  preparation_parameters(ratio_cutoff + band);
   preparation_parameters("", missing);
   preparation_parameters(base + "z=ZZZ\n", "z must be a finite representable number");
   for (const auto *z : {"0.25", "0.50", "0.75", "1"}) preparation_parameters(base + "z=" + z + '\n');
@@ -349,9 +354,10 @@ void combined_preparation() {
   preparation_parameters(base + "allowed_error=" + number(std::nextafter(epsilon, 0.0)) + '\n', "Relative CQUAD tolerance is too small");
 
   preparation_parameters(base + "mMAX=0\n", "mMAX must be greater than 0");
-  preparation_parameters("Nmax=1\nmMAX=1\n");
-  preparation_parameters(base + "preccpp=10\n", "preccpp must be greater than 10");
-  preparation_parameters(base + "preccpp=11\n");
+  preparation_parameters("Nmax=1\nmMAX=1\n" + band);
+  preparation_parameters(base + "tridiag_method=lanczos\npreccpp=10\n", "preccpp must be greater than 10");
+  preparation_parameters(base + "tridiag_method=lanczos\npreccpp=11\n");
+  preparation_parameters(base + "preccpp=0\n"); // rkpw is the default
   preparation_parameters(base + "tridiag_method=rkpw\npreccpp=0\n");
   preparation_parameters(base + "tridiag_method=rkpw\npreccpp=-1\n", "preccpp must be nonnegative");
   preparation_parameters(base + "tridiag_method=unknown\n", "Unknown tridiag_method");
@@ -373,9 +379,10 @@ void combined_preparation() {
   preparation_parameters(base + "adapt=true\nloadg=invalid\n", "loadg: Invalid boolean value");
   preparation_parameters(base + "adapt=false\nloadg=ignored\n");
   preparation_parameters(base + "adapt=true\nloadg=true\ndos=/not/read/by/preflight\n");
-  preparation_parameters(base + "band=flat\nadapt=true\n", "analytic flat-band generation require adapt=false");
-  preparation_parameters(base + "band=flat\nadapt=false\n");
+  preparation_parameters(flat + "adapt=true\n", "analytic flat-band generation require adapt=false");
+  preparation_parameters(flat + "adapt=false\n");
   preparation_parameters(base + "hardgap=true\nboundary=0\nadapt=true\n");
+  preparation_parameters(base + "hardgap=true\n", "hardgap=true requires boundary");
   preparation_parameters(base + "hardgap=true\nboundary=0.5\nadapt=true\n", "Nonzero hardgap supports only a fixed mesh");
   preparation_parameters(base + "hardgap=true\nboundary=0.5\nf_method=ignored\n");
   preparation_parameters(base + "hardgap=true\nboundary=" + number(std::nextafter(1.0, 0.0)) + '\n');

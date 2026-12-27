@@ -1,5 +1,6 @@
 [param]
 symtype=QS
+model=SIAM
 discretization=Z
 Lambda=1.69
 z=0.4375

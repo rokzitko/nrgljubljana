@@ -87,7 +87,7 @@ in the form `gammaPolCh[1]`, and `band` determines its value:
   The table contains the strength. `Gamma` is not used, and `instantiate` prints a warning if it is given.
   This also applies to saved tables (`nrgchain_tables_load=true`).
 
-The default is `band=adapt`, i.e. a tabulated function. The parameters of the Hamiltonian in a template of `nrginit`, also
+There is no default: `instantiate` stops if `band` is not set. Set `band=asymode` for a tabulated function. The parameters of the Hamiltonian in a template of `nrginit`, also
 `U` and `delta`, are read from `[extra]`. The seed energies are divided by the
 [energy scale](data-format.md) of the current `Lambda`, `z`, `discretization` and `bandrescale`, not by that of the template.
 
@@ -166,12 +166,11 @@ The complete list of operators of `nrginit++` is on the page
 
 ## Numerical differences
 
-- **Precision.** `nrginit` computes the chain with `prec` decimal digits
-  (default 1000 for `tri=old`), `nrginit++` with `preccpp` bits (default at
-  least 4096, i.e. about 1200 digits). `nrginit++` accepts `prec` but does not use it.
-- **`mMAX`.** Both use `max(80, 2*Nmax)`. `nrgchain` and
-  `instantiate` in the symplectic modes, or for a template of `nrginit` with a tabulated band, use `2*Nmax`. For `discretization=Z` and small `Nmax` this
-  changes the hoppings by a relative amount of about $10^{-5}$.
+- **Precision.** With `tri=rkpw`, the default, both compute the chain in double precision. With `tri=old`, the default of `nrginit` for
+  [pairing and other chains that are not scalar](nrginit-legacy.md#wilson-chain-reconstruction), `nrginit` uses `prec` decimal digits
+  (default 1000) and `nrginit++` `preccpp` bits (default at least 4096, i.e. about 1200 digits). `nrginit++` accepts `prec` but does not use it.
+- **`mMAX`.** Both use `max(80, 2*Nmax)`. With a hard gap `nrgchain` and
+  `instantiate` in the symplectic modes, or for a template of `nrginit` with a tabulated band, use `2*Nmax`.
 - **Eigenvectors.** The order and the signs or phases of degenerate
   eigenstates in `data` can differ. Matrix elements in `data` are then different although
   all physical results agree. Compare the output of `nrg`, not `data`.

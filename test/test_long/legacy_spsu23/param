@@ -1,12 +1,13 @@
 # see also gwdg/BCS/discretization_compare
 
-[param]
-symtype=SPSU2
-model=SIAM
-
+[extra]
 U=1.0
 Gamma=0.06
 delta=0.1
+
+[param]
+symtype=SPSU2
+model=SIAM
 
 discretization=Z
 Lambda=2.0
@@ -32,6 +33,7 @@ dumpannotated=100
 dumpscaled=false
 
 goodE=2.1
+T=0.001
 dmnrg=true
 
 smooth=new

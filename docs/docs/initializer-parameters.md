@@ -14,14 +14,10 @@ The [parameter reference](parameter-reference.md) gives the file syntax, the
 | Parameter | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `symtype` | string | required | Symmetry type, e.g. `QS`. See [Choosing a symmetry type](choosing-symmetry.md). |
-| `model` | string | `SIAM` | Name of a [built-in model](model-catalogue.md), or a local Wolfram Language file ending in `.m`. |
+| `model` | string | required | Name of a [built-in model](model-catalogue.md), or a local Wolfram Language file ending in `.m`. `instantiate` does not need it: the template contains the Hamiltonian. |
 | `variant` | string | empty | [Variant of the model](model-catalogue.md). Local models can read it as `VARIANT`. |
 | `options` | string list | empty | [Initializer options](#initializer-options), e.g. `COMPLEX`. |
 | `ops` | string list | empty | Operators written to `data`. See [Observables in nrginit++](native-observables.md). |
-| `U` | number | `0.1` | Electron repulsion on each impurity orbital. `[extra] U` takes precedence. |
-| `Gamma` | number | `0.1` | Hybridization strength for a flat band, $\Gamma=\pi\rho V^2$. For the other bands see [below](#meaning-of-gamma-for-each-band). `[extra] Gamma` takes precedence. |
-| `delta` | number | `0` | Asymmetry $\delta=\epsilon_d+U/2$ of the Anderson model. `[extra] delta` takes precedence. |
-| `t` | number | `0` | Hopping between orbitals in the models that use it. `[extra] t` takes precedence. |
 | `spinless` | boolean | `false` | QS only: keep the seed states with spin-up electrons. `SL` and `SL3` are always spinless. |
 | `impurity_entanglement` | boolean | `false` | Write the additional operators required for the [bare impurity entropy](native-observables.md#bare-impurity-operators) (`nrginit++`, direct generation). |
 | `mmadebug` | integer | `1` | Verbosity of the initializer. In `nrginit++` it sets the threshold for `MyVPrint`. |
@@ -30,7 +26,17 @@ The [parameter reference](parameter-reference.md) gives the file syntax, the
 | `readdir` | path | `.` | Legacy `nrginit` only: first directory searched for saved basis, Hamiltonian and operator expressions; `..` is a fallback. |
 | `writedir` | path | empty | Legacy `nrginit` only: prefix for saved Mathematica expressions; it does not relocate `data` or `mmalog`. |
 
-`U`, `delta`, `Gamma`, `t` and `bcsgap`, and in `[extra]` also the other model parameters, accept
+The parameters of the model are in the block [`[extra]`](#the-extra-block). The most common ones are:
+
+| Parameter in `[extra]` | Meaning |
+| --- | --- |
+| `U` | Electron repulsion on each impurity orbital |
+| `Gamma` | Hybridization strength for a flat band, $\Gamma=\pi\rho V^2$. For the other bands see [below](#meaning-of-gamma-for-each-band) |
+| `delta` | Asymmetry $\delta=\epsilon_d+U/2$ of the Anderson model |
+| `t` | Hopping between orbitals in the models that use it |
+
+They have no default values: the initializers and `instantiate` stop if the model contains a parameter that is not set, also if it should be zero,
+and if one of these four is in `[param]`. The model parameters and `bcsgap` accept
 a number or an expression prefixed with `!`, such as `delta=!1/10` or `phi=!Pi/4` ([rules](#the-extra-block)).
 
 The impurity term of the standard SIAM is
@@ -65,17 +71,16 @@ contain the hybridization, or it is not used:
 | `dmft` | `Gamma` $\gamma(\omega/D)$, where $\gamma(\epsilon)$ is the expression `[dmft] gamma` with $\epsilon$ = `eps` | $D\thinspace$`Gamma` $\int_{-1}^{1}\gamma(\epsilon)\thinspace d\epsilon$ | a dimensionless **multiplier** |
 | `asymode` | the function in the `dos` file (`Delta.dat`) | the integral of this function | **not used** |
 | `manual` | defined by the imported chain | `Gamma` $\theta$ with $\theta$ from `theta.dat` | a **multiplier** of the imported weight |
-| chain from `chain_file` | defined by the block `V` of the file | contained in $VV^\dagger$, used without $A_\Lambda$ | not allowed in `param` |
+| chain from `chain_file` | defined by the block `V` of the file | contained in $VV^\dagger$, used without $A_\Lambda$ | not allowed |
 
-> **Warning.** `Gamma` has the default value 0.1 also when it is a multiplier.
-> If the expression `[dmft] gamma` or the weight in `theta.dat` is already the
-> physical hybridization, set `Gamma=1`. A negative value of `Gamma` has the
-> same effect: the magnitude is ignored and the multiplier is one. For a flat
-> band a negative `Gamma` therefore gives $\Gamma=1$, not $\lvert\mathtt{Gamma}\rvert$.
+`Gamma` has no default value: except for `asymode` and `chain_file`, the initializers stop if the model contains the hybridization and
+`Gamma` is missing. If the expression `[dmft] gamma` or the weight in `theta.dat` is already the
+physical hybridization, set `Gamma=1`. A negative value of `Gamma` has the
+same effect: the magnitude is ignored and the multiplier is one. For a flat
+band a negative `Gamma` therefore gives $\Gamma=1$, not $\lvert\mathtt{Gamma}\rvert$.
 
-For example, `band=dmft` with `gamma=0.2` and no `Gamma` in `param` is the
-model with $\Gamma=0.02$; with `Gamma=1` it is the model with $\Gamma=0.2$,
-identical to `band=flat` with `Gamma=0.2`.
+For example, `band=dmft` with `gamma=0.2` and `Gamma=1` is the model with $\Gamma=0.2$,
+identical to `band=flat` with `Gamma=0.2`; with `Gamma=0.1` it is the model with $\Gamma=0.02$.
 
 The exchange constants of the Kondo models (`KONDO` and the variants `KONDO`)
 refer to the normalized Wilson orbital at site zero. They do not depend on `Gamma`, and only the shape of
@@ -154,20 +159,20 @@ A model must declare the orbital quantum numbers of its impurity orbitals:
 | `Lambda` | number | `2.0` | Discretization parameter $\Lambda$, finite and greater than `1`. |
 | `z` | number | `1.0` | [Twist](#choice-of-the-discretization) of the logarithmic mesh, $0<z\le1$. |
 | `discretization` | string | `Z` | [Discretization scheme](#choice-of-the-discretization) `Y`, `C`, or `Z`. Only the first character is used; it must be in upper case. |
-| `band` | string | `flat` | [Shape of the band](#values-of-band). |
+| `band` | string | `flat`; required by `nrgchain` and for templates of legacy `nrginit` | [Shape of the band](#values-of-band). |
 | `bandrescale` | number | `1` | Half-bandwidth $D$. The band extends from $-D$ to $D$ and the energies of the chain and of the output are in the same units as `U`, `Gamma` and `T`. See [energy units](parameter-reference.md#energy-units). The frequency mesh of the spectra does not follow it: set `broaden_max` for $D\gg1$. |
-| `dos` | path | `Delta.dat` | Tabulated [hybridization function](#tabulated-hybridization-functions) $\Gamma(\omega)$ for `band=asymode`, `adapt` and `nrgchain`. |
+| `dos` | path | `Delta.dat` | Tabulated [hybridization function](#tabulated-hybridization-functions) $\Gamma(\omega)$ for `band=asymode`, `adapt` and `nrgchain`. It is an error for a flat band, also if `band` is not set. |
 | `density_interpolation` | string | `linear` | Interpolation of the `dos` table: `linear` or `steffen` (monotone cubic). Use the same setting in `adapt` and in the initializer. Legacy `nrginit` ignores it and interpolates linearly. |
 | `solpath` | path | `..` | Directory with the `FSOL*` files for `band=asymode`. It applies to the initializers and the symplectic modes of `instantiate`; `nrgchain` reads the files in the working directory. |
 | `hardgap` | boolean | `false` | Mesh for a [band with a hard gap](#bands-with-a-hard-gap). |
-| `boundary` | number | `0` | Gap edge $b$ in units of $D$, finite and in `[0,1)`: the gap extends from $-bD$ to $bD$. Ignored if `hardgap=false`. |
+| `boundary` | number | required with `hardgap=true` | Gap edge $b$ in units of $D$, finite and in `[0,1)`: the gap extends from $-bD$ to $bD$. Ignored if `hardgap=false`. |
 | `Ninit` | nonnegative integer | `0` | Last Wilson site included in the initial Hamiltonian. |
-| `Nmax` | integer | required unless derived | Last Wilson site: the chain has the sites 0 to `Nmax` in each channel. The range is `1..998` and `Nmax` must exceed `Ninit`; `nrginit++` also accepts zero with `Ninit=0`. `Nmax` and `Tmin` exclude each other. |
+| `Nmax` | integer | required unless derived | Last Wilson site: the chain has the sites 0 to `Nmax` in each channel. The range is `1..998` and `Nmax` must exceed `Ninit`; `nrginit++` also accepts zero with `Ninit=0`. `Nmax` excludes `Tmin` and `Tmin_ratio`. |
 | `Tmin` | number | unset | Finite and positive: `Nmax` is the smallest $N$ for which the [energy scale](parameter-reference.md#energy-units) $\omega_N$ is below `Tmin`. The program stops if it is 0 or exceeds 998. Used by the initializers and for templates of `nrginit++`. `nrgchain`, `mixchain`, templates of legacy `nrginit` and the symplectic modes require `Nmax`; otherwise they stop with `mMAX must be greater than 0.` |
-| `Tmin_ratio` | number | unset | If `T` and `Tmin_ratio` are both given and positive, `Tmin=T*Tmin_ratio`, which must be finite. An explicit `Tmin` takes precedence, but an explicit `Nmax` is **replaced without a warning**. |
-| `mMAX` | integer | derived | Largest index of the logarithmic intervals, giving `mMAX+1` intervals on each side of the Fermi level. The default is `max(80, 2*Nmax)` in the initializers and `2*Nmax` in `nrgchain`, `mixchain` and the symplectic modes of `instantiate`. The supported range is `1..998`, so set `mMAX` explicitly for `Nmax>=500`. [Too small a value](#number-of-intervals) gives wrong hoppings at the end of the chain. |
-| `tri` | string | `old` | [Who calculates the Wilson chain](#tridiagonalization), and with which method. |
-| `tridiag_method` | string | `lanczos` (`rkpw` for structured symplectic baths) | [Method](#tridiagonalization) `lanczos` or `rkpw` in `nrgchain` and `instantiate`, in `nrg` with `tri=cpp`, and for the seed with `tri=cpp` and `none`. |
+| `Tmin_ratio` | number | unset | If `T` and `Tmin_ratio` are both given and positive, `Tmin=T*Tmin_ratio`, which must be finite. An explicit `Tmin` takes precedence. `Nmax` together with positive `T` and `Tmin_ratio` is an error. |
+| `mMAX` | integer | derived | Largest index of the logarithmic intervals, giving `mMAX+1` intervals on each side of the Fermi level. The default is `max(80, 2*Nmax)`; with a [hard gap](#bands-with-a-hard-gap) `nrgchain`, `mixchain` and `instantiate` use `2*Nmax`, because the tables of `adapt` must cover all intervals. The supported range is `1..998`, so set `mMAX` explicitly for `Nmax>=500`. [Too small a value](#number-of-intervals) gives wrong hoppings at the end of the chain. |
+| `tri` | string | `rkpw`; in legacy `nrginit` `old` for the chains that [RKPW does not support](nrginit-legacy.md#wilson-chain-reconstruction) | [Who calculates the Wilson chain](#tridiagonalization), and with which method. |
+| `tridiag_method` | string | `rkpw`; in legacy `nrginit` `lanczos` for symmetry types with pairing | [Method](#tridiagonalization) `lanczos` or `rkpw` in `nrgchain` and `instantiate`, in `nrg` with `tri=cpp`, and for the seed with `tri=cpp` and `none`. |
 | `preccpp` | nonnegative integer | automatic, at least `4096` | [Precision](#precision-of-the-lanczos-method) of the C++ Lanczos method in **bits**; not used by `rkpw`. |
 | `prec` | integer | `1000` for `tri=old`, otherwise `30` | Legacy `nrginit` only: number of decimal digits in the discretization and tridiagonalization. `nrginit++` accepts a positive integer and ignores it. |
 | `polarized` | boolean | `false` | Generate spin-dependent coefficients. With a flat band the two spins have the same `Gamma`; for [ferromagnetic leads](howto-multichannel.md#different-hybridization-for-channels-or-spins) write a local model. Supported by `QSZ`, `U1`, `SPU1`, `QSZ4`, `SPZ4`, `P`, `PP`, and `NONE`. |
@@ -232,7 +237,7 @@ For a chain that you generate in your own C++ program see
 | `manual` | imported Wilson chain | `xi.dat`, `zeta.dat`, `theta.dat` | `nrginit++`, `nrginit` |
 | `powerlaw` | $\lvert\omega\rvert^r$ | `exponent` | symplectic [`instantiate`](#symplectic-kondo-and-impurity-models) |
 | `manual_V` | imported chain with the hopping instead of the weight | tables | `nrginit` |
-| `adapt` (default of the tools) or `flat` | tabulated or flat density | `dos`, `FSOL*` | `nrgchain`, `mixchain`, `instantiate --wilson-only` |
+| `asymode`, `manual` or `adapt`; `flat` | tabulated density; flat density | `dos`, `FSOL*` in the working directory | `nrgchain`; `instantiate` for templates of `nrginit` and with `--wilson-only` |
 | `name.m` | [custom band script](nrginit-legacy.md#custom-bands) | | `nrginit` |
 
 The allowed combinations with the symmetry type and the discretization are in the
@@ -373,8 +378,7 @@ $\Lambda=2$, `Nmax=20`:
 | 80 (default) | $10^{-22}$ | none |
 
 `nrginit++`, `instantiate` and `nrgchain` print a warning with the estimate of $\varepsilon$ and a sufficient value of `mMAX` if $\varepsilon>10^{-4}$. They do not stop, because a chain with all $2(\mathtt{mMAX}+1)$ levels of a
-short star is exact for this star. Such a chain is useful for comparisons with other solutions of the same finite system, but not as an approximation of the continuous band. The default of the initializers is sufficient unless $\Lambda$ is close to 1; that of `nrgchain`, `2*Nmax`, only for
-chains with more than about eight sites (for $\Lambda=2$). The check does not apply to `band=manual`, to a band with a hard gap, whose hoppings do not decrease, and to `mixchain`. Legacy `nrginit` instead stops if the weight of the omitted intervals,
+short star is exact for this star. Such a chain is useful for comparisons with other solutions of the same finite system, but not as an approximation of the continuous band. The default is sufficient unless $\Lambda$ is close to 1. The check does not apply to `band=manual`, to a band with a hard gap, whose hoppings do not decrease, and to `mixchain`. Legacy `nrginit` instead stops if the weight of the omitted intervals,
 about $\Lambda^{-(\mathtt{mMAX}+z)}$, exceeds $10^{-10}$ ([`Oops. Check your discretization code.`](nrginit-legacy.md#working-directory-and-results)).
 
 ### Tridiagonalization
@@ -389,11 +393,11 @@ about $\Lambda^{-(\mathtt{mMAX}+z)}$, exceeds $10^{-10}$ ([`Oops. Check your dis
 | `none` | The initializer writes only the seed, using `tridiag_method` through `Ninit`. Supply the chain with [`chain_file`](matrix-wilson-chains.md) or another program. |
 | `manual`, `manual_nambu_new` | The chain is [imported](#imported-coefficient-tables). |
 
-For example, this selects RKPW for the seed and for the solver:
+For example, this selects the Lanczos method for the seed and for the solver:
 
 ```ini
 tri=cpp
-tridiag_method=rkpw
+tridiag_method=lanczos
 ```
 
 `nrgchain` and `instantiate` with a template of legacy `nrginit` select the method with
@@ -442,17 +446,17 @@ multiplied by `bandrescale`.
 
 | Parameter | Effect | Conditions |
 | --- | --- | --- |
-| `bcsgap` | constant superconducting pairing $\Delta$ on every Wilson site, in all channels | pairing symmetries: `SPSU2`, `SPU1`, their LR variants, `SPZ4`, `NONE`, `P`, `PP` |
+| `bcsgap` | constant superconducting pairing $\Delta$ on every Wilson site, in all channels | pairing symmetries: `SPSU2`, `SPU1`, their LR variants, `SPZ4`, `NONE`, `P`, `PP`. Required for the first two and their LR variants, also if it is zero |
 | `bcsgap1`, `bcsgap2`, … | the same for each channel; give one for every channel and omit `bcsgap` | the same |
 | `globalB` | Zeeman splitting on Wilson site zero: $+$`globalB`$/2$ for spin up and $-$`globalB`$/2$ for spin down; opposite signs in `U1` | `polarized=true` with `QSZ`, `QSZ4` or `U1` |
 | `globalh` | the same splitting on all Wilson sites | `polarized=true` with `SPU1`, `SPZ4`, `P`, `PP` or `NONE`; complete chains (`tri=old` or `rkpw`) |
-| `bulkh` | shift of the whole band by $+$`bulkh`$/2$ for spin up and $-$`bulkh`$/2$ for spin down, $\lvert\mathtt{bulkh}\rvert<2$ | `band=flat_with_bulk_field` |
+| `bulkh` | shift of the whole band by $+$`bulkh`$/2$ for spin up and $-$`bulkh`$/2$ for spin down, $\lvert\mathtt{bulkh}\rvert<2$ | `band=flat_with_bulk_field`, which requires `bulkh` |
 | `hardgap`, `boundary` | gap of a tabulated band between $-D\thinspace$`boundary` and $+D\thinspace$`boundary` | `band=asymode`, see [above](#bands-with-a-hard-gap) |
 | `gap` | alternating onsite energy, $-$`gap` on even and $+$`gap` on odd sites | legacy `nrginit`; `nrginit++` requires zero |
 | `[extra] B`, `Bx`, `By`, `Bz` | field on the impurity spin, in the energy units of the calculation | [variants](model-catalogue.md) with a field |
 
 Conflicting or incomplete sets of `bcsgap` parameters are errors, also
-together with the pairing tables of `tri=manual_nambu_new`. Without them the pairing is zero.
+together with the pairing tables of `tri=manual_nambu_new`. In `SPZ4`, `NONE`, `P` and `PP` the pairing is zero if neither is given.
 In a polarized calculation with two channels the gaps in `data` are ordered
 gap 1, gap 2, gap 1, gap 2.
 
@@ -511,8 +515,8 @@ With `options=COMPLEX` the elements of `data` are complex.
 ### Bath of the symplectic models
 
 All channels have the same particle-hole-symmetric chain with the
-half-bandwidth $D$ (`bandrescale`). `Ninit=0`, `tri=old`, `rescalexi=false` and `adapt=false` are required. `Nmax` must be
-given; `mMAX` is `2*Nmax` by default. `discretization=C` is not supported.
+half-bandwidth $D$ (`bandrescale`). `Ninit=0`, `tri=rkpw` or `old`, `rescalexi=false` and `adapt=false` are required; `tridiag_method` selects the method. `Nmax` must be
+given. `discretization=C` is not supported.
 
 | `[param] band` | Inputs and discretization |
 | --- | --- |
@@ -528,8 +532,7 @@ given; `mMAX` is `2*Nmax` by default. `discretization=C` is not supported.
   including the constant value below the innermost nonzero frequency, and a [hard gap](#bands-with-a-hard-gap) is possible.
   Only the shape of the tabulated function matters: a constant factor
   does not change the couplings to the impurity.
-- `powerlaw` and `asymode` use `tridiag_method=rkpw` by default; `lanczos` calculates
-  with `preccpp` bits. See the [two-channel benchmark](sp2k-pseudogap.md).
+- See the [two-channel benchmark](sp2k-pseudogap.md) for a power-law band.
 
 ### Operators and correlators of the symplectic models
 

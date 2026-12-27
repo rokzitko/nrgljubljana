@@ -99,7 +99,8 @@ def predictions(case, p):
         methods = ["FT", "DMNRG", "FDM"]
         if case in ("gt_ls", "parity"):
             methods.append("CFS")
-    shells = chain(p.getfloat("U"), p.getfloat("delta"), p.getfloat("Gamma"), Lambda, gaps, p.getint("keep"), project)
+    model = p.parser["extra"]
+    shells = chain(model.getfloat("U"), model.getfloat("delta"), model.getfloat("Gamma"), Lambda, gaps, p.getint("keep"), project)
     require(sum(s.kept < len(s.energy) for s in shells) >= 2, "expected repeated truncation")
     if case == "parity":
         gt, chit = [], []

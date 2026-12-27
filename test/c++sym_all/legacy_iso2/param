@@ -2,14 +2,13 @@
 
 [extra]
 tpp=0.01
+U=0.2
+delta=0.0
+Gamma=0.01
 
 [param]
 symtype=ISO2
 model=dqd.m
-
-U=0.2
-delta=0.0
-Gamma=0.01
 
 betabar=0.75
 

@@ -302,6 +302,8 @@ ModelDescription describe() {
   const Workdir staging(".", true);
   Params params("param", "param", std::make_unique<Workdir>(staging.get(), true), true, true);
   params.silent = true;
+  SIAM::require_model(sections.at("param"));
+  SIAM::refuse_misplaced_parameters(sections.at("param"));
   SIAM::validate_scope(sections.at("param"), params);
   return describe_model(sections.at("param"), extra, params);
 }
@@ -316,6 +318,8 @@ std::string initialize() {
   const ParameterSection empty;
   const auto &extra = sections.contains("extra") ? sections.at("extra") : empty;
   const auto &dmft = sections.contains("dmft") ? sections.at("dmft") : empty;
+  SIAM::require_model(settings);
+  SIAM::refuse_misplaced_parameters(settings);
 
   const Workdir staging(".", true);
   Params params("param", "param", std::make_unique<Workdir>(staging.get(), true), true, true);
@@ -362,6 +366,8 @@ std::string initialize() {
     }
     if (params.floquet && !floquet_cutoff) throw std::invalid_argument("param: floquet=true requires options=Ncut=value");
     SIAM::validate_scope(settings, params);
+    if (params.matrix_chain_requested())
+      SIAM::require_setting(!extra.contains("Gamma"), "chain_file", "no Gamma in [extra] (the coupling and the bath come from the chain)");
   }
   const auto &symtype = params.symtype.value();
   const auto nmax = template_mode ? resolve_wilson_chain_length(settings) : resolve_seed_chain_length(settings);
@@ -373,19 +379,13 @@ std::string initialize() {
     // instantiate generates one flat-band chain and uses it in every channel, as direct generation does.
     SIAM::require_setting(model.layout.channels == 1 || SIAM::setting(settings, "band", "flat") == "flat",
                           "options=GENERATE_TEMPLATE with several channels", "band=flat");
-    // Numerical [extra] values (with the defaults of U, delta and Gamma that instantiate uses).
+    // Numerical [extra] values.
     std::map<std::string, double> parameters;
     for (const auto &[name, value] : extra) {
       char *end = nullptr;
       const auto number = std::strtod(value.c_str(), &end);
       if (end != value.c_str() && *end == '\0') parameters[name] = number;
     }
-    // A name left empty in [extra] stays a free template parameter and gets no default.
-    const auto defaults = SIAM::model_parameters(settings, extra, [&](const std::string &value, const std::string &name) {
-      return extra.contains(name) ? 0.0 : Tools::parse_parameter_double(value, name);
-    });
-    for (const auto &[name, value] : {std::pair{"U", defaults.U}, std::pair{"delta", defaults.delta}, std::pair{"Gamma", defaults.Gamma}})
-      if (!extra.contains(name)) parameters.try_emplace(name, value);
     const auto files = write_template(directory, model.hamiltonian, SIAM::seed_scale(params), nmax, symtype, model.layout,
                                       model.observables, parameters, complex_data);
     publish_outputs(directory, files);
@@ -427,7 +427,7 @@ std::string initialize() {
   // Only a two-Hamiltonian quench needs seed eigenvectors for the TDNRG overlaps (docs/docs/tdnrg.md).
   std::optional<SeedVectorsOutput> seed_vectors;
   // The variant is not part of the basis fingerprint: a quench may change it (e.g. switch on a field).
-  if (params.tdnrg_initial_run() || params.tdnrg_final_run()) seed_vectors.emplace().model = SIAM::setting(settings, "model", "SIAM");
+  if (params.tdnrg_initial_run() || params.tdnrg_final_run()) seed_vectors.emplace().model = SIAM::setting(settings, "model");
   const auto write_seed_vectors = [&] {
     if (!seed_vectors) return;
     std::ostringstream out;

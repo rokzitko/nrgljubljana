@@ -299,15 +299,16 @@ void calculate_TD(const Step &step, const DiagInfo<S> &diag, Stats<S> &stats,
 
 template<scalar S, typename MF>
 void calc_Z(const Step &step, Stats<S> &stats, const DiagInfo<S> &diag, MF mult, const Params &P) {
+  const bool finite_T = P.T > 0.0; // T is not set if no method uses it
   if (P.parity_projection() || P.floquet) { // the lowest state of the shell might not be in the ensemble
     stats.thermal_min = thermal_minimum(diag);
-    stats.Zft = shifted_partition(diag, mult, stats.thermal_min, P.T);
+    if (finite_T) stats.Zft = shifted_partition(diag, mult, stats.thermal_min, P.T);
     nrglog('Z', "Z_ft=" << stats.Zft);
     if (P.transport_requested()) stats.Zgt = shifted_partition(diag, mult, stats.thermal_min, P.gtp * step.scale());
     if (P.susceptibility_requested()) stats.Zchit = shifted_partition(diag, mult, stats.thermal_min, P.chitp * step.scale());
     return;
   }
-  stats.Zft = grand_canonical_Z(step.scT(), diag, mult);
+  if (finite_T) stats.Zft = grand_canonical_Z(step.scT(), diag, mult);
   nrglog('Z', "Z_ft=" << stats.Zft);
   if (P.transport_requested())
     stats.Zgt = grand_canonical_Z(1.0/P.gtp, diag, mult);

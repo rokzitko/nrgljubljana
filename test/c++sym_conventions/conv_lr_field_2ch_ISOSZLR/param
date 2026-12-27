@@ -15,3 +15,4 @@ ops=q_d^2 A_d
 specd=A_d-A_d-u A_d-A_d-d
 fdm=true
 fdmexpv=true
+broaden_min_ratio=3

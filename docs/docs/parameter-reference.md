@@ -26,14 +26,15 @@ to change them.
 | Conserved quantities | `symtype` | The largest symmetry of the Hamiltonian, see [Choosing a symmetry type](choosing-symmetry.md). |
 | Discretization | `Lambda`, `z` | `Lambda=2` to `3` for spectra, with an average over several values of `z` in $(0,1]$, e.g. 0.25, 0.5, 0.75 and 1. |
 | Temperature and chain length | `T`, `Tmin_ratio` or `Nmax` | `Tmin_ratio=0.1` for `fdm` spectra at temperature `T`: the chain extends to an energy scale of about $T/10$. The algorithms `finite`, `dmnrg` and `cfs` need a chain that [ends at $T$](#temperature-and-chain-length): `Tmin_ratio=1`. |
-| Truncation | `keep`, `keepenergy` | `keepenergy=10` with `keep` large enough that the energy cutoff, not `keep`, decides. The algorithms `finite` and `dmnrg` need [at least](#patching) $2\Lambda^2$. |
+| Truncation | `keep`, `keepenergy` | `keepenergy=10`, the default, with `keep` large enough that the energy cutoff, not `keep`, decides. The algorithms `finite` and `dmnrg` need [at least](#patching) $2\Lambda^2$. |
 | Observables | `ops` | Operators for expectation values and correlators, see [native observables](native-observables.md). |
 | Spectral functions | `specd`, `specs` or `spect`, **and** an algorithm, e.g. `fdm=true` | `specd=A_d-A_d` with `ops=A_d`. |
 | Broadening | `alpha`, or `savebins=true` and the tool [`broaden`](tools.md#broaden) | `alpha` between 0.2 and 0.6, depending on `Lambda` and on the number of values of `z`, see [the choice of `alpha`](#choosing-alpha). |
 
 **Value of `keep`.** For the one-channel Anderson model with $U=0.1$, $\Gamma=0.005$, $\delta=0$ and `z=0.25` in `QS`, up
 to 2230 multiplets lie below `keepenergy=10` for $\Lambda=2$, 1010 for $\Lambda=2.5$ and 720 for $\Lambda=3$. Set `keep` above
-these numbers. With the default `keep=100` the shells for $\Lambda=2$ are cut at energies between 3 and $5\thinspace\omega_N$.
+these numbers; the default is `keep=10000`. If only `keep` is set, there is no energy cutoff and `keep` is the number of multiplets: with
+`keep=100` the shells for $\Lambda=2$ are cut at energies between 3 and $5\thinspace\omega_N$.
 
 Repeat the calculation with a larger `keepenergy` and `keep`, and with a
 smaller `Lambda`, before using the results. The change shows the size of the
@@ -74,8 +75,8 @@ not depend on `absolute`.
 
 ## Portable File Syntax
 
-`[param]` holds the initialization and solver settings. `[extra]` supplies
-model-specific values. For example, a local field term $+B S_z$ on an
+`[param]` holds the initialization and solver settings. `[extra]` holds
+the parameters of the model. For example, a local field term $+B S_z$ on an
 Anderson impurity breaks spin rotation symmetry but preserves total spin
 projection and charge (`QSZ`). Save this as `param` and run `nrginit++`
 followed by `nrg`:
@@ -86,21 +87,21 @@ model=SIAM
 variant=MAGFIELD
 symtype=QSZ
 band=flat
-U=0.5
-delta=0
-Gamma=0.1
 Lambda=2.0
 Nmax=4
 keep=100
 ops=n_d SZd
 
 [extra]
+U=0.5
+delta=0
+Gamma=0.1
 B=0.03
 ```
 
 Check `custom` for the occupation `n_d` and spin projection `SZd`. Positive
-`B` favors negative `SZd`. For `U`, `Gamma` and `delta`, a value in `[extra]`
-takes precedence over one in `[param]`. Specify each value in just one place.
+`B` favors negative `SZd`. The parameters of the model must be in `[extra]`: the
+initializers stop if `U`, `Gamma`, `delta` or `t` is in `[param]`.
 
 - Put one `key=value` assignment on each line.
 - Block names and keys are case-sensitive.
@@ -143,7 +144,7 @@ and the [hook files](initializer-parameters.md#advanced-initializer-hooks) of th
 
 ## Settings Shared By The Initializer And `nrg`
 
-`nrg` does not read `model`, `band`, `U`, `Gamma` and other settings of the initializers. It lists
+`nrg` does not read `model`, `band` and other settings of the initializers. It lists
 the `[param]` keys that it does not use under `Unused settings` and the `[extra]` keys under
 `Extra params`.
 
@@ -157,7 +158,7 @@ initializer again after changing any of them.
 **Chain length.** For a scalar chain the initializer stores the chain length in `data`, and `nrg` uses
 this number. A change of `Nmax`, `Tmin` or `Tmin_ratio` in `param` therefore has no effect until `data` is
 generated again. The same holds for `T` if it determines the length: a positive `Tmin_ratio` with an explicit positive `T` and no
-explicit `Tmin` sets the chain length from `T*Tmin_ratio`, and an explicit `Nmax` is then replaced. With `chain_file`, `nrg`
+explicit `Tmin` sets the chain length from `T*Tmin_ratio`, and an explicit `Nmax` is then an error. With `chain_file`, `nrg`
 itself reads `Nmax`, `Tmin` and `Tmin_ratio` and selects the length of the run.
 
 **Tridiagonalization.** `tridiag_method` selects the algorithm for scalar chains, in the initializer
@@ -174,6 +175,7 @@ or the use of `tri=cpp` differs, or if `data` lacks what
 `impurity_entanglement=true` needs, and it checks `z`, `Lambda` and
 `bandrescale` against the header of a `chain_file`. It also stops if
 
+- a method that calculates quantities at the temperature `T` is enabled and `T` is not set,
 - a spectrum is requested with `specd`, `specs`, `spect`, `specq` or `specot` but no algorithm is
   enabled (`finite`, `dmnrg`, `cfs`, `fdm`, or one of their variants; `fdmexpv` calculates only expectation
   values), or
@@ -191,10 +193,10 @@ The run ends normally in the following cases:
 | The shape of the hybridization changed without a new run of `adapt` (`band=asymode`) | The initializer uses the old representative energies. The hoppings are wrong. A change of `Lambda` or `bandrescale` is [detected](initializer-parameters.md#tabulated-hybridization-functions). | Run `adapt P` and `adapt N` again. |
 | `B` or `eps` in `[extra]` without the corresponding `variant` | The parameter has no effect. `nrginit++` prints a [warning](native-models.md#parameters-of-the-model), the other initializers do not. | Set `variant=MAGFIELD` or `EPS`; see the [model catalogue](model-catalogue.md). |
 | `Nmax`, `Tmin` or `Tmin_ratio` changed without a new `data` (scalar chains) | The length stored in `data` is used. A convergence test in `Nmax` compares identical runs. | Run the initializer again. The length in use is printed as `length_coef_table=... Nmax=...`. |
-| `keepenergy` set, but not `keep` | The default `keep=100` still limits the number of states. | Set `keep` too, and [check the log](#how-the-number-of-states-is-determined). |
+| `keep` set, but not `keepenergy` | There is no energy cutoff: every shell keeps `keep` multiplets, whatever their energies. | Set `keepenergy=10` too, and [check the log](#how-the-number-of-states-is-determined). |
 | A misspelled name in a list of spectra, an operator of the wrong type, or one that is not in `data` | No file is written for this pair. The solver prints `WARNING: specd: no operators in data match ...`. | Correct the name, or add the operator to `ops` and generate `data` again. Check that each requested file was [written in this run](output-formats.md#locations-and-lifecycle). |
 | A misspelled key, e.g. `delat=0.3` | The default is used. | Read the list `Unused settings` at the start of the output. It also contains valid initializer keys, so look for unknown names. |
-| `fdmexpv=true` with `fdmexpvn` outside $\mathtt{Ninit}\le\mathtt{fdmexpvn}<\mathtt{Nmax}$, e.g. the default `0` with `Ninit=1` | `customfdm` contains only the header. The solver prints a warning. | Set `fdmexpvn=Ninit` or larger. |
+| `fdmexpv=true` with `fdmexpvn` outside $\mathtt{Ninit}\le\mathtt{fdmexpvn}<\mathtt{Nmax}$, e.g. `fdmexpvn=0` with `Ninit=1` | `customfdm` contains only the header. The solver prints a warning. | Omit `fdmexpvn`, or set it to `Ninit` or larger. |
 | `bcsgap` with a symmetry that conserves charge, `globalB` with `polarized=false`, or `globalh` in `QSZ` | The term is ignored. | See the [band parameters](initializer-parameters.md#fields-and-gaps-in-the-band). |
 
 ## Initializer Parameters
@@ -231,8 +233,8 @@ An empty string default means that the feature or list is disabled.
 | `pol2x2` | boolean | `false` | Use the full `2x2` spin structure for `U1` with `substeps=false`. |
 | `rungs` | boolean | `false` | Enable channel mixing for two-channel `QS` or `QSZ` with `substeps=false`. Also accepted for `SPU1` input from `nrginit` with `tri=manual_nambu`. |
 | `chain_file` | path | empty | Load the iterative Hamiltonian from a [matrix Wilson chain](matrix-wilson-chains.md). |
-| `tri` | string | `old` | Source of the coefficients. With `cpp`, `nrg` tridiagonalizes the star in `data`. |
-| `tridiag_method` | string | `lanczos` | Method for `tri=cpp`: `lanczos` or `rkpw`, case-sensitive. Unknown names are errors for any `tri`. |
+| `tri` | string | `rkpw` | Source of the coefficients. With `cpp`, `nrg` tridiagonalizes the star in `data`. |
+| `tridiag_method` | string | `rkpw` | Method for `tri=cpp`: `lanczos` or `rkpw`, case-sensitive. Unknown names are errors for any `tri`. |
 | `preccpp` | nonnegative integer | automatic, at least `4096` | GMP precision in bits for `tri=cpp` with `tridiag_method=lanczos`, where it must exceed `10`; not used by `rkpw`. |
 | `diag` | string | `default` | Eigensolver. See [Eigensolvers and backends](#eigensolvers-and-backends). |
 | `saveram` | boolean | `false` | Use the minimum LAPACK workspace instead of the optimal one. |
@@ -240,15 +242,15 @@ An empty string default means that the feature or list is disabled.
 | `cuda_min_dim` | nonnegative integer | `512` | With `diag=cuda`, `cuda_dsyevd`, or `cuda_zheevd`, blocks of smaller dimension are diagonalized on the CPU with `dsyevd` or `zheevd`. |
 | `mult` | string | `blas` | Matrix multiplication with `blas` or `cuda`; case-insensitive. |
 | `diagratio` | number | `1.0` | [Fraction of eigenpairs](#eigensolvers-and-backends) computed by `dsyevr` and `zheevr` in each subspace, or more if truncation or ground-state diagnostics require them; must be finite and in `(0,1]`. |
-| `keep` | nonnegative integer | `100` | Maximum number of kept **multiplets**; must be greater than `1`. |
-| `keepenergy` | number | `-1.0` | If positive, keep the multiplets up to and including the first one above this energy, in units of the shell scale $\omega_N$, but at most `keep`. Otherwise keep `keep` multiplets. |
+| `keep` | nonnegative integer | `10000` | Maximum number of kept **multiplets**; must be greater than `1`. |
+| `keepenergy` | number | `10.0`, or `-1.0` if `keep` is set | If positive, keep the multiplets up to and including the first one above this energy, in units of the shell scale $\omega_N$, but at most `keep`. Otherwise keep `keep` multiplets. |
 | `keepmin` | nonnegative integer | `0` | Minimum number of kept multiplets with `keepenergy>0`; cannot exceed `keep`. |
 | `keepall` | string | empty | `even`, `odd`, or comma-separated zero-based iteration numbers. Keeps all computed states in matching iterations. The numbers are smaller by one than those in the log: `even` acts in iterations 1, 3, 5, … of the log. Other values, such as `Even` or `3-5`, are errors. |
 | `safeguard` | number | `1e-5` | Near-degeneracy tolerance in [eigenvalue units](#energy-units), [see below](#how-the-number-of-states-is-determined); a nonpositive value disables it. |
 | `safeguardmax` | nonnegative integer | `200` | Maximum number of extra multiplets kept by `safeguard`. |
 | `fixeps` | number | `1e-15` | Threshold in [eigenvalue units](#energy-units) for removing the roundoff splitting of degenerate eigenvalues. A large value [changes the energies](#how-the-number-of-states-is-determined). |
 | `floquet` | boolean | `false` | Interpret energies as Floquet quasienergies; requires `[extra] Omega` and an operator named `m` in `data`. Not available with `fdm`, `fdmgt`, `fdmls`, `fdmmats` and `fdmexpv`, see [algorithms in Floquet mode](floquet-formalism.md#spectral-algorithms-in-floquet-mode). Also writes [`customfloquet`](output-formats.md#customfloquet), the averages over one period. See [Floquet truncation](floquet-truncation.md). |
-| `T` | number | `0.001` | Temperature $k_BT$ in the [unit of energy](#energy-units), finite and strictly positive. Used for spectra, FDM thermodynamics and expectation values, the automatic `omega0`, and with `Tmin_ratio` for the chain length. **`td` and `custom` do not depend on it**: their rows have the temperatures of the shells. |
+| `T` | number | none | Temperature $k_BT$ in the [unit of energy](#energy-units), finite and strictly positive. Required by all methods for spectra, `fdmexpv`, `tdnrg=initial` and `tdnrg_state=thermal`; the log contains `T=0` if it is not set. Used for spectra, FDM thermodynamics and expectation values, the automatic `omega0`, and with `Tmin_ratio` for the chain length. **`td` and `custom` do not depend on it**: their rows have the temperatures of the shells. |
 | `betabar` | number | `1.0` | Ratio $\omega_N/T_N$ of the shell scale and the temperature of the averages in `td` and `custom`, finite and strictly positive. |
 
 `Lambda`, `discretization`, `z`, `bandrescale` and `Ninit` must have the values
@@ -276,6 +278,10 @@ where $n$ is the number of multiplets with $E\le\mathtt{keepenergy}\thinspace\om
 The same `keep` retains more states with `QS` than with `QSZ`, because it counts multiplets and not their
 degeneracies. The energy cutoff gives the same truncation for all symmetry types, provided that `keep` does not limit it.
 
+If `param` contains neither parameter, `keepenergy=10` and `keep=10000` apply. If it contains only `keep`, the energy cutoff is
+disabled (`keepenergy=-1`). With several channels, or with a small `Lambda`, the number of multiplets below the default cutoff can be too large
+for the available [memory and time](parallelism.md#memory-and-disk-space); set both parameters in this case.
+
 Every iteration prints two lines, for example
 
 ```text
@@ -288,8 +294,8 @@ kept and of all multiplets, and `nrkeptmult` and `nrallmult` the corresponding n
 
 - `nrkept=nrall`: nothing was truncated.
 - `Cmax` slightly above `keepenergy`: the energy cutoff decided.
-- `Cmax` below `keepenergy` with `nrkept<nrall`: **`keep` limited the number of states**. There is no
-  warning. Increase `keep` if the energy cutoff is meant to decide.
+- `Cmax` below `keepenergy` with `nrkept<nrall`: **`keep` limited the number of states**. At the end of the NRG
+  iteration the solver prints a warning with the shells concerned. Increase `keep` if the energy cutoff is meant to decide.
 
 `dumpflow` writes the same numbers to [`flow.jsonl`](output-formats.md#flowjson-and-flowjsonl).
 
@@ -340,7 +346,7 @@ at `1e-10`. `fixeps=0.5` changed the entropy of the last shell of an Anderson mo
 | `fdmgt` | boolean | `false` | FDM greater correlators. |
 | `fdmls` | boolean | `false` | FDM lesser correlators. |
 | `fdmexpv` | boolean | `false` | FDM expectation values. |
-| `fdmexpvn` | nonnegative integer | `0` | Iteration at which to write [`customfdm`](output-formats.md#customfdm). Global operators extend through this shell. Local observables include all shells. |
+| `fdmexpvn` | nonnegative integer | `Ninit` | Iteration at which to write [`customfdm`](output-formats.md#customfdm). Global operators extend through this shell. Local observables include all shells. |
 | `finitemats` | boolean | `false` | FT correlators at Matsubara frequencies. |
 | `dmnrgmats` | boolean | `false` | DM-NRG correlators at Matsubara frequencies. |
 | `fdmmats` | boolean | `false` | FDM correlators at Matsubara frequencies. |
@@ -487,7 +493,8 @@ or which temperature rows are written.
 states of a single shell: each shell in turn for `finite`, the last one for the others. The states with
 excitation energies of the order of $T$ must be present in the last shell. If $\omega_N\ll T$ they were
 already discarded, and the density matrix is wrong. Set `Tmin_ratio` between 0.5 and 1 for these algorithms. In FDM each shell contributes with its own weight, and
-the chain can extend below $T$. If $\omega_N\gg T$ the chain is too short for all algorithms. There is no warning in either case.
+the chain can extend below $T$. If $\omega_N\gg T$ the chain is too short for all algorithms. `nrg` prints a warning if spectra or `fdmexpv` are
+requested and $\omega_N>5\thinspace T$, and for `finite`, `dmnrg` and `cfs` also if $\omega_N<T/5$.
 
 Example: Anderson model with $U=0.5$, $\Gamma=0.1$, $\delta=0.05$, $T=0.02$, $\Lambda=2$, `keepenergy=10`. The
 table gives the weight of the spin response `sigma_d-sigma_d` at $\omega>0$.
@@ -563,9 +570,9 @@ lines with independent results at several values of `keepenergy` and `z`.
 
 | Parameter | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `broaden_max` | number | `10` | Largest frequency on the broadening mesh, in the [unit of energy](#energy-units). It is **not** scaled with `bandrescale`, and spectral weight beyond it is missing in the `.dat` files. Set it to several times the largest of the half-bandwidth, `U` and the level energies. |
-| `broaden_min` | number | `-99` | Smallest frequency on the broadening mesh; a nonpositive value selects `broaden_min_ratio` times the scale of the last shell. |
-| `broaden_min_ratio` | number | `3.0` | Multiplier for the automatic `broaden_min`. |
+| `broaden_max` | number | `10*bandrescale` | Largest frequency on the broadening mesh, in the [unit of energy](#energy-units). An explicit value is not multiplied by `bandrescale`. Spectral weight beyond it is missing in the `.dat` files. Set it to several times the largest of the half-bandwidth, `U` and the level energies. |
+| `broaden_min` | number | `-99` | Smallest frequency on the broadening mesh; a nonpositive value selects `broaden_min_ratio` times the scale of the last shell, but at most $T/10$. |
+| `broaden_min_ratio` | number | `3.0` | Multiplier for the automatic `broaden_min`. If it is set, the limit $T/10$ does not apply. |
 | `broaden_ratio` | number | `1.05` | Ratio of consecutive points of the geometric mesh; must be finite and greater than `1`. |
 | `alpha` | number | `0.3` | Width of the log-Gaussian, see [the choice of `alpha`](#choosing-alpha); must be positive when used. |
 | `omega0` | number | `-1.0` | Frequency $\omega_0$ below which the broadening changes from logarithmic to Gaussian, see [the choice of `omega0`](#choosing-omega0). Negative selects `omega0_ratio*T`, while zero is invalid when broadening is used. |
@@ -625,11 +632,10 @@ $\omega_0$ and merge into a curve that is continuous through $\omega=0$.
   affects only the lowest frequencies, where the spectral function of a Fermi
   liquid is constant.
 
-The program [`broaden`](tools.md#broaden) for saved bins has a **different
-default**, $\omega_0=10^{-9}T$. It is meant for a two-stage broadening in which a second
-convolution with a kernel of width $\sim T$ (`-x` or `-f`) follows. Without this
-second stage pass the ratio as the last argument, e.g.
-`broaden name.bin 4 0.25 0.001 1` for $\omega_0=T=0.001$.
+The program [`broaden`](tools.md#broaden) for saved bins also uses $\omega_0=T$. With a second
+convolution with a kernel of width $\sim T$ (`-x` or `-f`) its default is $\omega_0=10^{-9}T$.
+Another ratio $\omega_0/T$ is given as the last argument, e.g.
+`broaden name.bin 4 0.25 0.001 0.5` for $\omega_0=T/2=0.0005$.
 
 ### Choosing `alpha`
 
@@ -681,7 +687,7 @@ in its own substeps, and the staggered sign of the transverse isospin changes on
 | `adaptive_dz` | number | `0.0001` | Finite-difference step in $z$ for these derivatives. `nrginit++` and the spinless matrix runner require `(0, 0.25]`. |
 | `broaden` | boolean | `true` | Save broadened real-frequency text spectra. With `broaden=false` and without `savebins=true` the spectra are calculated, but **no file is written**. The kernel has a fixed width also with `adaptive_broadening=true`. |
 | `emin` | number | `-1.0` | Lower limit of the bins; a nonpositive value selects $\omega_N/100$ of the last shell, rounded down to a power of ten. |
-| `emax` | number | `-1.0` | Upper limit of the bins; a nonpositive value selects 100 times the scale one step before the first shell, $100\sqrt\Lambda\thinspace\omega_N$ with $N=0$, rounded up to a power of ten: 1000 for $D=1$, $\Lambda=2$ and `z=1`. |
+| `emax` | number | `-1.0` | Upper limit of the bins; a nonpositive value selects 100 times the scale one step before the first shell, $100\sqrt\Lambda\thinspace\omega_N$ with $N=0$, rounded up to a power of ten: 1000 for $D=1$, $\Lambda=2$ and `z=1`. If a transition has a higher energy, e.g. for $U\gg D$, [the bins are extended](#accumulation-and-linear-mesh). A positive `emax` is a fixed limit. |
 | `bins` | positive integer | `1000` | Spectral bins per energy decade; zero is rejected when binning is used. |
 | `accumulation` | number | `0.0` | Shift the accumulation points of the logarithmic bins away from zero. [Requires `linstep>0`](#accumulation-and-linear-mesh). |
 | `linstep` | number | `0` | Width of the linear bins between zero and `accumulation`. |
@@ -709,18 +715,23 @@ resolves sharp sub-gap features, such as Andreev or Shiba
 bound-state peaks in superconducting calculations (Hecht, Weichselbaum,
 von Delft & Bulla 2008).
 
-**Always set `linstep` together with `accumulation`**, smaller than the
-required resolution. With the default `linstep=0` there are no bins between zero and $a$: the weight of a bound state
-is divided between $\omega\approx0$ and $\omega\approx a$, which gives two false peaks. The setting affects only the bins. The `.dat`
+**Set `linstep` together with `accumulation`**, smaller than the
+required resolution. `nrg` stops if `accumulation` is positive and `linstep` is not, because without linear bins between zero and $a$ the weight of a bound state
+would be divided between $\omega\approx0$ and $\omega\approx a$, which gives two false peaks. The setting affects only the bins. The `.dat`
 file of `nrg` is broadened with the ordinary kernel centered at $\omega=0$; for a sharp gap edge use
 `savebins=true` and [`broaden -a`](https://github.com/rokzitko/nrgljubljana/blob/master/tools/broaden/README.md).
 
 **Weight outside the bins.** The standard
 grid rounds its endpoints out to whole decades. Weights below `emin`,
 including exact zero, go to the innermost bin on the appropriate side
-(the positive side for zero). High-energy weights beyond the grid go to its
-outermost bin. With `accumulation>0`, weights outside the constructed grid
-are discarded. Its smallest representative energy is strictly positive, so
+(the positive side for zero). At high energies the grid is extended by whole decades, for each
+sign separately, up to the highest excitation energy of the transitions that
+pass `discard_immediately`. The other bins do not change.
+With an explicit `emax` the grid is not extended, and the weights beyond it go to its
+outermost bin, which falsifies the moments and the real part of the Green function.
+
+With `accumulation>0` the grid is extended in the same way, but weights below the constructed grid, and
+above it with an explicit `emax`, are discarded. Its smallest representative energy is strictly positive, so
 this also discards exact zero. In `fdmgt`, `fdmls`, `cfsgt` and `cfsls` spectra of bosonic operators this is
 the entire elastic part.
 
@@ -943,7 +954,7 @@ The following settings have no effect unless a second one is set. No message is 
 | `dumpscaled`, `dumpabs`, `dumpEscale` | `dumpannotated>0` or `reportdiagonal>0`; no effect on `flow.jsonl` |
 | `dumpprecision`, `dumpgroups` | `dumpannotated>0`; no effect on `flow.jsonl` |
 | `reportdiagonallast` | `reportdiagonal>0` |
-| `accumulation` (useful only with) | `linstep>0` |
+| `linstep` | `accumulation>0` |
 | `tridiag_method`, `preccpp` in `nrg` | `tri=cpp` |
 | `reim`, `savebins`, `broaden` and the binning and broadening parameters | a list of spectra and an algorithm |
 

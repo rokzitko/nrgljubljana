@@ -5,6 +5,7 @@ eps1=0.3
 eps2=0.6
 Gamma1=0.4
 t12=0.7
+Gamma=0.1
 
 [param]
 tri=old

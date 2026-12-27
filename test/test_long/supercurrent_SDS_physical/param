@@ -1,13 +1,13 @@
 [extra]
 phi=!0.3 Pi
+U=0
+delta=0
+Gamma=0.2
 
 [param]
 model=ONE
 variant=SDS
 symtype=SPSU2
-U=0
-delta=0
-Gamma=0.2
 bcsgap1=0.125
 bcsgap2=-0.125
 

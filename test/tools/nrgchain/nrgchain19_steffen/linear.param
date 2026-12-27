@@ -1,5 +1,6 @@
 [param]
 tridiag_method=lanczos
+band=asymode
 dos=Delta.dat
 density_interpolation=linear
 Lambda=2

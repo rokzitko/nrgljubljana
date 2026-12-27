@@ -157,7 +157,7 @@ operators of `nrginit++`; include the name in the middle column in `ops`.
 `tdnrg_state=ground` (default) mixes the last shell's degenerate ground
 states equally, including multiplet multiplicities. `grouptol` sets the
 energy window above the lowest level, in the units of the shell's eigenspectrum.
-Keep `T` positive; it does not set the ground-state weights. Use
+`T` can be omitted; it does not set the ground-state weights. Use
 `tdnrg_state=thermal` for the full density matrix at `T`. In either case
 one weight $p_A$ normalizes the entire mixture. For a general operator
 $p_A$ is a squared norm and can exceed one. The solver rejects zero weight,

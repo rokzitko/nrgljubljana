@@ -1,5 +1,8 @@
 [extra]
 B=1e-2
+U=1.0
+Gamma=0.06
+delta=0
 
 [param]
 symtype=NONE
@@ -7,9 +10,6 @@ model=SIAM
 variant=MAGFIELD
 
 bcsgap=0
-
-U=1.0
-Gamma=0.06
 
 discretization=Yoshida
 Lambda=4.0

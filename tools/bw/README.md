@@ -48,7 +48,8 @@ Options:
 | `-h`, `--help` | Print help and exit. |
 | `-v`, `-vv` | Print the parameters in use and (very) verbose diagnostics. |
 | `-V`, `--version` | Print the NRG Ljubljana version and exit. |
-| `-m MIN`, `-M MAX` | Limits of the frequency mesh (defaults `1e-7`, `2.0`). Weight above `MAX` is lost without a message. |
+| `-m MIN` | Lower limit of the frequency mesh (default `1e-7`). |
+| `-M MAX` | Upper limit of the frequency mesh. Default: `2.0`, or twice the highest frequency of the spectrum if this is larger, [as in `broaden`](../broaden/README.md#options). Weight above an explicit `MAX` is lost without a message. |
 | `-r RATIO` | Common ratio of the geometric frequency mesh (default `1.01`). |
 | `-n NR_ITER` | Number of iterations for `b(omega)` (default `10`). |
 | `-t TRIM` | Smallest `\|omega\|` in the output; the results below it are unreliable. Default: ten times `-m`, i.e. `1e-6`. |

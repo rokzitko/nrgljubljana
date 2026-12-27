@@ -90,9 +90,9 @@ class ChainBinning {
      auto &bins = location.positive ? spos : sneg;
      const auto w = factor * weight;
      bins.add(location.bin, w);
-     const auto &b = location.bin;
      using Kind = typename Bins<S>::Slot::Kind;
-     if (w == t_weight{} || std::abs(w) < discard_immediately * b.energy || b.kind == Kind::discard) return;
+     if (w == t_weight{} || std::abs(w) < discard_immediately * location.bin.energy || location.bin.kind == Kind::discard) return;
+     const auto b = location.bin.kind == Kind::above ? bins.locate(location.bin.energy, bins.bins.size()) : location.bin;
      if (slot.sensitivity == 0) {
        adaptive->elastic += w;
        return;
@@ -240,8 +240,9 @@ void SpectrumRealFreq<S>::merge_adaptive_NN2(const AdaptiveBins<weight_traits<S>
 template<scalar S>
 void SpectrumRealFreq<S>::mergeNN2half(Bins<S> &fullspec, const Bins<S> &cs, const Step &step) {
   const ShellWindow window(step, P);
-  const auto len = fullspec.bins.size();
-  my_assert(len == cs.bins.size()); // We require equivalent bin sets!!
+  fullspec.extend_to(cs.bins.back().first);
+  const auto len = cs.bins.size();
+  my_assert(len <= fullspec.bins.size()); // We require equivalent bin sets!!
   for (const auto i: range0(len)) {
     const auto [energy, weight] = cs.bins[i];
     if (weight != 0.0) fullspec.bins[i].second += window(energy) * weight;

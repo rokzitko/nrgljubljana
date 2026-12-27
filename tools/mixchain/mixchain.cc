@@ -225,7 +225,7 @@ void report_star_configuration(const Configuration &configuration, const Command
   else
     report.value("z", star.z);
   if (configuration.mmax_from_nmax)
-    report.resolved("mMAX", star.mMAX, "2*Nmax");
+    report.resolved("mMAX", star.mMAX, NRG::Tools::default_star_length_rule(star.hardgap && star.boundary > 0.0));
   else
     report.value("mMAX", star.mMAX);
   report.value("bandrescale", star.bandrescale);

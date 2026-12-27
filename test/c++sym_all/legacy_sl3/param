@@ -10,14 +10,13 @@ eps3=-0.3
 
 V=0.2
 tpp=0
+U=0
 
 [param]
 symtype=SL3
 model=SL3
 
 fixeps=1e-10
-
-U=0
 
 discretization=Z
 Lambda=8.0
@@ -35,6 +34,7 @@ specd=A_d-A_d
 specgt=A_d-A_d
 gtp=1.0
 
+T=0.001
 cfs=true
 
 dumpannotated=100

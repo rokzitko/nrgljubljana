@@ -183,7 +183,7 @@ int main(int argc, char **argv) {
     fs::create_directory(calculation);
     fs::create_directory(calculation / "logs");
     const auto relative = fs::relative(calculation, original).string();
-    std::ofstream(calculation / "param") << "[param]\nLambda=2\ndos=missing-density.dat\n";
+    std::ofstream(calculation / "param") << "[param]\nLambda=2\nband=asymode\ndos=missing-density.dat\n";
     const HostStreams host;
     // Darwin exposes first-write history through F_GETFL; establish it before taking snapshots.
     emit("host-setup");

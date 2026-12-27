@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+integral='my ($s, @p) = 0; while (<>) { my @q = split; $s += ($q[1]+$p[1])*($q[0]-$p[0])/2 if @p; @p = @q } print $s'
+
+# Half-bandwidth 50: constant density up to the band edge. The bins at 1000 have negligible weight.
+perl -e 'my $s = 0; $s += 2*50*2**(-$_/4) for 0..80; print pack("d*", 1000, 1e-9, -1000, 0);
+         for my $k (0..80) { my $e = 50*2**(-$k/4); print pack("d*", $e, $e/$s, -$e, $e/$s) }' >spec.bin
+"$1/bw" -v -o -n 3 -r 1.05 spec.bin 0.3 1 >stdout.txt 2>report.txt
+grep -q '^  broaden_max=auto -> 1[0-9][0-9]\.' report.txt
+perl -e 'my $s = shift; die "integral $s\n" unless abs($s - 1) < 0.01' "$(perl -e "$integral" a3.dat)"
+
+# An explicit limit is not extended: weight is missing.
+"$1/bw" -v -o -n 3 -r 1.05 -M 2 spec.bin 0.3 1 >stdout.txt 2>report.txt
+grep -q '^  broaden_max=2$' report.txt
+perl -e 'my $s = shift; die "integral $s\n" unless $s < 0.1' "$(perl -e "$integral" a3.dat)"
+
+# The result for a spectrum within the default range does not depend on the option.
+perl -e 'for my $k (0..80) { my $e = 2**(-$k/4); print pack("d*", $e, $e, -$e, $e) }' >spec.bin
+"$1/bw" -v -o -n 3 -r 1.05 spec.bin 0.3 1 >stdout.txt 2>report.txt
+grep -q '^  broaden_max=auto -> 2 ' report.txt
+mv a3.dat default.dat
+"$1/bw" -o -n 3 -r 1.05 -M 2 spec.bin 0.3 1 >stdout.txt
+cmp default.dat a3.dat

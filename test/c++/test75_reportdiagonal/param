@@ -1,10 +1,12 @@
+[extra]
+U=1.0
+Gamma=0.1
+delta=0.1
+
 [param]
 symtype=QS
 model=SIAM
 
-U=1.0
-Gamma=0.1
-delta=0.1
 band=flat
 
 discretization=Z
@@ -13,6 +15,7 @@ Lambda=2.0
 Nmax=4
 keep=100
 
+T=0.001
 fdm=true
 fdmexpv=true
 

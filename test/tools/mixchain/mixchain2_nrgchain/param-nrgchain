@@ -1,6 +1,7 @@
 # Scalar adapt/nrgchain side of the comparison; mixchain continues to use param.
 [param]
 tridiag_method=lanczos
+band=asymode
 dos=Delta.dat
 adapt=false
 xmax=60

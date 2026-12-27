@@ -13,12 +13,13 @@ awk 'BEGIN { n = 2000
 cat > param <<EOF
 [param]
 Lambda=2
+band=asymode
 dos=Delta.dat
 EOF
 adapt P && adapt N
 ```
 
-The tables are `FSOL.dat` for $\omega>0$ and `FSOLNEG.dat` for $\omega<0$. Their last row is `30 0.72134752...`: if $\Gamma$ is constant near $\omega=0$, $f(x)$ tends to $(1-\Lambda^{-1})/\ln\Lambda$. Next run [`nrgchain`](../nrgchain/README.md#example) or, with `band=asymode`, [`nrginit++`](../../docs/docs/nrginit-workflow.md#tabulated-hybridization).
+The tables are `FSOL.dat` for $\omega>0$ and `FSOLNEG.dat` for $\omega<0$. Their last row is `30 0.72134752...`: if $\Gamma$ is constant near $\omega=0$, $f(x)$ tends to $(1-\Lambda^{-1})/\ln\Lambda$. Next run [`nrgchain`](../nrgchain/README.md#example) or [`nrginit++`](../../docs/docs/nrginit-workflow.md#tabulated-hybridization).
 
 In scripts check the exit status, as with `adapt P && adapt N && nrgchain`, so that tables of an earlier calculation are not used.
 
@@ -75,7 +76,7 @@ the program prints `adapt: the existing file FSOL.dat belongs to an earlier calc
 | `density_interpolation` | `linear` | `linear` or `steffen`; see [below](#density-interpolation). |
 | `adapt` | `false` | `true` adjusts the mesh to the function $\Gamma(\omega)$. |
 | `f_method` | `integral` | Method for the representative energies, `integral` or `ode`; see [which method to use](#which-method-to-use). |
-| `hardgap`, `boundary` | `false`, `0` | See [bounded hardgap](#bounded-hardgap). |
+| `hardgap`, `boundary` | `false`; required with `hardgap=true` | See [bounded hardgap](#bounded-hardgap). |
 | `xmax` | `30` | Last value of $x$. The default is sufficient for a band without a gap: the following programs use the last value of $f$ also for larger $x$. A nonzero hard gap requires at least `z+mMAX+1` for the largest twist, where `mMAX` is the parameter of `nrgchain` (default `2*Nmax`). |
 | `outputstep` | `1/64` | Step of $x$ in the output. |
 | `loadg` | `false` | Read `GSOL.dat` or `GSOLNEG.dat` instead of computing the mesh. |

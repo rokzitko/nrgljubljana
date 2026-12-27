@@ -8,6 +8,8 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/nrginit-ops.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 cd "$work"
 common=$'[param]\nLambda=2\nNmax=2\n'
+anderson=$'\nmodel=SIAM\n[extra]\nU=0.1\nGamma=0.1\ndelta=0'
+local=$'\n[extra]\nU=0.1\nGamma=0.1\ndelta=0' # with a model file
 
 run() { # $1 = param, $2 = expected status (0 or 1), $3 = text in the output
   printf 'previous data\n' > data
@@ -22,16 +24,16 @@ run() { # $1 = param, $2 = expected status (0 or 1), $3 = text in the output
   if [[ $2 == 0 ]]; then [[ -s data ]] && ! grep -q '^previous data' data; else [[ ! -e data ]]; fi
 }
 
-run $'symtype=QS\nops=A_d n_d nosuch' 1 'param: unsupported observable nosuch for symtype=QS' "$@"
-run $'symtype=QS\nops=n_d SZd' 1 'param: unsupported observable SZd for symtype=QS' "$@"
-run $'symtype=QS\nops=n_d q_d mine' 1 'param: unsupported observable mine' "$@"
+run $'symtype=QS\nops=A_d n_d nosuch'"$anderson" 1 'param: unsupported observable nosuch for symtype=QS' "$@"
+run $'symtype=QS\nops=n_d SZd'"$anderson" 1 'param: unsupported observable SZd for symtype=QS' "$@"
+run $'symtype=QS\nops=n_d q_d mine'"$anderson" 1 'param: unsupported observable mine' "$@"
 printf 'mtSingletOp["mine", 2 number[d[]]]\n' > modeloperators.m
-run $'symtype=QS\nops=n_d q_d mine' 0 '' "$@"
+run $'symtype=QS\nops=n_d q_d mine'"$anderson" 0 '' "$@"
 [[ $(grep -Ec '^s(n_d|q_d|mine)$' data) == 3 ]]
 rm modeloperators.m
 run $'symtype=QS\nmodel=KONDO\nops=SZ\n[extra]\nspin=1/2\nJkondo=0.2\nB=0' 0 'WARNING: not calculated for symtype=QS: SZ' "$@"
 run $'symtype=QS\nmodel=KONDO\nops=SZ nosuch\n[extra]\nspin=1/2\nJkondo=0.2\nB=0' 1 'param: unsupported observable nosuch' "$@"
-run $'symtype=QS\nops=n_d SZ' 1 'param: unsupported observable SZ' "$@"
+run $'symtype=QS\nops=n_d SZ'"$anderson" 1 'param: unsupported observable SZ' "$@"
 
 # Orbitals that are not in the basis
 kondo=$'symtype=QS\nmodel=KONDO\nops='
@@ -46,19 +48,19 @@ level=$'\n[extra]\nt=0.1\neps=-0.2'
 run "${cluster}n_1 A_1 n_f A_f$level" 0 '' "$@"
 run "${cluster}n_1 A_d$level" 1 'Operator A_d contains orbitals not in the basis of this model: d[]. The basis is d[1], f[0].' "$@"
 printf 'def1ch[1];\nH = H0 + H1 + Hc + 0.1 number[a[]];\n' > model.m
-run $'symtype=QS\nmodel=model.m\nops=n_d' 1 'The Hamiltonian contains orbitals not in the basis of this model: a[].' "$@"
+run $'symtype=QS\nmodel=model.m\nops=n_d'"$local" 1 'The Hamiltonian contains orbitals not in the basis of this model: a[].' "$@"
 
 # A line that starts with + is a separate statement, which has no effect
 lost='statement without effect: '
 printf 'def1ch[1];\nH = H0 + H1 + Hc\n  + 0.1 number[f[0]];\n' > model.m
-run $'symtype=QS\nmodel=model.m\nops=n_d' 1 "$lost" "$@"
+run $'symtype=QS\nmodel=model.m\nops=n_d'"$local" 1 "$lost" "$@"
 grep -Fq 'number[f[0]]. A line break ends a complete expression.' log
 printf 'def1ch[1];\nH = H0 + H1 + Hc +\n  0.1 number[f[0]];\n' > model.m
-run $'symtype=QS\nmodel=model.m\nops=n_d' 0 '' "$@"
+run $'symtype=QS\nmodel=model.m\nops=n_d'"$local" 0 '' "$@"
 printf 'def1ch[1];\nH = (H0 + H1 + Hc\n  + 0.1 number[f[0]]);\n' > model.m
-run $'symtype=QS\nmodel=model.m\nops=n_d' 0 '' "$@"
+run $'symtype=QS\nmodel=model.m\nops=n_d'"$local" 0 '' "$@"
 printf 'mtSingletOp["mine", 2 number[d[]]\n  + number[f[0]]]\n' > modeloperators.m
-run $'symtype=QS\nmodel=model.m\nops=n_d mine' 0 '' "$@"
+run $'symtype=QS\nmodel=model.m\nops=n_d mine'"$local" 0 '' "$@"
 printf 'shifted = 2 number[d[]]\n  - number[f[0]];\nmtSingletOp["mine", shifted]\n' > modeloperators.m
-run $'symtype=QS\nmodel=model.m\nops=n_d mine' 1 "modeloperators.m: $lost" "$@"
+run $'symtype=QS\nmodel=model.m\nops=n_d mine'"$local" 1 "modeloperators.m: $lost" "$@"
 rm modeloperators.m

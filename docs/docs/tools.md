@@ -8,7 +8,7 @@ directories, one for each twist $z$, run it in their parent directory.
 | Discretize a tabulated bath on a fixed mesh | `param` with `adapt=false`, table of $\Gamma(\omega)$ in `Delta.dat` | `adapt P` then `adapt N` | `FSOL.dat`, `FSOLNEG.dat` |
 | Construct a scalar Wilson chain | `param`, $\Gamma(\omega)$ and discretization tables for a tabulated bath, or `band=flat` | `nrgchain param` | `xi.dat`, `zeta.dat`, `theta.dat` |
 | Evaluate a [model template](nrginit-workflow.md#reusable-templates) | `param`, template files in `template/`, and the tables of a tabulated bath | `instantiate --template-dir template` | `data` |
-| Average and broaden [four spectra](getting-started.md#combining-spectra-from-several-z-runs) | Same unbroadened spectrum in `1/` through `4/`, $T=0.001$, $\omega_0=T$ | `broaden spec_FDM_dens_A_d-A_d.bin 4 0.25 0.001 1` | `spec.dat` |
+| Average and broaden [four spectra](getting-started.md#combining-spectra-from-several-z-runs) | Same unbroadened spectrum in `1/` through `4/`, $T=0.001$, $\omega_0=T$ | `broaden spec_FDM_dens_A_d-A_d.bin 4 0.25 0.001` | `spec.dat` |
 | Average thermodynamics, subtract the reference `td-ref.dat` if present | `td.dat` made with `cat 1/td 2/td 3/td 4/td > td.dat` ([more runs](#tdavg)) | `tdavg -c` | `td-avg.dat` |
 | Extract a [real-frequency self-energy](solver-workflow.md#self-energy-extraction) | Symmetric frequency mesh, `customfdm` and four ordered FDM correlators in each of `1/` and `2/` | `nrg-selfenergy --nz 2 --mesh mesh.dat --temperature 0.001 --alpha 0.2` | `sigma.dat` |
 
@@ -102,7 +102,7 @@ nrgchain
 
 calculates the hopping coefficients $\xi_n$ (`xi.dat`), the onsite energies $\zeta_n$ (`zeta.dat`) and the hybridization weight (`theta.dat`). For a tabulated bath run it
 beside the tables of `adapt`, with the same $\Gamma(\omega)$ and the same `param`. For an analytic
-flat band, `band=flat`, only `param` is needed. The coefficients are in
+flat band, `band=flat`, only `param` is needed. `band` has no default value: set `band=asymode` for a tabulated bath. The coefficients are in
 the energy units of the calculation and already contain `bandrescale`. To use
 them with `nrginit++`, see [manual scalar chains](nrginit-workflow.md#manual-scalar-chains).
 
@@ -147,24 +147,24 @@ the values of `z`.
 ### `broaden`
 
 ```sh
-broaden spec_FDM_dens_A_d-A_d.bin 4 0.25 0.001 1
+broaden spec_FDM_dens_A_d-A_d.bin 4 0.25 0.001
 ```
 
 averages four runs, broadens the result with $\alpha=0.25$ at the temperature $T=0.001$ and writes
-`spec.dat` (columns $\omega$, $A$). The last argument is $\omega_0/T$. Without it the program uses
-$\omega_0=10^{-9}T$, which is suitable only if a second convolution (`-x` or `-f`) follows; see
-[choosing `omega0`](parameter-reference.md#choosing-omega0). For [adaptive](adaptive-broadening.md) `.h5` files omit the last argument.
+`spec.dat` (columns $\omega$, $A$). An additional last argument sets the ratio $\omega_0/T$. Without it the program uses
+$\omega_0=T$, or $\omega_0=10^{-9}T$ if a second convolution (`-x` or `-f`) follows; see
+[choosing `omega0`](parameter-reference.md#choosing-omega0). [Adaptive](adaptive-broadening.md) `.h5` files do not accept this argument.
 
-**Range of frequencies.** The mesh extends from `-m` $10^{-7}$ to `-M` 2 on both sides, in the energy units of the calculation. It does not depend on `T`, `bandrescale` or the spectrum, and
-it differs from [that of `nrg`](parameter-reference.md#broadening-and-execution-control). Weight outside the mesh is lost without a message.
+**Range of frequencies.** The mesh extends on both sides from `-m` $10^{-7}$, or $T/10$ if this is lower, to `-M` 2, or to twice the highest frequency of the spectrum if this is larger, in the energy units
+of the calculation. The mesh differs from [that of `nrg`](parameter-reference.md#broadening-and-execution-control).
 
-- Set `-M` above the highest excitation energy. A test spectrum with a half-bandwidth of 10 had the area 0.22 instead of 0.51 with the default.
-- Set `-m` well below `T`, which is necessary for `T` below about $10^{-6}$. Otherwise the second convolution has no effect.
+- An explicit `-M` must be above the highest excitation energy. The weight at higher frequencies is lost without a message.
+- An explicit `-m` must be well below `T`. Otherwise the curve lacks the thermal region, and the second convolution has no effect.
 - Compare the printed `Estimated weight (trapezoidal rule)` with the sum of the weights (first number of `specmoments NAME Nz`).
 
 **Weight at zero frequency.** The elastic part of the greater and lesser correlators (`FDMgt`, `FDMls`) of bosonic operators, e.g. $\langle n\rangle^2$, is saved in the
 [lowest positive bin](output-formats.md#operator-order-and-spectral-sign). The default kernel gives such a peak only a part of its area. In a test with the total weight 1.077, `broaden` with
-$\omega_0=T$ returned 0.82, and the `.dat` file of `nrg` 0.79. Use `-n` with the last argument 1, or `-x 1` with `-m` at least two decades below the lowest bin; both conserve the
+$\omega_0=T$ returned 0.82, and the `.dat` file of `nrg` 0.79. Use `-n`, or `-x 1` with `-m` at least two decades below the lowest bin; both conserve the
 weight. Do not use `bw` for these spectra.
 
 ### `bw`
@@ -178,7 +178,7 @@ $b(\omega)$ that decreases where the spectrum changes rapidly. The result of the
 last of the ten iterations is `a10.dat` (columns $\omega$, $A$).
 
 `bw` has no temperature: the kernel is logarithmic at all frequencies. The result is meaningful only for $\lvert\omega\rvert\gg T$. For $\lvert\omega\rvert\lesssim T$ it shows
-artificial structure; do not read the height of a Kondo peak or a conductance from it. The mesh has the same range as that of `broaden`, with the options `-m` and `-M`.
+artificial structure; do not read the height of a Kondo peak or a conductance from it. The mesh extends from `-m` $10^{-7}$ to `-M` 2, or to twice the highest frequency of the spectrum if this is larger. Weight above an explicit `-M` is lost without a message.
 
 ### `binavg`
 
@@ -225,7 +225,7 @@ writes $G(i\omega_n)=\sum_jw_j/(i\omega_n-\omega_j)$ for the first 100 fermionic
   (`ifg`, `continuous-averaged`). It also accepts complex frequencies and can calculate discrete poles. For the choice of the order see the
   [recommendations by observable](siam-self-energy.md#recommendations-by-observable); the files are described in the
   [table formats](output-formats.md#self-energy-tables).
-- `broaden` and `nrg-selfenergy` use different kernels by default. `broaden -n` with the last argument 1 gives the
+- `broaden` and `nrg-selfenergy` use different kernels by default. `broaden -n` gives the
   kernel of `nrg-selfenergy` with $\omega_0=T$, which conserves the area.
 - `broaden` uses adaptive broadening if an [HDF5 file](output-formats.md#unbroadened-hdf5-spectra) contains the data for it. `--fixed-width` broadens
   the ordinary bins of the same runs.
@@ -362,10 +362,13 @@ lines of most scripts describe their use.
 #AUTOLOOP: nrginit++ && nrg > log
 @$U=0.1; $U<0.25; $U+=0.1
 @$iz=1; $iz<=$Nz; $iz++
+[extra]
+U=$U
+Gamma=0.01
+delta=0
 [param]
 symtype=QS
 model=SIAM
-U=$U
 z=@{[$iz/$Nz]}
 ```
 

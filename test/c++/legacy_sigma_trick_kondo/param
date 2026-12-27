@@ -30,6 +30,7 @@ ops=SZ SZf0 A_f O_f
 
 specd=A_f-A_f-u A_f-A_f-d O_f-O_f-u O_f-O_f-d O_f-A_f-u O_f-A_f-d
 
+T=0.001
 cfs=true
 
 prec_xy=12
