@@ -43,6 +43,27 @@ of symmetry, bath, and model, the [model initialization guide](nrginit-workflow.
 
 ## Changed conventions and corrected results
 
+- **Matsubara functions of `finitemats` and `dmnrgmats`.** Version 2026.09 added the contributions of all shells without the patching window, so
+  the functions in `spec_FTmats_*`, `spec_DMNRGmats_*` and the corresponding `corr_*` and `spin_*` files were too large, by a factor of 10–15 in a
+  typical calculation. The transitions of each shell are now weighted with the window. `fdmmats` was not affected.
+  [Matsubara files](output-formats.md#matsubara-dat)
+- **`cfs` for bosonic correlators.** The terms from all shells except the last one had the wrong sign in the spin, charge and other
+  commutator spectra calculated with `cfs`. Spectra of electron operators from `cfs` do not change. `cfsgt` and `cfsls` contained each other's terms from these
+  shells, for bosonic and fermionic operators. `fdm` was not affected.
+  [Operator order and sign](output-formats.md#operator-order-and-spectral-sign)
+- **Patched spectra at low and high frequencies.** `finite` and `dmnrg` omitted the weight below the window of the last shell and above the
+  window of the first shell. In an Anderson model with $T$ close to the scale of the last shell the spin spectrum contained about half of the weight, and
+  the spectral function of the impurity 3–6 % too little. With `absolute=true` the window did not follow the scale of the shell, and
+  the spectra could be empty. [Patching](parameter-reference.md#patching)
+- **`fdmexpv` on later shells.** For `fdmexpvn` after the start of the truncation, `customfdm` did not include the discarded states, so that
+  even $\langle I\rangle$ was lower than 1. The error is large if $T$ is higher than the scale of the shell `fdmexpvn`. Results with the previous
+  default `fdmexpvn=0` are correct if no states are discarded on that shell. [`customfdm`](output-formats.md#customfdm)
+- **Parity projection.** With `project`, spectra of electron operators were zero, and the environment of the discarded states contained both parities.
+  [Parity projection](parameter-reference.md#parity-projection)
+- **`ISO2LR`.** The parities of the subspaces were combined incorrectly, and all results were wrong. Repeat calculations with this symmetry type.
+- **Spin spectra in `ISO`, `ISO2`, `ISOSZ` and their mirror variants.** `spect` omitted the multiplicities of the isospin and the spin.
+  In `QST` the orbital spectra `specot` omitted the multiplicity of the spin. Repeat these calculations; the error is not a constant factor.
+- **Charge operators in `SL` and `SL3`.** `N1`, `N2` and `N3` stopped the calculation in `SL` with three channels, and `Qtot` in `SL3` was wrong.
 - **`bandrescale` and imported coefficient tables.** With `band=manual` or
   `tri=manual` the initializers take `xi`, `zeta`, `theta`, `xiR`, `zetaR`,
   `scdelta` and `sckappa` in the energy units of the calculation, exactly as
@@ -261,6 +282,10 @@ of symmetry, bath, and model, the [model initialization guide](nrginit-workflow.
   under refinement of the NRG parameters. [Tools](tools.md#autotune-observable-convergence)
 - `nrgflow` displays RG flows in a web browser and identifies fixed points.
   [Flow viewer](https://github.com/rokzitko/nrgljubljana/blob/master/tools/flowviewer/README.md)
+- The self-energy can be calculated from the correlators with several estimators, on the real and on the Matsubara axis.
+  [Choosing a self-energy estimator](siam-self-energy.md)
+- `impurity_entanglement=true` calculates the entropy of the reduced density matrix of the impurity.
+  [Bare impurity entropy](output-formats.md#bare-impurity-entropy)
 - `nrg-bcft` compares finite-size spectra with boundary conformal field
   theory. [Conformal spectra](kondo-bcft.md)
 - The solver reports the discarded weight and the truncation error of the
