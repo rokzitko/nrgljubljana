@@ -3,7 +3,10 @@ set -Eeuo pipefail
 trap 'echo "Failed in $PWD at line $LINENO: $BASH_COMMAND" >&2' ERR
 
 nrg=$1
+# Results of different runs are compared byte by byte. Even with one thread, MKL rounds differently from run to run
+# unless MKL_CBWR selects a reproducible mode; COMPATIBLE is available on all processors.
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 BLIS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+export MKL_CBWR=COMPATIBLE
 rm -rf original branch
 mkdir original branch
 cp param data original/
