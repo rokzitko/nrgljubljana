@@ -207,7 +207,7 @@ If you use results produced with NRG Ljubljana, please cite the method paper
 and the software release:
 
 - R. &#381;itko and T. Pruschke, "Energy resolution and discretization artifacts in the numerical renormalization group," *Physical Review B* **79**, 085106 (2009), [doi:10.1103/PhysRevB.79.085106](https://doi.org/10.1103/PhysRevB.79.085106).
-- R. &#381;itko, "NRG Ljubljana", citing the version used in your calculation. The September 2026 archive applies to version `2026.09`. [Software releases](https://github.com/rokzitko/nrgljubljana/releases), [September 2026 Zenodo record](https://doi.org/10.5281/zenodo.22547803)
+- R. &#381;itko, "NRG Ljubljana", citing the version used in your calculation. The December 2026 archive applies to version `2026.12`. [Software releases](https://github.com/rokzitko/nrgljubljana/releases), [December 2026 Zenodo record](https://doi.org/10.5281/zenodo.25700018)
 
 [`CITATION.cff`](CITATION.cff) gives the software citation in a standard
 citation format.

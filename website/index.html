@@ -44,9 +44,10 @@
 
 <main>
   <h2 id="news">Latest release</h2>
-  <p><strong>NRG Ljubljana 2026.12</strong> introduces the native C++ model
-  initializer <code>nrginit++</code>. It prepares the impurity Hamiltonian,
-  symmetry-adapted basis, operator matrices, and Wilson chain for <code>nrg</code>.</p>
+  <p><strong>NRG Ljubljana 2026.12</strong>, released on 27 December 2026,
+  introduces the native C++ model initializer <code>nrginit++</code>. It prepares
+  the impurity Hamiltonian, symmetry-adapted basis, operator matrices, and Wilson
+  chain for <code>nrg</code>.</p>
   <ul>
     <li><p>Initialize built-in Anderson, Kondo, and multiorbital models, or
     write a local <code>model.m</code> using supported Wolfram Language and SNEG
@@ -55,11 +56,16 @@
     <li><p>Use matrix-valued Wilson chains, derivative-based adaptive spectral
     broadening, and a symplectic Kondo workflow for integer and half-integer
     spins coupled to one through six equivalent channels.</p></li>
+    <li><p>Check calculations made with version 2026.09. This release corrects
+    Matsubara functions, <code>cfs</code> spectra of bosonic operators, spectral
+    weight missing from <code>finite</code> and <code>dmnrg</code> spectra, and
+    results for several symmetry types.
+    <a href="https://github.com/rokzitko/nrgljubljana/blob/2026.12/docs/docs/release-2026-12.md#changed-conventions-and-corrected-results">List of corrected results</a></p></li>
   </ul>
   <p>Specialized models and hooks that need a Wolfram kernel can still use the
   legacy <code>nrginit</code> launcher.</p>
   <p><a href="https://auger.ijs.si/nrgljubljana/site/release-2026-12/">Read the release notes</a> |
-  <a href="https://github.com/rokzitko/nrgljubljana/releases">Download a release</a></p>
+  <a href="https://github.com/rokzitko/nrgljubljana/releases/tag/2026.12">Download the release</a></p>
 
   <h2 id="licence">Get started</h2>
   <ol>
@@ -146,9 +152,9 @@
     This paper introduces a discretization scheme that improves accuracy at high
     frequencies and temperatures.</p></li>
     <li><p>R. &#381;itko, <cite>NRG Ljubljana</cite>, citing the version used in
-    your calculation. The September 2026 archive applies to <code>2026.09</code>.
+    your calculation. The December 2026 archive applies to <code>2026.12</code>.
     <a href="https://github.com/rokzitko/nrgljubljana/releases">Software releases</a>,
-    <a href="https://doi.org/10.5281/zenodo.22547803">September 2026 Zenodo record</a>.</p></li>
+    <a href="https://doi.org/10.5281/zenodo.25700018">December 2026 Zenodo record</a>.</p></li>
   </ul>
 
   <h2>Background and related tools</h2>
