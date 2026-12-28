@@ -1,4 +1,4 @@
-SITE ?= auger:/var/www/html/nrgljubljana/site/
+SITE ?= auger:/var/www/auger.ijs.si/nrgljubljana/site/
 # Older OpenSSH clients already use legacy SCP and omit -O from their usage.
 SCP_FLAGS ?= $(shell LC_ALL=C scp 2>&1 | grep -q '^usage: scp \[-[^]]*O' && printf '%s' -O)
 
